@@ -26,15 +26,18 @@ import ru.liko.pjmbasemod.Pjmbasemod;
 /**
  * Локальный «keepInventory» только для предметов из пула {@code deathKeep} в конфиге.
  * При смерти совпавшие предметы изымаются из инвентаря (до ванильного дропа) и
- * возвращаются игроку на респавне.
+ * возвращаются игроку на респавне — по возможности на тот же слот.
  */
 @EventBusSubscriber(modid = Pjmbasemod.MODID)
 public final class DeathKeepService {
 
     private DeathKeepService() {}
 
+    /** Изъятый при смерти предмет вместе с его исходным слотом инвентаря. */
+    private record StashedStack(int slot, ItemStack stack) {}
+
     /** Предметы, изъятые при смерти, ожидающие возврата на респавне. Ключ — UUID игрока. */
-    private static final Map<UUID, List<ItemStack>> STASH = new HashMap<>();
+    private static final Map<UUID, List<StashedStack>> STASH = new HashMap<>();
 
     @SubscribeEvent
     public static void onDeath(LivingDeathEvent event) {
@@ -47,11 +50,11 @@ public final class DeathKeepService {
         if (ids.isEmpty() && tags.isEmpty()) return;
 
         Inventory inv = player.getInventory();
-        List<ItemStack> kept = new ArrayList<>();
+        List<StashedStack> kept = new ArrayList<>();
         for (int slot = 0; slot < inv.getContainerSize(); slot++) {
             ItemStack stack = inv.getItem(slot);
             if (stack.isEmpty() || !matches(stack, ids, tags)) continue;
-            kept.add(stack.copy());
+            kept.add(new StashedStack(slot, stack.copy()));
             inv.setItem(slot, ItemStack.EMPTY);
         }
         if (!kept.isEmpty()) {
@@ -66,27 +69,42 @@ public final class DeathKeepService {
     public static void onClone(PlayerEvent.Clone event) {
         if (!event.isWasDeath()) return;
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        restore(player);
+        // Clone срабатывает ПОСЛЕ ванильного копирования инвентаря, поэтому возвращаем
+        // изъятые предметы поверх. Игрок ещё не добавлен в мир — дроп здесь запрещён.
+        restore(player, false);
     }
 
     @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         // Страховка: если игрок вышел между смертью и респавном — вернём при входе.
+        // Здесь игрок уже в мире, поэтому излишек можно безопасно уронить.
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        restore(player);
+        restore(player, true);
     }
 
-    private static void restore(ServerPlayer player) {
-        List<ItemStack> kept = STASH.remove(player.getUUID());
+    private static void restore(ServerPlayer player, boolean canDrop) {
+        List<StashedStack> kept = STASH.remove(player.getUUID());
         if (kept == null || kept.isEmpty()) return;
         Inventory inv = player.getInventory();
-        for (ItemStack stack : kept) {
+        List<StashedStack> overflow = new ArrayList<>();
+        for (StashedStack entry : kept) {
+            ItemStack stack = entry.stack();
             if (stack.isEmpty()) continue;
-            // Инвентарь на респавне пуст, поэтому add почти всегда вмещает всё;
-            // остаток (теоретический) роняем рядом как страховку.
-            if (!inv.add(stack) && !stack.isEmpty()) {
-                player.drop(stack, false);
+            int slot = entry.slot();
+            if (slot >= 0 && slot < inv.getContainerSize() && inv.getItem(slot).isEmpty()) {
+                // Исходный слот свободен (типичный случай на респавне) — возвращаем точно на место.
+                inv.setItem(slot, stack);
+            } else if (!inv.add(stack) && !stack.isEmpty()) {
+                if (canDrop) {
+                    player.drop(stack, false);
+                } else {
+                    // На clone-пути дроп небезопасен — откладываем излишек до следующего входа.
+                    overflow.add(new StashedStack(slot, stack));
+                }
             }
+        }
+        if (!overflow.isEmpty()) {
+            STASH.put(player.getUUID(), overflow);
         }
     }
 
