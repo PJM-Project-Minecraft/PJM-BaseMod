@@ -118,6 +118,8 @@ public final class Config {
     public static int getFrontlineJourneyMapRegionBorderColorRgb() { return data().frontline.journeymap.regionBorderColorRgb; }
     public static List<? extends String> getStartupCommands() { return data().commands.startup; }
     public static boolean isGarageEnabled() { return data().garage.enabled; }
+    public static boolean isDeathKeepEnabled() { return data().deathKeep.enabled; }
+    public static List<? extends String> getDeathKeepItems() { return data().deathKeep.items; }
 
     public static List<ConfiguredTeam> getTeams() {
         return parseTeams(data().teams.definitions);
@@ -250,6 +252,7 @@ public final class Config {
         Frontline frontline = new Frontline();
         Garage garage = new Garage();
         Commands commands = new Commands();
+        DeathKeep deathKeep = new DeathKeep();
 
         /** Заменяет null-секции дефолтами и зажимает числовые значения в допустимые диапазоны. */
         void normalize() {
@@ -260,6 +263,9 @@ public final class Config {
             if (frontline == null) frontline = new Frontline();
             if (garage == null) garage = new Garage();
             if (commands == null) commands = new Commands();
+            if (deathKeep == null) deathKeep = new DeathKeep();
+
+            if (deathKeep.items == null) deathKeep.items = new ArrayList<>();
 
             if (teams.definitions == null) teams.definitions = new ArrayList<>();
             if (teams.joinCommands == null) teams.joinCommands = new ArrayList<>();
@@ -368,5 +374,15 @@ public final class Config {
 
     static final class Commands {
         List<String> startup = new ArrayList<>();
+    }
+
+    static final class DeathKeep {
+        /** Общий выключатель подсистемы. */
+        boolean enabled = true;
+        /**
+         * Записи пула: registry-id предмета (namespace:path) — точное совпадение,
+         * либо тег предметов с префиксом '#' (#namespace:path) — совпадение по тегу.
+         */
+        List<String> items = new ArrayList<>();
     }
 }
