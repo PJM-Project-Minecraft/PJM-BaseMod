@@ -1183,11 +1183,8 @@ public final class GarageManager {
             return false;
         }
         int minOnline = def.minPlayersOnline();
-        // Онлайн считается по фракции игрока, а не по серверу; вне фракции — по наименьшей боевой.
-        String teamId = Teams.resolvePlayerTeamId(player);
-        int online = teamId != null
-                ? Teams.onlineCount(player.server, teamId)
-                : Teams.minCombatOnline(player.server);
+        // Онлайн — абсолютный по серверу, не по фракции.
+        int online = player.server.getPlayerCount();
         if (minOnline > 0 && online < minOnline) {
             player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.min_players", minOnline, online));
             return false;
