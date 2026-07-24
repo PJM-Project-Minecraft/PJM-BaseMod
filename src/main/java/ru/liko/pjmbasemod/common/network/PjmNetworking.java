@@ -16,7 +16,7 @@ import ru.liko.pjmbasemod.common.warehouse.WarehouseManager;
 
 public final class PjmNetworking {
 
-    public static final String VERSION = "57";
+    public static final String VERSION = "58";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -41,6 +41,7 @@ public final class PjmNetworking {
         r.playToServer(StoreSelectedPacket.TYPE,       StoreSelectedPacket.STREAM_CODEC,       (p, ctx) -> ctx.enqueueWork(() -> GarageManager.handleStoreSelected((ServerPlayer) ctx.player(), p.entityId())));
         r.playToServer(SpawnAtPointPacket.TYPE,        SpawnAtPointPacket.STREAM_CODEC,        (p, ctx) -> ctx.enqueueWork(() -> GarageManager.handleSpawnAtPoint((ServerPlayer) ctx.player(), p.instanceId(), p.index())));
         r.playToServer(RecycleVehiclePacket.TYPE,      RecycleVehiclePacket.STREAM_CODEC,      (p, ctx) -> ctx.enqueueWork(() -> GarageManager.handleRecycle((ServerPlayer) ctx.player(), p.instanceId())));
+        r.playToServer(GarageInstantRepairPacket.TYPE, GarageInstantRepairPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> GarageManager.handleInstantRepair((ServerPlayer) ctx.player(), p.entryId())));
         r.playToServer(WithdrawItemPacket.TYPE,        WithdrawItemPacket.STREAM_CODEC,        (p, ctx) -> ctx.enqueueWork(() -> WarehouseManager.handleWithdraw((ServerPlayer) ctx.player(), p.defId(), p.count())));
         r.playToServer(DepositItemPacket.TYPE,         DepositItemPacket.STREAM_CODEC,         (p, ctx) -> ctx.enqueueWork(() -> WarehouseManager.handleDeposit((ServerPlayer) ctx.player(), p.defId(), p.count())));
         r.playToServer(SelectRolePacket.TYPE,          SelectRolePacket.STREAM_CODEC,          (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleSelectRole(p, (ServerPlayer) ctx.player())));
@@ -110,7 +111,7 @@ public final class PjmNetworking {
         r.playToClient(MissileTrackPacket.TYPE, MissileTrackPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.missileTrack(p)));
         r.playToServer(RadioSpawnSelectPacket.TYPE, RadioSpawnSelectPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager.selectSpawn((ServerPlayer) ctx.player(), p.radioId())));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 75);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 76);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

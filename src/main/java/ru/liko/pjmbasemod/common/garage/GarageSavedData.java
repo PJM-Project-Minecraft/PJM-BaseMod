@@ -36,13 +36,35 @@ public final class GarageSavedData extends SavedData {
     public static final String PLAYER_KEY_PREFIX = "player:";
     /** Префикс ключа общего гаража команды. */
     public static final String TEAM_KEY_PREFIX = "team:";
+    /** Префикс ключа именованного гаража. */
+    public static final String NAMED_KEY_PREFIX = "garage:";
 
     private final Map<String, List<StoredVehicle>> garages = new LinkedHashMap<>();
-    /** Техника в сборке: ключ гаража → очередь. Ресурсы уже списаны при старте сборки. */
+    /** Техника в сборке/ремонте: ключ гаража → очередь. Ресурсы уже списаны при старте сборки. */
     private final Map<String, List<PendingCraft>> pending = new LinkedHashMap<>();
+    /** Именованные гаражи: id → фракция-владелец ("" — доступен всем). Переживает вайп кампании. */
+    private final Map<String, String> named = new LinkedHashMap<>();
 
-    /** Незавершённая сборка: {@code finishTick} — игровое время overworld-а, когда техника попадёт в гараж. */
-    public record PendingCraft(UUID id, String defId, UUID requester, long finishTick) {
+    /**
+     * Запись очереди: сборка ({@code repairNbt == null}) либо ремонт сданной техники.
+     * {@code finishTick} — игровое время overworld-а, когда техника попадёт в гараж.
+     * У ремонта {@code repairNbt} — уже полностью починенный NBT, таймер лишь задерживает выдачу.
+     */
+    public record PendingCraft(UUID id, String defId, UUID requester, long finishTick,
+                               @Nullable CompoundTag repairNbt, String storedName) {
+
+        public static PendingCraft craft(UUID id, String defId, UUID requester, long finishTick) {
+            return new PendingCraft(id, defId, requester, finishTick, null, "");
+        }
+
+        public static PendingCraft repair(UUID id, String defId, UUID requester, long finishTick,
+                                          CompoundTag repairNbt, String storedName) {
+            return new PendingCraft(id, defId, requester, finishTick, repairNbt, storedName);
+        }
+
+        public boolean isRepair() {
+            return repairNbt != null;
+        }
 
         public CompoundTag save() {
             CompoundTag tag = new CompoundTag();
@@ -50,6 +72,10 @@ public final class GarageSavedData extends SavedData {
             tag.putString("DefId", defId);
             tag.putUUID("Requester", requester);
             tag.putLong("FinishTick", finishTick);
+            if (repairNbt != null) {
+                tag.put("RepairNbt", repairNbt);
+                tag.putString("StoredName", storedName);
+            }
             return tag;
         }
 
@@ -58,7 +84,9 @@ public final class GarageSavedData extends SavedData {
                     tag.hasUUID("Id") ? tag.getUUID("Id") : UUID.randomUUID(),
                     tag.getString("DefId"),
                     tag.hasUUID("Requester") ? tag.getUUID("Requester") : new UUID(0L, 0L),
-                    tag.getLong("FinishTick"));
+                    tag.getLong("FinishTick"),
+                    tag.contains("RepairNbt", Tag.TAG_COMPOUND) ? tag.getCompound("RepairNbt") : null,
+                    tag.getString("StoredName"));
         }
     }
 
@@ -74,6 +102,53 @@ public final class GarageSavedData extends SavedData {
     /** Ключ общего гаража команды. */
     public static String teamKey(String teamId) {
         return TEAM_KEY_PREFIX + teamId;
+    }
+
+    /** Ключ именованного гаража. */
+    public static String namedKey(String garageId) {
+        return NAMED_KEY_PREFIX + garageId;
+    }
+
+    // ---------------------------------------------------------------- именованные гаражи
+
+    /** Создаёт именованный гараж. false — id уже занят. */
+    public boolean createNamed(String garageId, String team) {
+        if (named.containsKey(garageId)) return false;
+        named.put(garageId, team == null ? "" : team);
+        setDirty();
+        return true;
+    }
+
+    /** Удаляет именованный гараж вместе с его пулом и очередью. false — гаража нет. */
+    public boolean deleteNamed(String garageId) {
+        if (named.remove(garageId) == null) return false;
+        garages.remove(namedKey(garageId));
+        pending.remove(namedKey(garageId));
+        setDirty();
+        return true;
+    }
+
+    public boolean namedExists(String garageId) {
+        return named.containsKey(garageId);
+    }
+
+    /** Фракция-владелец именованного гаража ("" — доступен всем), null — гаража нет. */
+    @Nullable
+    public String namedTeam(String garageId) {
+        return named.get(garageId);
+    }
+
+    /** Меняет фракцию-владельца. false — гаража нет. */
+    public boolean setNamedTeam(String garageId, String team) {
+        if (!named.containsKey(garageId)) return false;
+        named.put(garageId, team == null ? "" : team);
+        setDirty();
+        return true;
+    }
+
+    /** Снимок реестра именованных гаражей: id → фракция. */
+    public Map<String, String> namedAll() {
+        return new LinkedHashMap<>(named);
     }
 
     public static GarageSavedData load(CompoundTag tag, HolderLookup.Provider registries) {
@@ -110,6 +185,13 @@ public final class GarageSavedData extends SavedData {
             }
             data.pending.put(key, list);
         }
+        ListTag namedList = tag.getList("Named", Tag.TAG_COMPOUND);
+        for (int i = 0; i < namedList.size(); i++) {
+            CompoundTag namedTag = namedList.getCompound(i);
+            String id = namedTag.getString("Id");
+            if (id.isBlank()) continue;
+            data.named.put(id, namedTag.getString("Team"));
+        }
         return data;
     }
 
@@ -142,6 +224,15 @@ public final class GarageSavedData extends SavedData {
             pendingList.add(keyTag);
         }
         tag.put("Pending", pendingList);
+
+        ListTag namedList = new ListTag();
+        for (Map.Entry<String, String> entry : named.entrySet()) {
+            CompoundTag namedTag = new CompoundTag();
+            namedTag.putString("Id", entry.getKey());
+            namedTag.putString("Team", entry.getValue());
+            namedList.add(namedTag);
+        }
+        tag.put("Named", namedList);
         return tag;
     }
 
@@ -166,6 +257,28 @@ public final class GarageSavedData extends SavedData {
         if (list != null && list.removeIf(c -> c.id().equals(craftId))) {
             setDirty();
         }
+    }
+
+    /**
+     * Аварийная очистка очереди сборки: по ключу гаража либо всех очередей ({@code key == null}).
+     * Ресурсы, списанные при старте сборки, не возвращаются. Возвращает число удалённых сборок.
+     */
+    public int clearPending(@Nullable String key) {
+        int removed = 0;
+        if (key == null) {
+            for (List<PendingCraft> list : pending.values()) {
+                removed += list.size();
+                list.clear();
+            }
+        } else {
+            List<PendingCraft> list = pending.get(key);
+            if (list != null) {
+                removed = list.size();
+                list.clear();
+            }
+        }
+        if (removed > 0) setDirty();
+        return removed;
     }
 
     public List<StoredVehicle> garageOf(String key) {

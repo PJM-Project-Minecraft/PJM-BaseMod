@@ -287,7 +287,7 @@
   "gui.pjmbasemod.fleet.cooldown": "§cVehicle spawn cooldown: %s s left.",
   "gui.pjmbasemod.fleet.limit_player": "§cYou already have an active vehicle. Return it to the garage before taking a new one.",
   "gui.pjmbasemod.fleet.limit_team": "§cTeam vehicle limit reached (%s/%s). Wait for a slot to free up.",
-  "gui.pjmbasemod.garage.assembly_busy": "§cThis garage is already assembling a vehicle. Wait for it to finish.",
+  "gui.pjmbasemod.garage.assembly_busy_detail": "§cAssembly already in progress: %s (started by %s, %s left). Wait for it to finish.",
   "gui.pjmbasemod.fleet.abandon_warning": "§cVehicle \"%s\" is abandoned and will be removed in %s s. Enter it to cancel.",
   "gui.pjmbasemod.role.target_missing": "Role target not found",
   "gui.pjmbasemod.role.target_too_far": "Player is too far away to assign a role",
@@ -541,5 +541,14 @@
   "gui.pjmbasemod.missile.launch.subtitle": "%s → X %s, Z %s · arrival %s sec.",
   "gui.pjmbasemod.missile.warning.title": "WARNING: INCOMING MISSILE",
   "gui.pjmbasemod.missile.warning.subtitle": "A missile strike is expected in your area — evacuate immediately!",
-  "subtitles.pjmbasemod.missile": "Missile approaching"
+  "subtitles.pjmbasemod.missile": "Missile approaching",
+  "gui.pjmbasemod.garage.faction_locked": "§cThis garage belongs to faction %s.",
+  "gui.pjmbasemod.garage.no_warehouse": "§cYour faction has no linked warehouse — point-based assembly unavailable.",
+  "gui.pjmbasemod.garage.no_supply": "§cNot enough supply points in the faction warehouse (need %s).",
+  "gui.pjmbasemod.garage.repair_started": "%s sent to repairs: ~%s.",
+  "gui.pjmbasemod.garage.repair_done": "§aRepair finished: %s is back in the garage.",
+  "gui.pjmbasemod.garage.queue_title": "Queue %s/%s",
+  "gui.pjmbasemod.garage.queue_more": "+%s more",
+  "gui.pjmbasemod.garage.repair_now": "%s pts",
+  "gui.pjmbasemod.garage.supply_cost": "%s pts"
 }

@@ -583,7 +583,173 @@ public final class PjmCommands {
                                         .suggests((ctx, builder) -> suggestVehicleIds(builder))
                                         .executes(ctx -> giveVehicle(ctx.getSource(),
                                                 EntityArgument.getPlayer(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "defId"))))));
+                                                StringArgumentType.getString(ctx, "defId"))))))
+                .then(Commands.literal("create")
+                        .requires(source -> source.hasPermission(2))
+                        .then(Commands.argument("id", StringArgumentType.word())
+                                .executes(ctx -> createNamedGarage(ctx.getSource(),
+                                        StringArgumentType.getString(ctx, "id"), null))
+                                .then(Commands.argument("team", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> suggestTeams(builder))
+                                        .executes(ctx -> createNamedGarage(ctx.getSource(),
+                                                StringArgumentType.getString(ctx, "id"),
+                                                StringArgumentType.getString(ctx, "team"))))))
+                .then(Commands.literal("delete")
+                        .requires(source -> source.hasPermission(2))
+                        .then(Commands.argument("id", StringArgumentType.word())
+                                .suggests((ctx, builder) -> suggestNamedGarages(ctx.getSource(), builder))
+                                .executes(ctx -> deleteNamedGarage(ctx.getSource(),
+                                        StringArgumentType.getString(ctx, "id")))))
+                .then(Commands.literal("garages")
+                        .requires(source -> source.hasPermission(2))
+                        .executes(ctx -> listNamedGarages(ctx.getSource())))
+                .then(Commands.literal("team")
+                        .requires(source -> source.hasPermission(2))
+                        .then(Commands.argument("id", StringArgumentType.word())
+                                .suggests((ctx, builder) -> suggestNamedGarages(ctx.getSource(), builder))
+                                .then(Commands.argument("team", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> suggestTeams(builder))
+                                        .executes(ctx -> setNamedGarageTeam(ctx.getSource(),
+                                                StringArgumentType.getString(ctx, "id"),
+                                                StringArgumentType.getString(ctx, "team"))))))
+                .then(Commands.literal("bind")
+                        .requires(source -> source.hasPermission(2))
+                        .then(Commands.argument("id", StringArgumentType.word())
+                                .suggests((ctx, builder) -> suggestNamedGarages(ctx.getSource(), builder))
+                                .executes(ctx -> {
+                                    ServerPlayer player = requirePlayer(ctx.getSource());
+                                    return player != null && GarageManager.bindTerminal(player,
+                                            StringArgumentType.getString(ctx, "id")) ? 1 : 0;
+                                })))
+                .then(Commands.literal("unbind")
+                        .requires(source -> source.hasPermission(2))
+                        .executes(ctx -> {
+                            ServerPlayer player = requirePlayer(ctx.getSource());
+                            return player != null && GarageManager.unbindTerminal(player) ? 1 : 0;
+                        }))
+                .then(Commands.literal("pending")
+                        .requires(source -> source.hasPermission(2))
+                        .then(Commands.literal("list")
+                                .executes(ctx -> listPendingCrafts(ctx.getSource())))
+                        .then(Commands.literal("clear")
+                                .executes(ctx -> clearPendingCrafts(ctx.getSource(), null))
+                                .then(Commands.argument("team", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> suggestTeams(builder))
+                                        .executes(ctx -> clearPendingCrafts(ctx.getSource(),
+                                                StringArgumentType.getString(ctx, "team"))))));
+    }
+
+    /** Создаёт именованный гараж; team == null — доступен всем фракциям. */
+    private static int createNamedGarage(CommandSourceStack source, String id, @Nullable String team) {
+        String garageId = id.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!garageId.matches("[a-z0-9_-]{1,32}")) {
+            source.sendFailure(Component.literal("Некорректный id гаража (латиница, цифры, _ и -, до 32 символов)."));
+            return 0;
+        }
+        if (team != null && !Teams.exists(Teams.normalize(team))) {
+            source.sendFailure(Component.literal("Неизвестная фракция: " + team));
+            return 0;
+        }
+        String normalizedTeam = team == null ? "" : Teams.normalize(team);
+        if (!ru.liko.pjmbasemod.common.garage.GarageSavedData.get(source.getServer())
+                .createNamed(garageId, normalizedTeam)) {
+            source.sendFailure(Component.literal("Гараж '" + garageId + "' уже существует."));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Гараж '" + garageId + "' создан"
+                + (normalizedTeam.isEmpty() ? " (доступен всем)." : " для фракции " + normalizedTeam + ".")
+                + " Привяжи терминалы: /pjm garage bind " + garageId), true);
+        return 1;
+    }
+
+    private static int deleteNamedGarage(CommandSourceStack source, String id) {
+        if (!ru.liko.pjmbasemod.common.garage.GarageSavedData.get(source.getServer()).deleteNamed(id)) {
+            source.sendFailure(Component.literal("Гараж '" + id + "' не найден."));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Гараж '" + id
+                + "' удалён вместе с техникой и очередью. Привязанные терминалы вернулись к пулу команды."), true);
+        return 1;
+    }
+
+    private static int listNamedGarages(CommandSourceStack source) {
+        var named = ru.liko.pjmbasemod.common.garage.GarageSavedData.get(source.getServer()).namedAll();
+        if (named.isEmpty()) {
+            source.sendSuccess(() -> Component.literal(
+                    "Именованных гаражей нет. Создай: /pjm garage create <id> [фракция]"), false);
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Именованные гаражи (" + named.size() + "):"), false);
+        for (var entry : named.entrySet()) {
+            String line = " " + entry.getKey() + " — "
+                    + (entry.getValue().isEmpty() ? "доступен всем" : "фракция " + entry.getValue());
+            source.sendSuccess(() -> Component.literal(line), false);
+        }
+        return named.size();
+    }
+
+    /** Меняет фракцию-владельца гаража; "none"/"all" — открыть всем. */
+    private static int setNamedGarageTeam(CommandSourceStack source, String id, String team) {
+        var data = ru.liko.pjmbasemod.common.garage.GarageSavedData.get(source.getServer());
+        String normalized = team.equalsIgnoreCase("none") || team.equalsIgnoreCase("all")
+                ? "" : Teams.normalize(team);
+        if (!normalized.isEmpty() && !Teams.exists(normalized)) {
+            source.sendFailure(Component.literal("Неизвестная фракция: " + team));
+            return 0;
+        }
+        if (!data.setNamedTeam(id, normalized)) {
+            source.sendFailure(Component.literal("Гараж '" + id + "' не найден."));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Гараж '" + id + "' теперь "
+                + (normalized.isEmpty() ? "доступен всем." : "принадлежит фракции " + normalized + ".")), true);
+        return 1;
+    }
+
+    private static CompletableFuture<Suggestions> suggestNamedGarages(
+            CommandSourceStack source, com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
+        for (String id : ru.liko.pjmbasemod.common.garage.GarageSavedData.get(source.getServer())
+                .namedAll().keySet()) {
+            builder.suggest(id);
+        }
+        return builder.buildFuture();
+    }
+
+    /** Все незавершённые сборки по всем гаражам: техника, кто запустил, сколько осталось. */
+    private static int listPendingCrafts(CommandSourceStack source) {
+        var server = source.getServer();
+        var data = ru.liko.pjmbasemod.common.garage.GarageSavedData.get(server);
+        long now = server.overworld().getGameTime();
+        int total = 0;
+        for (var entry : data.pendingAll().entrySet()) {
+            for (var craft : entry.getValue()) {
+                VehicleDefinition def = VehicleRegistry.get().get(craft.defId());
+                String vehicle = craft.isRepair() ? craft.storedName()
+                        : def == null ? craft.defId() : def.displayName();
+                String requester = server.getProfileCache() == null ? "?"
+                        : server.getProfileCache().get(craft.requester())
+                                .map(p -> p.getName()).orElse(craft.requester().toString());
+                long remainingSec = Math.max(0L, craft.finishTick() - now + 19L) / 20L;
+                String line = " " + entry.getKey() + ": " + (craft.isRepair() ? "[ремонт] " : "[сборка] ") + vehicle
+                        + " (запустил " + requester + ", осталось " + remainingSec + " с)";
+                source.sendSuccess(() -> Component.literal(line), false);
+                total++;
+            }
+        }
+        if (total == 0) {
+            source.sendSuccess(() -> Component.literal("Очередь сборки пуста."), false);
+        }
+        return total;
+    }
+
+    /** Аварийная очистка очереди сборки: всей или одной фракции. Ресурсы не возвращаются. */
+    private static int clearPendingCrafts(CommandSourceStack source, @Nullable String team) {
+        String key = team == null ? null : ru.liko.pjmbasemod.common.garage.GarageSavedData.teamKey(team);
+        int removed = ru.liko.pjmbasemod.common.garage.GarageSavedData.get(source.getServer()).clearPending(key);
+        source.sendSuccess(() -> Component.literal(removed == 0
+                ? "Очередь сборки и так пуста."
+                : "Удалено сборок: " + removed + ". Списанные ресурсы не возвращаются."), true);
+        return removed;
     }
 
     private static int openGarage(CommandSourceStack source) {

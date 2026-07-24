@@ -287,7 +287,7 @@
   "gui.pjmbasemod.fleet.cooldown": "§cFahrzeug-Spawn-Abklingzeit: noch %s s.",
   "gui.pjmbasemod.fleet.limit_player": "§cDu hast bereits ein aktives Fahrzeug. Bring es zur Garage zurück, bevor du ein neues nimmst.",
   "gui.pjmbasemod.fleet.limit_team": "§cFahrzeuglimit des Teams erreicht (%s/%s). Warte auf einen freien Platz.",
-  "gui.pjmbasemod.garage.assembly_busy": "§cIn dieser Garage wird bereits ein Fahrzeug gebaut. Warte, bis es fertig ist.",
+  "gui.pjmbasemod.garage.assembly_busy_detail": "§cEs läuft bereits eine Montage: %s (gestartet von %s, noch %s). Warte, bis sie fertig ist.",
   "gui.pjmbasemod.fleet.abandon_warning": "§cFahrzeug \"%s\" wurde verlassen und wird in %s s entfernt. Steig ein, um abzubrechen.",
   "gui.pjmbasemod.role.target_missing": "Zielspieler nicht gefunden",
   "gui.pjmbasemod.role.target_too_far": "Spieler ist zu weit entfernt",
@@ -541,5 +541,14 @@
   "gui.pjmbasemod.missile.launch.subtitle": "%s → X %s, Z %s · Ankunft %s Sek.",
   "gui.pjmbasemod.missile.warning.title": "WARNUNG: ANFLIEGENDE RAKETE",
   "gui.pjmbasemod.missile.warning.subtitle": "In deinem Gebiet wird ein Raketenangriff erwartet — sofort evakuieren!",
-  "subtitles.pjmbasemod.missile": "Rakete nähert sich"
+  "subtitles.pjmbasemod.missile": "Rakete nähert sich",
+  "gui.pjmbasemod.garage.faction_locked": "§cDiese Garage gehört der Fraktion %s.",
+  "gui.pjmbasemod.garage.no_warehouse": "§cDeine Fraktion hat kein verknüpftes Lager — Montage für Punkte nicht verfügbar.",
+  "gui.pjmbasemod.garage.no_supply": "§cNicht genug Versorgungspunkte im Fraktionslager (benötigt: %s).",
+  "gui.pjmbasemod.garage.repair_started": "%s zur Reparatur geschickt: ~%s.",
+  "gui.pjmbasemod.garage.repair_done": "§aReparatur abgeschlossen: %s ist zurück in der Garage.",
+  "gui.pjmbasemod.garage.queue_title": "Warteschlange %s/%s",
+  "gui.pjmbasemod.garage.queue_more": "+%s weitere",
+  "gui.pjmbasemod.garage.repair_now": "%s Pkt.",
+  "gui.pjmbasemod.garage.supply_cost": "%s Pkt."
 }

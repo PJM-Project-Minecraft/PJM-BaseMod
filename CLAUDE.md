@@ -40,7 +40,7 @@
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION = "12"` — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 58) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
 - **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`, `WarehouseManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
@@ -83,6 +83,15 @@
 `GaragePermissions`, `GarageSnapshot`, `GarageType` — права и снапшот для GUI.
 `GarageType`: `GROUND` / `AVIATION` — два типа гаражей с раздельными слотами.
 `NotebookItem` — предмет, размещающий терминал-«ноутбук» (`NotebookEntity`, GeckoLib).
+Пул техники: терминал, привязанный к **именованному гаражу** (`/pjm garage create|delete|garages|team|bind|unbind`,
+реестр в `GarageSavedData.named`, ключ `garage:<id>`) → его пул; гараж с фракцией открывается только ей.
+Непривязанный терминал → общий пул команды (`team:<id>`) либо личный (`player:<uuid>`).
+Очередь `PendingCraft` — сборки И ремонты (сдача повреждённой техники: полный починенный NBT + таймер
+по доле урона; мгновенное завершение за очки SUPPLY — `GarageInstantRepairPacket`). Сборка может стоить
+`supplyCost` очков SUPPLY склада фракции (привязка `capturePoints.warehouseByTeam`, как у ракет).
+Конфиг-секция `garage`: enabled, assemblySlots (параллельные сборки на тип), repairSecondsPerFullHealth,
+repairInstantCostFull. Готовность сборки/ремонта объявляется всей фракции; очередь видна в GUI
+(плашка в сайдбаре). Аварийная очистка: `/pjm garage pending list|clear [фракция]`.
 Клиентский экран: `client/gui/screen/GarageScreen`.
 
 ### warehouse

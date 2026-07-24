@@ -32,6 +32,8 @@ public final class VehicleDefinition {
     private String category;
     /** Время сборки в секундах. */
     private int assemblyTime;
+    /** Стоимость сборки в очках SUPPLY фракционного склада; 0 — только предметы. */
+    private int supplyCost;
     /** Список ресурсов для сборки. */
     private List<CostEntry> cost;
     /** Список ролей, которым доступна техника; пусто или null — доступно всем. */
@@ -84,6 +86,9 @@ public final class VehicleDefinition {
     public String category() { return category == null ? "" : category; }
     
     public int assemblyTime() { return assemblyTime; }
+
+    /** Стоимость сборки в очках SUPPLY фракционного склада; 0 — только предметы. */
+    public int supplyCost() { return Math.max(0, supplyCost); }
 
     public List<CostEntry> cost() {
         return cost == null ? List.of() : cost;

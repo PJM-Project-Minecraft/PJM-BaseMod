@@ -20,34 +20,36 @@ import java.util.UUID;
  */
 public record GarageTerminalSettings(UUID terminalId, String dimension, BlockPos terminalPos, float terminalYaw,
                                      List<GarageSpawnPoint> spawnPoints,
-                                     @Nullable BlockPos storagePos, int storageRadius) {
+                                     @Nullable BlockPos storagePos, int storageRadius,
+                                     String garageId) {
 
     public static final int DEFAULT_STORAGE_RADIUS = 5;
 
     public GarageTerminalSettings {
         spawnPoints = spawnPoints == null ? List.of() : List.copyOf(spawnPoints);
+        garageId = garageId == null ? "" : garageId;
     }
 
     public static GarageTerminalSettings create(UUID terminalId, ResourceKey<Level> dimension,
                                                 BlockPos terminalPos, float terminalYaw) {
         return new GarageTerminalSettings(terminalId, dimension.location().toString(), terminalPos, terminalYaw,
-                List.of(), null, DEFAULT_STORAGE_RADIUS);
+                List.of(), null, DEFAULT_STORAGE_RADIUS, "");
     }
 
     public static GarageTerminalSettings temporary(ResourceKey<Level> dimension, BlockPos pos, float yaw) {
         return new GarageTerminalSettings(UUID.randomUUID(), dimension.location().toString(), pos, yaw,
-                List.of(new GarageSpawnPoint(pos.above(), yaw)), pos, DEFAULT_STORAGE_RADIUS);
+                List.of(new GarageSpawnPoint(pos.above(), yaw)), pos, DEFAULT_STORAGE_RADIUS, "");
     }
 
     public GarageTerminalSettings withTerminal(ResourceKey<Level> dimension, BlockPos terminalPos, float terminalYaw) {
         return new GarageTerminalSettings(terminalId, dimension.location().toString(), terminalPos, terminalYaw,
-                spawnPoints, storagePos, storageRadius);
+                spawnPoints, storagePos, storageRadius, garageId);
     }
 
     /** Заменяет весь список единственной точкой (команда «set spawn»). */
     public GarageTerminalSettings withPrimarySpawn(BlockPos pos, float yaw) {
         return new GarageTerminalSettings(terminalId, dimension, terminalPos, terminalYaw,
-                List.of(new GarageSpawnPoint(pos, yaw)), storagePos, storageRadius);
+                List.of(new GarageSpawnPoint(pos, yaw)), storagePos, storageRadius, garageId);
     }
 
     /** Меняет направление первой точки; если точек нет — создаёт одну над терминалом (команда «set facing»). */
@@ -59,7 +61,7 @@ public record GarageTerminalSettings(UUID terminalId, String dimension, BlockPos
             next.set(0, new GarageSpawnPoint(next.get(0).pos(), yaw));
         }
         return new GarageTerminalSettings(terminalId, dimension, terminalPos, terminalYaw,
-                next, storagePos, storageRadius);
+                next, storagePos, storageRadius, garageId);
     }
 
     /** Добавляет точку спавна в конец списка. */
@@ -67,7 +69,7 @@ public record GarageTerminalSettings(UUID terminalId, String dimension, BlockPos
         List<GarageSpawnPoint> next = new ArrayList<>(spawnPoints);
         next.add(new GarageSpawnPoint(pos, yaw));
         return new GarageTerminalSettings(terminalId, dimension, terminalPos, terminalYaw,
-                next, storagePos, storageRadius);
+                next, storagePos, storageRadius, garageId);
     }
 
     /** Удаляет точку по индексу (0-based). Вне диапазона — возвращает себя без изменений. */
@@ -76,22 +78,28 @@ public record GarageTerminalSettings(UUID terminalId, String dimension, BlockPos
         List<GarageSpawnPoint> next = new ArrayList<>(spawnPoints);
         next.remove(index);
         return new GarageTerminalSettings(terminalId, dimension, terminalPos, terminalYaw,
-                next, storagePos, storageRadius);
+                next, storagePos, storageRadius, garageId);
     }
 
     public GarageTerminalSettings withClearedSpawns() {
         return new GarageTerminalSettings(terminalId, dimension, terminalPos, terminalYaw,
-                List.of(), storagePos, storageRadius);
+                List.of(), storagePos, storageRadius, garageId);
     }
 
     public GarageTerminalSettings withStorage(BlockPos pos) {
         return new GarageTerminalSettings(terminalId, dimension, terminalPos, terminalYaw,
-                spawnPoints, pos.immutable(), storageRadius);
+                spawnPoints, pos.immutable(), storageRadius, garageId);
     }
 
     public GarageTerminalSettings withStorageRadius(int radius) {
         return new GarageTerminalSettings(terminalId, dimension, terminalPos, terminalYaw,
-                spawnPoints, storagePos, Math.max(1, radius));
+                spawnPoints, storagePos, Math.max(1, radius), garageId);
+    }
+
+    /** Привязывает терминал к именованному гаражу ("" — отвязать). */
+    public GarageTerminalSettings withGarageId(String garageId) {
+        return new GarageTerminalSettings(terminalId, dimension, terminalPos, terminalYaw,
+                spawnPoints, storagePos, storageRadius, garageId);
     }
 
     /** Точки спавна с подстановкой дефолтной (над терминалом), если список пуст. Минимум одна. */
@@ -132,6 +140,9 @@ public record GarageTerminalSettings(UUID terminalId, String dimension, BlockPos
             tag.putBoolean("HasStorage", true);
         }
         tag.putInt("StorageRadius", storageRadius);
+        if (!garageId.isEmpty()) {
+            tag.putString("GarageId", garageId);
+        }
         return tag;
     }
 
@@ -157,7 +168,7 @@ public record GarageTerminalSettings(UUID terminalId, String dimension, BlockPos
         BlockPos storagePos = tag.getBoolean("HasStorage") ? readPos(tag, "Storage", terminalPos) : null;
         int storageRadius = tag.contains("StorageRadius") ? tag.getInt("StorageRadius") : DEFAULT_STORAGE_RADIUS;
         return new GarageTerminalSettings(terminalId, dimension, terminalPos, terminalYaw,
-                spawnPoints, storagePos, Math.max(1, storageRadius));
+                spawnPoints, storagePos, Math.max(1, storageRadius), tag.getString("GarageId"));
     }
 
     private static void writePos(CompoundTag tag, String prefix, BlockPos pos) {

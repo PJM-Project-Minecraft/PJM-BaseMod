@@ -287,7 +287,7 @@
   "gui.pjmbasemod.fleet.cooldown": "§c载具生成冷却中：还剩 %s 秒。",
   "gui.pjmbasemod.fleet.limit_player": "§c你已有一辆活动载具。请先将其收回车库再取新载具。",
   "gui.pjmbasemod.fleet.limit_team": "§c队伍载具数量已达上限（%s/%s）。请等待空位释放。",
-  "gui.pjmbasemod.garage.assembly_busy": "§c该车库正在组装载具，请等待完成。",
+  "gui.pjmbasemod.garage.assembly_busy_detail": "§c正在组装：%s（由 %s 启动，剩余 %s）。请等待完成。",
   "gui.pjmbasemod.fleet.abandon_warning": "§c载具\"%s\"已被遗弃，将在 %s 秒后移除。进入载具即可取消。",
   "gui.pjmbasemod.role.target_missing": "未找到角色目标",
   "gui.pjmbasemod.role.target_too_far": "玩家距离太远，无法分配角色",
@@ -541,5 +541,14 @@
   "gui.pjmbasemod.missile.launch.subtitle": "%s → X %s, Z %s · %s 秒后抵达。",
   "gui.pjmbasemod.missile.warning.title": "警告：导弹来袭",
   "gui.pjmbasemod.missile.warning.subtitle": "你所在区域即将遭受导弹打击——请立即撤离！",
-  "subtitles.pjmbasemod.missile": "导弹正在接近"
+  "subtitles.pjmbasemod.missile": "导弹正在接近",
+  "gui.pjmbasemod.garage.faction_locked": "§c该车库属于阵营 %s。",
+  "gui.pjmbasemod.garage.no_warehouse": "§c阵营未绑定仓库——无法用点数组装。",
+  "gui.pjmbasemod.garage.no_supply": "§c阵营仓库补给点数不足（需要 %s）。",
+  "gui.pjmbasemod.garage.repair_started": "%s 已送修：约 %s。",
+  "gui.pjmbasemod.garage.repair_done": "§a维修完成：%s 已回到车库。",
+  "gui.pjmbasemod.garage.queue_title": "队列 %s/%s",
+  "gui.pjmbasemod.garage.queue_more": "还有 %s 项",
+  "gui.pjmbasemod.garage.repair_now": "%s 点",
+  "gui.pjmbasemod.garage.supply_cost": "%s 点"
 }

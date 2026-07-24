@@ -106,6 +106,9 @@ public final class Config {
     public static long    getItemSwitchDisplayTime()  { return data().hud.itemSwitchDisplayMs; }
     public static List<? extends String> getStartupCommands() { return data().commands.startup; }
     public static boolean isGarageEnabled() { return data().garage.enabled; }
+    public static int getGarageAssemblySlots() { return Math.max(1, Math.min(8, data().garage.assemblySlots)); }
+    public static int getGarageRepairSecondsPerFullHealth() { return Math.max(0, data().garage.repairSecondsPerFullHealth); }
+    public static int getGarageRepairInstantCostFull() { return Math.max(0, data().garage.repairInstantCostFull); }
     public static boolean isFleetEnabled()                 { return data().fleet.enabled; }
     public static int getFleetMaxActivePerTeam()           { return data().fleet.maxActivePerTeam; }
     public static int getFleetMaxActivePerPlayer()         { return data().fleet.maxActivePerPlayer; }
@@ -571,6 +574,12 @@ public final class Config {
 
     static final class Garage {
         boolean enabled = true;
+        /** Параллельных сборок на один тип гаража (1..8). */
+        int assemblySlots = 1;
+        /** Секунд ремонта за полное здоровье (0→100%); 0 — сданная техника чинится мгновенно. */
+        int repairSecondsPerFullHealth = 300;
+        /** Очков SUPPLY за мгновенный ремонт с 0 до 100%; 0 — кнопка «починить сейчас» отключена. */
+        int repairInstantCostFull = 30;
     }
 
     /**

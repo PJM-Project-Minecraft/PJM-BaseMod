@@ -82,4 +82,23 @@ public final class SbwRepairCompat {
     private static float raise(float current, float max, float percent) {
         return Math.min(current + percent * max, max);
     }
+
+    /** Доля здоровья корпуса 0..1 (для очереди ремонта гаража). */
+    public static float healthRatio(Entity entity) {
+        if (!(entity instanceof VehicleEntity vehicle)) return 1F;
+        float max = vehicle.getMaxHealth();
+        if (max <= 0F) return 1F;
+        return Math.max(0F, Math.min(1F, vehicle.getHealth() / max));
+    }
+
+    /** Полный ремонт корпуса и всех частей (перед сохранением NBT техники в гараж). */
+    public static void fullRepair(Entity entity) {
+        if (!(entity instanceof VehicleEntity vehicle)) return;
+        vehicle.heal(Math.max(0F, vehicle.getMaxHealth() - vehicle.getHealth()));
+        if (vehicle.hasTurret()) vehicle.setTurretHealth(vehicle.getTurretMaxHealth());
+        vehicle.setLeftWheelHealth(vehicle.getWheelMaxHealth());
+        vehicle.setRightWheelHealth(vehicle.getWheelMaxHealth());
+        vehicle.setMainEngineHealth(vehicle.getEngineMaxHealth());
+        vehicle.setSubEngineHealth(vehicle.getEngineMaxHealth());
+    }
 }

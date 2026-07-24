@@ -152,6 +152,16 @@ public final class GarageTerminalSavedData extends SavedData {
         return settings;
     }
 
+    /** Привязывает терминал к именованному гаражу ("" — отвязать). */
+    public GarageTerminalSettings setGarageId(UUID terminalId, ServerLevel level, BlockPos terminalPos,
+                                              float terminalYaw, String garageId) {
+        GarageTerminalSettings settings = remember(terminalId, level, terminalPos, terminalYaw)
+                .withGarageId(garageId);
+        terminals.put(terminalId, settings);
+        setDirty();
+        return settings;
+    }
+
     @Nullable
     public GarageTerminalSettings findStorage(ServerLevel level, Entity entity) {
         String dimension = level.dimension().location().toString();

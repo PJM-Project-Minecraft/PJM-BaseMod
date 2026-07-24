@@ -22,6 +22,7 @@ import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.common.garage.GarageSnapshot;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.CraftVehiclePacket;
+import ru.liko.pjmbasemod.common.network.packet.GarageInstantRepairPacket;
 import ru.liko.pjmbasemod.common.network.packet.RecycleVehiclePacket;
 import ru.liko.pjmbasemod.common.network.packet.SpawnVehiclePacket;
 import ru.liko.pjmbasemod.common.network.packet.StoreVehiclePacket;
@@ -148,6 +149,12 @@ public class GarageScreen extends PjmBaseScreen {
         return (int) Math.max(0L, def.pendingSeconds() - elapsed);
     }
 
+    /** Остаток записи очереди (сборка/ремонт), докрученный локально. */
+    private int remainingSeconds(GarageSnapshot.QueueEntry entry) {
+        long elapsed = (Util.getMillis() - snapshotAtMs) / 1000L;
+        return (int) Math.max(0L, entry.remainingSeconds() - elapsed);
+    }
+
     /** Длительность в компактном виде: "1ч 5м", "5м 30с", "45с". */
     private static String formatSeconds(int seconds) {
         if (seconds >= 3600) {
@@ -223,6 +230,25 @@ public class GarageScreen extends PjmBaseScreen {
 
     private Rect storeButtonRect() {
         return new Rect(guiLeft() + 5, guiTop() + GUI_HEIGHT - 30, SIDEBAR_WIDTH - 10, 24);
+    }
+
+    // ---- плашка очереди сборки/ремонта (сайдбар; ховер-превью рисуется поверх неё)
+
+    private static final int QUEUE_ENTRY_HEIGHT = 26;
+
+    private Rect queueRect() {
+        int y = guiTop() + HEADER_HEIGHT + 76;
+        return new Rect(guiLeft() + 8, y, SIDEBAR_WIDTH - 16, guiTop() + GUI_HEIGHT - 38 - y);
+    }
+
+    private int queueVisibleEntries() {
+        return Math.max(1, (queueRect().h() - 14) / QUEUE_ENTRY_HEIGHT);
+    }
+
+    /** Кнопка «починить за N оч.» на строке ремонта (entryY — верх записи). */
+    private Rect queueRepairButtonRect(int entryY) {
+        Rect q = queueRect();
+        return new Rect(q.x() + q.w() - 42, entryY + 13, 40, 11);
     }
 
     private int rowActionY(int rowY) {
@@ -328,6 +354,11 @@ public class GarageScreen extends PjmBaseScreen {
             return true;
         }
 
+        // Кнопки мгновенного ремонта в плашке очереди
+        if (handleQueueClick(mouseX, mouseY)) {
+            return true;
+        }
+
         // Кнопка Store (Спрятать в гараж)
         if (tab == 1 && storeButtonRect().contains(mouseX, mouseY)) {
             PjmUiSounds.playClick();
@@ -398,8 +429,12 @@ public class GarageScreen extends PjmBaseScreen {
             return;
         }
 
-        // Заголовок
+        // Заголовок (+ метка именованного гаража)
         graphics.drawString(font, getTitle(), left + 8, top + 7, PjmGuiUtils.TEXT_PRIMARY, false);
+        if (!snapshot.garageLabel().isEmpty()) {
+            graphics.drawString(font, "· " + snapshot.garageLabel(),
+                    left + 8 + font.width(getTitle().getString()) + 6, top + 7, PjmGuiUtils.ACCENT, false);
+        }
 
         // Кнопка закрытия [✕]
         boolean hoverClose = closeRect().contains(mouseX, mouseY);
@@ -421,6 +456,7 @@ public class GarageScreen extends PjmBaseScreen {
             graphics.drawCenteredString(font, storeTextComp.getString(), r.x() + r.w() / 2, r.y() + 8, canStore ? PjmGuiUtils.TEXT_PRIMARY : PjmGuiUtils.TEXT_MUTED);
         }
 
+        drawQueuePanel(graphics, mouseX, mouseY);
         drawSidebarPreview(graphics, hoveredPreview(mouseX, mouseY), left, top, partialTick);
 
         // Контент
@@ -473,6 +509,71 @@ public class GarageScreen extends PjmBaseScreen {
             graphics.fill(scrollX, thumbY, scrollX + 3, thumbY + thumbHeight, PjmGuiUtils.ACCENT_DIM);
         }
 
+    }
+
+    /** Плашка очереди сборки/ремонта гаража — видна на обеих вкладках. */
+    private void drawQueuePanel(GuiGraphics graphics, int mouseX, int mouseY) {
+        var queue = snapshot.queue();
+        if (queue.isEmpty()) return;
+
+        Rect q = queueRect();
+        graphics.fill(q.x(), q.y(), q.x() + q.w(), q.y() + q.h(), PjmGuiUtils.SCREEN_BG);
+        PjmGuiUtils.drawBorder(graphics, q.x(), q.y(), q.w(), q.h(), PjmGuiUtils.SCREEN_BORDER);
+
+        int crafts = 0;
+        for (GarageSnapshot.QueueEntry entry : queue) {
+            if (!entry.repair()) crafts++;
+        }
+        graphics.drawString(font, Component.translatable("gui.pjmbasemod.garage.queue_title",
+                crafts, snapshot.assemblySlots()).getString(), q.x() + 4, q.y() + 3, PjmGuiUtils.ACCENT, false);
+
+        int visible = queueVisibleEntries();
+        int y = q.y() + 14;
+        for (int i = 0; i < queue.size() && i < visible; i++) {
+            GarageSnapshot.QueueEntry entry = queue.get(i);
+            boolean repair = entry.repair();
+            String name = ellipsize(entry.displayName(), q.w() - 8);
+            graphics.drawString(font, name, q.x() + 4, y + 2,
+                    repair ? 0xFF6FD3D8 : PjmGuiUtils.TEXT_PRIMARY, false);
+
+            String info = entry.requesterName() + " · " + formatSeconds(remainingSeconds(entry));
+            int infoWidth = repair && entry.instantCost() > 0 ? q.w() - 50 : q.w() - 8;
+            graphics.drawString(font, ellipsize(info, infoWidth), q.x() + 4, y + 13, PjmGuiUtils.TEXT_DIM, false);
+
+            if (repair && entry.instantCost() > 0 && snapshot.canCraft()) {
+                Rect btn = queueRepairButtonRect(y);
+                boolean hovered = btn.contains(mouseX, mouseY);
+                graphics.fill(btn.x(), btn.y(), btn.x() + btn.w(), btn.y() + btn.h(),
+                        hovered ? PjmGuiUtils.BTN_AMBER_HOVER : PjmGuiUtils.BTN_AMBER);
+                graphics.drawCenteredString(font, Component.translatable(
+                                "gui.pjmbasemod.garage.repair_now", entry.instantCost()).getString(),
+                        btn.x() + btn.w() / 2, btn.y() + 2, PjmGuiUtils.TEXT_PRIMARY);
+            }
+            y += QUEUE_ENTRY_HEIGHT;
+        }
+        if (queue.size() > visible) {
+            graphics.drawString(font, Component.translatable("gui.pjmbasemod.garage.queue_more",
+                    queue.size() - visible).getString(), q.x() + 4, y + 1, PjmGuiUtils.TEXT_MUTED, false);
+        }
+    }
+
+    /** Клик по кнопке мгновенного ремонта в плашке очереди. */
+    private boolean handleQueueClick(double mouseX, double mouseY) {
+        var queue = snapshot.queue();
+        if (queue.isEmpty() || !snapshot.canCraft()) return false;
+        int visible = queueVisibleEntries();
+        int y = queueRect().y() + 14;
+        for (int i = 0; i < queue.size() && i < visible; i++) {
+            GarageSnapshot.QueueEntry entry = queue.get(i);
+            if (entry.repair() && entry.instantCost() > 0
+                    && queueRepairButtonRect(y).contains(mouseX, mouseY)) {
+                PjmUiSounds.playClick();
+                PjmNetworking.sendToServer(new GarageInstantRepairPacket(entry.id()));
+                return true;
+            }
+            y += QUEUE_ENTRY_HEIGHT;
+        }
+        return false;
     }
 
     // ----------------------------------------------------- меню выбора точки спавна
@@ -695,9 +796,16 @@ public class GarageScreen extends PjmBaseScreen {
                 graphics.pose().popPose();
 
                 String countText = String.valueOf(c.count());
-                int countColor = def.affordable() ? PjmGuiUtils.TEXT_DIM : 0xFFFF5555;
+                int countColor = c.enough() ? PjmGuiUtils.TEXT_DIM : 0xFFFF5555;
                 graphics.drawString(font, countText, costX + 14, costY, countColor, true);
                 costX += 14 + font.width(countText) + 8;
+            }
+            // Цена в очках SUPPLY склада фракции.
+            if (def.supplyCost() > 0) {
+                String supplyText = Component.translatable("gui.pjmbasemod.garage.supply_cost",
+                        def.supplyCost()).getString();
+                graphics.drawString(font, supplyText, costX, costY,
+                        def.supplyEnough() ? PjmGuiUtils.TEXT_GOLD : 0xFFFF5555, true);
             }
         }
         

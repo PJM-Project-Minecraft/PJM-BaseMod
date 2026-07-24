@@ -287,7 +287,7 @@
   "gui.pjmbasemod.fleet.cooldown": "§cПерезарядка спавну техніки: ще %s с.",
   "gui.pjmbasemod.fleet.limit_player": "§cУ вас уже є активна техніка. Здайте її в гараж, перш ніж брати нову.",
   "gui.pjmbasemod.fleet.limit_team": "§cЛіміт техніки команди вичерпано (%s/%s). Зачекайте, поки звільниться слот.",
-  "gui.pjmbasemod.garage.assembly_busy": "§cУ цьому гаражі вже триває збірка. Зачекайте на її завершення.",
+  "gui.pjmbasemod.garage.assembly_busy_detail": "§cУже триває збірка: %s (запустив %s, залишилось %s). Зачекайте на її завершення.",
   "gui.pjmbasemod.fleet.abandon_warning": "§cТехніка «%s» покинута і буде видалена через %s с. Сядьте в неї, щоб скасувати.",
   "gui.pjmbasemod.role.target_missing": "Гравця для призначення ролі не знайдено",
   "gui.pjmbasemod.role.target_too_far": "Гравець занадто далеко для призначення ролі",
@@ -541,5 +541,14 @@
   "gui.pjmbasemod.missile.launch.subtitle": "%s → X %s, Z %s · підліт %s с.",
   "gui.pjmbasemod.missile.warning.title": "УВАГА: РАКЕТА",
   "gui.pjmbasemod.missile.warning.subtitle": "У вашому районі очікується ракетний удар — негайно евакуюйтеся!",
-  "subtitles.pjmbasemod.missile": "Наближається ракета"
+  "subtitles.pjmbasemod.missile": "Наближається ракета",
+  "gui.pjmbasemod.garage.faction_locked": "§cЦей гараж належить фракції %s.",
+  "gui.pjmbasemod.garage.no_warehouse": "§cУ фракції не прив'язано склад — збірка за очки недоступна.",
+  "gui.pjmbasemod.garage.no_supply": "§cНа складі фракції бракує очок постачання (потрібно %s).",
+  "gui.pjmbasemod.garage.repair_started": "Техніку %s відправлено в ремонт: ~%s.",
+  "gui.pjmbasemod.garage.repair_done": "§aРемонт завершено: %s знову в гаражі.",
+  "gui.pjmbasemod.garage.queue_title": "Черга %s/%s",
+  "gui.pjmbasemod.garage.queue_more": "+%s ще",
+  "gui.pjmbasemod.garage.repair_now": "%s оч.",
+  "gui.pjmbasemod.garage.supply_cost": "%s оч."
 }
