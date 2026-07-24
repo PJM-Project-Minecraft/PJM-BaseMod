@@ -275,8 +275,10 @@ public class PjmVoiceChatPlugin implements VoicechatPlugin {
         List<ServerPlayer> result = new ArrayList<>();
         if (sender.getServer() == null) return result;
 
-        for (ServerPlayer player : sender.getServer().getPlayerList().getPlayers()) {
-            if (player.getUUID().equals(sender.getUUID())) continue;
+        // Вызывается из потока войсчата, пока серверный поток меняет список игроков:
+        // итерироваться по живому списку нельзя (CME), снимаем снапшот через toArray.
+        for (ServerPlayer player : sender.getServer().getPlayerList().getPlayers().toArray(new ServerPlayer[0])) {
+            if (player == null || player.getUUID().equals(sender.getUUID())) continue;
             String otherTeam = resolveConfiguredTeam(player);
             if (team.equalsIgnoreCase(otherTeam)) {
                 result.add(player);
