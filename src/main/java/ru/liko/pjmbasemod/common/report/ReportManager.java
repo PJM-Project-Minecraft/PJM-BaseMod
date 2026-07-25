@@ -6,6 +6,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.NotificationPacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenReportsPacket;
@@ -72,18 +74,22 @@ public final class ReportManager {
         // Обновить открытый экран игрока.
         PjmNetworking.sendToPlayer(reporter, new PlayerReportThreadPacket(toThread(report)));
 
-        // Уведомить онлайн-админов (в чат — только на новое обращение, чтобы не спамить).
-        if (isNew) {
-            Component catName = Component.translatable(category.langKey());
-            Component ping = Component.translatable("chat.pjmbasemod.report.new",
-                            report.id(), report.reporterName(), catName)
-                    .withStyle(s -> s.withColor(ChatFormatting.GOLD)
-                            .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/pjm reports"))
-                            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-                                    Component.translatable("chat.pjmbasemod.report.new.hover"))));
-            for (ServerPlayer admin : server.getPlayerList().getPlayers()) {
-                if (isAdmin(admin)) admin.sendSystemMessage(ping);
-            }
+        // Уведомить онлайн-админов: чат-пинг + плашка уведомления + звук (и на новое, и на ответ игрока).
+        Component catName = Component.translatable(category.langKey());
+        Component ping = Component.translatable(isNew ? "chat.pjmbasemod.report.new" : "chat.pjmbasemod.report.message",
+                        report.id(), report.reporterName(), isNew ? catName : Component.literal(text))
+                .withStyle(s -> s.withColor(ChatFormatting.GOLD)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/pjm reports"))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                Component.translatable("chat.pjmbasemod.report.new.hover"))));
+        Component notifyTitle = Component.translatable(isNew
+                ? "gui.pjmbasemod.report.admin.notify.new" : "gui.pjmbasemod.report.admin.notify.message", report.id());
+        Component notifySub = Component.literal(report.reporterName() + ": " + text);
+        for (ServerPlayer admin : server.getPlayerList().getPlayers()) {
+            if (!isAdmin(admin)) continue;
+            admin.sendSystemMessage(ping);
+            PjmNetworking.sendToPlayer(admin, new NotificationPacket(notifyTitle, notifySub, 0xFFB74D, 6000));
+            admin.playNotifySound(SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.MASTER, 0.7F, 1.3F);
         }
         resyncAdmins(server);
     }
@@ -135,9 +141,10 @@ public final class ReportManager {
                 if (reporter != null) {
                     PjmNetworking.sendToPlayer(reporter, new PlayerReportThreadPacket(toThread(updated)));
                     PjmNetworking.sendToPlayer(reporter, new NotificationPacket(
-                            Component.translatable("gui.pjmbasemod.report.reply.title"),
+                            Component.translatable("gui.pjmbasemod.report.reply.title", admin.getGameProfile().getName()),
                             Component.literal(msg),
                             0x4FC3F7, 6000));
+                    reporter.playNotifySound(SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.MASTER, 0.7F, 1.3F);
                 }
             }
             case "close" -> {

@@ -140,8 +140,10 @@ public class ReportScreen extends PjmBaseScreen {
             for (FormattedCharSequence l : wrapped) textW = Math.max(textW, widthOf(l));
             String time = PjmChatTime.clock(m.time());
             textW = Math.max(textW, this.font.width(time));
+            if (m.fromAdmin()) textW = Math.max(textW, this.font.width(m.senderName()));
             int bubbleW = Math.min(bubbleMaxW, textW + 10);
-            int bubbleH = wrapped.size() * 10 + 8 + 8;   // +строка времени
+            // +строка времени, у ответов админа ещё +строка с ником
+            int bubbleH = wrapped.size() * 10 + 8 + 8 + (m.fromAdmin() ? 10 : 0);
             int bx = m.fromAdmin() ? innerX : innerX + innerW - bubbleW;
             lines.add(new Line(m, bx, cy, bubbleW, bubbleH, wrapped));
             cy += bubbleH + 6;
@@ -176,6 +178,13 @@ public class ReportScreen extends PjmBaseScreen {
                 PjmGuiUtils.drawBorder(g, ln.x, clipTop, ln.w, clipBot - clipTop, PjmGuiUtils.SCREEN_BORDER);
             }
             int ty = by + 4;
+            if (admin) {
+                // Ник ответившего администратора над текстом ответа.
+                if (ty >= top - 8 && ty <= bottom) {
+                    g.drawString(this.font, ln.msg.senderName(), ln.x + 5, ty, PjmGuiUtils.ACCENT, false);
+                }
+                ty += 10;
+            }
             for (FormattedCharSequence l : ln.text) {
                 if (ty >= top - 8 && ty <= bottom) {
                     g.drawString(this.font, l, ln.x + 5, ty, PjmGuiUtils.TEXT_PRIMARY, false);
