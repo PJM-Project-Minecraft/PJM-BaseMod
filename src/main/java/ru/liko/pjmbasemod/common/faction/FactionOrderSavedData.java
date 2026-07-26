@@ -34,10 +34,13 @@ public final class FactionOrderSavedData extends SavedData {
             CompoundTag entry = list.getCompound(i);
             String team = Teams.normalize(entry.getString("team"));
             if (team.isBlank()) continue;
+            OrderType type = OrderType.byName(entry.getString("type"));
             String text = entry.getString("text");
-            if (text.isBlank()) continue;
+            if (type == OrderType.TEXT && text.isBlank()) continue;
             data.ordersByTeam.put(team, new OrderEntry(
+                    type,
                     text,
+                    entry.getString("target"),
                     entry.getString("author"),
                     entry.getLong("setAt"),
                     entry.getLong("expiresAt")));
@@ -51,7 +54,9 @@ public final class FactionOrderSavedData extends SavedData {
         for (Map.Entry<String, OrderEntry> entry : ordersByTeam.entrySet()) {
             CompoundTag t = new CompoundTag();
             t.putString("team", entry.getKey());
+            t.putString("type", entry.getValue().type().name());
             t.putString("text", entry.getValue().text());
+            t.putString("target", entry.getValue().targetPointId());
             t.putString("author", entry.getValue().author());
             t.putLong("setAt", entry.getValue().setAtGameTime());
             t.putLong("expiresAt", entry.getValue().expiresAtGameTime());
@@ -89,6 +94,11 @@ public final class FactionOrderSavedData extends SavedData {
         return Map.copyOf(ordersByTeam);
     }
 
-    public record OrderEntry(String text, String author, long setAtGameTime, long expiresAtGameTime) {
+    /**
+     * @param type          тип приказа; у боевых {@code text} пустой, а подпись собирается на клиенте
+     * @param targetPointId id точки захвата для боевых приказов ({@code ""} у текстового)
+     */
+    public record OrderEntry(OrderType type, String text, String targetPointId, String author,
+                             long setAtGameTime, long expiresAtGameTime) {
     }
 }

@@ -17,6 +17,9 @@ import ru.liko.pjmbasemod.common.network.packet.ManageFactionDeputyPacket;
 import ru.liko.pjmbasemod.common.network.packet.ManageFactionInvitePacket;
 import ru.liko.pjmbasemod.common.network.packet.ManageFactionKickPacket;
 import ru.liko.pjmbasemod.common.network.packet.ManageFactionRolePacket;
+import ru.liko.pjmbasemod.common.faction.OrderType;
+import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
+import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
 import ru.liko.pjmbasemod.common.network.packet.SetFactionOrderPacket;
 
 import javax.annotation.Nullable;
@@ -45,7 +48,14 @@ public class FactionManagementScreen extends PjmBaseScreen {
     private float appear;
 
     private Tab activeTab;
+    private static final OrderType[] ORDER_TYPES = {OrderType.TEXT, OrderType.ATTACK, OrderType.DEFEND};
+    private static final int ORDER_POINT_ROWS = 6;
+
     private EditBox orderEditBox;
+    /** Выбранный тип приказа во вкладке «Приказ». */
+    private OrderType orderType = OrderType.TEXT;
+    /** id выбранной точки для боевого приказа. */
+    private String orderPointId = "";
     private EditBox searchBox;
     private EditBox inviteBox;
     private int roleScroll;
@@ -502,23 +512,64 @@ public class FactionManagementScreen extends PjmBaseScreen {
         }
         y += 22;
 
-        // Поле ввода
-        graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.order.title"), x, y, PjmGuiUtils.TEXT_LABEL, false);
-        y += 12;
-        int boxH = 22;
-        boolean isFocused = orderEditBox.isFocused();
-        graphics.fill(x, y, x + w, y + boxH, isFocused ? 0xBB151510 : PjmGuiUtils.SCREEN_ROW);
-        drawBorder(graphics, x, y, w, boxH, isFocused ? PjmGuiUtils.ACCENT_DIM : PjmGuiUtils.SCREEN_BORDER);
-
-        orderEditBox.setX(x + 6);
-        orderEditBox.setY(y + 3);
-        orderEditBox.setWidth(w - 12);
-        orderEditBox.render(graphics, mouseX, mouseY, 0);
-
-        if (!isFocused && orderEditBox.getValue().isEmpty()) {
-            graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.order.placeholder"), x + 6, y + 7, PjmGuiUtils.TEXT_MUTED, false);
+        // Переключатель типа приказа
+        int typeW = (w - 8) / 3;
+        for (int i = 0; i < ORDER_TYPES.length; i++) {
+            OrderType type = ORDER_TYPES[i];
+            int tx = x + i * (typeW + 4);
+            boolean selected = type == orderType;
+            boolean hovered = mouseX >= tx && mouseX <= tx + typeW && mouseY >= y && mouseY <= y + 20;
+            graphics.fill(tx, y, tx + typeW, y + 20,
+                    selected ? PjmGuiUtils.SCREEN_ROW_HOVER : (hovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW));
+            if (selected) drawBorder(graphics, tx, y, typeW, 20, PjmGuiUtils.ACCENT_DIM);
+            graphics.drawCenteredString(font, Component.translatable(type.translationKey()),
+                    tx + typeW / 2, y + 6, selected ? PjmGuiUtils.TEXT_PRIMARY : PjmGuiUtils.TEXT_MUTED);
         }
-        y += boxH + 8;
+        y += 26;
+
+        int boxH = 22;
+        if (orderType.isCombat()) {
+            // Список точек захвата — цель боевого приказа
+            graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.order.pick_point"),
+                    x, y, PjmGuiUtils.TEXT_LABEL, false);
+            y += 12;
+            List<CapturePoint> points = orderPoints();
+            if (points.isEmpty()) {
+                graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.order.no_points"),
+                        x, y, PjmGuiUtils.TEXT_MUTED, false);
+            }
+            int rowH = 18;
+            for (int i = 0; i < points.size() && i < ORDER_POINT_ROWS; i++) {
+                CapturePoint cp = points.get(i);
+                int ry = y + i * rowH;
+                boolean selected = cp.id().equals(orderPointId);
+                boolean hovered = mouseX >= x && mouseX <= x + w && mouseY >= ry && mouseY <= ry + rowH - 2;
+                graphics.fill(x, ry, x + w, ry + rowH - 2,
+                        selected || hovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW);
+                if (selected) drawBorder(graphics, x, ry, w, rowH - 2, PjmGuiUtils.ACCENT_DIM);
+                graphics.fill(x + 4, ry + 5, x + 10, ry + 11, 0xFF000000 | cp.ownerColor());
+                graphics.drawString(font, cp.displayName(), x + 16, ry + 4,
+                        selected ? PjmGuiUtils.TEXT_PRIMARY : PjmGuiUtils.TEXT_MUTED, false);
+            }
+            y += ORDER_POINT_ROWS * rowH + 8;
+        } else {
+            // Поле ввода
+            graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.order.title"), x, y, PjmGuiUtils.TEXT_LABEL, false);
+            y += 12;
+            boolean isFocused = orderEditBox.isFocused();
+            graphics.fill(x, y, x + w, y + boxH, isFocused ? 0xBB151510 : PjmGuiUtils.SCREEN_ROW);
+            drawBorder(graphics, x, y, w, boxH, isFocused ? PjmGuiUtils.ACCENT_DIM : PjmGuiUtils.SCREEN_BORDER);
+
+            orderEditBox.setX(x + 6);
+            orderEditBox.setY(y + 3);
+            orderEditBox.setWidth(w - 12);
+            orderEditBox.render(graphics, mouseX, mouseY, 0);
+
+            if (!isFocused && orderEditBox.getValue().isEmpty()) {
+                graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.order.placeholder"), x + 6, y + 7, PjmGuiUtils.TEXT_MUTED, false);
+            }
+            y += boxH + 8;
+        }
 
         // TTL-переключатель
         int ttlW = w / 2 - 4;
@@ -758,15 +809,42 @@ public class FactionManagementScreen extends PjmBaseScreen {
         int y = contentTop(top);
         // высота блока «текущий приказ»
         y += 12 + (snapshot.orderText().isBlank() ? 11 : 22) + 22;
-        // заголовок поля
-        y += 12;
-        int boxH = 22;
-        // Поле ввода обрабатывается самим EditBox через super.mouseClicked
-        if (mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + boxH) {
-            return super.mouseClickedScaled(mouseX, mouseY, button);
+        // переключатель типа приказа
+        int typeW = (w - 8) / 3;
+        if (mouseY >= y && mouseY <= y + 20) {
+            for (int i = 0; i < ORDER_TYPES.length; i++) {
+                int tx = x + i * (typeW + 4);
+                if (mouseX >= tx && mouseX <= tx + typeW) {
+                    orderType = ORDER_TYPES[i];
+                    PjmUiSounds.playClick();
+                    return true;
+                }
+            }
         }
-        
-        y += boxH + 8;
+        y += 26;
+
+        int boxH = 22;
+        if (orderType.isCombat()) {
+            y += 12;
+            List<CapturePoint> points = orderPoints();
+            int rowH = 18;
+            for (int i = 0; i < points.size() && i < ORDER_POINT_ROWS; i++) {
+                int ry = y + i * rowH;
+                if (mouseX >= x && mouseX <= x + w && mouseY >= ry && mouseY <= ry + rowH - 2) {
+                    orderPointId = points.get(i).id();
+                    PjmUiSounds.playClick();
+                    return true;
+                }
+            }
+            y += ORDER_POINT_ROWS * rowH + 8;
+        } else {
+            y += 12;
+            // Поле ввода обрабатывается самим EditBox через super.mouseClicked
+            if (mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + boxH) {
+                return super.mouseClickedScaled(mouseX, mouseY, button);
+            }
+            y += boxH + 8;
+        }
 
         int ttlW = w / 2 - 4;
         if (mouseX >= x && mouseX <= x + ttlW && mouseY >= y && mouseY <= y + 22) {
@@ -783,7 +861,7 @@ public class FactionManagementScreen extends PjmBaseScreen {
         y += 30;
         if (mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + 22) {
             PjmUiSounds.playPress();
-            PjmNetworking.sendToServer(new SetFactionOrderPacket("", 0));
+            PjmNetworking.sendToServer(SetFactionOrderPacket.text("", 0));
             return true;
         }
         return true;
@@ -831,11 +909,29 @@ public class FactionManagementScreen extends PjmBaseScreen {
     }
 
     private void sendOrder() {
+        if (orderType.isCombat()) {
+            if (orderPointId.isBlank()) return;
+            PjmUiSounds.playPress();
+            PjmNetworking.sendToServer(
+                    SetFactionOrderPacket.combat(orderType, orderPointId, TTL_PRESETS[ttlIndex]));
+            return;
+        }
         if (orderEditBox == null || orderEditBox.getValue().isBlank()) return;
         PjmUiSounds.playPress();
-        PjmNetworking.sendToServer(new SetFactionOrderPacket(orderEditBox.getValue().trim(), TTL_PRESETS[ttlIndex]));
+        PjmNetworking.sendToServer(SetFactionOrderPacket.text(orderEditBox.getValue().trim(), TTL_PRESETS[ttlIndex]));
         orderEditBox.setValue("");
         orderEditBox.setFocused(false);
+    }
+
+    /** Точки захвата текущего измерения — кандидаты в цель боевого приказа. */
+    private List<CapturePoint> orderPoints() {
+        if (minecraft == null || minecraft.level == null) return List.of();
+        String dim = minecraft.level.dimension().location().toString();
+        List<CapturePoint> out = new ArrayList<>();
+        for (CapturePoint cp : ClientCapturePointState.points()) {
+            if (cp.dimension().equals(dim) && cp.vertices().size() >= 3) out.add(cp);
+        }
+        return out;
     }
 
     @Override

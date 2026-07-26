@@ -614,5 +614,12 @@
   "command.pjmbasemod.squad.list_header": "Faction squads:",
   "command.pjmbasemod.squad.list_empty": "No squads yet",
   "command.pjmbasemod.squad.cleared": "All squads removed",
-  "command.pjmbasemod.squad.cleared_team": "Squads of faction %s removed"
+  "command.pjmbasemod.squad.cleared_team": "Squads of faction %s removed",
+  "gui.pjmbasemod.faction.order.type.text": "Text",
+  "gui.pjmbasemod.faction.order.type.attack": "Capture",
+  "gui.pjmbasemod.faction.order.type.defend": "Defend",
+  "gui.pjmbasemod.faction.order.pick_point": "Target — capture point",
+  "gui.pjmbasemod.faction.order.no_points": "No capture points in this dimension",
+  "gui.pjmbasemod.faction.order.point_missing": "Capture point not found",
+  "gui.pjmbasemod.faction.order.complete_title": "ORDER COMPLETED"
 }

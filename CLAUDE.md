@@ -40,7 +40,7 @@
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 60) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 61) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
 - **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`, `WarehouseManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
@@ -64,9 +64,9 @@
 `FactionCommanderService`, `FactionCommanderSavedData` — роль командира.
 `FactionJoinActions` — действия при вступлении в фракцию.
 `FactionPermissions`, `FactionManagementSnapshot` — права и синхронизация.
-`FactionDeputySavedData` + enum `DeputyPermission` (ASSIGN_ROLES/SET_ORDER/OPEN_GUI/INVITE) — заместители фракции (teamId → playerId → битмаска), лимит `faction.maxDeputies`.
+`FactionDeputySavedData` + enum `DeputyPermission` (ASSIGN_ROLES/SET_ORDER/OPEN_GUI/INVITE/KICK/LAUNCH_MISSILE) — заместители фракции (teamId → playerId → битмаска), лимит `faction.maxDeputies`.
 `FactionInviteSavedData` — приглашения в закрытые фракции (`teams.inviteOnly` в конфиге): teamId → (ник → срок, TTL `faction.inviteTtlMinutes`). Выдаёт командир/зам с правом INVITE/админ — вкладка «Приглашения» в GUI управления или `/pjm faction invite|uninvite|invites` (OP может указать фракцию явно). Закрытая фракция на экране выбора рисуется с замком; серверная проверка — в `FactionMenuService.handleSelection`, приглашение одноразовое. Помимо приглашений — постоянный whitelist в конфиге (`teams.whitelist`: id фракции → список ников): вписанные игроки вступают без приглашения (переживает вайп кампании).
-`FactionOrderSavedData`, `FactionOrderManager` — приказ фракции (текст + TTL): разовое уведомление + постоянная HUD-плашка у всех членов команды. Клиент: `ClientFactionOrderState`, `FactionOrderHudOverlay`.
+`FactionOrderSavedData`, `FactionOrderManager` + enum `OrderType` (TEXT/ATTACK/DEFEND) — приказ фракции: свободный текст либо боевая задача по точке захвата. Разовое уведомление + постоянная HUD-плашка у всех членов команды; у боевого приказа цель подсвечивается на карте мира пульсирующей обводкой и пилюлей типа. Выдача — вкладка «Приказ» (переключатель типа + список точек) или ПКМ по точке на карте мира. Выполнение: ATTACK — точка перешла к команде (хук в `CapturePointManager`, приказ снимается сам), DEFEND — точка осталась своей к истечению TTL; XP (`faction.orderCompleteXp`) получают те, кто в зоне задачи (`faction.orderZoneRadius` вокруг bbox точки). Клиент: `ClientFactionOrderState`, `FactionOrderHudOverlay`.
 `FactionMenuService.Authority` — права зрителя. Конфиг-секция `faction` (maxDeputies, orderMaxLength, orderDefaultTtlMinutes, orderMaxTtlMinutes). Экран: вкладки Роль/Зам/Приказ, недоступные скрыты; список членов строится по scoreboard-команде и включает **оффлайн**-игроков (роль и зам выдаются им наравне с онлайн), сверху — поиск по нику — [`docs/FACTION_MANAGEMENT.md`](./docs/FACTION_MANAGEMENT.md).
 
 ### role

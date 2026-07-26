@@ -40,9 +40,9 @@ public final class FactionOrderHudOverlay {
                 .getString().toUpperCase(Locale.ROOT);
         int remaining = ClientFactionOrderState.remainingSeconds();
         String timeText = remaining < 0 ? "∞" : formatTime(remaining);
-        String body = ellipsize(font, order.text(), MAX_TEXT_W);
+        String body = ellipsize(font, order.label().getString(), MAX_TEXT_W);
 
-        int accent = 0xFF000000 | (order.color() & 0x00FFFFFF);
+        int accent = 0xFF000000 | (order.accentColor() & 0x00FFFFFF);
         int topRowW = font.width(label) + TOP_GAP + font.width(timeText);
         int contentW = Math.max(topRowW, font.width(body));
         int width = STRIPE_W + PAD_X + contentW + PAD_X;

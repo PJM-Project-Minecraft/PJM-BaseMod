@@ -614,5 +614,12 @@
   "command.pjmbasemod.squad.list_header": "Отряды фракции:",
   "command.pjmbasemod.squad.list_empty": "Отрядов пока нет",
   "command.pjmbasemod.squad.cleared": "Все отряды удалены",
-  "command.pjmbasemod.squad.cleared_team": "Отряды фракции %s удалены"
+  "command.pjmbasemod.squad.cleared_team": "Отряды фракции %s удалены",
+  "gui.pjmbasemod.faction.order.type.text": "Текст",
+  "gui.pjmbasemod.faction.order.type.attack": "Захватить",
+  "gui.pjmbasemod.faction.order.type.defend": "Защитить",
+  "gui.pjmbasemod.faction.order.pick_point": "Цель — точка захвата",
+  "gui.pjmbasemod.faction.order.no_points": "В этом измерении нет точек захвата",
+  "gui.pjmbasemod.faction.order.point_missing": "Точка захвата не найдена",
+  "gui.pjmbasemod.faction.order.complete_title": "ПРИКАЗ ВЫПОЛНЕН"
 }

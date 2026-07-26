@@ -378,6 +378,7 @@ public final class MapScreen extends Screen {
                         MapContextMenu.Entry.leaf("Техника противника", () -> placeMarker("vehicle", wb)),
                         MapContextMenu.Entry.leaf("Опасность", () -> placeMarker("danger", wb)))));
             }
+            addOrderEntries(items, wb);
             addMissileStrikeEntries(items, wb);
             if (editorOn()) items.addAll(CapturePointEditor.get().contextEntries(wb, dimStr()));
             if (isOp()) items.add(MapContextMenu.Entry.leaf("Телепорт сюда", () -> teleportTo(wb.getX(), wb.getZ())));
@@ -399,6 +400,35 @@ public final class MapScreen extends Screen {
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    /**
+     * Пункты «Приказ: Захватить/Защитить», если ПКМ пришёлся по точке захвата,
+     * а зритель — командир фракции или зам. Право повторно проверяет сервер.
+     */
+    private void addOrderEntries(List<MapContextMenu.Entry> items, BlockPos wb) {
+        var commander = ru.liko.pjmbasemod.client.faction.ClientFactionCommanderState.state();
+        if (!commander.active() && !commander.canManage()) return;
+        String dim = dimStr();
+        for (ru.liko.pjmbasemod.common.capturepoint.CapturePoint cp
+                : ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState.points()) {
+            if (!cp.dimension().equals(dim)) continue;
+            if (!ru.liko.pjmbasemod.common.capturepoint.CapturePoint.contains(
+                    cp.vertices(), wb.getX(), wb.getZ())) continue;
+            String id = cp.id();
+            items.add(MapContextMenu.Entry.sub("Приказ: " + cp.displayName(), List.of(
+                    MapContextMenu.Entry.leaf("Захватить", () -> sendOrder(
+                            ru.liko.pjmbasemod.common.faction.OrderType.ATTACK, id)),
+                    MapContextMenu.Entry.leaf("Защитить", () -> sendOrder(
+                            ru.liko.pjmbasemod.common.faction.OrderType.DEFEND, id)))));
+            return;
+        }
+    }
+
+    private void sendOrder(ru.liko.pjmbasemod.common.faction.OrderType type, String pointId) {
+        PjmNetworking.sendToServer(
+                ru.liko.pjmbasemod.common.network.packet.SetFactionOrderPacket.combat(
+                        type, pointId, ru.liko.pjmbasemod.Config.getFactionOrderDefaultTtlMinutes()));
     }
 
     @Override

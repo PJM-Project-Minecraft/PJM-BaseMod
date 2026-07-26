@@ -364,6 +364,7 @@ public final class CapturePointManager {
                     ru.liko.pjmbasemod.common.logging.LogCategory.CAPTURE,
                     String.format("точка «%s» захвачена командой %s (%s)", entry.displayName, entry.ownerTeamId, entry.dimension));
             RankService.rewardCapturePoint(server, entry.id, entry.dimension, entry.vertices, entry.ownerTeamId);
+            ru.liko.pjmbasemod.common.faction.FactionOrderManager.onPointCaptured(server, entry.id, entry.ownerTeamId);
         }
     }
 

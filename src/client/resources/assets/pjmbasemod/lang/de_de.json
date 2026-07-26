@@ -614,5 +614,12 @@
   "command.pjmbasemod.squad.list_header": "Trupps der Fraktion:",
   "command.pjmbasemod.squad.list_empty": "Noch keine Trupps",
   "command.pjmbasemod.squad.cleared": "Alle Trupps entfernt",
-  "command.pjmbasemod.squad.cleared_team": "Trupps der Fraktion %s entfernt"
+  "command.pjmbasemod.squad.cleared_team": "Trupps der Fraktion %s entfernt",
+  "gui.pjmbasemod.faction.order.type.text": "Text",
+  "gui.pjmbasemod.faction.order.type.attack": "Einnehmen",
+  "gui.pjmbasemod.faction.order.type.defend": "Verteidigen",
+  "gui.pjmbasemod.faction.order.pick_point": "Ziel — Eroberungspunkt",
+  "gui.pjmbasemod.faction.order.no_points": "Keine Eroberungspunkte in dieser Dimension",
+  "gui.pjmbasemod.faction.order.point_missing": "Eroberungspunkt nicht gefunden",
+  "gui.pjmbasemod.faction.order.complete_title": "BEFEHL ERFÜLLT"
 }

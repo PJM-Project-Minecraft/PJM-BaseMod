@@ -614,5 +614,12 @@
   "command.pjmbasemod.squad.list_header": "Загони фракції:",
   "command.pjmbasemod.squad.list_empty": "Загонів поки немає",
   "command.pjmbasemod.squad.cleared": "Усі загони видалено",
-  "command.pjmbasemod.squad.cleared_team": "Загони фракції %s видалено"
+  "command.pjmbasemod.squad.cleared_team": "Загони фракції %s видалено",
+  "gui.pjmbasemod.faction.order.type.text": "Текст",
+  "gui.pjmbasemod.faction.order.type.attack": "Захопити",
+  "gui.pjmbasemod.faction.order.type.defend": "Захистити",
+  "gui.pjmbasemod.faction.order.pick_point": "Ціль — точка захоплення",
+  "gui.pjmbasemod.faction.order.no_points": "У цьому вимірі немає точок захоплення",
+  "gui.pjmbasemod.faction.order.point_missing": "Точку захоплення не знайдено",
+  "gui.pjmbasemod.faction.order.complete_title": "НАКАЗ ВИКОНАНО"
 }

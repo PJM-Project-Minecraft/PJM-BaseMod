@@ -1,5 +1,6 @@
 package ru.liko.pjmbasemod.client.faction;
 
+import ru.liko.pjmbasemod.common.faction.OrderType;
 import ru.liko.pjmbasemod.common.network.packet.FactionOrderSyncPacket;
 
 import javax.annotation.Nullable;
@@ -16,7 +17,8 @@ public final class ClientFactionOrderState {
 
     public static void update(FactionOrderSyncPacket packet) {
         active = packet.active();
-        state = new State(packet.text(), packet.author(), packet.teamColor(), packet.secondsRemaining());
+        state = new State(packet.orderType(), packet.text(), packet.targetPointId(), packet.targetName(),
+                packet.author(), packet.teamColor(), packet.secondsRemaining());
         receivedAtMs = System.currentTimeMillis();
     }
 
@@ -42,9 +44,30 @@ public final class ClientFactionOrderState {
         return (int) Math.max(0, s.secondsRemaining() - elapsed);
     }
 
-    public record State(String text, String author, int color, int secondsRemaining) {
+    /** id целевой точки боевого приказа — по нему карта подсвечивает цель. */
+    @Nullable
+    public static String targetPointId() {
+        State s = current();
+        return s == null || !s.type().isCombat() || s.targetPointId().isBlank() ? null : s.targetPointId();
+    }
+
+    public record State(OrderType type, String text, String targetPointId, String targetName,
+                        String author, int color, int secondsRemaining) {
         public static State empty() {
-            return new State("", "", 0xFFFFFF, 0);
+            return new State(OrderType.TEXT, "", "", "", "", 0xFFFFFF, 0);
+        }
+
+        /** Цвет акцента: у боевых — по типу, у текстового — цвет команды. */
+        public int accentColor() {
+            int typeColor = type.accentColor();
+            return typeColor != 0 ? typeColor : color;
+        }
+
+        /** Строка для плашки: текст приказа либо «ЗАХВАТИТЬ: Северная точка». */
+        public net.minecraft.network.chat.Component label() {
+            if (!type.isCombat()) return net.minecraft.network.chat.Component.literal(text);
+            return net.minecraft.network.chat.Component.translatable(type.translationKey())
+                    .append(": ").append(net.minecraft.network.chat.Component.literal(targetName));
         }
     }
 }

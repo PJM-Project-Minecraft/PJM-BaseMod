@@ -124,7 +124,7 @@ public final class ServerPacketHandlers {
 
     public static void handleSetFactionOrder(SetFactionOrderPacket p, ServerPlayer player) {
         if (player == null) return;
-        FactionOrderManager.setOrder(player, p.text(), p.ttlMinutes());
+        FactionOrderManager.setOrder(player, p.orderType(), p.text(), p.targetPointId(), p.ttlMinutes());
     }
 
     public static void handleSquadAction(SquadActionPacket p,

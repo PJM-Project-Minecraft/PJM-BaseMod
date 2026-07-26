@@ -123,6 +123,8 @@ public final class Config {
     public static int getFactionOrderMaxTtlMinutes()     { return data().faction.orderMaxTtlMinutes; }
     public static int getFactionInviteTtlMinutes()       { return data().faction.inviteTtlMinutes; }
     public static int getRoleChangeCooldownMinutes()     { return data().faction.roleChangeCooldownMinutes; }
+    public static int getFactionOrderZoneRadius()        { return data().faction.orderZoneRadius; }
+    public static int getFactionOrderCompleteXp()        { return data().faction.orderCompleteXp; }
     public static boolean isSquadEnabled()               { return data().squad.enabled; }
     public static int getSquadMaxSize()                  { return data().squad.maxSize; }
     public static int getSquadMaxPerTeam()               { return data().squad.maxSquadsPerTeam; }
@@ -474,6 +476,8 @@ public final class Config {
             faction.orderDefaultTtlMinutes = clamp(faction.orderDefaultTtlMinutes, 0, faction.orderMaxTtlMinutes);
             faction.inviteTtlMinutes = clamp(faction.inviteTtlMinutes, 0, 43_200);
             faction.roleChangeCooldownMinutes = clamp(faction.roleChangeCooldownMinutes, 0, 43_200);
+            faction.orderZoneRadius = clamp(faction.orderZoneRadius, 0, 512);
+            faction.orderCompleteXp = clamp(faction.orderCompleteXp, 0, 100_000);
             if (squad == null) squad = new SquadCfg();
             squad.maxSize = clamp(squad.maxSize, 1, 64);
             squad.maxSquadsPerTeam = clamp(squad.maxSquadsPerTeam, 1,
@@ -617,6 +621,10 @@ public final class Config {
         int inviteTtlMinutes = 1440;
         /** Как часто игроку можно менять боевую роль, минуты; 0 = без ограничения. OP обходит. */
         int roleChangeCooldownMinutes = 120;
+        /** Блоков вокруг bounding box целевой точки: кто внутри — получает XP за выполнение. */
+        int orderZoneRadius = 32;
+        /** XP каждому исполнителю в зоне за выполнение боевого приказа; 0 = выключено. */
+        int orderCompleteXp = 100;
     }
 
     /**

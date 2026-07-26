@@ -614,5 +614,12 @@
   "command.pjmbasemod.squad.list_header": "阵营小队：",
   "command.pjmbasemod.squad.list_empty": "暂无小队",
   "command.pjmbasemod.squad.cleared": "已删除全部小队",
-  "command.pjmbasemod.squad.cleared_team": "已删除阵营 %s 的小队"
+  "command.pjmbasemod.squad.cleared_team": "已删除阵营 %s 的小队",
+  "gui.pjmbasemod.faction.order.type.text": "文本",
+  "gui.pjmbasemod.faction.order.type.attack": "占领",
+  "gui.pjmbasemod.faction.order.type.defend": "防守",
+  "gui.pjmbasemod.faction.order.pick_point": "目标——占领点",
+  "gui.pjmbasemod.faction.order.no_points": "该维度没有占领点",
+  "gui.pjmbasemod.faction.order.point_missing": "未找到占领点",
+  "gui.pjmbasemod.faction.order.complete_title": "命令已完成"
 }
