@@ -91,6 +91,7 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.campaign.CampaignManager.sendInitialSync(sp);
         FactionCommanderService.onPlayerLogin(sp);
         RoleService.onPlayerLogin(sp);
+        ru.liko.pjmbasemod.common.squad.SquadManager.onPlayerLogin(sp);
         FactionMenuService.onPlayerLogin(sp);
         FactionOrderManager.syncTo(sp);
         InventoryLimitService.sync(sp);

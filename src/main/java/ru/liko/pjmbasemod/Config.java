@@ -123,6 +123,10 @@ public final class Config {
     public static int getFactionOrderMaxTtlMinutes()     { return data().faction.orderMaxTtlMinutes; }
     public static int getFactionInviteTtlMinutes()       { return data().faction.inviteTtlMinutes; }
     public static int getRoleChangeCooldownMinutes()     { return data().faction.roleChangeCooldownMinutes; }
+    public static boolean isSquadEnabled()               { return data().squad.enabled; }
+    public static int getSquadMaxSize()                  { return data().squad.maxSize; }
+    public static int getSquadMaxPerTeam()               { return data().squad.maxSquadsPerTeam; }
+    public static int getSquadInviteTtlMinutes()         { return data().squad.inviteTtlMinutes; }
     public static boolean isAntiGriefEnabled()           { return data().antigrief.enabled; }
     public static boolean isAntiGriefExemptCreative()    { return data().antigrief.exemptCreative; }
     public static int getAntiGriefBypassPermissionLevel(){ return data().antigrief.bypassPermissionLevel; }
@@ -435,6 +439,7 @@ public final class Config {
         Garage garage = new Garage();
         Fleet fleet = new Fleet();
         Faction faction = new Faction();
+        SquadCfg squad = new SquadCfg();
         AntiGrief antigrief = new AntiGrief();
         Moderation moderation = new Moderation();
         Web web = new Web();
@@ -469,6 +474,11 @@ public final class Config {
             faction.orderDefaultTtlMinutes = clamp(faction.orderDefaultTtlMinutes, 0, faction.orderMaxTtlMinutes);
             faction.inviteTtlMinutes = clamp(faction.inviteTtlMinutes, 0, 43_200);
             faction.roleChangeCooldownMinutes = clamp(faction.roleChangeCooldownMinutes, 0, 43_200);
+            if (squad == null) squad = new SquadCfg();
+            squad.maxSize = clamp(squad.maxSize, 1, 64);
+            squad.maxSquadsPerTeam = clamp(squad.maxSquadsPerTeam, 1,
+                    ru.liko.pjmbasemod.common.squad.Squad.CALLSIGNS.length);
+            squad.inviteTtlMinutes = clamp(squad.inviteTtlMinutes, 0, 43_200);
             if (antigrief == null) antigrief = new AntiGrief();
             antigrief.bypassPermissionLevel = clamp(antigrief.bypassPermissionLevel, 0, 4);
             if (antigrief.allowedBreakBlocks == null) antigrief.allowedBreakBlocks = new ArrayList<>();
@@ -607,6 +617,18 @@ public final class Config {
         int inviteTtlMinutes = 1440;
         /** Как часто игроку можно менять боевую роль, минуты; 0 = без ограничения. OP обходит. */
         int roleChangeCooldownMinutes = 120;
+    }
+
+    /**
+     * Сквады: отряды внутри фракции. {@code enabled=false} убирает пункты из радиального меню,
+     * а командный канал рации остаётся только у командира и замов.
+     */
+    static final class SquadCfg {
+        boolean enabled = true;
+        int maxSize = 9;
+        int maxSquadsPerTeam = 8;
+        /** Срок жизни приглашения в закрытый сквад, минуты; 0 = бессрочно. */
+        int inviteTtlMinutes = 10;
     }
 
     /**

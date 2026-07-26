@@ -153,6 +153,7 @@ public final class FactionMenuService {
         ensureScoreboardTeam(server, team);
         ru.liko.pjmbasemod.common.mapmarker.MapMarkerManager.removeByOwner(server, player.getScoreboardName());
         server.getScoreboard().addPlayerToTeam(player.getScoreboardName(), server.getScoreboard().getPlayerTeam(team));
+        ru.liko.pjmbasemod.common.squad.SquadManager.onTeamChanged(player);
 
         RoleService.AssignmentResult roleResult = RoleService.assignRole(null, player, role, false);
         if (!roleResult.success()) {
@@ -489,6 +490,7 @@ public final class FactionMenuService {
         ru.liko.pjmbasemod.common.mapmarker.MapMarkerManager.removeByOwner(server, targetName);
         RoleSavedData.get(server).clearRole(targetId);
         FactionDeputySavedData.get(server).removeDeputy(team, targetId);
+        ru.liko.pjmbasemod.common.squad.SquadManager.removeFromSquad(server, targetId);
         FactionSelectionSavedData.get(server).clear(targetId);
         FactionInviteSavedData.get(server).revoke(team, targetName);
 
@@ -632,6 +634,7 @@ public final class FactionMenuService {
         ru.liko.pjmbasemod.common.mapmarker.MapMarkerManager.removeByOwner(server, name);
         ensureScoreboardTeam(server, team);
         scoreboard.addPlayerToTeam(name, scoreboard.getPlayerTeam(team));
+        ru.liko.pjmbasemod.common.squad.SquadManager.onTeamChanged(player);
         invites.consume(team, name);
 
         if (roleCarried) {

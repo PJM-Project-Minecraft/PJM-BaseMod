@@ -27,6 +27,8 @@ import ru.liko.pjmbasemod.common.network.packet.ManageFactionInvitePacket;
 import ru.liko.pjmbasemod.common.network.packet.ManageFactionKickPacket;
 import ru.liko.pjmbasemod.common.network.packet.ManageFactionRolePacket;
 import ru.liko.pjmbasemod.common.network.packet.RadioSwitchPacket;
+import ru.liko.pjmbasemod.common.network.packet.SquadActionPacket;
+import ru.liko.pjmbasemod.common.squad.SquadManager;
 import ru.liko.pjmbasemod.common.network.packet.RequestFactionManagementPacket;
 import ru.liko.pjmbasemod.common.network.packet.SelectRolePacket;
 import ru.liko.pjmbasemod.common.network.packet.SelectCustomizationPacket;
@@ -125,14 +127,32 @@ public final class ServerPacketHandlers {
         FactionOrderManager.setOrder(player, p.text(), p.ttlMinutes());
     }
 
+    public static void handleSquadAction(SquadActionPacket p,
+            ServerPlayer player) {
+        if (player == null) return;
+        switch (p.action()) {
+            case CREATE   -> SquadManager.create(player);
+            case JOIN     -> SquadManager.join(player, p.squadId());
+            case LEAVE    -> SquadManager.leave(player);
+            case DISBAND  -> SquadManager.disband(player);
+            case INVITE   -> SquadManager.invite(player, p.targetOrNull());
+            case KICK     -> SquadManager.kick(player, p.targetOrNull());
+            case SET_OPEN -> SquadManager.setOpen(player, p.flag());
+            case TRANSFER -> SquadManager.transferLeader(player, p.targetOrNull());
+        }
+    }
+
     public static void handleRadioSwitch(RadioSwitchPacket p, ServerPlayer player) {
         if (player == null) return;
         if (p.isPressed()) {
-            if (!VoicechatBridge.canUseTeamRadio(player)) {
-                player.displayClientMessage(Component.translatable("gui.pjmbasemod.radio.error.no_team"), true);
+            if (!VoicechatBridge.canUseRadio(player, p.channel())) {
+                player.displayClientMessage(Component.translatable(
+                        p.channel() == ru.liko.pjmbasemod.common.voice.RadioChannel.COMMAND
+                                ? "gui.pjmbasemod.radio.error.no_command"
+                                : "gui.pjmbasemod.radio.error.no_squad"), true);
                 return;
             }
-            VoicechatBridge.onPlayerStartRadio(player);
+            VoicechatBridge.onPlayerStartRadio(player, p.channel());
             return;
         }
         VoicechatBridge.onPlayerStopRadio(player);

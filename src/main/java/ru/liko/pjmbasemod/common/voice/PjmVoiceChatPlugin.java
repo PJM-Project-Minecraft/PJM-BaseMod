@@ -18,12 +18,12 @@ import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.audio.RadioAudioProcessor;
+import ru.liko.pjmbasemod.common.squad.SquadManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.RadioEventPacket;
 
 import javax.annotation.Nullable;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,7 +46,8 @@ public class PjmVoiceChatPlugin implements VoicechatPlugin {
 
     private final Map<UUID, OpusDecoder> opusDecoders = new ConcurrentHashMap<>();
     private final Map<UUID, OpusEncoder> opusEncoders = new ConcurrentHashMap<>();
-    private final Set<UUID> broadcastingPlayers = ConcurrentHashMap.newKeySet();
+    /** Кто сейчас вещает и в какой канал. */
+    private final Map<UUID, RadioChannel> broadcasting = new ConcurrentHashMap<>();
     /** Игроки с наложенным войс-мутом модерации — их микрофон глушится в onMicrophonePacket. */
     private final Set<UUID> mutedPlayers = ConcurrentHashMap.newKeySet();
     private final Map<UUID, RadioAudioProcessor> audioProcessors = new ConcurrentHashMap<>();
@@ -65,7 +66,7 @@ public class PjmVoiceChatPlugin implements VoicechatPlugin {
         if (playerId == null) return;
         if (muted) {
             mutedPlayers.add(playerId);
-            broadcastingPlayers.remove(playerId);
+            broadcasting.remove(playerId);
         } else {
             mutedPlayers.remove(playerId);
         }
@@ -123,15 +124,16 @@ public class PjmVoiceChatPlugin implements VoicechatPlugin {
             return;
         }
 
-        if (!broadcastingPlayers.contains(senderId)) return;
+        RadioChannel channel = broadcasting.get(senderId);
+        if (channel == null) return;
 
         String team = resolveConfiguredTeam(sender);
         if (team == null) {
-            broadcastingPlayers.remove(senderId);
+            broadcasting.remove(senderId);
             return;
         }
 
-        List<ServerPlayer> teammates = getTeammates(sender, team);
+        List<ServerPlayer> teammates = SquadManager.listeners(sender, channel);
         if (teammates.isEmpty()) {
             event.cancel();
             return;
@@ -194,32 +196,33 @@ public class PjmVoiceChatPlugin implements VoicechatPlugin {
 
     private void onPlayerDisconnected(PlayerDisconnectedEvent event) {
         UUID uuid = event.getPlayerUuid();
-        broadcastingPlayers.remove(uuid);
+        broadcasting.remove(uuid);
         releaseCodecs(uuid);
         RadioAudioProcessor proc = audioProcessors.remove(uuid);
         if (proc != null) proc.reset();
     }
 
-    public void onPlayerStartRadio(ServerPlayer player) {
-        if (!canUseTeamRadio(player)) return;
+    public void onPlayerStartRadio(ServerPlayer player, RadioChannel channel) {
+        if (!canUseRadio(player, channel)) return;
 
-        if (broadcastingPlayers.add(player.getUUID())) {
-            notifyTeammates(player, true);
+        if (broadcasting.put(player.getUUID(), channel) == null) {
+            notifyListeners(player, channel, true);
         }
     }
 
     public void onPlayerStopRadio(ServerPlayer player) {
         UUID uuid = player.getUUID();
-        if (broadcastingPlayers.remove(uuid)) {
+        RadioChannel channel = broadcasting.remove(uuid);
+        if (channel != null) {
             releaseCodecs(uuid);
             RadioAudioProcessor proc = audioProcessors.remove(uuid);
             if (proc != null) proc.reset();
-            notifyTeammates(player, false);
+            notifyListeners(player, channel, false);
         }
     }
 
     public void onServerStop() {
-        broadcastingPlayers.clear();
+        broadcasting.clear();
         audioProcessors.clear();
 
         opusDecoders.forEach((uuid, decoder) -> {
@@ -257,34 +260,22 @@ public class PjmVoiceChatPlugin implements VoicechatPlugin {
         }
     }
 
-    public boolean canUseTeamRadio(ServerPlayer player) {
-        return resolveConfiguredTeam(player) != null;
+    /**
+     * Право вещать в канал: сквад — надо быть в скваде, командный — быть лидером сквада,
+     * командиром или замом.
+     */
+    public boolean canUseRadio(ServerPlayer player, RadioChannel channel) {
+        if (resolveConfiguredTeam(player) == null) return false;
+        return channel == RadioChannel.COMMAND
+                ? SquadManager.canUseCommandChannel(player)
+                : SquadManager.squadOf(player) != null;
     }
 
-    private void notifyTeammates(ServerPlayer sender, boolean isStart) {
-        String team = resolveConfiguredTeam(sender);
-        if (team == null) return;
-
-        RadioEventPacket packet = new RadioEventPacket(sender.getUUID(), isStart);
-        for (ServerPlayer teammate : getTeammates(sender, team)) {
-            PjmNetworking.sendToPlayer(teammate, packet);
+    private void notifyListeners(ServerPlayer sender, RadioChannel channel, boolean isStart) {
+        RadioEventPacket packet = new RadioEventPacket(sender.getUUID(), isStart, channel);
+        for (ServerPlayer listener : SquadManager.listeners(sender, channel)) {
+            PjmNetworking.sendToPlayer(listener, packet);
         }
-    }
-
-    private List<ServerPlayer> getTeammates(ServerPlayer sender, String team) {
-        List<ServerPlayer> result = new ArrayList<>();
-        if (sender.getServer() == null) return result;
-
-        // Вызывается из потока войсчата, пока серверный поток меняет список игроков:
-        // итерироваться по живому списку нельзя (CME), снимаем снапшот через toArray.
-        for (ServerPlayer player : sender.getServer().getPlayerList().getPlayers().toArray(new ServerPlayer[0])) {
-            if (player == null || player.getUUID().equals(sender.getUUID())) continue;
-            String otherTeam = resolveConfiguredTeam(player);
-            if (team.equalsIgnoreCase(otherTeam)) {
-                result.add(player);
-            }
-        }
-        return result;
     }
 
     @Nullable

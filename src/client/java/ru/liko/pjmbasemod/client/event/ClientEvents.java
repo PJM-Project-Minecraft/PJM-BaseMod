@@ -80,6 +80,7 @@ public final class ClientEvents {
         ru.liko.pjmbasemod.client.campaign.ClientCampaignState.reset();
         ClientFactionCommanderState.reset();
         ClientRoleState.reset();
+        ru.liko.pjmbasemod.client.squad.ClientSquadState.reset();
         ru.liko.pjmbasemod.client.serverevent.ClientServerEventState.clear();
         ru.liko.pjmbasemod.client.serverevent.SignalHuntActionBarHud.reset();
         RadioManager.get().reset();

@@ -80,10 +80,15 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     @Override
     public void radioEvent(RadioEventPacket payload) {
         if (payload.isStart()) {
-            RadioManager.get().onTeammateStartRadio(payload.senderId());
+            RadioManager.get().onTeammateStartRadio(payload.senderId(), payload.channel());
         } else {
             RadioManager.get().onTeammateStopRadio(payload.senderId());
         }
+    }
+
+    @Override
+    public void squadSync(ru.liko.pjmbasemod.common.network.packet.SquadSyncPacket payload) {
+        ru.liko.pjmbasemod.client.squad.ClientSquadState.update(payload);
     }
 
     @Override

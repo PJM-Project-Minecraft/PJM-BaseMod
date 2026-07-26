@@ -8,6 +8,7 @@ import ru.liko.pjmbasemod.client.input.ModKeyBindings;
 import ru.liko.pjmbasemod.common.init.PjmSounds;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.RadioSwitchPacket;
+import ru.liko.pjmbasemod.common.voice.RadioChannel;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -27,6 +28,10 @@ public final class RadioManager {
     public static RadioManager get() { return INSTANCE; }
 
     private boolean transmitting;
+    @Nullable
+    private RadioChannel transmitChannel;
+    /** Канал последней активности — для подписи в HUD. */
+    private RadioChannel lastChannel = RadioChannel.SQUAD;
     private final Map<UUID, Long> activeTeammates = new ConcurrentHashMap<>();
 
     @Nullable
@@ -43,21 +48,31 @@ public final class RadioManager {
         return transmitting;
     }
 
-    public void startTransmit() {
+    /** Канал, по которому идёт последняя активность рации — для подписи в HUD. */
+    public RadioChannel activeChannel() {
+        return transmitting && transmitChannel != null ? transmitChannel : lastChannel;
+    }
+
+    public void startTransmit(RadioChannel channel) {
         if (transmitting) return;
         transmitting = true;
-        PjmNetworking.sendToServer(new RadioSwitchPacket(true));
+        transmitChannel = channel;
+        lastChannel = channel;
+        PjmNetworking.sendToServer(new RadioSwitchPacket(true, channel));
         playSound(true);
     }
 
     public void stopTransmit() {
         if (!transmitting) return;
+        RadioChannel channel = transmitChannel == null ? RadioChannel.SQUAD : transmitChannel;
         transmitting = false;
-        PjmNetworking.sendToServer(new RadioSwitchPacket(false));
+        transmitChannel = null;
+        PjmNetworking.sendToServer(new RadioSwitchPacket(false, channel));
         playSound(false);
     }
 
-    public void onTeammateStartRadio(UUID senderId) {
+    public void onTeammateStartRadio(UUID senderId, RadioChannel channel) {
+        lastChannel = channel;
         boolean isNew = !activeTeammates.containsKey(senderId);
         activeTeammates.put(senderId, System.currentTimeMillis());
         if (isNew) {
@@ -172,13 +187,26 @@ public final class RadioManager {
     }
 
     public void tick() {
-        boolean currentlyPressed = ModKeyBindings.COMMAND_RADIO.isDown();
-        VoiceChatBridge.tick(currentlyPressed);
+        // Рация «выключена» (громкость 0) — передача заблокирована, приём глушит сам SVC.
+        boolean muted = RadioVolume.isMuted();
+        RadioChannel pressed = null;
+        if (!muted) {
+            if (ModKeyBindings.COMMAND_RADIO.isDown()) {
+                pressed = RadioChannel.COMMAND;
+            } else if (ModKeyBindings.SQUAD_RADIO.isDown()) {
+                pressed = RadioChannel.SQUAD;
+            }
+        }
+        VoiceChatBridge.tick(pressed != null);
 
-        if (currentlyPressed && !transmitting) {
-            startTransmit();
-        } else if (!currentlyPressed && transmitting) {
+        if (pressed != null && !transmitting) {
+            startTransmit(pressed);
+        } else if (pressed == null && transmitting) {
             stopTransmit();
+        } else if (pressed != null && transmitChannel != pressed) {
+            // Игрок перешёл на другой канал, не отпустив клавишу — переоткрываем передачу.
+            stopTransmit();
+            startTransmit(pressed);
         }
 
         if (++svcCacheTick >= SVC_CACHE_INTERVAL) {
@@ -244,6 +272,8 @@ public final class RadioManager {
 
     public void reset() {
         transmitting = false;
+        transmitChannel = null;
+        lastChannel = RadioChannel.SQUAD;
         activeTeammates.clear();
         cachedLocalChat = false;
         cachedLocalSpeakerName = null;

@@ -13,7 +13,7 @@ public final class VoicechatBridge {
 
     private static final boolean PRESENT;
     private static final Method GET_INSTANCE;
-    private static final Method CAN_USE_TEAM_RADIO;
+    private static final Method CAN_USE_RADIO;
     private static final Method ON_PLAYER_START_RADIO;
     private static final Method ON_PLAYER_STOP_RADIO;
     private static final Method ON_SERVER_STOP;
@@ -23,7 +23,7 @@ public final class VoicechatBridge {
     static {
         boolean present = false;
         Method get = null;
-        Method canUseTeamRadio = null;
+        Method canUseRadio = null;
         Method startRadio = null;
         Method stopRadio = null;
         Method serverStop = null;
@@ -33,8 +33,8 @@ public final class VoicechatBridge {
             Class.forName("de.maxhenkel.voicechat.api.VoicechatPlugin");
             Class<?> pluginCls = Class.forName("ru.liko.pjmbasemod.common.voice.PjmVoiceChatPlugin");
             get = pluginCls.getMethod("get");
-            canUseTeamRadio = pluginCls.getMethod("canUseTeamRadio", ServerPlayer.class);
-            startRadio = pluginCls.getMethod("onPlayerStartRadio", ServerPlayer.class);
+            canUseRadio = pluginCls.getMethod("canUseRadio", ServerPlayer.class, RadioChannel.class);
+            startRadio = pluginCls.getMethod("onPlayerStartRadio", ServerPlayer.class, RadioChannel.class);
             stopRadio = pluginCls.getMethod("onPlayerStopRadio", ServerPlayer.class);
             serverStop = pluginCls.getMethod("onServerStop");
             setMuted = pluginCls.getMethod("setMuted", UUID.class, boolean.class);
@@ -46,7 +46,7 @@ public final class VoicechatBridge {
         }
         PRESENT = present;
         GET_INSTANCE = get;
-        CAN_USE_TEAM_RADIO = canUseTeamRadio;
+        CAN_USE_RADIO = canUseRadio;
         ON_PLAYER_START_RADIO = startRadio;
         ON_PLAYER_STOP_RADIO = stopRadio;
         ON_SERVER_STOP = serverStop;
@@ -60,24 +60,24 @@ public final class VoicechatBridge {
         return PRESENT;
     }
 
-    public static boolean canUseTeamRadio(ServerPlayer player) {
+    public static boolean canUseRadio(ServerPlayer player, RadioChannel channel) {
         if (!PRESENT || player == null) return false;
         try {
             Object plugin = GET_INSTANCE.invoke(null);
             if (plugin == null) return false;
-            return Boolean.TRUE.equals(CAN_USE_TEAM_RADIO.invoke(plugin, player));
+            return Boolean.TRUE.equals(CAN_USE_RADIO.invoke(plugin, player, channel));
         } catch (Throwable t) {
-            LOGGER.debug("VoicechatBridge.canUseTeamRadio failed: {}", t.getMessage());
+            LOGGER.debug("VoicechatBridge.canUseRadio failed: {}", t.getMessage());
             return false;
         }
     }
 
-    public static void onPlayerStartRadio(ServerPlayer player) {
+    public static void onPlayerStartRadio(ServerPlayer player, RadioChannel channel) {
         if (!PRESENT || player == null) return;
         try {
             Object plugin = GET_INSTANCE.invoke(null);
             if (plugin != null) {
-                ON_PLAYER_START_RADIO.invoke(plugin, player);
+                ON_PLAYER_START_RADIO.invoke(plugin, player, channel);
             }
         } catch (Throwable t) {
             LOGGER.warn("VoicechatBridge.onPlayerStartRadio failed", t);

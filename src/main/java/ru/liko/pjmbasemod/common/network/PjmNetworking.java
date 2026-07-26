@@ -16,7 +16,7 @@ import ru.liko.pjmbasemod.common.warehouse.WarehouseManager;
 
 public final class PjmNetworking {
 
-    public static final String VERSION = "58";
+    public static final String VERSION = "60";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -35,6 +35,7 @@ public final class PjmNetworking {
         r.playToServer(ChangeChatModePacket.TYPE,      ChangeChatModePacket.STREAM_CODEC,      (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleChangeChatMode(p, (ServerPlayer) ctx.player())));
         r.playToServer(SelectCustomizationPacket.TYPE, SelectCustomizationPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleSelectCustomization(p, (ServerPlayer) ctx.player())));
         r.playToServer(RadioSwitchPacket.TYPE,         RadioSwitchPacket.STREAM_CODEC,         (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleRadioSwitch(p, (ServerPlayer) ctx.player())));
+        r.playToServer(SquadActionPacket.TYPE,         SquadActionPacket.STREAM_CODEC,         (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleSquadAction(p, (ServerPlayer) ctx.player())));
         r.playToServer(CraftVehiclePacket.TYPE,        CraftVehiclePacket.STREAM_CODEC,        (p, ctx) -> ctx.enqueueWork(() -> GarageManager.handleCraft((ServerPlayer) ctx.player(), p.defId())));
         r.playToServer(SpawnVehiclePacket.TYPE,        SpawnVehiclePacket.STREAM_CODEC,        (p, ctx) -> ctx.enqueueWork(() -> GarageManager.handleSpawn((ServerPlayer) ctx.player(), p.instanceId())));
         r.playToServer(StoreVehiclePacket.TYPE,        StoreVehiclePacket.STREAM_CODEC,        (p, ctx) -> ctx.enqueueWork(() -> GarageManager.handleStore((ServerPlayer) ctx.player())));
@@ -69,6 +70,7 @@ public final class PjmNetworking {
         r.playToClient(SyncPjmDataPacket.TYPE,  SyncPjmDataPacket.STREAM_CODEC,  (p, ctx) -> ctx.enqueueWork(() -> CLIENT.syncPlayerData(p)));
         r.playToClient(NotificationPacket.TYPE, NotificationPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.notification(p)));
         r.playToClient(RadioEventPacket.TYPE,   RadioEventPacket.STREAM_CODEC,   (p, ctx) -> ctx.enqueueWork(() -> CLIENT.radioEvent(p)));
+        r.playToClient(SquadSyncPacket.TYPE,    SquadSyncPacket.STREAM_CODEC,    (p, ctx) -> ctx.enqueueWork(() -> CLIENT.squadSync(p)));
         r.playToClient(OpenGaragePacket.TYPE,   OpenGaragePacket.STREAM_CODEC,   (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openGarage(p)));
         r.playToClient(GarageSyncPacket.TYPE,   GarageSyncPacket.STREAM_CODEC,   (p, ctx) -> ctx.enqueueWork(() -> CLIENT.garageSync(p)));
         r.playToClient(StoreOptionsPacket.TYPE, StoreOptionsPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openStoreOptions(p)));

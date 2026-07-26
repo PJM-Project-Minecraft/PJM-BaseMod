@@ -66,8 +66,8 @@ public class VoiceChatOverlay {
 
             if (commandRadioAlpha > 0.05f) {
                 String radioLabel = radioSpeakerName == null || radioSpeakerName.isBlank()
-                        ? Component.translatable("overlay.pjmbasemod.voice.command_radio").getString()
-                        : Component.translatable("overlay.pjmbasemod.voice.command_radio").getString() + ": " + radioSpeakerName;
+                        ? Component.translatable(radio.activeChannel().translationKey()).getString()
+                        : Component.translatable(radio.activeChannel().translationKey()).getString() + ": " + radioSpeakerName;
                 renderChannel(g, xStart, currentY,
                         Component.literal(radioLabel),
                         COMMAND_RADIO_COLOR, commandRadioAlpha, deltaTracker);

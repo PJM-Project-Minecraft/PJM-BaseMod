@@ -51,6 +51,7 @@ public interface ClientPacketProxy {
     default void syncPlayerData(SyncPjmDataPacket payload) {}
     default void notification(NotificationPacket payload) {}
     default void radioEvent(RadioEventPacket payload) {}
+    default void squadSync(ru.liko.pjmbasemod.common.network.packet.SquadSyncPacket payload) {}
     default void openGarage(OpenGaragePacket payload) {}
     default void garageSync(GarageSyncPacket payload) {}
     default void openStoreOptions(StoreOptionsPacket payload) {}

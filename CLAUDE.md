@@ -36,11 +36,11 @@
 - `ru.liko.pjmbasemod.Pjmbasemod` (`@Mod`, MODID `pjmbasemod`) — регистрирует `DeferredRegister`-ы (`PjmItems`, `PjmEntities`, `PjmSounds` в `common/init/`), сетевые пакеты, config.
 - `client/ClientInit` (`@EventBusSubscriber Dist.CLIENT`) — ставит клиентский прокси, регистрирует рендеры сущностей, кейбайндинги.
 - `server/ServerInit` — серверная точка входа.
-- `Config.java` (корень пакета, не в `common/init/`) — NeoForge Config с секциями: `general`, `hud`, `teams` (TEAM_JOIN_COMMANDS), `garage`, `fleet`, `faction`, `antigrief`, `moderation`, `web`, `logging`, `baseZone`, `commands`, `events`, `capturePoints` (в т.ч. пассивный доход складов), `weapons` (лимит переноса: 1 основной + 1 вторичный ствол TACZ, вторичка задаётся `secondaryGunTypes`).
+- `Config.java` (корень пакета, не в `common/init/`) — NeoForge Config с секциями: `general`, `hud`, `teams` (TEAM_JOIN_COMMANDS), `garage`, `fleet`, `faction`, `squad`, `antigrief`, `moderation`, `web`, `logging`, `baseZone`, `commands`, `events`, `capturePoints` (в т.ч. пассивный доход складов), `weapons` (лимит переноса: 1 основной + 1 вторичный ствол TACZ, вторичка задаётся `secondaryGunTypes`).
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 58) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 60) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
 - **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`, `WarehouseManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
@@ -138,6 +138,17 @@ owner-команда). Враг в чужой зоне получает полн
 creative/spectator игнорируют защиту. Конфиг-секция `baseZone` (enabled,
 countdownSeconds). Команды `/pjm basezone`. Enforcement — серверный, в
 `PjmServerEvents.onPlayerTick`. Документация — [`docs/BASE_ZONE.md`](./docs/BASE_ZONE.md).
+
+### squad
+`Squad`, `SquadSavedData`, `SquadManager` — отряды внутри фракции: позывные из фиксированного
+пула (alpha…hotel), лидер, открытые/закрытые, приглашения с TTL. Персистентно, чистится вайпом
+кампании; смена фракции выкидывает из отряда. Управление — из радиалки (`Page.SQUAD`) и
+`/pjm squad`. Конфиг-секция `squad` (enabled, maxSize, maxSquadsPerTeam, inviteTtlMinutes).
+Рация разделена на два канала (`RadioChannel`): `SQUAD` (бинд `X`, слышит свой отряд) и
+`COMMAND` (бинд `Z`, лидеры отрядов + командир/замы). Слушателей считает
+`SquadManager.listeners`, вещание — `PjmVoiceChatPlugin`. Громкость канала — страница
+«Рация» в радиалке (`RadioVolume` → категория SVC `pjm_radio`). Пункт «Роли» в радиалке
+виден только тем, кто может назначать роли — [`docs/SQUADS.md`](./docs/SQUADS.md).
 
 ### radiospawn
 `RadioSpawnManager` — спавн на радейках (как Radio Backpack в Arma Reforger): живой сокомандник
@@ -255,6 +266,7 @@ Brigadier-дерево: `common/command/PjmCommands` (корень `/pjm`) + `Wa
 | [`docs/ROLES.md`](./docs/ROLES.md) | Система боевых ролей: назначение через radial menu, лимиты. |
 | [`docs/FACTION_COMMANDER.md`](./docs/FACTION_COMMANDER.md) | Роль командира фракции (`КМД`), отдельная от XP-званий. |
 | [`docs/FACTION_MANAGEMENT.md`](./docs/FACTION_MANAGEMENT.md) | Экран управления фракцией: командир/зам, права заместителей (`DeputyPermission`), приказ фракции с TTL, конфиг `faction`. |
+| [`docs/SQUADS.md`](./docs/SQUADS.md) | Отряды внутри фракции, приглашения, каналы рации (отряд/командный), страницы радиального меню. |
 | [`docs/GUI_SCREENS.md`](./docs/GUI_SCREENS.md) | Руководство по полноэкранным `Screen`-меню с масштабированием (`PjmBaseScreen`). |
 | [`docs/DEPENDENCIES.md`](./docs/DEPENDENCIES.md) | Зависимости фронтенда: что UI ожидает от мода, импорты по слоям. |
 | [`docs/WEBPANEL.md`](./docs/WEBPANEL.md) | Веб-панель: конфиг `web`, вход через `/pjm web login`, метрики, профайлер entity, API, reverse proxy. |
