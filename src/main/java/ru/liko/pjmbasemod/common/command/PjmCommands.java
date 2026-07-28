@@ -1589,8 +1589,7 @@ public final class PjmCommands {
             return 0;
         }
         for (Map.Entry<UUID, BrigSavedData.Sentence> entry : active.entrySet()) {
-            ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-            String name = player == null ? entry.getKey().toString() : player.getName().getString();
+            String name = FactionMenuService.resolveName(server, entry.getKey());
             long left = Math.max(0, (entry.getValue().releaseAtMs() - now) / 60_000L);
             source.sendSuccess(() -> Component.translatable(
                     "commands.pjmbasemod.brig.list_entry", name, left, entry.getValue().reason()), false);

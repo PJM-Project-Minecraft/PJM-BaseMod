@@ -381,9 +381,7 @@ public final class FactionMenuService {
                 BrigSavedData.Sentence sentence = entry.getValue();
                 if (!authority.teamId().equals(sentence.teamId())) continue;
                 int left = (int) Math.max(0, (sentence.releaseAtMs() - nowMs) / 1000L);
-                ServerPlayer jailedPlayer = actor.getServer().getPlayerList().getPlayer(entry.getKey());
-                String name = jailedPlayer == null
-                        ? entry.getKey().toString() : jailedPlayer.getName().getString();
+                String name = resolveName(actor.getServer(), entry.getKey());
                 jailed.add(new FactionManagementSnapshot.BrigEntry(
                         entry.getKey(), name, left, sentence.reason()));
             }
@@ -793,6 +791,24 @@ public final class FactionMenuService {
     private static UUID profileId(MinecraftServer server, String name) {
         GameProfileCache cache = server.getProfileCache();
         return cache == null ? null : cache.get(name).map(GameProfile::getId).orElse(null);
+    }
+
+    /**
+     * Ник по UUID — онлайн-игрок или запись в кэше профилей (тот же паттерн, что у
+     * {@link #profileId} и {@link #resolveTarget}, только имя ищется по UUID, а не наоборот).
+     * Используется везде, где список сидящих на гауптвахте показывает оффлайн-арестанта
+     * (GUI-снапшот и {@code /pjm brig list}) — иначе вместо ника был бы сырой UUID.
+     * Профиля нет вовсе — сырой UUID как последний резерв.
+     */
+    public static String resolveName(MinecraftServer server, UUID id) {
+        ServerPlayer online = server.getPlayerList().getPlayer(id);
+        if (online != null) return online.getName().getString();
+        GameProfileCache cache = server.getProfileCache();
+        if (cache != null) {
+            var profile = cache.get(id);
+            if (profile.isPresent()) return profile.get().getName();
+        }
+        return id.toString();
     }
 
     /** Цель действия управления: работает и для оффлайн-игрока — имя и команда берутся из scoreboard. */
