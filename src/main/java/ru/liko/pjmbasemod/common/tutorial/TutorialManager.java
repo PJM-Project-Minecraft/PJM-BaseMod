@@ -12,7 +12,9 @@ import ru.liko.pjmbasemod.common.capturepoint.CapturePointSavedData;
 import ru.liko.pjmbasemod.common.entity.QuartermasterEntity;
 import ru.liko.pjmbasemod.common.garage.GarageTerminalSavedData;
 import ru.liko.pjmbasemod.common.garage.GarageTerminalSettings;
+import ru.liko.pjmbasemod.common.init.PjmEntities;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
+import ru.liko.pjmbasemod.common.network.packet.QuartermasterSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.TutorialActionPacket;
 import ru.liko.pjmbasemod.common.network.packet.TutorialSyncPacket;
 import ru.liko.pjmbasemod.common.rank.RankService;
@@ -20,6 +22,8 @@ import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.voice.VoicechatBridge;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,6 +47,11 @@ public final class TutorialManager {
     private static long nextTickMs = 0L;
     /** Последний отправленный игроку синк — пакет уходит только при фактическом изменении. */
     private static final Map<UUID, TutorialSyncPacket> lastSync = new ConcurrentHashMap<>();
+
+    /** Как часто пересобирается список кладовщиков для карты. */
+    private static final long QUARTERMASTER_INTERVAL_MS = 5_000L;
+    private static long nextQuartermasterMs = 0L;
+    private static final Map<UUID, QuartermasterSyncPacket> lastQuartermasters = new ConcurrentHashMap<>();
 
     private TutorialManager() {}
 
@@ -137,7 +146,10 @@ public final class TutorialManager {
     }
 
     public static void onPlayerLogout(ServerPlayer player) {
-        if (player != null) lastSync.remove(player.getUUID());
+        if (player != null) {
+            lastSync.remove(player.getUUID());
+            lastQuartermasters.remove(player.getUUID());
+        }
     }
 
     // ── тик: автопропуск и пересчёт цели ──
@@ -166,6 +178,55 @@ public final class TutorialManager {
     private static boolean shouldAutoSkip(ServerPlayer player, TutorialStep step) {
         if (step == TutorialStep.RADIO) return !VoicechatBridge.isPresent();
         return step.geographic() && targetFor(player, step) == null;
+    }
+
+    // ── кладовщики на карте (постоянный слой, к обучению не привязан) ──
+
+    /**
+     * Рассылает игрокам позиции доступных им кладовщиков.
+     *
+     * <p>ponytail: обход видит только загруженные чанки — кладовщик в выгруженном тылу временно
+     * пропадёт с карты. Если всплывёт на практике: держать реестр позиций в
+     * {@code WarehouseSettingsSavedData}, обновляя его при спавне и смерти NPC.</p>
+     */
+    public static void tickQuartermasters(MinecraftServer server) {
+        if (server == null || !Config.isTutorialQuartermastersOnMap()) return;
+        long now = System.currentTimeMillis();
+        if (now < nextQuartermasterMs) return;
+        nextQuartermasterMs = now + QUARTERMASTER_INTERVAL_MS;
+
+        // Собираем всех живых кладовщиков по измерениям один раз, затем фильтруем на игрока.
+        List<QuartermasterRecord> found = new ArrayList<>();
+        for (ServerLevel level : server.getAllLevels()) {
+            String dim = level.dimension().location().toString();
+            for (QuartermasterEntity npc : level.getEntities(PjmEntities.QUARTERMASTER.get(), e -> e.isAlive())) {
+                found.add(new QuartermasterRecord(dim, npc.blockPosition(),
+                        npc.hasCustomName() ? npc.getName().getString() : "",
+                        npc.getTeamRestriction()));
+            }
+        }
+
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            String team = Teams.resolvePlayerTeamId(player);
+            List<QuartermasterSyncPacket.Entry> visible = new ArrayList<>();
+            for (QuartermasterRecord record : found) {
+                if (!record.visibleTo(team)) continue;
+                visible.add(new QuartermasterSyncPacket.Entry(record.dim(), record.pos().getX(),
+                        record.pos().getZ(), record.label()));
+            }
+            QuartermasterSyncPacket packet = new QuartermasterSyncPacket(List.copyOf(visible));
+            if (packet.equals(lastQuartermasters.get(player.getUUID()))) continue;
+            lastQuartermasters.put(player.getUUID(), packet);
+            PjmNetworking.sendToPlayer(player, packet);
+        }
+    }
+
+    /** Снимок кладовщика до фильтрации по команде получателя. */
+    private record QuartermasterRecord(String dim, BlockPos pos, String label, String restriction) {
+        boolean visibleTo(@Nullable String team) {
+            return restriction == null || restriction.isBlank()
+                    || (team != null && restriction.equals(Teams.normalize(team)));
+        }
     }
 
     // ── цель шага ──

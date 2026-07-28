@@ -114,13 +114,14 @@ public final class PjmNetworking {
         r.playToClient(StaminaSyncPacket.TYPE, StaminaSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.staminaSync(p)));
         r.playToServer(RadioSpawnSelectPacket.TYPE, RadioSpawnSelectPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager.selectSpawn((ServerPlayer) ctx.player(), p.radioId())));
         r.playToClient(TutorialSyncPacket.TYPE, TutorialSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.tutorialSync(p)));
+        r.playToClient(QuartermasterSyncPacket.TYPE, QuartermasterSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.quartermasterSync(p)));
         r.playToServer(TutorialActionPacket.TYPE, TutorialActionPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             if (ctx.player() instanceof net.minecraft.server.level.ServerPlayer sp) {
                 ru.liko.pjmbasemod.common.tutorial.TutorialManager.handleAction(sp, p);
             }
         }));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 79);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 80);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

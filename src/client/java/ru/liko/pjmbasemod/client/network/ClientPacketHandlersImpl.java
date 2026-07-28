@@ -304,6 +304,11 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     }
 
     @Override
+    public void quartermasterSync(ru.liko.pjmbasemod.common.network.packet.QuartermasterSyncPacket payload) {
+        ru.liko.pjmbasemod.client.tutorial.ClientQuartermasterState.update(payload);
+    }
+
+    @Override
     public void signalHuntHud(ru.liko.pjmbasemod.common.network.packet.SignalHuntHudPacket payload) {
         ru.liko.pjmbasemod.client.serverevent.ClientSignalHuntState.update(payload);
     }

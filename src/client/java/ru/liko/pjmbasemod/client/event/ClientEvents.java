@@ -96,6 +96,7 @@ public final class ClientEvents {
         ru.liko.pjmbasemod.client.missile.DistantMissileRenderer.reset();
         ru.liko.pjmbasemod.client.stamina.ClientStaminaState.reset();
         ru.liko.pjmbasemod.client.tutorial.ClientTutorialState.reset();
+        ru.liko.pjmbasemod.client.tutorial.ClientQuartermasterState.reset();
     }
 
     @SubscribeEvent

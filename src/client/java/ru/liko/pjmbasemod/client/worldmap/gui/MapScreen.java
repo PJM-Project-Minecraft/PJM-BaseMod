@@ -201,6 +201,7 @@ public final class MapScreen extends Screen {
             String skip = editorOn() ? CapturePointEditor.get().selectedId() : null;
             MapOverlays.render(gg, font, cameraX, cameraZ, scale, width, height, dimStr(), skip);
             MapOverlays.drawRadioCarriers(gg, font, cameraX, cameraZ, scale, width, height);
+            MapOverlays.drawQuartermasters(gg, font, cameraX, cameraZ, scale, width, height, dimStr());
             MapOverlays.drawTacticalMarkers(gg, font, cameraX, cameraZ, scale, width, height, dimStr());
         }
         if (arrowStart != null) { // превью стрелки: от якоря к курсору

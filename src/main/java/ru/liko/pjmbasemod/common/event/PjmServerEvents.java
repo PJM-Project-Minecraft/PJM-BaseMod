@@ -460,6 +460,7 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.garage.GarageManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.missile.MissileStrikeManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.tutorial.TutorialManager.onServerTick(event.getServer());
+        ru.liko.pjmbasemod.common.tutorial.TutorialManager.tickQuartermasters(event.getServer());
         tickDayCycle(event.getServer());
 
         if (++warehouseScanCounter >= 20) {
