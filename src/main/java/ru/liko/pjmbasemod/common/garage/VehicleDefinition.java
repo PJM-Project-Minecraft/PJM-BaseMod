@@ -34,6 +34,8 @@ public final class VehicleDefinition {
     private int assemblyTime;
     /** Стоимость сборки в очках SUPPLY фракционного склада; 0 — только предметы. */
     private int supplyCost;
+    /** Требует санкции командира независимо от порога цены; отсутствие ключа в JSON = false. */
+    private boolean requiresApproval;
     /** Список ресурсов для сборки. */
     private List<CostEntry> cost;
     /** Список ролей, которым доступна техника; пусто или null — доступно всем. */
@@ -89,6 +91,8 @@ public final class VehicleDefinition {
 
     /** Стоимость сборки в очках SUPPLY фракционного склада; 0 — только предметы. */
     public int supplyCost() { return Math.max(0, supplyCost); }
+
+    public boolean requiresApproval() { return requiresApproval; }
 
     public List<CostEntry> cost() {
         return cost == null ? List.of() : cost;

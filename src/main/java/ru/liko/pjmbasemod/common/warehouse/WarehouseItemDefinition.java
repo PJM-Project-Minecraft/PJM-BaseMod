@@ -56,6 +56,8 @@ public final class WarehouseItemDefinition {
     private transient boolean invalidAllowedTeams;
     /** Минимальный ранг (id), начиная с которого предмет доступен; пусто/null — без ограничения по рангу. */
     private String minRank;
+    /** Требует санкции командира независимо от порога цены; отсутствие ключа в JSON = false. */
+    private boolean requiresApproval;
     /**
      * Ключ донат-пермишена. Пусто/null — предмет доступен всем. Иначе выдача требует permission-ноду
      * {@code pjmbasemod.warehouse.perm.<permission>} (выдаётся донат-плагином/LuckPerms). Один ключ
@@ -293,6 +295,8 @@ public final class WarehouseItemDefinition {
     public String minRank() {
         return minRank == null ? "" : minRank;
     }
+
+    public boolean requiresApproval() { return requiresApproval; }
 
     public boolean rankRestricted() {
         return minRank != null && !minRank.isBlank();
