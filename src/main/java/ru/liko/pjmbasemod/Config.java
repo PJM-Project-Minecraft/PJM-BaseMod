@@ -125,6 +125,13 @@ public final class Config {
     public static int getRoleChangeCooldownMinutes()     { return data().faction.roleChangeCooldownMinutes; }
     public static int getFactionOrderZoneRadius()        { return data().faction.orderZoneRadius; }
     public static int getFactionOrderCompleteXp()        { return data().faction.orderCompleteXp; }
+    public static double getFactionOrderZoneXpMultiplier()  { return data().faction.orderZoneXpMultiplier; }
+    public static int getFactionApprovalCostThreshold()     { return data().faction.approvalCostThreshold; }
+    public static int getFactionApprovalTtlMinutes()        { return data().faction.approvalTtlMinutes; }
+    public static int getFactionApprovalAutoMinutes()       { return data().faction.approvalAutoMinutes; }
+    public static int getFactionBrigMaxMinutes()            { return data().faction.brigMaxMinutes; }
+    public static int getFactionBrigCooldownMinutes()       { return data().faction.brigCooldownMinutes; }
+    public static int getFactionBrigMinPlaytimeMinutes()    { return data().faction.brigMinPlaytimeMinutes; }
 
     /** Ник в {@code faction.missileDeniedPlayers}: ракетные удары запрещены, даже с опкой. */
     public static boolean isMissileLaunchDenied(String playerName) {
@@ -500,6 +507,13 @@ public final class Config {
             faction.roleChangeCooldownMinutes = clamp(faction.roleChangeCooldownMinutes, 0, 43_200);
             faction.orderZoneRadius = clamp(faction.orderZoneRadius, 0, 512);
             faction.orderCompleteXp = clamp(faction.orderCompleteXp, 0, 100_000);
+            faction.orderZoneXpMultiplier = Math.max(1.0, Math.min(10.0, faction.orderZoneXpMultiplier));
+            faction.approvalCostThreshold = clamp(faction.approvalCostThreshold, 0, 1_000_000);
+            faction.approvalTtlMinutes = clamp(faction.approvalTtlMinutes, 1, 120);
+            faction.approvalAutoMinutes = clamp(faction.approvalAutoMinutes, 0, 120);
+            faction.brigMaxMinutes = clamp(faction.brigMaxMinutes, 1, 60);
+            faction.brigCooldownMinutes = clamp(faction.brigCooldownMinutes, 0, 1_440);
+            faction.brigMinPlaytimeMinutes = clamp(faction.brigMinPlaytimeMinutes, 0, 10_080);
             if (faction.missileDeniedPlayers == null) faction.missileDeniedPlayers = new ArrayList<>();
             if (squad == null) squad = new SquadCfg();
             squad.maxSize = clamp(squad.maxSize, 1, 64);
@@ -658,6 +672,20 @@ public final class Config {
         int orderZoneRadius = 32;
         /** XP каждому исполнителю в зоне за выполнение боевого приказа; 0 = выключено. */
         int orderCompleteXp = 100;
+        /** Множитель XP, пока игрок в зоне активного боевого приказа своей фракции; 1.0 = выключено. */
+        double orderZoneXpMultiplier = 1.5;
+        /** Цена, начиная с которой снабжение требует санкции командира; 0 = проверка по цене выключена. */
+        int approvalCostThreshold = 0;
+        /** Сколько живёт неотвеченная заявка на снабжение, минуты. */
+        int approvalTtlMinutes = 10;
+        /** Авто-одобрение заявки, если никого с правом нет онлайн, минуты; 0 = никогда. */
+        int approvalAutoMinutes = 5;
+        /** Потолок срока гауптвахты, минуты. */
+        int brigMaxMinutes = 15;
+        /** Пауза перед повторной посадкой того же игрока, минуты; 0 = без паузы. */
+        int brigCooldownMinutes = 15;
+        /** Иммунитет новичка: наиграно меньше — посадить нельзя, минуты; 0 = иммунитета нет. */
+        int brigMinPlaytimeMinutes = 60;
         /**
          * Ники игроков, которым запрещены ракетные удары, даже если у них есть опка
          * или роль командира/зама. Регистр не важен.
