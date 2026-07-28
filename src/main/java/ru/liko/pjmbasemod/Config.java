@@ -106,6 +106,8 @@ public final class Config {
     public static long    getItemSwitchDisplayTime()  { return data().hud.itemSwitchDisplayMs; }
     public static List<? extends String> getStartupCommands() { return data().commands.startup; }
     public static boolean isGarageEnabled() { return data().garage.enabled; }
+    public static boolean isDeathKeepEnabled() { return data().deathKeep.enabled; }
+    public static List<? extends String> getDeathKeepItems() { return data().deathKeep.items; }
     public static int getGarageAssemblySlots() { return Math.max(1, Math.min(8, data().garage.assemblySlots)); }
     public static int getGarageRepairSecondsPerFullHealth() { return Math.max(0, data().garage.repairSecondsPerFullHealth); }
     public static int getGarageRepairInstantCostFull() { return Math.max(0, data().garage.repairInstantCostFull); }
@@ -483,6 +485,7 @@ public final class Config {
         Remka remka = new Remka();
         NightDarkness nightDarkness = new NightDarkness();
         Commands commands = new Commands();
+        DeathKeep deathKeep = new DeathKeep();
         Stamina stamina = new Stamina();
         Tutorial tutorial = new Tutorial();
         Events events = new Events();
@@ -554,6 +557,8 @@ public final class Config {
             if (nightDarkness == null) nightDarkness = new NightDarkness();
             nightDarkness.intensity = nightDarkness.intensity < 0.0 ? 0.0 : Math.min(nightDarkness.intensity, 2.0);
             if (commands == null) commands = new Commands();
+            if (deathKeep == null) deathKeep = new DeathKeep();
+            if (deathKeep.items == null) deathKeep.items = new ArrayList<>();
             if (stamina == null) stamina = new Stamina();
             stamina.max = Math.min(Math.max(stamina.max, 1.0), 10_000.0);
             stamina.sprintDrainPerSecond = Math.max(0.0, stamina.sprintDrainPerSecond);
@@ -817,6 +822,16 @@ public final class Config {
 
     static final class Commands {
         List<String> startup = new ArrayList<>();
+    }
+
+    static final class DeathKeep {
+        /** Общий выключатель подсистемы. */
+        boolean enabled = true;
+        /**
+         * Записи пула: registry-id предмета (namespace:path) — точное совпадение,
+         * либо тег предметов с префиксом '#' (#namespace:path) — совпадение по тегу.
+         */
+        List<String> items = new ArrayList<>();
     }
 
     /** Выносливость: трата на бег/прыжки/плавание/удары и восстановление после паузы. */
