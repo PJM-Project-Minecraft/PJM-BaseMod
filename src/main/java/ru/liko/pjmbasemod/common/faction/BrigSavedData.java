@@ -59,10 +59,15 @@ public final class BrigSavedData extends SavedData {
         }
 
         ListTag cooldownList = tag.getList("Cooldowns", Tag.TAG_COMPOUND);
+        long now = System.currentTimeMillis();
         for (int i = 0; i < cooldownList.size(); i++) {
             CompoundTag e = cooldownList.getCompound(i);
             if (!e.hasUUID("Id")) continue;
-            data.cooldowns.put(e.getUUID("Id"), e.getLong("Until"));
+            long until = e.getLong("Until");
+            // Давно истёкшие кулдауны не переносим: иначе следующий release() в тике
+            // отсчитал бы новый кулдаун от момента загрузки мира, а не от истечения срока.
+            if (until <= now) continue;
+            data.cooldowns.put(e.getUUID("Id"), until);
         }
         return data;
     }

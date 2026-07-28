@@ -36,7 +36,8 @@ public final class BrigService {
     private static final long NOTIFY_DURATION_MS = 6000L;
 
     /** Причина отказа в приговоре — переводится в сообщение вызывающим кодом. */
-    public enum Result { OK, NO_ACCESS, NO_CELL, OFFLINE, ROOKIE, COOLDOWN, BAD_TARGET, BAD_DURATION, NO_REASON }
+    public enum Result { OK, NO_ACCESS, NO_CELL, OFFLINE, ROOKIE, COOLDOWN, BAD_TARGET, BAD_DURATION,
+        NO_REASON, ALREADY_JAILED }
 
     private BrigService() {}
 
@@ -74,6 +75,9 @@ public final class BrigService {
 
         long now = System.currentTimeMillis();
         if (data.cooldownUntil(target.getUUID()) > now) return Result.COOLDOWN;
+        // Иначе повторный приговор поверх активного молча продлевает срок и обходит кулдаун,
+        // который выставляется только в release() — единственный ограничитель повторных посадок.
+        if (isJailed(target)) return Result.ALREADY_JAILED;
 
         data.put(target.getUUID(), new BrigSavedData.Sentence(team, now + minutes * 60_000L,
                 text, actor.getName().getString()));
@@ -140,10 +144,10 @@ public final class BrigService {
             return;
         }
 
+        // Камеру могли снести — тогда держать негде, но склад/гараж всё ещё заперты
+        // (isJailed) и отсчёт ниже обязан продолжать идти, а не гаснуть молча.
         BrigSavedData.Cell cell = data.cell(sentence.teamId());
-        if (cell == null) return; // камеру снесли — держать негде, срок просто дотикает
-
-        if (outsideCell(player, cell)) {
+        if (cell != null && outsideCell(player, cell)) {
             teleportToCell(player, cell);
         }
 
@@ -188,9 +192,10 @@ public final class BrigService {
 
     private static void teleportToCell(ServerPlayer player, @Nullable BrigSavedData.Cell cell) {
         if (cell == null) return;
+        ResourceLocation dimId = ResourceLocation.tryParse(cell.dimension());
+        if (dimId == null) return; // битый/пустой Dim в NBT — держать некуда, не роняем тик
         ServerLevel level = player.getServer().getLevel(ResourceKey.create(
-                net.minecraft.core.registries.Registries.DIMENSION,
-                ResourceLocation.parse(cell.dimension())));
+                net.minecraft.core.registries.Registries.DIMENSION, dimId));
         if (level == null) return;
         player.teleportTo(level, cell.x() + 0.5, cell.y(), cell.z() + 0.5,
                 player.getYRot(), player.getXRot());

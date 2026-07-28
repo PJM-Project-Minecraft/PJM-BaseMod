@@ -114,8 +114,18 @@ public final class GarageManager {
         return true;
     }
 
-    /** Проверка доступа к гаражу текущей сессии: система включена и гараж не чужой. */
+    /**
+     * Проверка доступа к гаражу текущей сессии: гауптвахта, система включена и гараж не чужой.
+     *
+     * <p>Гейт на гауптвахту здесь, а не только в {@link #garageActionDenied}: {@code storeVehicle}
+     * и {@code handleStoreSelected} (сдача техники) зовут именно этот метод напрямую, минуя
+     * {@code garageActionDenied} — сидящий иначе мог бы сдать технику в обход блокировки.</p>
+     */
     private static boolean garageAccessDenied(ServerPlayer player) {
+        if (BrigService.isJailed(player)) {
+            player.sendSystemMessage(Component.translatable("gui.pjmbasemod.brig.blocked"));
+            return true;
+        }
         if (!Config.isGarageEnabled()) {
             player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.disabled"));
             return true;
@@ -130,10 +140,6 @@ public final class GarageManager {
      * дистанции можно было уехать на другой конец карты и продолжать выгонять технику на базе.</p>
      */
     private static boolean garageActionDenied(ServerPlayer player) {
-        if (BrigService.isJailed(player)) {
-            player.sendSystemMessage(Component.translatable("gui.pjmbasemod.brig.blocked"));
-            return true;
-        }
         if (garageAccessDenied(player)) {
             return true;
         }
