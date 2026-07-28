@@ -52,6 +52,7 @@ public final class PjmNetworking {
         r.playToServer(ManageFactionDeputyPacket.TYPE, ManageFactionDeputyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleManageFactionDeputy(p, (ServerPlayer) ctx.player())));
         r.playToServer(ManageFactionInvitePacket.TYPE, ManageFactionInvitePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleManageFactionInvite(p, (ServerPlayer) ctx.player())));
         r.playToServer(ManageFactionKickPacket.TYPE,   ManageFactionKickPacket.STREAM_CODEC,   (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleManageFactionKick(p, (ServerPlayer) ctx.player())));
+        r.playToServer(ManageFactionSupplyPacket.TYPE, ManageFactionSupplyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleManageFactionSupply(p, (ServerPlayer) ctx.player())));
         r.playToServer(FactionInviteResponsePacket.TYPE, FactionInviteResponsePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> FactionMenuService.handleInviteResponse((ServerPlayer) ctx.player(), p.teamId(), p.accept())));
         r.playToServer(SetFactionOrderPacket.TYPE,     SetFactionOrderPacket.STREAM_CODEC,     (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleSetFactionOrder(p, (ServerPlayer) ctx.player())));
         r.playToServer(RequestFactionManagementPacket.TYPE, RequestFactionManagementPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleRequestFactionManagement(p, (ServerPlayer) ctx.player())));

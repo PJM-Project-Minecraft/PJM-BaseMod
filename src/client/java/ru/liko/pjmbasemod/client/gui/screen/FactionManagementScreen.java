@@ -17,6 +17,7 @@ import ru.liko.pjmbasemod.common.network.packet.ManageFactionDeputyPacket;
 import ru.liko.pjmbasemod.common.network.packet.ManageFactionInvitePacket;
 import ru.liko.pjmbasemod.common.network.packet.ManageFactionKickPacket;
 import ru.liko.pjmbasemod.common.network.packet.ManageFactionRolePacket;
+import ru.liko.pjmbasemod.common.network.packet.ManageFactionSupplyPacket;
 import ru.liko.pjmbasemod.common.faction.OrderType;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
 import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
@@ -40,7 +41,7 @@ public class FactionManagementScreen extends PjmBaseScreen {
     private static final int ORDER_MAX_LEN = 120;
     private static final int[] TTL_PRESETS = {0, 15, 30, 60, 120, 240}; // 0 = бессрочно (минуты)
 
-    private enum Tab { ROLE, DEPUTY, ORDER, INVITE }
+    private enum Tab { ROLE, DEPUTY, ORDER, INVITE, SUPPLY }
 
     private FactionManagementSnapshot snapshot;
     private int selectedMember;
@@ -61,6 +62,7 @@ public class FactionManagementScreen extends PjmBaseScreen {
     private int roleScroll;
     private int deputyScroll;
     private int inviteScroll;
+    private int supplyScroll;
     private int ttlIndex = 2; // default 30 мин
 
     public FactionManagementScreen(FactionManagementSnapshot snapshot) {
@@ -146,6 +148,7 @@ public class FactionManagementScreen extends PjmBaseScreen {
         if (snapshot.viewerCanManageDeputies()) tabs.add(Tab.DEPUTY);
         if (snapshot.viewerCanSetOrder()) tabs.add(Tab.ORDER);
         if (snapshot.inviteOnly() && snapshot.viewerCanInvite()) tabs.add(Tab.INVITE);
+        if (snapshot.viewerCanApprove()) tabs.add(Tab.SUPPLY);
         return tabs;
     }
 
@@ -204,6 +207,11 @@ public class FactionManagementScreen extends PjmBaseScreen {
         int maxInvites = Math.max(0, snapshot.invites().size() - inviteRowsVisible);
         if (inviteScroll > maxInvites) inviteScroll = maxInvites;
         if (inviteScroll < 0) inviteScroll = 0;
+
+        int supplyRowsVisible = Math.max(1, (GUI_HEIGHT - 10 - contentTop(0)) / 24);
+        int maxSupply = Math.max(0, snapshot.requests().size() - supplyRowsVisible);
+        if (supplyScroll > maxSupply) supplyScroll = maxSupply;
+        if (supplyScroll < 0) supplyScroll = 0;
     }
 
     @Override
@@ -244,6 +252,15 @@ public class FactionManagementScreen extends PjmBaseScreen {
                      clampScroll();
                      return true;
                  }
+            } else if (activeTab == Tab.SUPPLY) {
+                 int x = guiLeft() + SIDEBAR_WIDTH + 12;
+                 int w = GUI_WIDTH - SIDEBAR_WIDTH - 24;
+                 int y = contentTop(guiTop());
+                 if (mouseX >= x && mouseX <= x + w && mouseY >= y) {
+                     supplyScroll += dir;
+                     clampScroll();
+                     return true;
+                 }
             }
             scroll += dir;
             clampScroll();
@@ -281,6 +298,8 @@ public class FactionManagementScreen extends PjmBaseScreen {
             drawOrderPanel(graphics, left, top, mouseX, mouseY);
         } else if (activeTab == Tab.INVITE) {
             drawInvitePanel(graphics, left, top, mouseX, mouseY);
+        } else if (activeTab == Tab.SUPPLY) {
+            drawSupplyPanel(graphics, left, top, mouseX, mouseY);
         }
     }
 
@@ -380,6 +399,7 @@ public class FactionManagementScreen extends PjmBaseScreen {
             case DEPUTY -> Component.translatable("gui.pjmbasemod.faction.manage.tab.deputy");
             case ORDER -> Component.translatable("gui.pjmbasemod.faction.manage.tab.order");
             case INVITE -> Component.translatable("gui.pjmbasemod.faction.manage.tab.invite");
+            case SUPPLY -> Component.translatable("gui.pjmbasemod.faction.manage.tab.supply");
         };
     }
 
@@ -659,6 +679,54 @@ public class FactionManagementScreen extends PjmBaseScreen {
         }
     }
 
+    private void drawSupplyPanel(GuiGraphics graphics, int left, int top, int mouseX, int mouseY) {
+        int x = left + SIDEBAR_WIDTH + 12;
+        int y = contentTop(top);
+        int w = GUI_WIDTH - SIDEBAR_WIDTH - 24;
+
+        List<FactionManagementSnapshot.RequestEntry> requests = snapshot.requests();
+        graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.manage.supply.title",
+                requests.size()), x, y, PjmGuiUtils.TEXT_LABEL, false);
+        y += 14;
+
+        if (requests.isEmpty()) {
+            graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.manage.supply.empty"),
+                    x, y + 2, PjmGuiUtils.TEXT_MUTED, false);
+            return;
+        }
+
+        int rowH = 24;
+        int btnW = 58;
+        int rowsVisible = Math.max(1, (top + GUI_HEIGHT - 10 - y) / rowH);
+        for (int i = supplyScroll; i < requests.size() && i < supplyScroll + rowsVisible; i++) {
+            FactionManagementSnapshot.RequestEntry request = requests.get(i);
+            graphics.fill(x, y, x + w, y + rowH - 4, PjmGuiUtils.SCREEN_ROW);
+
+            String info = request.playerName() + " — " + request.displayName() + " (" + request.cost() + ")";
+            graphics.drawString(font, ellipsize(info, w - 2 * btnW - 20), x + 6, y + 4, PjmGuiUtils.TEXT_PRIMARY, false);
+            graphics.drawString(font, formatSeconds(request.secondsRemaining()), x + 6, y + 13, PjmGuiUtils.TEXT_MUTED, false);
+
+            int denyX = x + w - btnW;
+            int approveX = denyX - btnW - 4;
+            boolean approveHovered = mouseX >= approveX && mouseX <= approveX + btnW && mouseY >= y && mouseY <= y + rowH - 4;
+            boolean denyHovered = mouseX >= denyX && mouseX <= denyX + btnW && mouseY >= y && mouseY <= y + rowH - 4;
+            graphics.fill(approveX, y + 2, approveX + btnW, y + rowH - 6, approveHovered ? PjmGuiUtils.BTN_GREEN_HOVER : PjmGuiUtils.BTN_GREEN);
+            graphics.drawCenteredString(font, Component.translatable("gui.pjmbasemod.faction.manage.supply.approve"),
+                    approveX + btnW / 2, y + 6, PjmGuiUtils.TEXT_PRIMARY);
+            graphics.fill(denyX, y + 2, denyX + btnW, y + rowH - 6, denyHovered ? PjmGuiUtils.BTN_RED_HOVER : PjmGuiUtils.BTN_RED);
+            graphics.drawCenteredString(font, Component.translatable("gui.pjmbasemod.faction.manage.supply.deny"),
+                    denyX + btnW / 2, y + 6, PjmGuiUtils.TEXT_PRIMARY);
+
+            y += rowH;
+        }
+    }
+
+    /** Остаток срока заявки в формате мм:сс. */
+    private String formatSeconds(int seconds) {
+        int s = Math.max(0, seconds);
+        return String.format(Locale.ROOT, "%02d:%02d", s / 60, s % 60);
+    }
+
     private String ttlLabel() {
         int ttl = TTL_PRESETS[ttlIndex];
         return ttl <= 0
@@ -734,6 +802,7 @@ public class FactionManagementScreen extends PjmBaseScreen {
         if (activeTab == Tab.DEPUTY) return deputyClick(left, top, mouseX, mouseY);
         if (activeTab == Tab.ORDER) return orderClick(left, top, mouseX, mouseY, button);
         if (activeTab == Tab.INVITE) return inviteClick(left, top, mouseX, mouseY, button);
+        if (activeTab == Tab.SUPPLY) return supplyClick(left, top, mouseX, mouseY);
         return super.mouseClickedScaled(mouseX, mouseY, button);
     }
 
@@ -896,6 +965,38 @@ public class FactionManagementScreen extends PjmBaseScreen {
                 PjmUiSounds.playPress();
                 PjmNetworking.sendToServer(new ManageFactionInvitePacket(invites.get(i).name(), false));
                 return true;
+            }
+            y += rowH;
+        }
+        return true;
+    }
+
+    private boolean supplyClick(int left, int top, int mouseX, int mouseY) {
+        int x = left + SIDEBAR_WIDTH + 12;
+        int w = GUI_WIDTH - SIDEBAR_WIDTH - 24;
+        int y = contentTop(top) + 14;
+
+        List<FactionManagementSnapshot.RequestEntry> requests = snapshot.requests();
+        if (requests.isEmpty()) return true;
+
+        int rowH = 24;
+        int btnW = 58;
+        int rowsVisible = Math.max(1, (top + GUI_HEIGHT - 10 - y) / rowH);
+        for (int i = supplyScroll; i < requests.size() && i < supplyScroll + rowsVisible; i++) {
+            FactionManagementSnapshot.RequestEntry request = requests.get(i);
+            int denyX = x + w - btnW;
+            int approveX = denyX - btnW - 4;
+            if (mouseY >= y && mouseY <= y + rowH - 4) {
+                if (mouseX >= approveX && mouseX <= approveX + btnW) {
+                    PjmUiSounds.playPress();
+                    PjmNetworking.sendToServer(new ManageFactionSupplyPacket(request.id(), true));
+                    return true;
+                }
+                if (mouseX >= denyX && mouseX <= denyX + btnW) {
+                    PjmUiSounds.playPress();
+                    PjmNetworking.sendToServer(new ManageFactionSupplyPacket(request.id(), false));
+                    return true;
+                }
             }
             y += rowH;
         }

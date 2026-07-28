@@ -360,6 +360,17 @@ public final class FactionMenuService {
             invites.sort(Comparator.comparing(FactionManagementSnapshot.InviteEntry::name));
         }
 
+        List<FactionManagementSnapshot.RequestEntry> requests = new ArrayList<>();
+        if (authority.canApproveSupply()) {
+            long approvalNowMs = System.currentTimeMillis();
+            long ttlMs = (long) Config.getFactionApprovalTtlMinutes() * 60_000L;
+            for (SupplyApprovalManager.Request request : SupplyApprovalManager.forTeam(authority.teamId())) {
+                int left = (int) Math.max(0, (ttlMs - (approvalNowMs - request.createdMs())) / 1000L);
+                requests.add(new FactionManagementSnapshot.RequestEntry(request.id(),
+                        request.playerName(), request.displayName(), request.cost(), left));
+            }
+        }
+
         return new FactionManagementSnapshot(team,
                 Teams.displayName(server, team),
                 Teams.color(server, team),
@@ -372,7 +383,8 @@ public final class FactionMenuService {
                 Config.getFactionMaxDeputies(),
                 deputies.deputyCount(team),
                 orderText, orderAuthor, orderSeconds,
-                inviteOnly, authority.canInvite(), List.copyOf(invites), authority.canKick());
+                inviteOnly, authority.canInvite(), List.copyOf(invites), authority.canKick(),
+                List.copyOf(requests), authority.canApproveSupply());
     }
 
     /** Выдать/отозвать приглашение в закрытую фракцию. Доступно командиру, заму с правом INVITE и админу. */
@@ -442,6 +454,21 @@ public final class FactionMenuService {
             return;
         }
         kickCore(actor, authority.teamId(), targetId, target.name(), target.online());
+        resync(actor);
+    }
+
+    // ---------------------------------------------------------------- заявки на снабжение
+
+    /** Решение по заявке на снабжение из вкладки «Заявки». Права проверяет менеджер. */
+    public static void handleSupplyDecision(ServerPlayer actor, UUID requestId, boolean approve) {
+        if (actor == null || actor.getServer() == null) return;
+        boolean ok = approve
+                ? SupplyApprovalManager.approve(actor.getServer(), requestId, actor)
+                : SupplyApprovalManager.deny(actor.getServer(), requestId, actor);
+        if (!ok) {
+            actor.displayClientMessage(
+                    Component.translatable("gui.pjmbasemod.faction.manage.no_access"), true);
+        }
         resync(actor);
     }
 
