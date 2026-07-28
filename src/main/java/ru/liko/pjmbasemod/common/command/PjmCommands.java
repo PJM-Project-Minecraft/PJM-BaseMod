@@ -85,6 +85,7 @@ public final class PjmCommands {
                 .then(garageCommand())
                 .then(WarehouseCommands.build())
                 .then(SquadCommands.build())
+                .then(TutorialCommands.build())
                 // --- админ / управление миром ---
                 .then(webCommand())
                 .then(baseZoneCommand())
