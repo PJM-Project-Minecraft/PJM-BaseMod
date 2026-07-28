@@ -560,6 +560,7 @@
   "gui.pjmbasemod.garage.repair_now": "%s 点",
   "gui.pjmbasemod.garage.supply_cost": "%s 点",
   "gui.pjmbasemod.faction.manage.deputy.perm.launch_missile": "发射导弹",
+  "gui.pjmbasemod.faction.manage.deputy.perm.approve_supply": "批准补给",
   "gui.pjmbasemod.radial.squad": "小队",
   "gui.pjmbasemod.radial.radio": "电台",
   "gui.pjmbasemod.radial.radio.center": "音量：%s%%",

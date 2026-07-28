@@ -560,6 +560,7 @@
   "gui.pjmbasemod.garage.repair_now": "%s Pkt.",
   "gui.pjmbasemod.garage.supply_cost": "%s Pkt.",
   "gui.pjmbasemod.faction.manage.deputy.perm.launch_missile": "Raketen starten",
+  "gui.pjmbasemod.faction.manage.deputy.perm.approve_supply": "Nachschub genehmigen",
   "gui.pjmbasemod.radial.squad": "Trupp",
   "gui.pjmbasemod.radial.radio": "Funk",
   "gui.pjmbasemod.radial.radio.center": "Lautstärke: %s%%",

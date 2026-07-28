@@ -105,7 +105,7 @@ public final class FactionMenuService {
         String team = Teams.resolvePlayerTeamId(target);
         if (team == null || team.isBlank()) return false;
         // Debug всегда открывает с полными правами, минуя проверки прав.
-        Authority full = new Authority(team, true, true, true, true, true, true);
+        Authority full = new Authority(team, true, true, true, true, true, true, true);
         PjmNetworking.sendToPlayer(target, new OpenFactionManagementPacket(managementSnapshot(target, full)));
         return true;
     }
@@ -295,13 +295,15 @@ public final class FactionMenuService {
         boolean order = full || DeputyPermission.has(perms, DeputyPermission.SET_ORDER);
         boolean invite = full || DeputyPermission.has(perms, DeputyPermission.INVITE);
         boolean kick = full || DeputyPermission.has(perms, DeputyPermission.KICK);
-        return new Authority(team, open, roles, order, full, invite, kick);
+        boolean approveSupply = full || DeputyPermission.has(perms, DeputyPermission.APPROVE_SUPPLY);
+        return new Authority(team, open, roles, order, full, invite, kick, approveSupply);
     }
 
     public record Authority(String teamId, boolean canOpen, boolean canAssignRoles,
                             boolean canSetOrder, boolean canManageDeputies, boolean canInvite,
-                            boolean canKick) {
-        public static final Authority NONE = new Authority("", false, false, false, false, false, false);
+                            boolean canKick, boolean canApproveSupply) {
+        public static final Authority NONE =
+                new Authority("", false, false, false, false, false, false, false);
 
         public boolean valid() {
             return teamId != null && !teamId.isBlank();

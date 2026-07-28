@@ -560,6 +560,7 @@
   "gui.pjmbasemod.garage.repair_now": "%s оч.",
   "gui.pjmbasemod.garage.supply_cost": "%s оч.",
   "gui.pjmbasemod.faction.manage.deputy.perm.launch_missile": "Запускать ракеты",
+  "gui.pjmbasemod.faction.manage.deputy.perm.approve_supply": "Одобрять снабжение",
   "gui.pjmbasemod.radial.squad": "Отряд",
   "gui.pjmbasemod.radial.radio": "Рация",
   "gui.pjmbasemod.radial.radio.center": "Громкость: %s%%",
