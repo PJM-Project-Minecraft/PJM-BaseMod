@@ -34,8 +34,6 @@ public final class ClientTutorialState {
         targetZ = 0;
     }
 
-    public static int stepIndex() { return stepIndex; }
-
     @Nullable
     public static TutorialStep step() { return TutorialStep.byIndex(stepIndex); }
 

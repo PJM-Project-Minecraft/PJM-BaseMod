@@ -77,11 +77,6 @@ public final class TutorialSavedData extends SavedData {
         setDirty();
     }
 
-    public long hintsMask(UUID playerId) {
-        Entry entry = playerId == null ? null : byPlayer.get(playerId);
-        return entry == null ? 0L : entry.hints();
-    }
-
     /**
      * Отмечает подсказку показанной.
      *
@@ -96,11 +91,6 @@ public final class TutorialSavedData extends SavedData {
         byPlayer.put(playerId, new Entry(previous == null ? 0 : previous.step(), mask | flag));
         setDirty();
         return true;
-    }
-
-    /** Полный сброс прогресса игрока, включая маску подсказок — для {@code /pjm tutorial restart}. */
-    public void clearPlayer(UUID playerId) {
-        if (playerId != null && byPlayer.remove(playerId) != null) setDirty();
     }
 
     private static int clampStep(int step) {

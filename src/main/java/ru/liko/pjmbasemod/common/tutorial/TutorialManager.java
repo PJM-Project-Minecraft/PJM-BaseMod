@@ -32,10 +32,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * Линейная цепочка обучающих заданий. Шаг засчитывается по факту действия — вызовом
  * {@link #complete(ServerPlayer, TutorialStep)} из существующих менеджеров.
  *
- * <p>{@link #targetFor(ServerPlayer, TutorialStep)} — единственный источник правды о цели шага.
- * Он используется дважды: для маркера на карте и для автопропуска. Отдельной логики
- * «доступен ли шаг» не существует: вернул {@code null} у географического шага — шага в этом
- * мире нет, он снимается.</p>
+ * <p>{@link #targetFor(ServerPlayer, TutorialStep)} — единственный источник правды о <b>позиции</b>
+ * цели: где рисовать маркер и от чего считать дистанцию. На вопрос «существует ли цель вообще»
+ * он не отвечает — {@code null} у него значит лишь «нет рядом» (другое измерение, дальше
+ * {@link #SEARCH_RADIUS}). Автопропуск ({@link #shouldAutoSkip}) спрашивает реестры напрямую.</p>
  */
 public final class TutorialManager {
 
@@ -52,6 +52,12 @@ public final class TutorialManager {
     private static final long QUARTERMASTER_INTERVAL_MS = 5_000L;
     private static long nextQuartermasterMs = 0L;
     private static final Map<UUID, QuartermasterSyncPacket> lastQuartermasters = new ConcurrentHashMap<>();
+    /**
+     * Результат последнего обхода — общий для слоя карты и для вопроса «есть ли кладовщик
+     * в мире вообще» (автопропуск). {@code null} — обхода ещё не было.
+     */
+    @Nullable
+    private static volatile List<QuartermasterRecord> quartermasters = null;
 
     private TutorialManager() {}
 
@@ -101,10 +107,13 @@ public final class TutorialManager {
         syncTo(player);
     }
 
-    /** Полный сброс прогресса и маски подсказок (для {@code /pjm tutorial restart}). */
+    /**
+     * Сброс цепочки на первый шаг (для {@code /pjm tutorial restart}).
+     * Маска подсказок намеренно не трогается: подсказка одноразовая навсегда, а не за проход.
+     */
     public static void restart(MinecraftServer server, UUID playerId) {
         if (server == null || playerId == null) return;
-        TutorialSavedData.get(server).clearPlayer(playerId);
+        TutorialSavedData.get(server).setStepIndex(playerId, 0);
         lastSync.remove(playerId);
         ServerPlayer online = server.getPlayerList().getPlayer(playerId);
         if (online != null) syncTo(online);
@@ -163,6 +172,12 @@ public final class TutorialManager {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             TutorialStep step = currentStep(player);
             if (step == null) continue;
+            // Шаг «постой в зоне точки» считается здесь, а не в CapturePointManager: тот тик
+            // отключается расписанием окон захвата, и вне окна шаг был невыполним.
+            if (step == TutorialStep.CAPTURE && insideCapturePoint(player)) {
+                advance(player, step, true);
+                continue;
+            }
             if (shouldAutoSkip(player, step)) {
                 advance(player, step, false);
                 continue;
@@ -172,12 +187,50 @@ public final class TutorialManager {
     }
 
     /**
-     * Автопропуск: шаг снимается, если цели физически нет в мире. Только для географических
-     * шагов плюс отдельный случай рации — без Simple Voice Chat шаг невыполним в принципе.
+     * Автопропуск: шаг снимается, если цели нет в мире вообще — это не то же самое, что
+     * «цели нет рядом». Близость — вопрос маркера ({@link #targetFor}); здесь спрашиваем
+     * реестры, иначе игрок в лобби молча терял бы половину цепочки.
      */
     private static boolean shouldAutoSkip(ServerPlayer player, TutorialStep step) {
-        if (step == TutorialStep.RADIO) return !VoicechatBridge.isPresent();
-        return step.geographic() && targetFor(player, step) == null;
+        MinecraftServer server = player.getServer();
+        if (server == null) return false;
+        return switch (step) {
+            case RADIO -> !VoicechatBridge.isPresent();
+            case WAREHOUSE -> noQuartermasterFor(player);
+            case GARAGE -> GarageTerminalSavedData.get(server).all().isEmpty();
+            case CAPTURE -> CapturePointSavedData.get(server).entries().stream()
+                    .noneMatch(entry -> entry.vertices.size() >= 3);
+            default -> false;
+        };
+    }
+
+    /** Нет ли во всём мире ни одного кладовщика, доступного команде игрока. */
+    private static boolean noQuartermasterFor(ServerPlayer player) {
+        List<QuartermasterRecord> scan = quartermasters;
+        // Обхода ещё не было (сервер только поднялся) — не судим, дождёмся первого.
+        if (scan == null) return false;
+        String team = Teams.resolvePlayerTeamId(player);
+        return scan.stream().noneMatch(record -> record.visibleTo(team));
+    }
+
+    /**
+     * Стоит ли игрок в полигоне любой точки захвата своего измерения. Условия «внутри» — как у
+     * боевого счётчика ({@code CapturePointManager.countPlayersInside}): живой, не спектатор,
+     * не креатив, то же измерение. Правила захвата (владелец, союзники, sequential-гейт) сюда
+     * не тащим: шаг про «постоять в зоне», а не про бой.
+     */
+    private static boolean insideCapturePoint(ServerPlayer player) {
+        if (!player.isAlive() || player.isSpectator() || player.isCreative()) return false;
+        MinecraftServer server = player.getServer();
+        if (server == null) return false;
+        String dim = player.serverLevel().dimension().location().toString();
+        int x = (int) Math.floor(player.getX());
+        int z = (int) Math.floor(player.getZ());
+        for (CapturePointSavedData.Entry entry : CapturePointSavedData.get(server).entries()) {
+            if (entry.vertices.size() < 3 || !dim.equals(entry.dimension)) continue;
+            if (CapturePoint.contains(entry.vertices, x, z)) return true;
+        }
+        return false;
     }
 
     // ── кладовщики на карте (постоянный слой, к обучению не привязан) ──
@@ -190,7 +243,9 @@ public final class TutorialManager {
      * {@code WarehouseSettingsSavedData}, обновляя его при спавне и смерти NPC.</p>
      */
     public static void tickQuartermasters(MinecraftServer server) {
-        if (server == null || !Config.isTutorialQuartermastersOnMap()) return;
+        if (server == null) return;
+        // Обход нужен и слою карты, и автопропуску шага СКЛАД; выключены оба — не ходим.
+        if (!Config.isTutorialQuartermastersOnMap() && !Config.isTutorialEnabled()) return;
         long now = System.currentTimeMillis();
         if (now < nextQuartermasterMs) return;
         nextQuartermasterMs = now + QUARTERMASTER_INTERVAL_MS;
@@ -205,7 +260,9 @@ public final class TutorialManager {
                         npc.getTeamRestriction()));
             }
         }
+        quartermasters = List.copyOf(found);
 
+        if (!Config.isTutorialQuartermastersOnMap()) return;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             String team = Teams.resolvePlayerTeamId(player);
             List<QuartermasterSyncPacket.Entry> visible = new ArrayList<>();
@@ -224,18 +281,17 @@ public final class TutorialManager {
     /** Снимок кладовщика до фильтрации по команде получателя. */
     private record QuartermasterRecord(String dim, BlockPos pos, String label, String restriction) {
         boolean visibleTo(@Nullable String team) {
-            return restriction == null || restriction.isBlank()
-                    || (team != null && restriction.equals(Teams.normalize(team)));
+            return accessible(restriction, team);
         }
     }
 
     // ── цель шага ──
 
     /**
-     * Позиция цели шага в измерении игрока или {@code null}, если цели нет.
+     * Позиция цели шага в измерении игрока или {@code null}, если поблизости её нет.
      *
-     * <p>У негеографических шагов (фракция, карта, отряд, рация, убийство) всегда {@code null} —
-     * это норма, автопропуску они не подлежат.</p>
+     * <p>У негеографических шагов (фракция, карта, отряд, рация, убийство) всегда {@code null}.
+     * Это ответ только про маркер: на автопропуск {@code null} не влияет.</p>
      */
     @Nullable
     public static BlockPos targetFor(ServerPlayer player, TutorialStep step) {
@@ -256,7 +312,7 @@ public final class TutorialManager {
         BlockPos best = null;
         double bestDist = Double.MAX_VALUE;
         for (QuartermasterEntity npc : level.getEntitiesOfClass(QuartermasterEntity.class, box,
-                npc -> npc.isAlive() && accessible(npc, team))) {
+                npc -> npc.isAlive() && accessible(npc.getTeamRestriction(), team))) {
             double dist = npc.distanceToSqr(player);
             if (dist < bestDist) {
                 bestDist = dist;
@@ -267,8 +323,7 @@ public final class TutorialManager {
     }
 
     /** Кладовщик без ограничения по команде доступен всем; с ограничением — только своей. */
-    public static boolean accessible(QuartermasterEntity npc, @Nullable String team) {
-        String restriction = npc.getTeamRestriction();
+    private static boolean accessible(@Nullable String restriction, @Nullable String team) {
         return restriction == null || restriction.isBlank()
                 || (team != null && restriction.equals(Teams.normalize(team)));
     }

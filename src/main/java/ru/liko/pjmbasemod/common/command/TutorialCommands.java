@@ -6,6 +6,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.common.network.packet.TutorialActionPacket;
 import ru.liko.pjmbasemod.common.tutorial.TutorialManager;
 import ru.liko.pjmbasemod.common.tutorial.TutorialSavedData;
@@ -40,7 +41,7 @@ public final class TutorialCommands {
     }
 
     private static int status(CommandSourceStack source, ServerPlayer target) {
-        int index = TutorialSavedData.get(target.server).stepIndex(target.getUUID());
+        int index = TutorialSavedData.get(target.getServer()).stepIndex(target.getUUID());
         TutorialStep step = TutorialStep.byIndex(index);
         Component message = step == null
                 ? Component.translatable("command.pjmbasemod.tutorial.status.done", target.getScoreboardName())
@@ -52,14 +53,15 @@ public final class TutorialCommands {
     }
 
     private static int restart(CommandSourceStack source, ServerPlayer target) {
-        TutorialManager.restart(target.server, target.getUUID());
+        TutorialManager.restart(target.getServer(), target.getUUID());
         source.sendSuccess(() -> Component.translatable("command.pjmbasemod.tutorial.restarted",
                 target.getScoreboardName()), true);
         return 1;
     }
 
     private static int skip(CommandSourceStack source, ServerPlayer player) {
-        TutorialStep step = TutorialManager.currentStep(player);
+        // Обучение выключено — handleAction молча ничего не сделает, врать про успех нельзя.
+        TutorialStep step = Config.isTutorialEnabled() ? TutorialManager.currentStep(player) : null;
         if (step == null) {
             source.sendFailure(Component.translatable("command.pjmbasemod.tutorial.nothing_to_skip"));
             return 0;
@@ -71,7 +73,7 @@ public final class TutorialCommands {
     }
 
     private static int finish(CommandSourceStack source, ServerPlayer target) {
-        TutorialManager.finish(target.server, target.getUUID());
+        TutorialManager.finish(target.getServer(), target.getUUID());
         source.sendSuccess(() -> Component.translatable("command.pjmbasemod.tutorial.finished",
                 target.getScoreboardName()), true);
         return 1;

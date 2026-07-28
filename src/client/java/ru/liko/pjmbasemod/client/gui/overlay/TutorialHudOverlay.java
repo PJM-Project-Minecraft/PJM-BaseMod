@@ -1,5 +1,6 @@
 package ru.liko.pjmbasemod.client.gui.overlay;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.LayeredDraw;
@@ -17,7 +18,13 @@ public final class TutorialHudOverlay {
     public static final LayeredDraw.Layer OVERLAY = (graphics, deltaTracker) -> render(graphics);
 
     private static final int X = 8;
-    private static final int Y = 80; // ниже FactionOrderHudOverlay (y 45..75), чтобы не накладываться
+    /**
+     * Ниже {@code FactionOrderHudOverlay} (y 45..75), чтобы не накладываться. Работает только
+     * при одинаковом масштабе: соседние лево-верхние оверлеи рисуются внутри
+     * {@link PjmGuiUtils#pushHudScale}, поэтому и эта плашка обязана — иначе на 1440p/4K
+     * плашка приказа растягивается вниз и снова накрывает обучение.
+     */
+    private static final int Y = 80;
     private static final int WIDTH = 150;
     private static final int PAD = 5;
     private static final int LINE = 10;
@@ -40,20 +47,28 @@ public final class TutorialHudOverlay {
         String distance = distanceLine(mc);
         int height = PAD + LINE + LINE + lines.size() * LINE + (distance == null ? 0 : LINE) + PAD;
 
-        graphics.fill(X, Y, X + WIDTH, Y + height, 0xB0000000);
-        PjmGuiUtils.drawBorder(graphics, X, Y, WIDTH, height, PjmGuiUtils.SCREEN_BORDER);
+        // Масштаб от разрешения вокруг лев-верх угла — как у соседних плашек этого угла.
+        PjmGuiUtils.pushHudScale(graphics, 0, 0);
+        RenderSystem.enableBlend();
+        try {
+            graphics.fill(X, Y, X + WIDTH, Y + height, 0xB0000000);
+            PjmGuiUtils.drawBorder(graphics, X, Y, WIDTH, height, PjmGuiUtils.SCREEN_BORDER);
 
-        int y = Y + PAD;
-        graphics.drawString(mc.font, header, X + PAD, y, PjmGuiUtils.ACCENT, false);
-        y += LINE;
-        graphics.drawString(mc.font, "▶ " + title, X + PAD, y, PjmGuiUtils.TEXT_PRIMARY, false);
-        y += LINE;
-        for (var line : lines) {
-            graphics.drawString(mc.font, line, X + PAD, y, PjmGuiUtils.TEXT_DIM, false);
+            int y = Y + PAD;
+            graphics.drawString(mc.font, header, X + PAD, y, PjmGuiUtils.ACCENT, false);
             y += LINE;
-        }
-        if (distance != null) {
-            graphics.drawString(mc.font, distance, X + PAD, y, PjmGuiUtils.ACCENT, false);
+            graphics.drawString(mc.font, "▶ " + title, X + PAD, y, PjmGuiUtils.TEXT_PRIMARY, false);
+            y += LINE;
+            for (var line : lines) {
+                graphics.drawString(mc.font, line, X + PAD, y, PjmGuiUtils.TEXT_DIM, false);
+                y += LINE;
+            }
+            if (distance != null) {
+                graphics.drawString(mc.font, distance, X + PAD, y, PjmGuiUtils.ACCENT, false);
+            }
+        } finally {
+            RenderSystem.disableBlend();
+            graphics.pose().popPose();
         }
     }
 

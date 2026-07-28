@@ -1,7 +1,6 @@
 package ru.liko.pjmbasemod.common.tutorial;
 
 import javax.annotation.Nullable;
-import java.util.Locale;
 
 /**
  * Шаги обучающей цепочки в порядке прохождения. Индекс шага = его {@code ordinal()};
@@ -23,14 +22,8 @@ public enum TutorialStep {
     CAPTURE("capture", true),
     KILL("kill", false);
 
-    /** Индекс терминального состояния «обучение пройдено». */
-    public static final int DONE_INDEX = 8;
-
-    static {
-        if (DONE_INDEX != values().length) {
-            throw new IllegalStateException("TutorialStep.DONE_INDEX должен равняться числу шагов");
-        }
-    }
+    /** Индекс терминального состояния «обучение пройдено» — корректен по построению. */
+    public static final int DONE_INDEX = values().length;
 
     private final String id;
     private final boolean geographic;
@@ -52,15 +45,5 @@ public enum TutorialStep {
     public static TutorialStep byIndex(int index) {
         TutorialStep[] all = values();
         return index < 0 || index >= all.length ? null : all[index];
-    }
-
-    @Nullable
-    public static TutorialStep byId(@Nullable String raw) {
-        if (raw == null || raw.isBlank()) return null;
-        String needle = raw.trim().toLowerCase(Locale.ROOT);
-        for (TutorialStep step : values()) {
-            if (step.id.equals(needle)) return step;
-        }
-        return null;
     }
 }

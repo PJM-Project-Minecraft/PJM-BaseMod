@@ -15,8 +15,6 @@ import ru.liko.pjmbasemod.common.network.packet.CapturePointEditorActionPacket;
 import ru.liko.pjmbasemod.common.network.packet.NotificationPacket;
 import ru.liko.pjmbasemod.common.rank.RankService;
 import ru.liko.pjmbasemod.common.teams.Teams;
-import ru.liko.pjmbasemod.common.tutorial.TutorialManager;
-import ru.liko.pjmbasemod.common.tutorial.TutorialStep;
 import ru.liko.pjmbasemod.common.warehouse.WarehousePoolCategory;
 import ru.liko.pjmbasemod.common.warehouse.WarehouseSavedData;
 
@@ -259,8 +257,6 @@ public final class CapturePointManager {
             Vec3 pos = player.position();
             if (CapturePoint.contains(entry.vertices, (int) Math.floor(pos.x), (int) Math.floor(pos.z))) {
                 counts.merge(teamId, 1, Integer::sum);
-                // Шаг обучения «постой в зоне точки» — засчитываем по тому же факту, что и счётчик захвата.
-                TutorialManager.complete(player, TutorialStep.CAPTURE);
             }
         }
         return counts;
