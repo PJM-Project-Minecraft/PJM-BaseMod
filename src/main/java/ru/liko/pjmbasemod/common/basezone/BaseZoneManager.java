@@ -96,7 +96,7 @@ public final class BaseZoneManager {
         List<BaseZoneView> views = new ArrayList<>();
         for (BaseZone z : BaseZoneSavedData.get(server).zones()) {
             if (!z.isComplete()) continue;
-            views.add(new BaseZoneView(z.displayName(), z.dimension(), z.owner(),
+            views.add(new BaseZoneView(z.name(), z.displayName(), z.dimension(), z.owner(),
                     Teams.color(server, z.owner()), z.minX(), z.minZ(), z.maxX(), z.maxZ()));
         }
         return new BaseZoneMapSyncPacket(views);
@@ -171,6 +171,32 @@ public final class BaseZoneManager {
         if (server == null) return false;
         String dimension = victim.serverLevel().dimension().location().toString();
         return BaseZoneSavedData.get(server).findZoneAt(dimension, victim.blockPosition()) != null;
+    }
+
+    /**
+     * Иммунитет техники (SBW) внутри зоны базы — тот же принцип, что и для защитников:
+     * отменяется урон, инициированный игроком, и урон от взрывов (если включён
+     * {@code blockExplosions}). Столкновения, лава, падение и урон от мобов действуют как обычно.
+     *
+     * <p>Команда техники намеренно не проверяется (у {@code VehicleEntity} её нет, а
+     * {@code lastDriver} может быть офлайн): защищена любая техника в любой зоне. Враг в чужой
+     * зоне и так гибнет по отсчёту, поэтому техника у базы де-факто принадлежит владельцу зоны.</p>
+     *
+     * <p>Вызывается из {@code SbwVehicleImmunityMixin} (HEAD {@code VehicleEntity.hurt}):
+     * SBW списывает здоровье в {@code onHurt} ещё до {@code super.hurt}, поэтому
+     * {@code EntityInvulnerabilityCheckEvent} тут не работает.</p>
+     */
+    public static boolean shouldCancelVehicleDamage(Entity vehicle, DamageSource source) {
+        if (!Config.isBaseZoneEnabled()) return false;
+
+        boolean byPlayer = source.getEntity() instanceof ServerPlayer;
+        boolean explosive = Config.isBaseZoneBlockExplosions() && isExplosiveSource(source);
+        if (!byPlayer && !explosive) return false;
+
+        MinecraftServer server = vehicle.getServer();
+        if (server == null) return false;
+        String dimension = vehicle.level().dimension().location().toString();
+        return BaseZoneSavedData.get(server).findZoneAt(dimension, vehicle.blockPosition()) != null;
     }
 
     /**

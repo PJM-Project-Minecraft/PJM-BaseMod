@@ -6,6 +6,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.common.alliance.Alliances;
+import ru.liko.pjmbasemod.common.basezone.BaseZone;
+import ru.liko.pjmbasemod.common.basezone.BaseZoneSavedData;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointHudPacket;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointMapSyncPacket;
@@ -66,6 +68,13 @@ public final class CapturePointManager {
         boolean anyChanged = false;
 
         for (CapturePointSavedData.Entry entry : data.entries()) {
+            // Точка, привязанная к зоне базы, из боя выключена: это стартовый плацдарм фракции.
+            String baseOwner = baseZoneOwner(server, entry);
+            if (baseOwner != null) {
+                contestedFlags.put(entry.id, 0);
+                if (forceBaseOwner(server, entry, baseOwner, requiredTicks)) anyChanged = true;
+                continue;
+            }
             Map<String, Integer> teamCounts = countPlayersInside(server, entry);
             int teamsInside = teamCounts.size();
             contestedFlags.put(entry.id, teamsInside);
@@ -264,6 +273,13 @@ public final class CapturePointManager {
      */
     private static boolean canAttack(MinecraftServer server, CapturePointSavedData data,
                                      CapturePointSavedData.Entry target, String team) {
+        // Плацдарм на зоне базы не отбирается никем: тик его вообще не считает, здесь —
+        // чтобы HUD честно рисовал замок вместо «можно брать».
+        if (baseZoneOwner(server, target) != null) return false;
+        // Сторона без единой точки в измерении гейтом не связана: соседа-плацдарма у неё
+        // нет по определению, и цепочка стала бы односторонней — потеряв базу (или не получив
+        // её при разметке/вайпе), фракция уже никогда не смогла бы атаковать в ответ.
+        if (!ownsAnyPoint(server, data, target.dimension, team)) return true;
         if (!target.links.isEmpty()) {
             for (String linkId : target.links) {
                 CapturePointSavedData.Entry neighbor = data.entry(linkId);
@@ -281,6 +297,43 @@ public final class CapturePointManager {
         // Точка союзника на линии открывает цепочку так же, как своя.
         return (prev != null && Alliances.friendly(server, team, prev.ownerTeamId))
                 || (next != null && Alliances.friendly(server, team, next.ownerTeamId));
+    }
+
+    /**
+     * Команда-владелец плацдарма: точка привязана к зоне базы ({@code /pjm capturepoint} →
+     * ПКМ по точке на карте мира → «Зона базы»), зона существует и у неё назначен владелец.
+     * Иначе {@code null} — точка играет по обычным правилам. Владелец берётся у зоны, а не
+     * хранится в точке: у базы он один и меняется командой {@code /pjm basezone owner}.
+     */
+    @Nullable
+    private static String baseZoneOwner(MinecraftServer server, CapturePointSavedData.Entry entry) {
+        if (entry.baseZone.isBlank()) return null;
+        BaseZone zone = BaseZoneSavedData.get(server).zone(entry.baseZone);
+        if (zone == null || zone.owner().isBlank()) return null;
+        return Teams.normalize(zone.owner());
+    }
+
+    /** Приводит плацдарм к владельцу зоны и полному контролю. true — состояние изменилось. */
+    private static boolean forceBaseOwner(MinecraftServer server, CapturePointSavedData.Entry entry,
+                                          String owner, int requiredTicks) {
+        if (owner.equals(entry.ownerTeamId) && entry.captureTeamId.isEmpty()
+                && entry.progressTicks >= requiredTicks) {
+            return false;
+        }
+        entry.ownerTeamId = owner;
+        entry.ownerColor = Teams.color(server, owner);
+        entry.captureTeamId = "";
+        entry.progressTicks = requiredTicks;
+        return true;
+    }
+
+    /** Есть ли у стороны (фракция + союзник) хоть одна точка в измерении. */
+    private static boolean ownsAnyPoint(MinecraftServer server, CapturePointSavedData data,
+                                        String dimension, String team) {
+        for (CapturePointSavedData.Entry e : data.entries()) {
+            if (e.dimension.equals(dimension) && Alliances.friendly(server, team, e.ownerTeamId)) return true;
+        }
+        return false;
     }
 
     @Nullable
@@ -418,6 +471,8 @@ public final class CapturePointManager {
             case SET_OWNER -> data.setOwner(packet.pointId(), packet.ownerTeamId());
             case SET_ORDER -> data.setOrder(packet.pointId(), packet.order());
             case TOGGLE_LINK -> data.toggleLink(packet.pointId(), packet.linkTargetId());
+            // Имя зоны едет в linkTargetId — отдельное поле в пакете ради одной строки не заводим.
+            case SET_BASE_ZONE -> data.setBaseZone(packet.pointId(), packet.linkTargetId());
         }
         broadcastMapSync(server, data, "editor_action");
     }

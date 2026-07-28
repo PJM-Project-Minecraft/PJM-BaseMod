@@ -20,9 +20,14 @@ public final class Squad {
             "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel"
     };
 
+    /** Потолок длины пользовательского имени отряда. */
+    public static final int MAX_NAME_LENGTH = 24;
+
     private final int id;
     private final String teamId;
     private final String callsign;
+    /** Имя, заданное лидером; пустое — отряд зовётся по позывному. */
+    private String name = "";
     private UUID leader;
     private final Set<UUID> members = new LinkedHashSet<>();
     private boolean open;
@@ -39,6 +44,7 @@ public final class Squad {
     public int id() { return id; }
     public String teamId() { return teamId; }
     public String callsign() { return callsign; }
+    public String name() { return name; }
     public UUID leader() { return leader; }
     public boolean isOpen() { return open; }
     public int size() { return members.size(); }
@@ -48,6 +54,19 @@ public final class Squad {
     public boolean isLeader(UUID playerId) { return playerId != null && playerId.equals(leader); }
 
     public void setOpen(boolean open) { this.open = open; }
+
+    /** Ставит имя отряда; {@code null}/пустое сбрасывает на позывной. Строку санитайзит {@link #sanitizeName}. */
+    public void setName(String name) { this.name = sanitizeName(name); }
+
+    /**
+     * Чистит пользовательский ввод: снимает форматирование (§), схлопывает пробелы и режет
+     * по {@link #MAX_NAME_LENGTH}. Пустой результат = имени нет.
+     */
+    public static String sanitizeName(String raw) {
+        if (raw == null) return "";
+        String clean = raw.replaceAll("[§\\p{Cntrl}]", "").replaceAll("\\s+", " ").trim();
+        return clean.length() > MAX_NAME_LENGTH ? clean.substring(0, MAX_NAME_LENGTH) : clean;
+    }
 
     public boolean add(UUID playerId) {
         if (playerId == null) return false;
@@ -74,9 +93,13 @@ public final class Squad {
         return true;
     }
 
-    /** Отображаемое имя позывного: ключ локализации с фолбэком на «Alpha». */
+    /** Отображаемое имя отряда: заданное лидером либо позывной. */
     public Component displayName() {
-        return callsignName(callsign);
+        return displayName(callsign, name);
+    }
+
+    public static Component displayName(String callsign, String name) {
+        return name == null || name.isEmpty() ? callsignName(callsign) : Component.literal(name);
     }
 
     public static Component callsignName(String callsign) {

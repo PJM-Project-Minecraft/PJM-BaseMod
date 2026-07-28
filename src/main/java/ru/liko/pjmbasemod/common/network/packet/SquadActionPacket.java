@@ -15,7 +15,7 @@ import java.util.UUID;
  * C→S: действие над сквадом. Один пакет на все операции — сервер сам проверяет права
  * под конкретный {@link Action}.
  */
-public record SquadActionPacket(Action action, int squadId, UUID target, boolean flag)
+public record SquadActionPacket(Action action, int squadId, UUID target, boolean flag, String text)
         implements CustomPacketPayload {
 
     public enum Action {
@@ -26,7 +26,8 @@ public record SquadActionPacket(Action action, int squadId, UUID target, boolean
         INVITE,
         KICK,
         SET_OPEN,
-        TRANSFER
+        TRANSFER,
+        RENAME
     }
 
     private static final UUID NO_TARGET = new UUID(0L, 0L);
@@ -39,23 +40,28 @@ public record SquadActionPacket(Action action, int squadId, UUID target, boolean
             ByteBufCodecs.VAR_INT, SquadActionPacket::squadId,
             UUIDUtil.STREAM_CODEC, SquadActionPacket::target,
             ByteBufCodecs.BOOL, SquadActionPacket::flag,
+            ByteBufCodecs.stringUtf8(64), SquadActionPacket::text,
             SquadActionPacket::new
     );
 
     public static SquadActionPacket simple(Action action) {
-        return new SquadActionPacket(action, -1, NO_TARGET, false);
+        return new SquadActionPacket(action, -1, NO_TARGET, false, "");
     }
 
     public static SquadActionPacket forSquad(Action action, int squadId) {
-        return new SquadActionPacket(action, squadId, NO_TARGET, false);
+        return new SquadActionPacket(action, squadId, NO_TARGET, false, "");
     }
 
     public static SquadActionPacket forTarget(Action action, UUID target) {
-        return new SquadActionPacket(action, -1, target == null ? NO_TARGET : target, false);
+        return new SquadActionPacket(action, -1, target == null ? NO_TARGET : target, false, "");
     }
 
     public static SquadActionPacket setOpen(boolean open) {
-        return new SquadActionPacket(Action.SET_OPEN, -1, NO_TARGET, open);
+        return new SquadActionPacket(Action.SET_OPEN, -1, NO_TARGET, open, "");
+    }
+
+    public static SquadActionPacket rename(String name) {
+        return new SquadActionPacket(Action.RENAME, -1, NO_TARGET, false, name == null ? "" : name);
     }
 
     /** UUID цели или null, если действие цели не требует. */

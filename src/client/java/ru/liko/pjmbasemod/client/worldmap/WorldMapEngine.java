@@ -55,7 +55,7 @@ public final class WorldMapEngine {
                 protected boolean removeEldestEntry(Map.Entry<RegionKey, Region> eldest) {
                     if (size() > MapConstants.REGION_CACHE_CAP) {
                         Region r = eldest.getValue();
-                        if (r.diskDirty) store.saveAsync(r); // не потерять исследованное
+                        if (r.diskDirty) save(r); // не потерять исследованное
                         if (r.gpu != null) r.gpu.free();
                         return true;
                     }
@@ -64,14 +64,16 @@ public final class WorldMapEngine {
             };
 
     private final BlockPos.MutableBlockPos scanPos = new BlockPos.MutableBlockPos();
-    /** Регионы, которых нет на диске — чтобы не пытаться читать их каждый кадр. */
+    /** Регионы, которых нет на диске — чтобы не заявлять их чтение каждый кадр. */
     private final java.util.Set<RegionKey> missingOnDisk = new java.util.HashSet<>();
+    /** Регионы, чтение которых уже заявлено в {@link RegionStore} и ещё не вернулось. */
+    private final java.util.Set<RegionKey> pendingLoad = new java.util.HashSet<>();
     private String dimKey;
     private long tickCounter;
     private int rescanCursor;
 
-    /** Лимит подгрузок с диска за один кадр карты (регион ~1.5 МБ, читается быстро). */
-    private static final int DISK_LOADS_PER_VIEW = 4;
+    /** Потолок незакрытых заявок на чтение: на минимальном зуме в кадр попадают сотни регионов. */
+    private static final int MAX_PENDING_LOADS = 32;
 
     private WorldMapEngine() {}
 
@@ -84,6 +86,7 @@ public final class WorldMapEngine {
             dimKey = dk;
             store.setBaseDir(WorldId.resolveDir(mc, dk));  // папка нового измерения
         }
+        drainLoaded();
         scanAround(mc);
         rescanAround(mc);
         refreshDirty();
@@ -96,6 +99,9 @@ public final class WorldMapEngine {
      * Регионы, попадающие в видимую область (с отсечением). {@code get()} по каждому ключу
      * «прогревает» LRU, чтобы видимые регионы не выселялись. Возвращает свежий список — итерировать
      * его в рендере безопасно.
+     *
+     * <p>Вызывается каждый кадр, поэтому диск здесь не трогается: недостающие регионы лишь
+     * заявляются на фоновое чтение ({@link #requestLoad}) и всплывают через тик.
      */
     public List<Region> regionsInView(double camX, double camZ, double scale, int width, int height) {
         List<Region> out = new ArrayList<>();
@@ -107,24 +113,17 @@ public final class WorldMapEngine {
         int rMinZ = Mth.floor(camZ - halfH / scale) >> MapConstants.REGION_SHIFT;
         int rMaxZ = Mth.floor(camZ + halfH / scale) >> MapConstants.REGION_SHIFT;
         if (missingOnDisk.size() > 8192) missingOnDisk.clear(); // страховка от бесконечного роста
-        int diskLoads = 0;
         for (int rz = rMinZ; rz <= rMaxZ; rz++) {
             for (int rx = rMinX; rx <= rMaxX; rx++) {
                 RegionKey key = new RegionKey(dimKey, rx, rz);
                 Region r = regions.get(key); // прогрев LRU
                 // Исследованное в прошлых сессиях лениво поднимается с диска: после релога
                 // в памяти пусто, а скан прогревает только регионы вокруг игрока.
-                if (r == null && diskLoads < DISK_LOADS_PER_VIEW && !missingOnDisk.contains(key)) {
-                    r = store.load(key);
-                    if (r == null) {
-                        missingOnDisk.add(key);
-                    } else {
-                        r.gpuDirty = true; // построить текстуру из загруженных данных
-                        regions.put(key, r);
-                        diskLoads++;
-                    }
+                if (r == null) {
+                    requestLoad(key, false);
+                } else if (r.gpu != null) {
+                    out.add(r);
                 }
-                if (r != null && r.gpu != null) out.add(r);
             }
         }
         return out;
@@ -147,6 +146,7 @@ public final class WorldMapEngine {
         }
         regions.clear();
         missingOnDisk.clear();
+        pendingLoad.clear(); // результаты уже заявленных чтений отсеются по dimKey
         dimKey = null;
     }
 
@@ -154,10 +154,7 @@ public final class WorldMapEngine {
 
     private void autosave() {
         for (Region region : regions.values()) {
-            if (region.diskDirty) {
-                store.saveAsync(region);
-                region.diskDirty = false;
-            }
+            if (region.diskDirty) save(region);
         }
     }
 
@@ -165,12 +162,69 @@ public final class WorldMapEngine {
         boolean any = false;
         for (Region region : regions.values()) {
             if (region.diskDirty) {
-                store.saveAsync(region);
-                region.diskDirty = false;
+                save(region);
                 any = true;
             }
         }
         if (any) store.flush();
+    }
+
+    /** Единая точка записи: файл региона теперь существует, «нет на диске» больше не действует. */
+    private void save(Region region) {
+        if (pendingLoad.contains(region.key)) return; // чтение ещё в пути — иначе затрём исследованное
+        store.saveAsync(region);
+        region.diskDirty = false;
+        missingOnDisk.remove(region.key);
+    }
+
+    // --- Фоновая загрузка ---
+
+    /** @param force заявка от скана (регион уже в кэше и будет писаться) — потолок не действует. */
+    private void requestLoad(RegionKey key, boolean force) {
+        if (missingOnDisk.contains(key)) return;
+        if (!force && pendingLoad.size() >= MAX_PENDING_LOADS) return;
+        if (pendingLoad.add(key)) store.requestLoad(key);
+    }
+
+    /** Забирает готовые чтения (главный поток) и вливает их в кэш. */
+    private void drainLoaded() {
+        RegionStore.LoadResult res;
+        while ((res = store.pollLoaded()) != null) {
+            pendingLoad.remove(res.key());
+            if (!res.key().dimKey().equals(dimKey)) continue; // результат из прошлого измерения
+            if (res.region() == null) {
+                missingOnDisk.add(res.key());
+                continue;
+            }
+            Region live = regions.get(res.key());
+            if (live == null) {
+                res.region().gpuDirty = true; // построить текстуру из загруженных данных
+                regions.put(res.key(), res.region());
+            } else {
+                mergeFromDisk(live, res.region());
+            }
+        }
+    }
+
+    /**
+     * Пока чтение шло в фоне, скан мог создать регион и записать в него свежие чанки. Вливаем
+     * с диска только те чанки, которых в памяти ещё нет — свежий скан приоритетнее.
+     */
+    private static void mergeFromDisk(Region live, Region disk) {
+        boolean changed = false;
+        for (int cz = 0; cz < MapConstants.CHUNKS_PER_REGION; cz++) {
+            for (int cx = 0; cx < MapConstants.CHUNKS_PER_REGION; cx++) {
+                if (!disk.isChunkScanned(cx, cz) || live.isChunkScanned(cx, cz)) continue;
+                for (int z = 0; z < 16; z++) {
+                    int idx = (cz * 16 + z) * MapConstants.REGION_BLOCKS + cx * 16;
+                    System.arraycopy(disk.baseColor, idx, live.baseColor, idx, 16);
+                    System.arraycopy(disk.height, idx, live.height, idx, 16);
+                }
+                live.markChunkScanned(cx, cz);
+                changed = true;
+            }
+        }
+        if (changed) live.gpuDirty = true;
     }
 
     // --- Скан ---
@@ -239,13 +293,9 @@ public final class WorldMapEngine {
         RegionKey key = RegionKey.ofChunk(dimKey, chunkX, chunkZ);
         Region r = regions.get(key);
         if (r == null) {
-            r = store.load(key);          // попытка загрузить исследованное с диска
-            if (r == null) {
-                r = new Region(key);
-            } else {
-                r.gpuDirty = true;        // построить текстуру из загруженных данных
-            }
+            r = new Region(key);
             regions.put(key, r);          // может выселить eldest (с сохранением)
+            requestLoad(key, true);       // исследованное с диска подмешается в drainLoaded
         }
         return r;
     }
@@ -329,6 +379,10 @@ public final class WorldMapEngine {
             }
         }
         if (dirty == null) return;
+        // values() у access-order LRU идёт от самых старых; видимые регионы прогреты get()-ом
+        // в regionsInView и лежат в конце — разворачиваем, иначе открытая карта достраивается
+        // последней и «доезжает» рывками.
+        java.util.Collections.reverse(dirty);
         int uploads = 0;
         for (Region region : dirty) {
             if (region.gpu == null) region.gpu = new RegionTexture(region.key);

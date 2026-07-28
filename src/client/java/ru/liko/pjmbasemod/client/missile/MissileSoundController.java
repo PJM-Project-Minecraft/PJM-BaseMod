@@ -23,6 +23,8 @@ import java.util.UUID;
 public final class MissileSoundController {
 
     private static final double FLYBY_TRIGGER_DISTANCE = 60.0;
+    /** Граница слышимости: far-слой гаснет ровно здесь (см. MissileLayerSoundInstance). */
+    private static final double AUDIO_RANGE = 450.0;
     private static final float MUFFLED_FACTOR = 0.3f;
     private static final float MUFFLE_SMOOTHING = 0.12f;
     private static final int STALE_TICKS = 60;
@@ -116,13 +118,21 @@ public final class MissileSoundController {
             position = position.lerp(target, 0.4);
 
             Vec3 eye = mc.player.getEyePosition();
+            double distance = eye.distanceTo(position);
+            // Трек приходит на всё измерение (им же питаются дальние призраки), но за
+            // звуковым радиусом все слои и так молчат — а clip на километры это DDA по
+            // всему лучу каждый тик. Дальше AUDIO_RANGE окклюзию не считаем вовсе.
+            if (distance > AUDIO_RANGE) {
+                muffle = 1.0f;
+                return;
+            }
+
             boolean visible = mc.level.clip(new ClipContext(eye, position,
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player))
                     .getType() == HitResult.Type.MISS;
             float muffleTarget = visible ? 1.0f : MUFFLED_FACTOR;
             muffle += (muffleTarget - muffle) * MUFFLE_SMOOTHING;
 
-            double distance = eye.distanceTo(position);
             minDistance = Math.min(minDistance, distance);
             if (!flybyPlayed && minDistance <= FLYBY_TRIGGER_DISTANCE
                     && distance > minDistance + 4.0) {

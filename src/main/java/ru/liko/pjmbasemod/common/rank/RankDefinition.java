@@ -36,6 +36,10 @@ public final class RankDefinition {
     private Integer warehouseBudgetMax;
     /** Регенерация квоты, очков/час. {@code null} (не задано) → равна потолку {@link #warehouseBudgetMax}. */
     private Integer warehouseBudgetRegenPerHour;
+    /** Полная шкала выносливости для ранга. {@code null} → берётся {@code stamina.max} из конфига. */
+    private Double staminaMax;
+    /** Восстановление выносливости, ед./сек. {@code null} → {@code stamina.regenPerSecond} из конфига. */
+    private Double staminaRegenPerSecond;
 
     public RankDefinition() {
     }
@@ -98,6 +102,21 @@ public final class RankDefinition {
         return this;
     }
 
+    /** Полная шкала выносливости ранга. {@code null} → значение из конфига. */
+    @Nullable
+    public Double staminaMax() { return staminaMax; }
+
+    /** Восстановление выносливости ранга, ед./сек. {@code null} → значение из конфига. */
+    @Nullable
+    public Double staminaRegenPerSecond() { return staminaRegenPerSecond; }
+
+    /** Флюент-сеттер выносливости (для дефолтного конфига рангов). */
+    public RankDefinition stamina(@Nullable Double max, @Nullable Double regenPerSecond) {
+        this.staminaMax = max;
+        this.staminaRegenPerSecond = regenPerSecond;
+        return this;
+    }
+
     void normalize() {
         id = sanitizeId(id);
         if (id.isBlank()) id = "private";
@@ -112,6 +131,13 @@ public final class RankDefinition {
         }
         if (warehouseBudgetRegenPerHour != null) {
             warehouseBudgetRegenPerHour = Math.max(0, Math.min(warehouseBudgetRegenPerHour, 1_000_000));
+        }
+        // Выносливость: не задано → дефолт из конфига; заданное зажимаем в разумный диапазон.
+        if (staminaMax != null) {
+            staminaMax = Math.min(Math.max(staminaMax, 1.0), 10_000.0);
+        }
+        if (staminaRegenPerSecond != null) {
+            staminaRegenPerSecond = Math.max(0.0, staminaRegenPerSecond);
         }
     }
 

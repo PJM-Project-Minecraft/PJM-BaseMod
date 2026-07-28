@@ -31,7 +31,7 @@ public final class RadioManager {
     @Nullable
     private RadioChannel transmitChannel;
     /** Канал последней активности — для подписи в HUD. */
-    private RadioChannel lastChannel = RadioChannel.SQUAD;
+    private RadioChannel lastChannel = RadioChannel.FACTION;
     private final Map<UUID, Long> activeTeammates = new ConcurrentHashMap<>();
 
     @Nullable
@@ -64,7 +64,7 @@ public final class RadioManager {
 
     public void stopTransmit() {
         if (!transmitting) return;
-        RadioChannel channel = transmitChannel == null ? RadioChannel.SQUAD : transmitChannel;
+        RadioChannel channel = transmitChannel == null ? RadioChannel.FACTION : transmitChannel;
         transmitting = false;
         transmitChannel = null;
         PjmNetworking.sendToServer(new RadioSwitchPacket(false, channel));
@@ -193,8 +193,8 @@ public final class RadioManager {
         if (!muted) {
             if (ModKeyBindings.COMMAND_RADIO.isDown()) {
                 pressed = RadioChannel.COMMAND;
-            } else if (ModKeyBindings.SQUAD_RADIO.isDown()) {
-                pressed = RadioChannel.SQUAD;
+            } else if (ModKeyBindings.FACTION_RADIO.isDown()) {
+                pressed = RadioChannel.FACTION;
             }
         }
         VoiceChatBridge.tick(pressed != null);
@@ -273,7 +273,7 @@ public final class RadioManager {
     public void reset() {
         transmitting = false;
         transmitChannel = null;
-        lastChannel = RadioChannel.SQUAD;
+        lastChannel = RadioChannel.FACTION;
         activeTeammates.clear();
         cachedLocalChat = false;
         cachedLocalSpeakerName = null;

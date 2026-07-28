@@ -1,9 +1,13 @@
 package ru.liko.pjmbasemod.client.worldmap.overlay;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
@@ -20,6 +24,7 @@ import ru.liko.pjmbasemod.common.basezone.BaseZoneView;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
 import ru.liko.pjmbasemod.common.network.packet.MapMarkerSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.RadioSpawnListPacket;
+import ru.liko.pjmbasemod.common.teams.Teams;
 
 /**
  * Тактические оверлеи поверх карты: зоны баз (AABB команд) и точки захвата (полигоны).
@@ -319,6 +324,14 @@ public final class MapOverlays {
             drawChainLinks(gg, camX, camZ, scale, width, height, dim);
         }
         float pulse = 0.5f + 0.5f * (float) Math.sin(Util.getMillis() / 380.0);
+        // Точки, доступные команде игрока прямо сейчас — очередной шаг цепочки.
+        Set<String> attackable = ClientCapturePointState.sequential()
+                ? attackable(ClientCapturePointState.points(), dim, ownTeam())
+                : Set.of();
+        // Цель боевого приказа фракции — подсвечиваем отдельно от цепочки захвата.
+        String orderTarget = ru.liko.pjmbasemod.client.faction.ClientFactionOrderState.targetPointId();
+        ru.liko.pjmbasemod.client.faction.ClientFactionOrderState.State order =
+                ru.liko.pjmbasemod.client.faction.ClientFactionOrderState.current();
         for (CapturePoint cp : ClientCapturePointState.points()) {
             if (!cp.dimension().equals(dim)) continue;
             if (skipCaptureId != null && cp.id().equals(skipCaptureId)) continue; // рисует редактор
@@ -343,6 +356,22 @@ public final class MapOverlays {
                 MapRenderer.fillPolygon(gg, xs, ys, n, (fillA << 24) | rgb, width, height);
             }
             float th = contested ? 2f + pulse * 1.6f : 2f;
+            if (attackable.contains(cp.id())) {          // янтарный ореол «можно брать»
+                int glowA = (int) (0x40 + pulse * 0x50);
+                for (int i = 0; i < n; i++) {
+                    MapRenderer.line(gg, xs[i], ys[i], xs[(i + 1) % n], ys[(i + 1) % n],
+                            th + 3f + pulse * 2f, (glowA << 24) | CHAIN_ACTIVE_COLOR);
+                }
+            }
+            boolean isOrderTarget = orderTarget != null && orderTarget.equals(cp.id());
+            if (isOrderTarget && order != null) {   // пульсирующая обводка цветом типа приказа
+                int orderRgb = order.type().accentColor();
+                int glowA = (int) (0x60 + pulse * 0x70);
+                for (int i = 0; i < n; i++) {
+                    MapRenderer.line(gg, xs[i], ys[i], xs[(i + 1) % n], ys[(i + 1) % n],
+                            th + 4f + pulse * 2.5f, (glowA << 24) | orderRgb);
+                }
+            }
             int outline = 0xFF000000 | rgb;
             for (int i = 0; i < n; i++) {
                 MapRenderer.line(gg, xs[i], ys[i], xs[(i + 1) % n], ys[(i + 1) % n], th, outline);
@@ -353,36 +382,104 @@ public final class MapOverlays {
             int cx = (int) MapRenderer.worldToScreenX(c.x() + 0.5, camX, scale, width);
             int cy = (int) MapRenderer.worldToScreenY(c.z() + 0.5, camZ, scale, height);
             drawPointIcon(gg, cx, cy, rgb, contested ? pulse : -1f, width, height);
-            drawLabelPill(gg, font, cx, cy - 30, cp.displayName(), rgb);
+            // Звезда у подписи = точка привязана к зоне базы: неотбираемый плацдарм фракции.
+            drawLabelPill(gg, font, cx, cy - 30,
+                    cp.baseZone().isBlank() ? cp.displayName() : "★ " + cp.displayName(), rgb);
+            if (isOrderTarget && order != null) {
+                drawLabelPill(gg, font, cx, cy - 42,
+                        net.minecraft.network.chat.Component.translatable(order.type().translationKey()).getString().toUpperCase(java.util.Locale.ROOT),
+                        order.type().accentColor());
+            }
             if (!cp.captureTeamId().isEmpty() && cp.progressPercent() > 0) {
                 drawProgressBar(gg, cx, cy + 4, cp.progressPercent(), rgb);
             }
         }
     }
 
-    /** Рёбра графа цепного захвата: линия центроид—центроид, каждое ребро один раз. */
+    private static final int CHAIN_ACTIVE_COLOR = PjmGuiUtils.ACCENT & 0xFFFFFF;
+
+    /**
+     * Рёбра цепочки захвата: линия центроид—центроид, каждое ребро один раз.
+     * Ребро, у которого ровно один конец принадлежит команде игрока, — янтарное:
+     * это направление ближайшего шага (или угроза с той стороны).
+     */
     private static void drawChainLinks(GuiGraphics gg, double camX, double camZ,
                                        double scale, int width, int height, String dim) {
         List<CapturePoint> points = ClientCapturePointState.points();
+        String own = ownTeam();
+        Set<String> drawn = new HashSet<>();
         for (CapturePoint cp : points) {
-            if (!cp.dimension().equals(dim) || cp.links().isEmpty() || cp.vertices().isEmpty()) continue;
+            if (!cp.dimension().equals(dim) || cp.vertices().isEmpty()) continue;
             CapturePoint.Vertex a = CapturePoint.centroid(cp.vertices());
-            for (String linkId : cp.links()) {
-                if (cp.id().compareTo(linkId) >= 0) continue; // рёбра симметричны — рисуем с меньшего id
-                CapturePoint other = null;
-                for (CapturePoint c : points) {
-                    if (c.id().equals(linkId)) { other = c; break; }
-                }
-                if (other == null || !other.dimension().equals(dim) || other.vertices().isEmpty()) continue;
+            for (CapturePoint other : neighbors(points, cp)) {
+                String key = cp.id().compareTo(other.id()) < 0
+                        ? cp.id() + '\0' + other.id() : other.id() + '\0' + cp.id();
+                if (!drawn.add(key)) continue;              // рёбра симметричны — по одному разу
                 CapturePoint.Vertex b = CapturePoint.centroid(other.vertices());
                 double ax = MapRenderer.worldToScreenX(a.x() + 0.5, camX, scale, width);
                 double ay = MapRenderer.worldToScreenY(a.z() + 0.5, camZ, scale, height);
                 double bx = MapRenderer.worldToScreenX(b.x() + 0.5, camX, scale, width);
                 double by = MapRenderer.worldToScreenY(b.z() + 0.5, camZ, scale, height);
-                MapRenderer.line(gg, ax, ay, bx, by, 3f, 0x60000000);
-                MapRenderer.line(gg, ax, ay, bx, by, 1.5f, 0xA0FFFFFF);
+                boolean front = !own.isEmpty()
+                        && own.equals(cp.ownerTeamId()) != own.equals(other.ownerTeamId());
+                MapRenderer.line(gg, ax, ay, bx, by, front ? 4f : 3f, 0x60000000);
+                MapRenderer.line(gg, ax, ay, bx, by, front ? 2.5f : 1.5f,
+                        front ? (0xD0000000 | CHAIN_ACTIVE_COLOR) : 0xA0FFFFFF);
             }
         }
+    }
+
+    /**
+     * Соседи точки в цепочке — то же правило, что и серверный гейт
+     * {@code CapturePointManager.canAttack}: явные {@code links}, а если их нет —
+     * ближайшие точки по {@code order} в том же измерении.
+     * ponytail: O(n²) перебор на кадр, точек единицы — не индексирую.
+     */
+    private static List<CapturePoint> neighbors(List<CapturePoint> points, CapturePoint cp) {
+        List<CapturePoint> out = new ArrayList<>(2);
+        if (!cp.links().isEmpty()) {
+            for (CapturePoint c : points) {
+                if (c != cp && cp.links().contains(c.id())
+                        && c.dimension().equals(cp.dimension()) && !c.vertices().isEmpty()) out.add(c);
+            }
+            return out;
+        }
+        CapturePoint prev = null, next = null;
+        for (CapturePoint c : points) {
+            if (c == cp || !c.dimension().equals(cp.dimension()) || c.vertices().isEmpty()) continue;
+            if (c.order() < cp.order() && (prev == null || c.order() > prev.order())) prev = c;
+            if (c.order() > cp.order() && (next == null || c.order() < next.order())) next = c;
+        }
+        if (prev != null) out.add(prev);
+        if (next != null) out.add(next);
+        return out;
+    }
+
+    /**
+     * id точек, которые команда игрока может брать прямо сейчас (владеет соседом по цепочке).
+     * ponytail: союзные фракции на клиент не синкаются — считаем только свою команду,
+     * точка, открытая союзником, ореола не получит. Синкать альянсы, если начнёт мешать.
+     */
+    private static Set<String> attackable(List<CapturePoint> points, String dim, String own) {
+        if (own.isEmpty()) return Set.of();
+        Set<String> out = new HashSet<>();
+        for (CapturePoint cp : points) {
+            if (!cp.dimension().equals(dim) || own.equals(cp.ownerTeamId())) continue;
+            if (!cp.baseZone().isBlank()) continue;          // плацдарм на базе не отбирается
+            List<CapturePoint> ns = neighbors(points, cp);
+            if (ns.isEmpty() && cp.links().isEmpty()) { out.add(cp.id()); continue; } // без гейта
+            for (CapturePoint n : ns) {
+                if (own.equals(n.ownerTeamId())) { out.add(cp.id()); break; }
+            }
+        }
+        return out;
+    }
+
+    /** Команда локального игрока по ванильному scoreboard ({@code ""} — вне команды). */
+    private static String ownTeam() {
+        var player = Minecraft.getInstance().player;
+        var team = player == null ? null : player.getTeam();
+        return team == null ? "" : Teams.normalize(team.getName());
     }
 
     private static final ResourceLocation POINT_ICON =

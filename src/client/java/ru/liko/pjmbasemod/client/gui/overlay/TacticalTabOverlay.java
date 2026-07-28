@@ -121,10 +121,10 @@ public class TacticalTabOverlay {
         // Blur только под областью списка (через scissor), чтобы остальной HUD
         // (hotbar, компас, уведомления) оставался чётким. Поверх — полупрозрачный фон.
         // Масштаб от разрешения вокруг верх-центра; оба блока (blur и контент) — одинаково.
-        // Scissor наследует pose (transformMaxBounds), поэтому blur совпадёт с плашкой.
+        // Scissor мимо pose — масштаб ему применяем сами (иначе blur вылезает за края плашки).
         PjmGuiUtils.pushHudScale(graphics, screenWidth / 2f, top);
         RenderSystem.disableDepthTest();
-        graphics.enableScissor(left, top, right, bottom);
+        PjmGuiUtils.enableHudScissor(graphics, screenWidth / 2f, top, left, top, right, bottom);
         mc.gameRenderer.processBlurEffect(deltaTracker.getGameTimeDeltaPartialTick(false));
         mc.getMainRenderTarget().bindWrite(false);
         graphics.disableScissor();

@@ -7,7 +7,7 @@ import ru.liko.pjmbasemod.common.network.packet.SquadSyncPacket;
 import javax.annotation.Nullable;
 import java.util.List;
 
-/** Клиентское зеркало состояния сквадов фракции. */
+/** Клиентское зеркало состояния отрядов фракции. */
 @OnlyIn(Dist.CLIENT)
 public final class ClientSquadState {
 
@@ -24,11 +24,13 @@ public final class ClientSquadState {
     }
 
     public static boolean enabled() { return state.enabled(); }
+    public static int maxSize() { return state.maxSize(); }
     public static List<SquadSyncPacket.Entry> squads() { return state.squads(); }
     public static int mySquadId() { return state.mySquadId(); }
     public static boolean inSquad() { return state.mySquadId() >= 0; }
     public static boolean amLeader() { return state.amLeader(); }
-    public static List<String> members() { return state.members(); }
+    public static List<SquadSyncPacket.Member> members() { return state.members(); }
+    public static List<SquadSyncPacket.Member> recruits() { return state.recruits(); }
 
     @Nullable
     public static SquadSyncPacket.Entry mySquad() {

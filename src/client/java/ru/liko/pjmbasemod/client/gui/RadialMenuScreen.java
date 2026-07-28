@@ -39,9 +39,6 @@ import ru.liko.pjmbasemod.common.network.packet.EnterVehicleSeatPacket;
 import ru.liko.pjmbasemod.common.network.packet.RequestFactionManagementPacket;
 import ru.liko.pjmbasemod.common.network.packet.SelectCustomizationPacket;
 import ru.liko.pjmbasemod.common.network.packet.SelectRolePacket;
-import ru.liko.pjmbasemod.common.network.packet.SquadActionPacket;
-import ru.liko.pjmbasemod.common.network.packet.SquadSyncPacket;
-import ru.liko.pjmbasemod.common.squad.Squad;
 import ru.liko.pjmbasemod.common.role.CombatRole;
 
 import javax.annotation.Nullable;
@@ -145,7 +142,7 @@ public class RadialMenuScreen extends Screen {
                     null,
                     null,
                     true,
-                    (SubmenuAction) p -> openSquadSubmenu()));
+                    p -> ru.liko.pjmbasemod.client.gui.screen.SquadScreen.open()));
         }
 
         if (RadioVolume.available()) {
@@ -311,116 +308,6 @@ public class RadialMenuScreen extends Screen {
                     "",
                     true,
                     p -> PjmNetworking.sendToServer(new SelectRolePacket(roleTargetId, ""))));
-        }
-
-        actions.add(new RadialAction(
-                Component.translatable("gui.pjmbasemod.radial.back"),
-                0xFFAAAAAA,
-                new ItemStack(Items.ARROW),
-                null,
-                null,
-                null,
-                true,
-                (SubmenuAction) p -> buildMainActions()));
-    }
-
-    private void openSquadSubmenu() {
-        page = Page.SQUAD;
-        hoveredIndex = -1;
-        lastHoveredIndex = -1;
-        hoveredProgress = 0f;
-        actions = new ArrayList<>();
-
-        if (!ClientSquadState.inSquad()) {
-            actions.add(new RadialAction(
-                    Component.translatable("gui.pjmbasemod.radial.squad.create"),
-                    0xFF7FD8A0,
-                    new ItemStack(Items.SHIELD),
-                    null,
-                    null,
-                    null,
-                    true,
-                    p -> PjmNetworking.sendToServer(SquadActionPacket.simple(SquadActionPacket.Action.CREATE))));
-
-            for (SquadSyncPacket.Entry entry : ClientSquadState.squads()) {
-                boolean joinable = entry.open() || entry.invited();
-                Component label = Component.translatable("gui.pjmbasemod.radial.squad.entry",
-                        Squad.callsignName(entry.callsign()), entry.size());
-                actions.add(new RadialAction(
-                        joinable ? label : Component.translatable("gui.pjmbasemod.radial.squad.entry_closed", label),
-                        joinable ? 0xFF7FD8A0 : 0xFF888888,
-                        new ItemStack(joinable ? Items.SHIELD : Items.IRON_DOOR),
-                        null,
-                        null,
-                        null,
-                        joinable,
-                        p -> PjmNetworking.sendToServer(
-                                SquadActionPacket.forSquad(SquadActionPacket.Action.JOIN, entry.id()))));
-            }
-        } else {
-            actions.add(new RadialAction(
-                    Component.translatable("gui.pjmbasemod.radial.squad.leave"),
-                    0xFFB05050,
-                    new ItemStack(Items.BARRIER),
-                    null,
-                    null,
-                    null,
-                    true,
-                    p -> PjmNetworking.sendToServer(SquadActionPacket.simple(SquadActionPacket.Action.LEAVE))));
-
-            if (ClientSquadState.amLeader()) {
-                SquadSyncPacket.Entry mine = ClientSquadState.mySquad();
-                boolean open = mine != null && mine.open();
-
-                actions.add(new RadialAction(
-                        roleTargetName == null
-                                ? Component.translatable("gui.pjmbasemod.radial.squad.invite_no_target")
-                                : Component.translatable("gui.pjmbasemod.radial.squad.invite", roleTargetName),
-                        0xFF7FD8A0,
-                        new ItemStack(Items.PAPER),
-                        null,
-                        null,
-                        null,
-                        roleTargetId != null,
-                        p -> PjmNetworking.sendToServer(
-                                SquadActionPacket.forTarget(SquadActionPacket.Action.INVITE, roleTargetId))));
-
-                actions.add(new RadialAction(
-                        Component.translatable(open
-                                ? "gui.pjmbasemod.radial.squad.set_closed"
-                                : "gui.pjmbasemod.radial.squad.set_open"),
-                        0xFFD8C070,
-                        new ItemStack(open ? Items.IRON_DOOR : Items.OAK_DOOR),
-                        null,
-                        null,
-                        null,
-                        true,
-                        p -> PjmNetworking.sendToServer(SquadActionPacket.setOpen(!open))));
-
-                actions.add(new RadialAction(
-                        roleTargetName == null
-                                ? Component.translatable("gui.pjmbasemod.radial.squad.transfer_no_target")
-                                : Component.translatable("gui.pjmbasemod.radial.squad.transfer", roleTargetName),
-                        0xFFF0B43A,
-                        new ItemStack(Items.GOLDEN_HELMET),
-                        null,
-                        null,
-                        null,
-                        roleTargetId != null,
-                        p -> PjmNetworking.sendToServer(
-                                SquadActionPacket.forTarget(SquadActionPacket.Action.TRANSFER, roleTargetId))));
-
-                actions.add(new RadialAction(
-                        Component.translatable("gui.pjmbasemod.radial.squad.disband"),
-                        0xFFB05050,
-                        new ItemStack(Items.TNT),
-                        null,
-                        null,
-                        null,
-                        true,
-                        p -> PjmNetworking.sendToServer(
-                                SquadActionPacket.simple(SquadActionPacket.Action.DISBAND))));
-            }
         }
 
         actions.add(new RadialAction(
@@ -838,12 +725,6 @@ public class RadialMenuScreen extends Screen {
             int percent = (int) Math.round(RadioVolume.get() * 100);
             return Component.translatable("gui.pjmbasemod.radial.radio.center", percent);
         }
-        if (page == Page.SQUAD) {
-            SquadSyncPacket.Entry mine = ClientSquadState.mySquad();
-            if (mine == null) return Component.translatable("gui.pjmbasemod.radial.squad.no_squad");
-            return Component.translatable("gui.pjmbasemod.radial.squad.center",
-                    Squad.callsignName(mine.callsign()), mine.size());
-        }
         if (page == Page.ROLE) {
             if (ClientRoleState.canAssignRoles()) {
                 return roleTargetName == null
@@ -1013,7 +894,6 @@ public class RadialMenuScreen extends Screen {
         CHARACTER,
         SKIN,
         VEHICLE,
-        SQUAD,
         RADIO
     }
 

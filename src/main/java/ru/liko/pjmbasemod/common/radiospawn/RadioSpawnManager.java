@@ -45,15 +45,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>При смерти игроку уходит {@link RadioSpawnListPacket} со списком активных
  * носителей его фракции; выбор с экрана смерти приходит {@code RadioSpawnSelectPacket}
  * и применяется телепортом к текущей позиции носителя в {@code PlayerRespawnEvent}.
- * Носитель получает {@value #CARRIER_XP} XP за каждого возродившегося.</p>
+ * Носитель получает XP за каждого возродившегося — размер награды в {@code ranks.json}
+ * ({@code radioSpawnXp}).</p>
  */
 @EventBusSubscriber(modid = Pjmbasemod.MODID)
 public final class RadioSpawnManager {
 
     /** Максимум активных раций (точек возрождения) на фракцию. */
     public static final int MAX_ACTIVE = 3;
-    /** XP носителю за каждого возродившегося на его рации. */
-    public static final int CARRIER_XP = 50;
     /** Перезарядка рации после возрождения на ней, секунды: не даёт вывалить на неё всё отделение разом. */
     public static final int SPAWN_COOLDOWN_SECONDS = 20;
     /** Радиус вокруг носителя, в котором живой противник блокирует возрождение на его рации. */
@@ -203,6 +202,9 @@ public final class RadioSpawnManager {
     /** Раз в секунду: каждому игроку — носители рации его команды в его измерении (для карты). */
     private static void syncMapCarriers(MinecraftServer server) {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            // Экран развёртывания живёт до выбора точки: список раций там должен дышать
+            // (носитель умер/снял рацию/к нему подошёл враг/сдвинулся/отошла перезарядка).
+            if (p.isDeadOrDying()) sendDeathOptions(p);
             String team = Teams.resolvePlayerTeamId(p);
             List<RadioSpawnListPacket.Entry> entries = new ArrayList<>();
             if (team != null && !team.isBlank()) {
@@ -301,9 +303,11 @@ public final class RadioSpawnManager {
         player.teleportTo(carrier.serverLevel(), carrier.getX(), carrier.getY(), carrier.getZ(),
                 carrier.getYRot(), carrier.getXRot());
         COOLDOWNS.put(carrierId, player.server.overworld().getGameTime() + SPAWN_COOLDOWN_SECONDS * 20L);
-        RankService.addXp(carrier, CARRIER_XP, "radio_spawn");
+        int carrierXp = ru.liko.pjmbasemod.common.rank.RankRegistry.get().config().radioSpawnXp();
+        RankService.addXp(carrier, carrierXp, "radio_spawn");
         carrier.sendSystemMessage(Component.literal(player.getGameProfile().getName()
-                + " возродился на вашей рации (+" + CARRIER_XP + " XP).").withStyle(ChatFormatting.YELLOW));
+                + " возродился на вашей рации"
+                + (carrierXp > 0 ? " (+" + carrierXp + " XP)" : "") + ".").withStyle(ChatFormatting.YELLOW));
     }
 
     @SubscribeEvent

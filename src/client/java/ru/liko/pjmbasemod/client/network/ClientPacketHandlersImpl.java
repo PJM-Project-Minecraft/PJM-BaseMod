@@ -51,9 +51,6 @@ import ru.liko.pjmbasemod.common.network.packet.NotificationPacket;
 import ru.liko.pjmbasemod.common.network.packet.DeathScreenPacket;
 import ru.liko.pjmbasemod.common.network.packet.RadioSpawnListPacket;
 import ru.liko.pjmbasemod.client.gui.screen.PjmDeathScreen;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.core.registries.BuiltInRegistries;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointMapSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointHudPacket;
 import ru.liko.pjmbasemod.common.network.packet.RadioEventPacket;
@@ -278,6 +275,7 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     @Override
     public void missileAudioSync(ru.liko.pjmbasemod.common.network.packet.MissileAudioSyncPacket payload) {
         ru.liko.pjmbasemod.client.missile.MissileSoundController.handleSync(payload);
+        ru.liko.pjmbasemod.client.missile.DistantMissileRenderer.handleSync(payload);
     }
 
     @Override
@@ -293,6 +291,11 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     @Override
     public void missileTrack(ru.liko.pjmbasemod.common.network.packet.MissileTrackPacket payload) {
         ru.liko.pjmbasemod.client.missile.ClientMissileState.updateTrack(payload);
+    }
+
+    @Override
+    public void staminaSync(ru.liko.pjmbasemod.common.network.packet.StaminaSyncPacket payload) {
+        ru.liko.pjmbasemod.client.stamina.ClientStaminaState.update(payload);
     }
 
     @Override
@@ -329,15 +332,7 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
 
     @Override
     public void deathScreen(DeathScreenPacket payload) {
-        ItemStack stack = ItemStack.EMPTY;
-        if (!payload.itemId().isEmpty()) {
-            ResourceLocation id = ResourceLocation.tryParse(payload.itemId());
-            if (id != null) {
-                var item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-                if (item != null) stack = new ItemStack(item);
-            }
-        }
-        PjmDeathScreen.trigger(payload.message(), stack, payload.vehicleId());
+        PjmDeathScreen.trigger(payload.message(), payload.icon(), payload.vehicleId(), payload.distance());
         // Резкий кат в чёрное сразу в момент смерти: не ждём ванильный
         // ClientboundPlayerCombatKillPacket (он приходит позже и мир успевает мелькнуть).
         Minecraft mc = Minecraft.getInstance();

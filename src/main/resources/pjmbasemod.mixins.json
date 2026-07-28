@@ -11,7 +11,10 @@
   ],
   "client": [
     "AbstractClientPlayerMixin",
-    "LightTextureMixin"
+    "KeyBindsEntryNameAccessor",
+    "KeyBindsScreenSearchMixin",
+    "LightTextureMixin",
+    "SkinManagerMixin"
   ],
   "server": [],
   "injectors": {

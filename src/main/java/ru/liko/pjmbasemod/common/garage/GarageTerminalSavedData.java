@@ -162,6 +162,19 @@ public final class GarageTerminalSavedData extends SavedData {
         return settings;
     }
 
+    /** Снимает привязку к именованному гаражу со всех терминалов (при удалении гаража). Возвращает их число. */
+    public int unbindGarage(String garageId) {
+        int changed = 0;
+        for (Map.Entry<UUID, GarageTerminalSettings> entry : terminals.entrySet()) {
+            if (garageId.equals(entry.getValue().garageId())) {
+                entry.setValue(entry.getValue().withGarageId(""));
+                changed++;
+            }
+        }
+        if (changed > 0) setDirty();
+        return changed;
+    }
+
     @Nullable
     public GarageTerminalSettings findStorage(ServerLevel level, Entity entity) {
         String dimension = level.dimension().location().toString();

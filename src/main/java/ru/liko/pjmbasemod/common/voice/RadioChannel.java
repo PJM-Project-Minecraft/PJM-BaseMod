@@ -4,12 +4,12 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
-/** Канал рации: сеть отряда и командная сеть фракции. */
+/** Канал рации: общая сеть фракции и командная сеть лидеров. */
 public enum RadioChannel {
 
-    /** Слышат члены своего сквада. Доступен любому, кто в скваде. */
-    SQUAD,
-    /** Слышат лидеры сквадов фракции, командир и замы. Им же разрешено вещание. */
+    /** Общий канал: слышит вся фракция. Доступен любому, кто состоит во фракции. */
+    FACTION,
+    /** Слышат лидеры отрядов фракции, командир и замы. Им же разрешено вещание. */
     COMMAND;
 
     public static final StreamCodec<ByteBuf, RadioChannel> STREAM_CODEC =

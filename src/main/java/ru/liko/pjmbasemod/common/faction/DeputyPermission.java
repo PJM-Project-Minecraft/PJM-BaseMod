@@ -8,7 +8,8 @@ public enum DeputyPermission {
     SET_ORDER(2),
     OPEN_GUI(4),
     INVITE(8),
-    KICK(16);
+    KICK(16),
+    LAUNCH_MISSILE(32);
 
     private final int bit;
 

@@ -159,6 +159,31 @@ public final class PjmGuiUtils {
         g.pose().translate(-pivotX, -pivotY, 0);
     }
 
+    /**
+     * Scissor для отмасштабированного оверлея. {@link GuiGraphics#enableScissor} в NeoForge
+     * 21.1 берёт координаты КАК ЕСТЬ и не применяет к ним {@code pose()} — поэтому внутри
+     * {@link #pushHudScale} обычный scissor не совпадает с нарисованной плашкой: при
+     * hudScale &lt; 1 (маленькое окно / крупный GUI Scale) область больше плашки, и blur
+     * вылезает за её края, при &gt; 1 — наоборот, кромки остаются чёткими.
+     * Здесь тот же масштаб вокруг того же якоря применяется к прямоугольнику вручную.
+     *
+     * <p>Параметры pivot должны совпадать с переданными в {@link #pushHudScale}.</p>
+     */
+    public static void enableHudScissor(GuiGraphics g, float pivotX, float pivotY,
+                                        int x1, int y1, int x2, int y2) {
+        enableScaledScissor(g, pivotX, pivotY, hudScale(g), x1, y1, x2, y2);
+    }
+
+    /** Вариант {@link #enableHudScissor} для оверлеев со своим множителем (компас). */
+    public static void enableScaledScissor(GuiGraphics g, float pivotX, float pivotY, float scale,
+                                           int x1, int y1, int x2, int y2) {
+        g.enableScissor(
+                Mth.clamp(Math.round(pivotX + (x1 - pivotX) * scale), 0, g.guiWidth()),
+                Mth.clamp(Math.round(pivotY + (y1 - pivotY) * scale), 0, g.guiHeight()),
+                Mth.clamp(Math.round(pivotX + (x2 - pivotX) * scale), 0, g.guiWidth()),
+                Mth.clamp(Math.round(pivotY + (y2 - pivotY) * scale), 0, g.guiHeight()));
+    }
+
     // -------------------------------------------------------------------------
     // Рисование
     // -------------------------------------------------------------------------

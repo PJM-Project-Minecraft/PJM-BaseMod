@@ -64,6 +64,16 @@ public final class SquadCommands {
                                     EntityArgument.getPlayer(ctx, "target").getUUID());
                             return 1;
                         })))
+                .then(Commands.literal("rename")
+                        .then(Commands.argument("name", StringArgumentType.greedyString()).executes(ctx -> {
+                            SquadManager.rename(ctx.getSource().getPlayerOrException(),
+                                    StringArgumentType.getString(ctx, "name"));
+                            return 1;
+                        }))
+                        .executes(ctx -> { // без аргумента — сброс на позывной
+                            SquadManager.rename(ctx.getSource().getPlayerOrException(), "");
+                            return 1;
+                        }))
                 .then(Commands.literal("open").executes(ctx -> {
                     SquadManager.setOpen(ctx.getSource().getPlayerOrException(), true);
                     return 1;

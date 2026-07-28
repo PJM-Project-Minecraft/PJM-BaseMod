@@ -103,7 +103,9 @@ public final class CampaignManager {
 
         // Итоги должны провисеть целиком: вайп ниже снимает всех со scoreboard-команд,
         // и без этой паузы экран выбора фракции открылся бы сразу и погасил уведомление.
-        FactionMenuService.suppressSelectionFor(RESULTS_DURATION_MS + 1000L);
+        // Запас на телепорт в лобби: пока грузится дименшен, экран загрузки держит уведомление
+        // в очереди, и его 15 секунд начинают идти только после загрузки.
+        FactionMenuService.suppressSelectionFor(RESULTS_DURATION_MS + 5000L);
 
         if (winner != null) {
             String winnerName = Alliances.sideName(server, winner);
@@ -121,17 +123,25 @@ public final class CampaignManager {
         }
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
                 "кампания окончена (" + reason + "), победитель: " + (winner == null ? "нет" : winner)
+                        + (winnerAlly == null ? "" : " (союзник: " + winnerAlly + ")")
                         + ", счёт: " + scoreLine);
 
-        wipeSeason(server);
+        String wipeSummary = wipeSeason(server);
 
         // Фора победителям в новом сезоне (ранги уже вайпнуты — setXp с чистого листа).
         int bonus = Config.getCampaignWinnerXpBonus();
+        int bonusReceivers = 0;
         if (winner != null && bonus > 0 && !winnerMembers.isEmpty()) {
             RankSavedData ranks = RankSavedData.get(server);
             for (UUID member : winnerMembers) ranks.setXp(member, bonus);
+            bonusReceivers = winnerMembers.size();
             RankService.syncAll(server);
         }
+
+        String wipeLog = "вайп сезона: " + wipeSummary
+                + ", XP-фора " + bonus + " выдана игрокам: " + bonusReceivers;
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE, wipeLog);
+        Pjmbasemod.LOGGER.info("Campaign: {}", wipeLog);
 
         data.restart(System.currentTimeMillis());
         syncAll(server);
@@ -141,28 +151,36 @@ public final class CampaignManager {
     /**
      * Вайп сезона поверх {@link WipeService#wipeAll}: точки в нейтраль (базы остаются),
      * все игроки снимаются со scoreboard-команд, с карты убираются техника и предметы.
+     *
+     * @return однострочная сводка итогов для лога
      */
-    private static void wipeSeason(MinecraftServer server) {
+    private static String wipeSeason(MinecraftServer server) {
         WipeService.wipeAll(server);
         // Союзы — часть сезона: новый раунд начинается со всеми против всех.
         ru.liko.pjmbasemod.common.alliance.AllianceSavedData.get(server).clearAll();
 
         CapturePointSavedData points = CapturePointSavedData.get(server);
+        int pointCount = points.entries().size();
         points.resetForNewSeason();
         CapturePointManager.broadcastMapSync(server, points, "campaign_wipe");
 
+        int unteamed = 0;
         for (var team : Teams.all()) {
             PlayerTeam scoreboardTeam = server.getScoreboard().getPlayerTeam(team.id());
             if (scoreboardTeam == null) continue;
             for (String name : List.copyOf(scoreboardTeam.getPlayers())) {
                 server.getScoreboard().removePlayerFromTeam(name, scoreboardTeam);
+                unteamed++;
             }
         }
 
+        String entities = "выключено";
         if (Config.isCampaignWipeClearEntities()) {
-            int removed = clearBattlefieldEntities(server);
-            Pjmbasemod.LOGGER.info("Campaign: вайп удалил {} entity (техника/предметы).", removed);
+            entities = String.valueOf(clearBattlefieldEntities(server));
         }
+        return "прогресс игроков и союзы сброшены, точек пересобрано: " + pointCount
+                + ", снято со scoreboard-команд: " + unteamed
+                + ", удалено entity (техника/предметы): " + entities;
     }
 
     /** Удаляет технику (SBW) и лежащие предметы во всех измерениях. */

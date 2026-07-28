@@ -93,6 +93,8 @@ public final class ClientEvents {
         ru.liko.pjmbasemod.client.mapmarker.ClientMapMarkerState.reset();
         ru.liko.pjmbasemod.client.missile.ClientMissileState.reset();
         ru.liko.pjmbasemod.client.missile.MissileSoundController.reset();
+        ru.liko.pjmbasemod.client.missile.DistantMissileRenderer.reset();
+        ru.liko.pjmbasemod.client.stamina.ClientStaminaState.reset();
     }
 
     @SubscribeEvent
@@ -105,8 +107,10 @@ public final class ClientEvents {
 
         RadioManager.get().tick();
         ru.liko.pjmbasemod.client.missile.MissileSoundController.tick(mc);
+        ru.liko.pjmbasemod.client.missile.DistantMissileRenderer.tick(mc);
         VoiceChatActionBarHud.tick(mc);
         ru.liko.pjmbasemod.client.serverevent.SignalHuntActionBarHud.tick(mc);
+        ru.liko.pjmbasemod.client.stamina.ClientStaminaState.enforce(mc);
 
         // Скан мировой карты идёт всегда (и с открытым экраном карты) — до guard'а на mc.screen ниже.
         ru.liko.pjmbasemod.client.worldmap.WorldMapEngine.get().onClientTick(mc);

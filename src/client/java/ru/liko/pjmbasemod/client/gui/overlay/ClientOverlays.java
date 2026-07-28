@@ -33,6 +33,7 @@ public final class ClientOverlays {
         e.registerBelow(VanillaGuiLayers.HOTBAR, id("voicechat_overlay"), VoiceChatOverlay.INSTANCE);
         e.registerAbove(VanillaGuiLayers.HOTBAR, id("capturepoint_hud"), CapturePointHudOverlay.OVERLAY);
         e.registerAbove(VanillaGuiLayers.HOTBAR, id("rank_hud"),          RankHudOverlay.OVERLAY);
+        e.registerAbove(VanillaGuiLayers.HOTBAR, id("stamina_hud"),       StaminaHudOverlay.OVERLAY);
         e.registerAbove(VanillaGuiLayers.HOTBAR, id("faction_order_hud"), FactionOrderHudOverlay.OVERLAY);
         e.registerAbove(VanillaGuiLayers.HOTBAR, id("campaign_hud"),      CampaignHudOverlay.OVERLAY);
         e.registerAbove(VanillaGuiLayers.HOTBAR, id("notifications"),     NotificationOverlay.OVERLAY);

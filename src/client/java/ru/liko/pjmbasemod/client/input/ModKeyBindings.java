@@ -24,14 +24,15 @@ public final class ModKeyBindings {
     public static final KeyMapping COMMAND_RADIO = new KeyMapping(
             "key.pjmbasemod.command_radio", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Z, CATEGORY);
 
-    public static final KeyMapping SQUAD_RADIO = new KeyMapping(
-            "key.pjmbasemod.squad_radio", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X, CATEGORY);
+    public static final KeyMapping FACTION_RADIO = new KeyMapping(
+            "key.pjmbasemod.faction_radio", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X, CATEGORY);
 
+    // M — привычная для игроков клавиша карты, модерация уехала на освободившуюся N.
     public static final KeyMapping OPEN_MODERATION = new KeyMapping(
-            "key.pjmbasemod.moderation", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_M, CATEGORY);
+            "key.pjmbasemod.moderation", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_N, CATEGORY);
 
     public static final KeyMapping OPEN_WORLD_MAP = new KeyMapping(
-            "key.pjmbasemod.world_map", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_N, CATEGORY);
+            "key.pjmbasemod.world_map", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_M, CATEGORY);
 
     private ModKeyBindings() {}
 
@@ -40,7 +41,7 @@ public final class ModKeyBindings {
         event.register(OPEN_RADIAL_MENU);
         event.register(CYCLE_CHAT_MODE);
         event.register(COMMAND_RADIO);
-        event.register(SQUAD_RADIO);
+        event.register(FACTION_RADIO);
         event.register(OPEN_MODERATION);
         event.register(OPEN_WORLD_MAP);
     }

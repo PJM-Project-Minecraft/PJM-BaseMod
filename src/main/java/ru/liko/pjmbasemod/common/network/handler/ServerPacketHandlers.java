@@ -139,6 +139,7 @@ public final class ServerPacketHandlers {
             case KICK     -> SquadManager.kick(player, p.targetOrNull());
             case SET_OPEN -> SquadManager.setOpen(player, p.flag());
             case TRANSFER -> SquadManager.transferLeader(player, p.targetOrNull());
+            case RENAME   -> SquadManager.rename(player, p.text());
         }
     }
 
@@ -149,7 +150,7 @@ public final class ServerPacketHandlers {
                 player.displayClientMessage(Component.translatable(
                         p.channel() == ru.liko.pjmbasemod.common.voice.RadioChannel.COMMAND
                                 ? "gui.pjmbasemod.radio.error.no_command"
-                                : "gui.pjmbasemod.radio.error.no_squad"), true);
+                                : "gui.pjmbasemod.radio.error.no_team"), true);
                 return;
             }
             VoicechatBridge.onPlayerStartRadio(player, p.channel());

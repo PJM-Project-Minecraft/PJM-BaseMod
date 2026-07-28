@@ -46,20 +46,25 @@ public class PjmDeathScreen extends Screen {
     private static Component message = Component.empty();
     private static ItemStack iconStack = ItemStack.EMPTY;
     private static String vehicleId = "";
+    private static float distance = 0f;
     private static Entity previewEntity;
     private static String cachedVehicleId = "";
     // Радио-рюкзаки команды (мобильные точки возрождения), приходят RadioSpawnListPacket.
-    private static List<RadioSpawnListPacket.Entry> radioOptions = List.of();
+    // Сервер шлёт пакет раз в секунду, пока игрок мёртв, — список живой (позиции, перезарядки,
+    // появившиеся/пропавшие носители), поэтому храним ещё и момент получения.
+    private static volatile List<RadioSpawnListPacket.Entry> radioOptions = List.of();
+    private static volatile long radioOptionsAt = 0L;
 
     public PjmDeathScreen() {
         super(Component.translatable("pjmbasemod.death.title"));
     }
 
     /** Принимает данные о смерти. Вызывается из {@code ClientPacketHandlersImpl}. */
-    public static void trigger(Component deathMessage, ItemStack weaponIcon, String vehicle) {
+    public static void trigger(Component deathMessage, ItemStack weaponIcon, String vehicle, float killDistance) {
         message = deathMessage == null ? Component.empty() : deathMessage;
         iconStack = weaponIcon == null ? ItemStack.EMPTY : weaponIcon;
         vehicleId = vehicle == null ? "" : vehicle;
+        distance = killDistance;
         previewEntity = null;
         cachedVehicleId = "";
         triggerTime = Util.getMillis();
@@ -68,6 +73,17 @@ public class PjmDeathScreen extends Screen {
     /** Список радио-рюкзаков команды. Вызывается из {@code ClientPacketHandlersImpl}. */
     public static void setRadioOptions(List<RadioSpawnListPacket.Entry> options) {
         radioOptions = options == null ? List.of() : List.copyOf(options);
+        radioOptionsAt = Util.getMillis();
+    }
+
+    /** Актуальный список раций для экрана развёртывания. */
+    public static List<RadioSpawnListPacket.Entry> radioOptions() {
+        return radioOptions;
+    }
+
+    /** Момент получения списка — от него клиент досчитывает перезарядки. */
+    public static long radioOptionsAt() {
+        return radioOptionsAt;
     }
 
     private static float elapsed() {
@@ -88,9 +104,7 @@ public class PjmDeathScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         float elapsed = elapsed();
         if (elapsed >= MAP_DELAY && this.minecraft != null && this.minecraft.player != null) {
-            // Конструируем ДО setScreen: removed() сбрасывает статики (radioOptions, triggerTime).
-            DeploymentMapScreen map = new DeploymentMapScreen(radioOptions, triggerTime);
-            this.minecraft.setScreen(map);
+            this.minecraft.setScreen(new DeploymentMapScreen());
             return;
         }
         float contentAlpha = Mth.clamp((elapsed - CONTENT_DELAY) / CONTENT_FADE, 0f, 1f);
@@ -135,6 +149,13 @@ public class PjmDeathScreen extends Screen {
         // Тонкая акцентная черта под сообщением.
         g.fill(cx - 23, cy + 58, cx + 23, cy + 60,
                 PjmGuiUtils.withAlpha(PjmGuiUtils.ACCENT, (int) (contentAlpha * 0x77)));
+
+        // Дистанция до убийцы (0 — смерть без стрелка: падение, зона базы и т.п.).
+        if (distance > 0f) {
+            g.drawCenteredString(this.font,
+                    Component.translatable("pjmbasemod.death.distance", Math.round(distance)),
+                    cx, cy + 68, 0x00A0A0A0 | textAlpha);
+        }
     }
 
     private void renderVehicle(GuiGraphics g, int centerX, int centerY, float partialTick) {
@@ -212,6 +233,7 @@ public class PjmDeathScreen extends Screen {
         message = Component.empty();
         iconStack = ItemStack.EMPTY;
         vehicleId = "";
+        distance = 0f;
         previewEntity = null;
         cachedVehicleId = "";
     }

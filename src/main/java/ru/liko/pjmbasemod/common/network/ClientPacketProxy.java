@@ -97,4 +97,7 @@ public interface ClientPacketProxy {
 
     /** Живой трек ракеты для карты (только своей команде). */
     default void missileTrack(MissileTrackPacket payload) {}
+
+    /** Выносливость игрока для HUD и клиентского гейта бега/прыжка. */
+    default void staminaSync(ru.liko.pjmbasemod.common.network.packet.StaminaSyncPacket payload) {}
 }

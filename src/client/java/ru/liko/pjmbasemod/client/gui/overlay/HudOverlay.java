@@ -77,7 +77,8 @@ public class HudOverlay {
         // Offset by 180 to align 'N' to the north (0 in MC is South).
         float yaw = Mth.positiveModulo(mc.player.getViewYRot(partialTick) + 180.0f, 360.0f);
 
-        // Масштаб от разрешения вокруг ниж-центра (компас прижат к низу). Scissor наследует pose.
+        // Масштаб от разрешения вокруг ниж-центра (компас прижат к низу). Scissor мимо pose —
+        // масштаб ему применяем сами (иначе клип делений не совпадает с полосой компаса).
         float cs = compassScale(graphics);
         graphics.pose().pushPose();
         graphics.pose().translate(width / 2f, bottom, 0);
@@ -89,7 +90,8 @@ public class HudOverlay {
             drawHorizontalFade(graphics, left, right, top, bottom, 0x000000, 0x77); // Background
             drawHorizontalFade(graphics, left, right, top, top + 1, 0xFFFFFF, 0x44); // Top border line
 
-            graphics.enableScissor(left, top - 20, right, bottom + 10);
+            PjmGuiUtils.enableScaledScissor(graphics, width / 2f, bottom, cs,
+                    left, top - 20, right, bottom + 10);
             try {
                 renderDegreeTicks(graphics, mc.font, yaw, centerX, top, left, right, compassWidth);
                 renderCompassMarks(graphics, mc.font, yaw, centerX, top, left, right, compassWidth);

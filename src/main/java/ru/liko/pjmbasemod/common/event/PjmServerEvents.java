@@ -131,21 +131,36 @@ public final class PjmServerEvents {
     private static void sendDeathScreen(ServerPlayer victim, DamageSource source) {
         Component message = victim.getCombatTracker().getDeathMessage();
         String vehicleId = "";
-        String itemId = "";
+        ItemStack icon = ItemStack.EMPTY;
         Entity vehicle = findKillingVehicle(source);
         if (vehicle != null) {
             vehicleId = BuiltInRegistries.ENTITY_TYPE.getKey(vehicle.getType()).toString();
         } else {
-            ItemStack weapon = source.getWeaponItem();
-            if ((weapon == null || weapon.isEmpty()) && source.getEntity() instanceof LivingEntity le) {
-                weapon = le.getMainHandItem();
-            }
-            if (weapon != null && !weapon.isEmpty()) {
-                ResourceLocation id = BuiltInRegistries.ITEM.getKey(weapon.getItem());
-                itemId = id.toString();
-            }
+            icon = killWeaponIcon(victim, source);
         }
-        PjmNetworking.sendToPlayer(victim, new DeathScreenPacket(message, itemId, vehicleId));
+        // Дистанция до убийцы на момент смерти; своя смерть/стихия — 0, тогда клиент строку не рисует.
+        Entity attacker = source.getEntity();
+        float distance = attacker != null && attacker != victim ? victim.distanceTo(attacker) : 0f;
+        PjmNetworking.sendToPlayer(victim, new DeathScreenPacket(message, icon, vehicleId, distance));
+    }
+
+    /**
+     * Стек оружия для иконки. У TACZ конкретный ствол задаётся компонентами стека, поэтому сначала
+     * пробуем собрать его по id из пули (рука убийцы к моменту смерти может быть уже другой),
+     * и только потом падаем на оружие из источника урона / главную руку.
+     */
+    private static ItemStack killWeaponIcon(ServerPlayer victim, DamageSource source) {
+        String gunId = ru.liko.pjmbasemod.common.compat.TaczKillWeaponCompat.resolveGunId(source);
+        if (gunId != null) {
+            ItemStack gun = ru.liko.pjmbasemod.common.compat.TaczWarehouseCompat.createGun(
+                    victim.registryAccess(), gunId, 0, null, null, java.util.Map.of(), 1);
+            if (!gun.isEmpty()) return gun;
+        }
+        ItemStack weapon = source.getWeaponItem();
+        if ((weapon == null || weapon.isEmpty()) && source.getEntity() instanceof LivingEntity le) {
+            weapon = le.getMainHandItem();
+        }
+        return weapon == null || weapon.isEmpty() ? ItemStack.EMPTY : weapon.copy();
     }
 
     /** Техника SBW, убившая игрока: ответственная сущность, прямая, либо та, на которой ехал стрелок. */
@@ -234,7 +249,21 @@ public final class PjmServerEvents {
             WeaponLimitService.onPlayerLogout(sp.getUUID());
             ru.liko.pjmbasemod.common.warehouse.RestrictedCarryService.onPlayerLogout(sp.getUUID());
             BaseZoneManager.onPlayerLogout(sp);
+            ru.liko.pjmbasemod.common.garage.GarageManager.onPlayerLogout(sp.getUUID());
             ru.liko.pjmbasemod.common.vanish.VanishService.onPlayerLogout(sp);
+            ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerLogout(sp.getUUID());
+        }
+    }
+
+    /**
+     * Прыжок стоит выносливости. Для игрока событие прилетает и на сервере:
+     * {@code ServerGamePacketListenerImpl.handleMovePlayer} сам зовёт {@code jumpFromGround()},
+     * когда игрок оторвался от земли (на этом же держится ванильное истощение голода).
+     */
+    @SubscribeEvent
+    public static void onLivingJump(net.neoforged.neoforge.event.entity.living.LivingEvent.LivingJumpEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            ru.liko.pjmbasemod.common.stamina.StaminaService.onJump(player);
         }
     }
 
@@ -249,6 +278,7 @@ public final class PjmServerEvents {
         FactionMenuService.onPlayerTick(player);
         BaseZoneManager.onPlayerTick(player);
         SignalHuntService.onPlayerTick(player);
+        ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerTick(player);
         WeaponLimitService.enforce(player);
         if (player.tickCount % ru.liko.pjmbasemod.common.warehouse.RestrictedCarryService.ENFORCE_EVERY_TICKS == 0) {
             ru.liko.pjmbasemod.common.warehouse.RestrictedCarryService.enforce(player);
@@ -402,7 +432,9 @@ public final class PjmServerEvents {
         if (player.level().isClientSide()) return;
         if (EquipmentLockService.shouldCancelUse(player, player.getMainHandItem())) {
             event.setCanceled(true);
+            return;
         }
+        ru.liko.pjmbasemod.common.stamina.StaminaService.onMeleeAttack(player);
     }
 
     @SubscribeEvent

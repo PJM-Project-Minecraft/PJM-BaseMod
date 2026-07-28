@@ -415,8 +415,8 @@ public final class PjmCommands {
         ServerPlayer admin = source.getPlayerOrException();
         Component title = Component.literal(target.getGameProfile().getName() + " — инвентарь");
         admin.openMenu(new SimpleMenuProvider(
-                (id, playerInv, p) -> new ChestMenu(MenuType.GENERIC_9x5, id, playerInv,
-                        new ru.liko.pjmbasemod.common.moderation.InventoryPeekContainer(target), 5),
+                (id, playerInv, p) -> new ChestMenu(MenuType.GENERIC_9x6, id, playerInv,
+                        new ru.liko.pjmbasemod.common.moderation.InventoryPeekContainer(target), 6),
                 title));
         return 1;
     }
@@ -668,8 +668,11 @@ public final class PjmCommands {
             source.sendFailure(Component.literal("Гараж '" + id + "' не найден."));
             return 0;
         }
+        // Привязку снимаем явно: иначе терминал остаётся с призрачным garageId в /pjm garage info.
+        int unbound = GarageTerminalSavedData.get(source.getServer()).unbindGarage(id);
         source.sendSuccess(() -> Component.literal("Гараж '" + id
-                + "' удалён вместе с техникой и очередью. Привязанные терминалы вернулись к пулу команды."), true);
+                + "' удалён вместе с техникой и очередью. Терминалов отвязано: " + unbound
+                + " (вернулись к пулу команды)."), true);
         return 1;
     }
 

@@ -22,6 +22,7 @@ public record BaseZoneMapSyncPacket(List<BaseZoneView> zones) implements CustomP
     private static void write(RegistryFriendlyByteBuf buf, BaseZoneMapSyncPacket p) {
         buf.writeVarInt(p.zones.size());
         for (BaseZoneView z : p.zones) {
+            buf.writeUtf(z.name());
             buf.writeUtf(z.displayName());
             buf.writeUtf(z.dimension());
             buf.writeUtf(z.owner());
@@ -37,6 +38,7 @@ public record BaseZoneMapSyncPacket(List<BaseZoneView> zones) implements CustomP
         int n = buf.readVarInt();
         List<BaseZoneView> zones = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
+            String name = buf.readUtf();
             String displayName = buf.readUtf();
             String dimension = buf.readUtf();
             String owner = buf.readUtf();
@@ -45,7 +47,7 @@ public record BaseZoneMapSyncPacket(List<BaseZoneView> zones) implements CustomP
             int minZ = buf.readInt();
             int maxX = buf.readInt();
             int maxZ = buf.readInt();
-            zones.add(new BaseZoneView(displayName, dimension, owner, ownerColor, minX, minZ, maxX, maxZ));
+            zones.add(new BaseZoneView(name, displayName, dimension, owner, ownerColor, minX, minZ, maxX, maxZ));
         }
         return new BaseZoneMapSyncPacket(List.copyOf(zones));
     }

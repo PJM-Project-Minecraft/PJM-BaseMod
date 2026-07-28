@@ -47,6 +47,7 @@ public final class SquadSavedData extends SavedData {
             if (team.isBlank() || callsign.isBlank() || id <= 0) continue;
 
             Squad squad = new Squad(id, team, callsign, null, entry.getBoolean("open"));
+            squad.setName(entry.getString("name"));
             ListTag members = entry.getList("members", Tag.TAG_STRING);
             for (int m = 0; m < members.size(); m++) {
                 try {
@@ -87,6 +88,7 @@ public final class SquadSavedData extends SavedData {
                 entry.putInt("id", squad.id());
                 entry.putString("team", squad.teamId());
                 entry.putString("callsign", squad.callsign());
+                if (!squad.name().isEmpty()) entry.putString("name", squad.name());
                 entry.putBoolean("open", squad.isOpen());
                 if (squad.leader() != null) entry.putString("leader", squad.leader().toString());
                 ListTag members = new ListTag();

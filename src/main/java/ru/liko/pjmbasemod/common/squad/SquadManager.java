@@ -55,7 +55,12 @@ public final class SquadManager {
         return isSquadLeader(player);
     }
 
-    /** Онлайн-слушатели канала (без самого отправителя). */
+    /**
+     * Онлайн-слушатели канала (без самого отправителя).
+     *
+     * <p>{@code FACTION} — вся фракция, {@code COMMAND} — только те, кому командная сеть
+     * разрешена ({@link #canUseCommandChannel}).</p>
+     */
     public static List<ServerPlayer> listeners(ServerPlayer sender, ru.liko.pjmbasemod.common.voice.RadioChannel channel) {
         List<ServerPlayer> result = new ArrayList<>();
         MinecraftServer server = sender == null ? null : sender.getServer();
@@ -63,24 +68,16 @@ public final class SquadManager {
         String team = Teams.resolvePlayerTeamId(sender);
         if (team == null) return result;
 
+        boolean commandOnly = channel == ru.liko.pjmbasemod.common.voice.RadioChannel.COMMAND;
+
         // Вызывается из потока войсчата, пока серверный поток меняет список игроков:
         // итерироваться по живому списку нельзя (CME), снимаем снапшот через toArray.
         ServerPlayer[] online = server.getPlayerList().getPlayers().toArray(new ServerPlayer[0]);
-
-        if (channel == ru.liko.pjmbasemod.common.voice.RadioChannel.SQUAD) {
-            Squad squad = squadOf(sender);
-            if (squad == null) return result;
-            for (ServerPlayer player : online) {
-                if (player == null || player.getUUID().equals(sender.getUUID())) continue;
-                if (squad.contains(player.getUUID())) result.add(player);
-            }
-            return result;
-        }
-
         for (ServerPlayer player : online) {
             if (player == null || player.getUUID().equals(sender.getUUID())) continue;
             if (!team.equalsIgnoreCase(Teams.resolvePlayerTeamId(player))) continue;
-            if (canUseCommandChannel(player)) result.add(player);
+            if (commandOnly && !canUseCommandChannel(player)) continue;
+            result.add(player);
         }
         return result;
     }
@@ -257,6 +254,21 @@ public final class SquadManager {
         syncTeam(leader.getServer(), squad.teamId());
     }
 
+    /** Переименование отряда лидером. Пустая строка сбрасывает имя обратно на позывной. */
+    public static void rename(ServerPlayer leader, String rawName) {
+        if (!ensureEnabled(leader)) return;
+        SquadSavedData data = SquadSavedData.get(leader.getServer());
+        Squad squad = data.squadOf(leader.getUUID());
+        if (squad == null || !squad.isLeader(leader.getUUID())) {
+            error(leader, "not_leader");
+            return;
+        }
+        squad.setName(rawName);
+        data.setDirty();
+        announce(leader.getServer(), squad, "renamed", squad.displayName());
+        syncTeam(leader.getServer(), squad.teamId());
+    }
+
     public static void transferLeader(ServerPlayer leader, @Nullable UUID targetId) {
         if (!ensureEnabled(leader)) return;
         MinecraftServer server = leader.getServer();
@@ -280,8 +292,15 @@ public final class SquadManager {
     public static void onPlayerLogin(ServerPlayer player) {
         // Материализуем SavedData на серверном потоке: listeners() читает её из потока войсчата,
         // и первое computeIfAbsent оттуда гонялось бы с DimensionDataStorage.
-        if (player.getServer() != null) SquadSavedData.get(player.getServer());
-        sync(player);
+        if (player.getServer() == null) return;
+        SquadSavedData.get(player.getServer());
+        // Синкаем всю фракцию, а не только вошедшего: у лидеров обновится список кандидатов.
+        String team = Teams.resolvePlayerTeamId(player);
+        if (team == null) {
+            sync(player);
+        } else {
+            syncTeam(player.getServer(), team);
+        }
     }
 
     /** Смена фракции: игрок покидает сквад старой фракции. */
@@ -344,9 +363,10 @@ public final class SquadManager {
             return;
         }
         MinecraftServer server = player.getServer();
+        int maxSize = Config.getSquadMaxSize();
         String team = Teams.resolvePlayerTeamId(player);
         if (team == null) {
-            PjmNetworking.sendToPlayer(player, new SquadSyncPacket(true, List.of(), -1, false, List.of()));
+            PjmNetworking.sendToPlayer(player, SquadSyncPacket.noTeam(maxSize));
             return;
         }
         SquadSavedData data = SquadSavedData.get(server);
@@ -357,6 +377,7 @@ public final class SquadManager {
             entries.add(new SquadSyncPacket.Entry(
                     squad.id(),
                     squad.callsign(),
+                    squad.name(),
                     nameOf(server, squad.leader()),
                     squad.size(),
                     squad.isOpen(),
@@ -364,18 +385,36 @@ public final class SquadManager {
         }
 
         Squad mine = data.squadOf(player.getUUID());
-        List<String> members = List.of();
+        List<SquadSyncPacket.Member> members = List.of();
         if (mine != null) {
             members = new ArrayList<>(mine.size());
             for (UUID member : mine.members()) {
-                members.add(nameOf(server, member));
+                members.add(new SquadSyncPacket.Member(
+                        member,
+                        nameOf(server, member),
+                        server.getPlayerList().getPlayer(member) != null,
+                        member.equals(mine.leader())));
             }
         }
+
+        // Кандидаты на приглашение — онлайн-сокомандники без отряда. Нужны только лидеру.
+        List<SquadSyncPacket.Member> recruits = List.of();
+        if (mine != null && mine.isLeader(player.getUUID())) {
+            recruits = new ArrayList<>();
+            for (ServerPlayer other : server.getPlayerList().getPlayers()) {
+                if (other.getUUID().equals(player.getUUID())) continue;
+                if (!team.equalsIgnoreCase(Teams.resolvePlayerTeamId(other))) continue;
+                if (data.squadOf(other.getUUID()) != null) continue;
+                recruits.add(new SquadSyncPacket.Member(
+                        other.getUUID(), other.getName().getString(), true, false));
+            }
+        }
+
         PjmNetworking.sendToPlayer(player, new SquadSyncPacket(
-                true, entries,
+                true, maxSize, entries,
                 mine == null ? -1 : mine.id(),
                 mine != null && mine.isLeader(player.getUUID()),
-                members));
+                members, recruits));
     }
 
     // ===== вспомогательное =====

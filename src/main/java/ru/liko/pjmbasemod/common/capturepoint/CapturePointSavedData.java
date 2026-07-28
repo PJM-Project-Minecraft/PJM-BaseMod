@@ -146,6 +146,24 @@ public final class CapturePointSavedData extends SavedData {
     }
 
     /**
+     * Привязка точки к зоне базы ({@code null}/пусто — снять). Одна зона — одна точка:
+     * привязка снимается со всех прочих точек, иначе у фракции оказалось бы два плацдарма.
+     */
+    public boolean setBaseZone(String id, @Nullable String zoneName) {
+        Entry entry = entry(id);
+        if (entry == null) return false;
+        String zone = zoneName == null ? "" : zoneName.trim();
+        if (!zone.isEmpty()) {
+            for (Entry e : points.values()) {
+                if (e != entry && e.baseZone.equalsIgnoreCase(zone)) e.baseZone = "";
+            }
+        }
+        entry.baseZone = zone;
+        setDirty();
+        return true;
+    }
+
+    /**
      * Тумблер симметричного ребра графа цепного захвата между двумя точками
      * одного измерения. Ребро хранится в обоих {@link Entry#links}.
      */
@@ -178,10 +196,15 @@ public final class CapturePointSavedData extends SavedData {
      * сохраняют владельца с полным контролем: при {@code sequential=true} полностью
      * нейтральная карта заблокировала бы захват (гейт цепочки требует владения
      * соседней точкой), а базы — админ-разметка.
-     * База: у точки с графом связей — владеемый лист/изолят (степень ≤ 1: концы веток
-     * Y-топологии при трёх фракциях), иначе (fallback) — крайняя по order в измерении.
+     * База: точка, привязанная к зоне базы ({@link Entry#baseZone}); если в измерении
+     * привязок нет — старая эвристика: у графа связей владеемый лист/изолят (степень ≤ 1:
+     * концы веток Y-топологии при трёх фракциях), иначе крайняя по order в измерении.
      */
     public void resetForNewSeason() {
+        java.util.Set<String> baseZoneDims = new java.util.HashSet<>();
+        for (Entry e : points.values()) {
+            if (!e.baseZone.isBlank()) baseZoneDims.add(e.dimension);
+        }
         Map<String, Entry> minByDim = new LinkedHashMap<>();
         Map<String, Entry> maxByDim = new LinkedHashMap<>();
         for (Entry e : points.values()) {
@@ -193,10 +216,12 @@ public final class CapturePointSavedData extends SavedData {
             if (!e.links.isEmpty()) linkedDims.add(e.dimension);
         }
         for (Entry e : points.values()) {
-            boolean base = (linkedDims.contains(e.dimension)
-                    ? e.links.size() <= 1
-                    : e == minByDim.get(e.dimension) || e == maxByDim.get(e.dimension))
-                    && !e.ownerTeamId.isEmpty();
+            boolean base = baseZoneDims.contains(e.dimension)
+                    ? !e.baseZone.isBlank()
+                    : (linkedDims.contains(e.dimension)
+                            ? e.links.size() <= 1
+                            : e == minByDim.get(e.dimension) || e == maxByDim.get(e.dimension))
+                            && !e.ownerTeamId.isEmpty();
             e.captureTeamId = "";
             if (base) {
                 e.progressTicks = Integer.MAX_VALUE; // полный контроль, как после setowner
@@ -230,6 +255,12 @@ public final class CapturePointSavedData extends SavedData {
         public int order = 0;
         /** Id связанных точек (граф цепного захвата, рёбра симметричны). */
         public List<String> links = List.of();
+        /**
+         * Имя привязанной зоны базы ({@code ""} — обычная точка). Привязка делает точку
+         * неотбираемым плацдармом: владелец жёстко равен владельцу зоны, см.
+         * {@code CapturePointManager.baseZoneOwner}.
+         */
+        public String baseZone = "";
 
         CapturePoint snapshot(int requiredTicks, boolean contested) {
             int percent;
@@ -243,7 +274,8 @@ public final class CapturePointSavedData extends SavedData {
                 percent = Math.max(0, Math.min(100, progressTicks * 100 / requiredTicks));
             }
             return new CapturePoint(id, displayName, dimension,
-                    List.copyOf(vertices), ownerTeamId, ownerColor, captureTeamId, percent, contested, order, links);
+                    List.copyOf(vertices), ownerTeamId, ownerColor, captureTeamId, percent, contested, order,
+                    links, baseZone);
         }
 
         CompoundTag save() {
@@ -259,6 +291,7 @@ public final class CapturePointSavedData extends SavedData {
             ListTag llist = new ListTag();
             for (String link : links) llist.add(net.minecraft.nbt.StringTag.valueOf(link));
             tag.put("links", llist);
+            tag.putString("baseZone", baseZone);
             ListTag vlist = new ListTag();
             for (CapturePoint.Vertex v : vertices) {
                 CompoundTag vt = new CompoundTag();
@@ -285,6 +318,7 @@ public final class CapturePointSavedData extends SavedData {
             List<String> links = new ArrayList<>(llist.size());
             for (int i = 0; i < llist.size(); i++) links.add(llist.getString(i));
             entry.links = List.copyOf(links);
+            entry.baseZone = tag.getString("baseZone");
             ListTag vlist = tag.getList("vertices", Tag.TAG_COMPOUND);
             List<CapturePoint.Vertex> vertices = new ArrayList<>();
             for (int i = 0; i < vlist.size(); i++) {

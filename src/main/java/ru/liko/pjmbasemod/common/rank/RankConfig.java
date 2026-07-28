@@ -11,6 +11,8 @@ public final class RankConfig {
     private int enemyVehicleDestroyXp = 250;
     private int teamKillXp = -300;
     private int sectorCaptureXp = 250;
+    /** Носителю рации — за каждого возродившегося на ней сокомандника. 0 — не награждать. */
+    private int radioSpawnXp = 50;
     private boolean allowDemotion = true;
     private boolean showRankHud = true;
     private boolean showXpPopups = true;
@@ -24,13 +26,14 @@ public final class RankConfig {
     public static RankConfig defaults() {
         RankConfig config = new RankConfig();
         // Квота склада растёт с рангом (regen = null → равен потолку, т.е. полное восстановление за час).
+        // Выносливость тоже растёт: шкала и скорость восстановления (null → значения из config.json).
         config.ranks = new ArrayList<>(List.of(
-                new RankDefinition("private", "Рядовой", "PVT", 0, "textures/rangs/private.png", "#d8b15f").budget(50, null),
-                new RankDefinition("corporal", "Ефрейтор", "CPL", 500, "textures/rangs/corporal.png", "#d8b15f").budget(100, null),
-                new RankDefinition("sergeant", "Сержант", "SGT", 1500, "textures/rangs/sergeant.png", "#d8b15f").budget(200, null),
-                new RankDefinition("lieutenant", "Лейтенант", "LT", 3500, "textures/rangs/lieutenant.png", "#e8d06a").budget(350, null),
-                new RankDefinition("captain", "Капитан", "CPT", 7000, "textures/rangs/captain.png", "#d7d7d7").budget(600, null),
-                new RankDefinition("major", "Майор", "MAJ", 12000, "textures/rangs/major.png", "#f0b43a").budget(1000, null)
+                new RankDefinition("private", "Рядовой", "PVT", 0, "textures/rangs/private.png", "#d8b15f").budget(50, null).stamina(100.0, 10.0),
+                new RankDefinition("corporal", "Ефрейтор", "CPL", 500, "textures/rangs/corporal.png", "#d8b15f").budget(100, null).stamina(110.0, 10.5),
+                new RankDefinition("sergeant", "Сержант", "SGT", 1500, "textures/rangs/sergeant.png", "#d8b15f").budget(200, null).stamina(120.0, 11.0),
+                new RankDefinition("lieutenant", "Лейтенант", "LT", 3500, "textures/rangs/lieutenant.png", "#e8d06a").budget(350, null).stamina(130.0, 11.5),
+                new RankDefinition("captain", "Капитан", "CPT", 7000, "textures/rangs/captain.png", "#d7d7d7").budget(600, null).stamina(140.0, 12.0),
+                new RankDefinition("major", "Майор", "MAJ", 12000, "textures/rangs/major.png", "#f0b43a").budget(1000, null).stamina(150.0, 13.0)
         ));
         config.normalize();
         return config;
@@ -71,6 +74,11 @@ public final class RankConfig {
 
     public int sectorCaptureXp() {
         return sectorCaptureXp;
+    }
+
+    /** Награда носителю рации за каждое возрождение на ней. */
+    public int radioSpawnXp() {
+        return radioSpawnXp;
     }
 
     public boolean allowDemotion() {

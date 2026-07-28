@@ -32,6 +32,8 @@ public class NotificationOverlay {
     private static final Queue<Notification> queue = new LinkedList<>();
     private static Notification currentNotification = null;
     private static long startTime = 0;
+    /** Текущее уведомление хотя бы раз отрисовалось. До этого его таймер не идёт. */
+    private static boolean currentWasVisible = false;
 
     private static float currentAnimProgress = 0f;
     private static long lastFrameTime = System.currentTimeMillis();
@@ -51,15 +53,25 @@ public class NotificationOverlay {
             currentNotification = queue.poll();
             startTime = time;
             currentAnimProgress = 0f;
+            currentWasVisible = false;
         }
 
         if (currentNotification == null) {
             return;
         }
 
-        long elapsed = time - startTime;
-
         boolean shouldShow = (mc.screen == null) && !mc.options.hideGui;
+
+        // Пока показать негде — уведомление ждёт, а не сгорает. Иначе всё, что приходит поверх
+        // открытого экрана (в т.ч. итоги кампании: вайп тут же тащит игрока в лобби, и экран
+        // загрузки мира съедал их целиком), молча уходило в null, ни разу не отрисовавшись.
+        if (!shouldShow && !currentWasVisible) {
+            startTime = time;
+            return;
+        }
+        currentWasVisible = true;
+
+        long elapsed = time - startTime;
 
         float targetProgress = 0f;
         if (shouldShow && startTime != 0 && elapsed < currentNotification.durationMs) {
@@ -111,13 +123,15 @@ public class NotificationOverlay {
         int x = targetX;
         int y = targetY - (int)((height + 20) * (1.0f - currentAnimProgress));
 
-        // Масштаб от разрешения вокруг верх-центра. Scissor ниже наследует pose (transformMaxBounds).
+        // Масштаб от разрешения вокруг верх-центра.
         ru.liko.pjmbasemod.client.gui.PjmGuiUtils.pushHudScale(graphics, sw / 2f, 0);
         RenderSystem.enableBlend();
 
         try {
-            // Blur-фон под плашкой (scissor + processBlurEffect), как в TAB.
-            graphics.enableScissor(x, y, x + width, y + height);
+            // Blur-фон под плашкой (scissor + processBlurEffect), как в TAB. Scissor мимо pose —
+            // масштаб ему применяем сами (иначе blur вылезает за края плашки).
+            ru.liko.pjmbasemod.client.gui.PjmGuiUtils.enableHudScissor(
+                    graphics, sw / 2f, 0, x, y, x + width, y + height);
             mc.gameRenderer.processBlurEffect(deltaTracker.getGameTimeDeltaPartialTick(false));
             mc.getMainRenderTarget().bindWrite(false);
             graphics.disableScissor();

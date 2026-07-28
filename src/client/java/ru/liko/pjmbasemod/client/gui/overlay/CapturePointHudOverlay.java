@@ -93,13 +93,13 @@ public final class CapturePointHudOverlay {
         int accent = accentColor(hud);
 
         // Масштаб от разрешения вокруг прав-верх угла (плашка прижата к правому краю).
-        // Scissor ниже наследует pose (transformMaxBounds), поэтому blur совпадёт с плашкой.
         PjmGuiUtils.pushHudScale(g, g.guiWidth(), y);
         try {
             RenderSystem.disableDepthTest();
 
-            // Blur только под плашкой, остальной HUD остаётся чётким.
-            g.enableScissor(Math.max(0, x), y, Math.min(screenW, right), bottom);
+            // Blur только под плашкой, остальной HUD остаётся чётким. Scissor мимо pose —
+            // масштаб ему применяем сами (иначе blur вылезает за края плашки).
+            PjmGuiUtils.enableHudScissor(g, g.guiWidth(), y, x, y, right, bottom);
             mc.gameRenderer.processBlurEffect(deltaTracker.getGameTimeDeltaPartialTick(false));
             mc.getMainRenderTarget().bindWrite(false);
             g.disableScissor();

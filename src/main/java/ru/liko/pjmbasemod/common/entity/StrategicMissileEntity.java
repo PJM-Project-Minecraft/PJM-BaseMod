@@ -133,6 +133,9 @@ public final class StrategicMissileEntity extends Entity implements GeoEntity {
     }
 
     public String getMissileId() { return entityData.get(MISSILE_ID); }
+
+    /** Клиент: профиль дальнего призрака (модель/текстура) — сущность вне трекинга не синкается. */
+    public void setMissileId(String id) { entityData.set(MISSILE_ID, id); }
     public boolean isBallistic() { return entityData.get(BALLISTIC); }
     public String getTeamId() { return teamId; }
 
@@ -214,7 +217,7 @@ public final class StrategicMissileEntity extends Entity implements GeoEntity {
         updateRotation(movement);
         setPos(next);
         spawnTrail(serverLevel, next, movement);
-        if (tickCount % 2 == 0) sendAudioSync(serverLevel, true);
+        if (tickCount % 2 == 0) sendRemoteSync(serverLevel, true);
         if (tickCount % 10 == 0) sendTrack(serverLevel, true);
         if (!enemyAlertSent && elapsedTicks >= ENEMY_ALERT_DELAY_TICKS) {
             enemyAlertSent = true;
@@ -411,16 +414,16 @@ public final class StrategicMissileEntity extends Entity implements GeoEntity {
         }
     }
 
-    private static final double AUDIO_RANGE_SQ = 750.0 * 750.0;
-
-    /** Звуковой синк идёт мимо entity-трекинга: ракету слышно и там, где сущность не прогружена. */
-    private void sendAudioSync(ServerLevel level, boolean active) {
+    /**
+     * Удалённый трек мимо entity-трекинга: ракету слышно и видно там, где сущность не
+     * прогружена. Без радиуса — дальние призраки на Voxy рисуются за километры, а пакет
+     * это ~50 байт раз в 2 тика на игрока измерения.
+     */
+    private void sendRemoteSync(ServerLevel level, boolean active) {
         MissileAudioSyncPacket packet = new MissileAudioSyncPacket(
-                getUUID(), isBallistic(), active, getX(), getY(), getZ());
+                getUUID(), getId(), getMissileId(), isBallistic(), active, getX(), getY(), getZ());
         for (ServerPlayer viewer : level.players()) {
-            if (viewer.distanceToSqr(getX(), getY(), getZ()) <= AUDIO_RANGE_SQ) {
-                PjmNetworking.sendToPlayer(viewer, packet);
-            }
+            PjmNetworking.sendToPlayer(viewer, packet);
         }
     }
 
@@ -465,7 +468,7 @@ public final class StrategicMissileEntity extends Entity implements GeoEntity {
     @Override
     public void remove(RemovalReason reason) {
         if (!level().isClientSide() && level() instanceof ServerLevel serverLevel) {
-            sendAudioSync(serverLevel, false);
+            sendRemoteSync(serverLevel, false);
             sendTrack(serverLevel, false);
         }
         removeChunkTicket();

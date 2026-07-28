@@ -49,8 +49,10 @@ final class MissileLayerSoundInstance extends AbstractTickableSoundInstance {
             case CLOSE -> 0.95f * (1.0f - smoothstep(36.0, 82.0, distance));
             case MEDIUM -> 0.82f * smoothstep(28.0, 62.0, distance)
                     * (1.0f - smoothstep(125.0, 185.0, distance));
+            // Хвост far-слоя гаснет ровно на границе слышимости (450): длинное окно
+            // затухания 280→450, чтобы уход за границу был плавным, а не обрывом.
             case FAR -> 0.68f * smoothstep(90.0, 145.0, distance)
-                    * (1.0f - smoothstep(450.0, 700.0, distance));
+                    * (1.0f - smoothstep(280.0, 450.0, distance));
         };
         volume = base * track.muffle;
     }

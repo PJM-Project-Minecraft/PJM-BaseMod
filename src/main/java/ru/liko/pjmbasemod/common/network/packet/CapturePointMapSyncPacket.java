@@ -43,6 +43,7 @@ public record CapturePointMapSyncPacket(List<CapturePoint> points, boolean seque
             buf.writeVarInt(cp.order());
             buf.writeVarInt(cp.links().size());
             for (String link : cp.links()) buf.writeUtf(link);
+            buf.writeUtf(cp.baseZone());
         }
     }
 
@@ -68,8 +69,9 @@ public record CapturePointMapSyncPacket(List<CapturePoint> points, boolean seque
             int lcount = buf.readVarInt();
             List<String> links = new ArrayList<>(lcount);
             for (int j = 0; j < lcount; j++) links.add(buf.readUtf());
+            String baseZone = buf.readUtf();
             points.add(new CapturePoint(id, displayName, dimension, List.copyOf(vertices),
-                    owner, ownerColor, capture, progress, contested, order, List.copyOf(links)));
+                    owner, ownerColor, capture, progress, contested, order, List.copyOf(links), baseZone));
         }
         return new CapturePointMapSyncPacket(List.copyOf(points), sequential);
     }

@@ -71,7 +71,7 @@ public final class MissileStrikeManager {
         if (server == null) return;
         String teamId = authorizedTeam(player);
         boolean authorized = teamId != null;
-        boolean admin = player.hasPermissions(2);
+        boolean admin = isAdmin(player);
         String warehouseId = authorized ? warehouseForTeam(teamId) : "";
         WarehouseSavedData stock = WarehouseSavedData.get(server);
         int supply = !warehouseId.isBlank() && stock.exists(warehouseId)
@@ -116,7 +116,7 @@ public final class MissileStrikeManager {
             reject(player, "gui.pjmbasemod.missile.error.unknown");
             return;
         }
-        boolean admin = player.hasPermissions(2);
+        boolean admin = isAdmin(player);
         if (!admin && !definition.availableFor(teamId)) {
             reject(player, "gui.pjmbasemod.missile.error.unknown");
             return;
@@ -275,9 +275,30 @@ public final class MissileStrikeManager {
 
     @Nullable
     private static String authorizedTeam(ServerPlayer player) {
+        if (denied(player)) return null;
         String commanderTeam = FactionCommanderService.activeCommanderTeam(player);
         if (commanderTeam != null) return commanderTeam;
-        return player.hasPermissions(2) ? Teams.resolvePlayerTeamId(player) : null;
+        // Заместитель фракции с правом LAUNCH_MISSILE.
+        String teamId = Teams.resolvePlayerTeamId(player);
+        if (teamId != null && !teamId.isBlank()) {
+            int perms = ru.liko.pjmbasemod.common.faction.FactionDeputySavedData
+                    .get(player.server).permissions(teamId, player.getUUID());
+            if (ru.liko.pjmbasemod.common.faction.DeputyPermission.has(perms,
+                    ru.liko.pjmbasemod.common.faction.DeputyPermission.LAUNCH_MISSILE)) {
+                return teamId;
+            }
+        }
+        return isAdmin(player) ? teamId : null;
+    }
+
+    /** OP-привилегия на ракеты: доступ без роли, без цены, кулдауна и наблюдателя. */
+    private static boolean isAdmin(ServerPlayer player) {
+        return player.hasPermissions(2) && !denied(player);
+    }
+
+    /** Персональный запрет из {@code faction.missileDeniedPlayers} — сильнее опки и роли командира. */
+    private static boolean denied(ServerPlayer player) {
+        return Config.isMissileLaunchDenied(player.getScoreboardName());
     }
 
     private static String warehouseForTeam(String teamId) {

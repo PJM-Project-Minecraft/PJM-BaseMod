@@ -125,6 +125,15 @@ public final class Config {
     public static int getRoleChangeCooldownMinutes()     { return data().faction.roleChangeCooldownMinutes; }
     public static int getFactionOrderZoneRadius()        { return data().faction.orderZoneRadius; }
     public static int getFactionOrderCompleteXp()        { return data().faction.orderCompleteXp; }
+
+    /** Ник в {@code faction.missileDeniedPlayers}: ракетные удары запрещены, даже с опкой. */
+    public static boolean isMissileLaunchDenied(String playerName) {
+        if (playerName == null || playerName.isBlank()) return false;
+        for (String name : data().faction.missileDeniedPlayers) {
+            if (name != null && name.trim().equalsIgnoreCase(playerName.trim())) return true;
+        }
+        return false;
+    }
     public static boolean isSquadEnabled()               { return data().squad.enabled; }
     public static int getSquadMaxSize()                  { return data().squad.maxSize; }
     public static int getSquadMaxPerTeam()               { return data().squad.maxSquadsPerTeam; }
@@ -144,6 +153,18 @@ public final class Config {
     public static int     getRemkaIntervalTicks()       { return data().remka.intervalTicks; }
     public static double  getRemkaHullPercentPerCycle() { return data().remka.hullPercentPerCycle; }
     public static double  getRemkaPartPercentPerCycle() { return data().remka.partPercentPerCycle; }
+
+    public static boolean isStaminaEnabled()                  { return data().stamina.enabled; }
+    public static double  getStaminaMax()                     { return data().stamina.max; }
+    public static double  getStaminaSprintDrainPerSecond()    { return data().stamina.sprintDrainPerSecond; }
+    public static double  getStaminaSwimDrainPerSecond()      { return data().stamina.swimDrainPerSecond; }
+    public static double  getStaminaJumpCost()                { return data().stamina.jumpCost; }
+    public static double  getStaminaAttackCost()              { return data().stamina.attackCost; }
+    public static double  getStaminaRegenPerSecond()          { return data().stamina.regenPerSecond; }
+    public static double  getStaminaRegenDelaySeconds()       { return data().stamina.regenDelaySeconds; }
+    public static double  getStaminaExhaustedRecoverPercent() { return data().stamina.exhaustedRecoverPercent; }
+    public static int     getStaminaExhaustedSlowness()       { return data().stamina.exhaustedSlowness; }
+    public static boolean isStaminaBlockJumpWhenExhausted()   { return data().stamina.blockJumpWhenExhausted; }
 
     public static boolean isNightDarknessEnabled()      { return data().nightDarkness.enabled; }
     public static double  getNightDarknessIntensity()   { return data().nightDarkness.intensity; }
@@ -450,6 +471,7 @@ public final class Config {
         Remka remka = new Remka();
         NightDarkness nightDarkness = new NightDarkness();
         Commands commands = new Commands();
+        Stamina stamina = new Stamina();
         Events events = new Events();
         CapturePoints capturePoints = new CapturePoints();
         Campaign campaign = new Campaign();
@@ -478,6 +500,7 @@ public final class Config {
             faction.roleChangeCooldownMinutes = clamp(faction.roleChangeCooldownMinutes, 0, 43_200);
             faction.orderZoneRadius = clamp(faction.orderZoneRadius, 0, 512);
             faction.orderCompleteXp = clamp(faction.orderCompleteXp, 0, 100_000);
+            if (faction.missileDeniedPlayers == null) faction.missileDeniedPlayers = new ArrayList<>();
             if (squad == null) squad = new SquadCfg();
             squad.maxSize = clamp(squad.maxSize, 1, 64);
             squad.maxSquadsPerTeam = clamp(squad.maxSquadsPerTeam, 1,
@@ -511,6 +534,16 @@ public final class Config {
             if (nightDarkness == null) nightDarkness = new NightDarkness();
             nightDarkness.intensity = nightDarkness.intensity < 0.0 ? 0.0 : Math.min(nightDarkness.intensity, 2.0);
             if (commands == null) commands = new Commands();
+            if (stamina == null) stamina = new Stamina();
+            stamina.max = Math.min(Math.max(stamina.max, 1.0), 10_000.0);
+            stamina.sprintDrainPerSecond = Math.max(0.0, stamina.sprintDrainPerSecond);
+            stamina.swimDrainPerSecond = Math.max(0.0, stamina.swimDrainPerSecond);
+            stamina.jumpCost = Math.max(0.0, stamina.jumpCost);
+            stamina.attackCost = Math.max(0.0, stamina.attackCost);
+            stamina.regenPerSecond = Math.max(0.0, stamina.regenPerSecond);
+            stamina.regenDelaySeconds = Math.min(Math.max(stamina.regenDelaySeconds, 0.0), 60.0);
+            stamina.exhaustedRecoverPercent = Math.min(Math.max(stamina.exhaustedRecoverPercent, 0.0), 100.0);
+            stamina.exhaustedSlowness = clamp(stamina.exhaustedSlowness, -1, 9);
             if (events == null) events = new Events();
             events.minIntervalMinutes = clamp(events.minIntervalMinutes, 1, 10_080);
             events.maxIntervalMinutes = clamp(events.maxIntervalMinutes, events.minIntervalMinutes, 10_080);
@@ -625,6 +658,11 @@ public final class Config {
         int orderZoneRadius = 32;
         /** XP каждому исполнителю в зоне за выполнение боевого приказа; 0 = выключено. */
         int orderCompleteXp = 100;
+        /**
+         * Ники игроков, которым запрещены ракетные удары, даже если у них есть опка
+         * или роль командира/зама. Регистр не важен.
+         */
+        List<String> missileDeniedPlayers = new ArrayList<>();
     }
 
     /**
@@ -743,6 +781,31 @@ public final class Config {
 
     static final class Commands {
         List<String> startup = new ArrayList<>();
+    }
+
+    /** Выносливость: трата на бег/прыжки/плавание/удары и восстановление после паузы. */
+    static final class Stamina {
+        boolean enabled = true;
+        /** Полная шкала (условные единицы). */
+        double max = 100.0;
+        /** Трата за секунду бега. */
+        double sprintDrainPerSecond = 6.0;
+        /** Трата за секунду плавания. */
+        double swimDrainPerSecond = 4.0;
+        /** Разовая трата на прыжок. */
+        double jumpCost = 6.0;
+        /** Разовая трата на удар в ближнем бою. 0 — не тратить. */
+        double attackCost = 2.0;
+        /** Восстановление за секунду. */
+        double regenPerSecond = 10.0;
+        /** Пауза без трат, после которой начинается восстановление. */
+        double regenDelaySeconds = 1.5;
+        /** До какого процента шкалы надо восстановиться, чтобы снять истощение. */
+        double exhaustedRecoverPercent = 30.0;
+        /** Амплитуда Slowness при истощении (0 = Замедление I). -1 — не вешать эффект. */
+        int exhaustedSlowness = 1;
+        /** Блокировать прыжок при истощении (спринт блокируется всегда). */
+        boolean blockJumpWhenExhausted = true;
     }
 
     static final class Weapons {

@@ -21,6 +21,8 @@ import java.util.List;
  * @param order           порядок на линии фронта (устаревшая линейная цепочка; fallback, когда нет links)
  * @param links           id связанных точек (граф цепного захвата, рёбра симметричны) —
  *                        работает при любом числе фракций (Y-топология для трёх)
+ * @param baseZone        имя привязанной зоны базы ({@code ""} = обычная точка): такая точка —
+ *                        неотбираемый стартовый плацдарм фракции-владельца зоны
  */
 public record CapturePoint(
         String id,
@@ -33,7 +35,8 @@ public record CapturePoint(
         int progressPercent,
         boolean contested,
         int order,
-        List<String> links
+        List<String> links,
+        String baseZone
 ) {
 
     /** Вершина полигона в блочных координатах (X/Z, Y игнорируется). */

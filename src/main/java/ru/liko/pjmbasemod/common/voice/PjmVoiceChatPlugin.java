@@ -261,14 +261,12 @@ public class PjmVoiceChatPlugin implements VoicechatPlugin {
     }
 
     /**
-     * Право вещать в канал: сквад — надо быть в скваде, командный — быть лидером сквада,
-     * командиром или замом.
+     * Право вещать в канал: общий — достаточно состоять во фракции, командный — быть
+     * лидером отряда, командиром или замом.
      */
     public boolean canUseRadio(ServerPlayer player, RadioChannel channel) {
         if (resolveConfiguredTeam(player) == null) return false;
-        return channel == RadioChannel.COMMAND
-                ? SquadManager.canUseCommandChannel(player)
-                : SquadManager.squadOf(player) != null;
+        return channel != RadioChannel.COMMAND || SquadManager.canUseCommandChannel(player);
     }
 
     private void notifyListeners(ServerPlayer sender, RadioChannel channel, boolean isStart) {

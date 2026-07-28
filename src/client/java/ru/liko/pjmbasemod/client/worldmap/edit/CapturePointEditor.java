@@ -11,9 +11,11 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.BlockPos;
+import ru.liko.pjmbasemod.client.basezone.ClientBaseZoneState;
 import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
 import ru.liko.pjmbasemod.client.gui.screen.CapturePointRenameScreen;
 import ru.liko.pjmbasemod.client.worldmap.gui.MapRenderer;
+import ru.liko.pjmbasemod.common.basezone.BaseZoneView;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointEditorActionPacket;
@@ -138,6 +140,7 @@ public final class CapturePointEditor {
             addOwnerEntries(items);
             addOrderEntries(items);
             addLinkEntries(items);
+            addBaseZoneEntries(items);
             items.add(leaf("menu.rename", this::openRename));
             items.add(leaf("menu.done", this::stopEditing));
             return items;
@@ -148,6 +151,7 @@ public final class CapturePointEditor {
             addOwnerEntries(items);
             addOrderEntries(items);
             addLinkEntries(items);
+            addBaseZoneEntries(items);
             items.add(leaf("menu.rename", this::openRename));
             items.add(leaf("menu.delete", this::deleteSelected));
         }
@@ -203,6 +207,35 @@ public final class CapturePointEditor {
         }
         if (sub.isEmpty()) return;
         items.add(MapContextMenu.Entry.sub(I18n.get(L + "menu.links", links.size()), sub));
+    }
+
+    /**
+     * Привязка точки к зоне базы: такая точка — неотбираемый стартовый плацдарм фракции,
+     * которой принадлежит зона (владелец берётся у зоны, {@code /pjm basezone owner}).
+     * Список зон — из клиентского зеркала, только текущее измерение.
+     */
+    private void addBaseZoneEntries(List<MapContextMenu.Entry> items) {
+        if (selectedId == null || selectedMeta == null) return;
+        CapturePoint self = findPoint(selectedId);
+        String current = self != null ? self.baseZone() : "";
+        List<MapContextMenu.Entry> sub = new ArrayList<>();
+        for (BaseZoneView z : ClientBaseZoneState.zones()) {
+            if (!z.dimension().equals(selectedMeta.dimension())) continue;
+            String label = z.name().equalsIgnoreCase(current) ? "✔ " + z.displayName() : z.displayName();
+            String zoneName = z.name();
+            sub.add(MapContextMenu.Entry.leaf(label, () -> setBaseZone(zoneName)));
+        }
+        if (sub.isEmpty()) return;
+        sub.add(MapContextMenu.Entry.leaf(I18n.get(L + "menu.basezone.none"), () -> setBaseZone("")));
+        items.add(MapContextMenu.Entry.sub(
+                I18n.get(L + "menu.basezone", current.isEmpty() ? "—" : current), sub));
+    }
+
+    private void setBaseZone(String zoneName) {
+        if (selectedId == null || selectedMeta == null) return;
+        PjmNetworking.sendToServer(new CapturePointEditorActionPacket(Action.SET_BASE_ZONE, selectedId,
+                selectedMeta.displayName(), selectedMeta.dimension(), selectedMeta.ownerTeamId(),
+                selectedMeta.vertices(), 0, zoneName));
     }
 
     // ─── действия ───
@@ -269,7 +302,7 @@ public final class CapturePointEditor {
         send(Action.UPDATE_VERTICES, id, id, dim, "", square);
 
         selectedId = id;
-        selectedMeta = new CapturePoint(id, id, dim, square, "", NEUTRAL_COLOR, "", 0, false, 0, List.of());
+        selectedMeta = new CapturePoint(id, id, dim, square, "", NEUTRAL_COLOR, "", 0, false, 0, List.of(), "");
         working.clear();
         working.addAll(square);
         editing = true;
@@ -488,16 +521,16 @@ public final class CapturePointEditor {
     private static CapturePoint withOwner(CapturePoint cp, String owner) {
         int color = owner.isEmpty() ? NEUTRAL_COLOR : Teams.color(null, owner);
         return new CapturePoint(cp.id(), cp.displayName(), cp.dimension(), cp.vertices(),
-                owner, color, cp.captureTeamId(), cp.progressPercent(), cp.contested(), cp.order(), cp.links());
+                owner, color, cp.captureTeamId(), cp.progressPercent(), cp.contested(), cp.order(), cp.links(), cp.baseZone());
     }
 
     private static CapturePoint withName(CapturePoint cp, String name) {
         return new CapturePoint(cp.id(), name, cp.dimension(), cp.vertices(),
-                cp.ownerTeamId(), cp.ownerColor(), cp.captureTeamId(), cp.progressPercent(), cp.contested(), cp.order(), cp.links());
+                cp.ownerTeamId(), cp.ownerColor(), cp.captureTeamId(), cp.progressPercent(), cp.contested(), cp.order(), cp.links(), cp.baseZone());
     }
 
     private static CapturePoint withOrder(CapturePoint cp, int order) {
         return new CapturePoint(cp.id(), cp.displayName(), cp.dimension(), cp.vertices(),
-                cp.ownerTeamId(), cp.ownerColor(), cp.captureTeamId(), cp.progressPercent(), cp.contested(), order, cp.links());
+                cp.ownerTeamId(), cp.ownerColor(), cp.captureTeamId(), cp.progressPercent(), cp.contested(), order, cp.links(), cp.baseZone());
     }
 }

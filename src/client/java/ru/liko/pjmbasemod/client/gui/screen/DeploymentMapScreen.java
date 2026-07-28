@@ -33,9 +33,6 @@ public final class DeploymentMapScreen extends Screen {
     private static final double MIN_SCALE = 0.0625, MAX_SCALE = 50.0, ZOOM_STEP = 1.2;
     private static final int HIT_RADIUS = 16; // px: клик-зона иконок спавна
 
-    private final List<RadioSpawnListPacket.Entry> radios;
-    private final long deathAt; // millis смерти — от него тикают перезарядки раций
-
     private double cameraX, cameraZ;
     private double scale = 1.5, destScale = 1.5;
     private boolean dragging;
@@ -45,10 +42,8 @@ public final class DeploymentMapScreen extends Screen {
     /** Точка спавна на карте: база или рация. */
     private record SpawnPoint(String label, int x, int z, RadioSpawnListPacket.Entry radio) {}
 
-    public DeploymentMapScreen(List<RadioSpawnListPacket.Entry> radios, long deathAt) {
+    public DeploymentMapScreen() {
         super(Component.literal("Развёртывание"));
-        this.radios = List.copyOf(radios);
-        this.deathAt = deathAt;
     }
 
     @Override
@@ -86,9 +81,11 @@ public final class DeploymentMapScreen extends Screen {
         return null;
     }
 
+    /** Отсчёт от момента получения списка, а не от смерти: сервер обновляет его раз в секунду. */
     private int cooldownLeft(RadioSpawnListPacket.Entry radio) {
         if (radio.cooldownSeconds() <= 0) return 0;
-        return Math.max(0, (int) Math.ceil(radio.cooldownSeconds() - (Util.getMillis() - deathAt) / 1000.0));
+        long since = Util.getMillis() - PjmDeathScreen.radioOptionsAt();
+        return Math.max(0, (int) Math.ceil(radio.cooldownSeconds() - since / 1000.0));
     }
 
     private List<SpawnPoint> spawnPoints() {
@@ -99,7 +96,7 @@ public final class DeploymentMapScreen extends Screen {
                 base != null ? (base.minX() + base.maxX()) / 2 : 0,
                 base != null ? (base.minZ() + base.maxZ()) / 2 : 0,
                 null));
-        for (RadioSpawnListPacket.Entry r : radios) {
+        for (RadioSpawnListPacket.Entry r : PjmDeathScreen.radioOptions()) {
             points.add(new SpawnPoint("Рация: " + r.owner(), r.pos().getX(), r.pos().getZ(), r));
         }
         return points;

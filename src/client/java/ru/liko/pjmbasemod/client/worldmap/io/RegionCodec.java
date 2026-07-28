@@ -1,5 +1,7 @@
 package ru.liko.pjmbasemod.client.worldmap.io;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -28,7 +30,10 @@ public final class RegionCodec {
 
     public static byte[] encode(Region region) throws IOException {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(bos))) {
+        // BufferedOutputStream обязателен: без него каждый writeInt/writeShort идёт в дефлятор
+        // по одному байту (≈×10 медленнее).
+        try (DataOutputStream out = new DataOutputStream(
+                new BufferedOutputStream(new GZIPOutputStream(bos), 1 << 16))) {
             out.writeInt(MapConstants.FORMAT_VERSION);
             for (int cz = 0; cz < MapConstants.CHUNKS_PER_REGION; cz++) {
                 for (int cx = 0; cx < MapConstants.CHUNKS_PER_REGION; cx++) {
@@ -52,7 +57,8 @@ public final class RegionCodec {
     /** @return регион, либо null при несовместимом формате (→ перескан). */
     public static Region decode(RegionKey key, byte[] data) throws IOException {
         Region region = new Region(key);
-        try (DataInputStream in = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(data)))) {
+        try (DataInputStream in = new DataInputStream(
+                new BufferedInputStream(new GZIPInputStream(new ByteArrayInputStream(data)), 1 << 16))) {
             int version = in.readInt();
             if (version != MapConstants.FORMAT_VERSION) return null;
             for (int cz = 0; cz < MapConstants.CHUNKS_PER_REGION; cz++) {

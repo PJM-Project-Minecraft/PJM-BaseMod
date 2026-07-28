@@ -5,6 +5,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -18,8 +19,9 @@ import ru.liko.pjmbasemod.client.worldmap.data.RegionKey;
 
 /**
  * Диск-хранилище регионов. Кодирование — на главном потоке (консистентный снимок массивов),
- * запись — асинхронно в один демон-поток, атомарно (.tmp → ATOMIC_MOVE). Загрузка — синхронно
- * при входе в регион (нечасто). Пустой регион удаляет свой файл.
+ * запись — асинхронно в один демон-поток, атомарно (.tmp → ATOMIC_MOVE). Чтение — тоже
+ * асинхронно, отдельным потоком (иначе распаковка региона тормозит рендер карты при открытии),
+ * результат забирается главным потоком через {@link #pollLoaded()}. Пустой регион удаляет свой файл.
  */
 public final class RegionStore {
 
@@ -31,19 +33,40 @@ public final class RegionStore {
         return t;
     });
 
+    /** Отдельный поток чтения: заявки не должны стоять в очереди за автосейвом. */
+    private static final ExecutorService LOADER = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "pjm-worldmap-load");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** Результат фоновой загрузки; {@code region == null} — файла нет либо он несовместим. */
+    public record LoadResult(RegionKey key, Region region) {}
+
+    private final ConcurrentLinkedQueue<LoadResult> loaded = new ConcurrentLinkedQueue<>();
+
     private Path baseDir;
 
     public void setBaseDir(Path dir) {
         this.baseDir = dir;
     }
 
-    public Region load(RegionKey key) {
-        if (baseDir == null) return null;
+    /** Заявка на фоновое чтение. Путь резолвится здесь (главный поток) — воркер не трогает baseDir. */
+    public void requestLoad(RegionKey key) {
+        if (baseDir == null) return;
         Path f = fileFor(key);
+        LOADER.submit(() -> loaded.add(new LoadResult(key, read(key, f))));
+    }
+
+    /** @return следующий готовый результат либо null. Вызывать с главного потока. */
+    public LoadResult pollLoaded() {
+        return loaded.poll();
+    }
+
+    private static Region read(RegionKey key, Path f) {
         if (!Files.exists(f)) return null;
         try {
-            byte[] data = Files.readAllBytes(f);
-            return RegionCodec.decode(key, data);
+            return RegionCodec.decode(key, Files.readAllBytes(f));
         } catch (Exception e) {
             LOG.warn("[pjm worldmap] не читается регион {}: {}", f, e.toString());
             return null;

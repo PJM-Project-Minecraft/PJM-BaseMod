@@ -35,6 +35,7 @@ import ru.liko.pjmbasemod.common.warehouse.WarehouseSavedData;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -49,6 +50,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class GarageManager {
 
     private static final int TERMINAL_COMMAND_RADIUS = 12;
+    /** Радиус, в котором действия из открытого GUI ещё считаются «у терминала». */
+    private static final int TERMINAL_USE_RADIUS = 16;
     private static final int TERMINAL_STORAGE_FALLBACK_RADIUS = 32;
     private static final int PLAYER_STORE_SEARCH_RADIUS = 48;
     private static final Set<String> SBW_NAMESPACES = Set.of("superbwarfare", "superb_warfare", "sbw");
@@ -59,9 +62,16 @@ public final class GarageManager {
     private record StoredTarget(Entity entity, @Nullable VehicleDefinition def, ResourceLocation typeId,
                                 @Nullable Session session) {}
 
+    /** Меню выбора точки спавна, отправленное игроку: терминал, техника и список точек на момент отправки. */
+    private record SpawnChoice(Session session, UUID instanceId, List<GarageSpawnPoint> points) {}
+
     private static final Map<UUID, Session> SESSIONS = new ConcurrentHashMap<>();
+    /** Терминал, о котором игроку уже сообщено как о цели правки (чтобы не спамить каждой командой). */
+    private static final Map<UUID, UUID> EDIT_TARGET = new ConcurrentHashMap<>();
     /** Тип гаража, открытого игроком сейчас (определяет, какую технику показывать в снимке). */
     private static final Map<UUID, GarageType> OPEN_TYPE = new ConcurrentHashMap<>();
+    /** Отправленные меню выбора точки спавна: индекс из ответа клиента валиден только для них. */
+    private static final Map<UUID, SpawnChoice> SPAWN_CHOICES = new ConcurrentHashMap<>();
     /** Счётчик серверных тиков: очередь сборки проверяется раз в секунду. */
     private static int assemblyTickCounter;
 
@@ -78,6 +88,11 @@ public final class GarageManager {
         if (!bound.isEmpty() && GarageSavedData.get(player.server).namedExists(bound)) {
             return GarageSavedData.namedKey(bound);
         }
+        return defaultGarageKey(player);
+    }
+
+    /** Пул команды игрока (личный — если он без команды), без учёта открытого терминала. */
+    private static String defaultGarageKey(ServerPlayer player) {
         String teamId = Teams.resolvePlayerTeamId(player);
         return teamId == null || teamId.isBlank()
                 ? GarageSavedData.playerKey(player.getUUID())
@@ -97,9 +112,38 @@ public final class GarageManager {
         return true;
     }
 
-    /** Проверка доступа к гаражу текущей сессии (для action-пакетов, клиенту не доверяем). */
+    /** Проверка доступа к гаражу текущей сессии: система включена и гараж не чужой. */
     private static boolean garageAccessDenied(ServerPlayer player) {
+        if (!Config.isGarageEnabled()) {
+            player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.disabled"));
+            return true;
+        }
         return deniedFor(player, SESSIONS.get(player.getUUID()));
+    }
+
+    /**
+     * Гейт действий из открытого GUI (сборка, выезд, ремонт, распил): доступ + игрок всё ещё у терминала.
+     *
+     * <p>Сессия живёт до открытия другого терминала, а пакета закрытия GUI нет — без проверки
+     * дистанции можно было уехать на другой конец карты и продолжать выгонять технику на базе.</p>
+     */
+    private static boolean garageActionDenied(ServerPlayer player) {
+        if (garageAccessDenied(player)) {
+            return true;
+        }
+        Session session = SESSIONS.get(player.getUUID());
+        if (session != null && session.terminalBacked() && !withinTerminalReach(player, session)) {
+            player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.too_far"));
+            return true;
+        }
+        return false;
+    }
+
+    /** true — игрок в измерении терминала сессии и в радиусе {@link #TERMINAL_USE_RADIUS} от него. */
+    private static boolean withinTerminalReach(ServerPlayer player, Session session) {
+        if (session.level() != player.serverLevel()) return false;
+        return Vec3.atCenterOf(session.settings().terminalPos()).distanceToSqr(player.position())
+                <= (double) TERMINAL_USE_RADIUS * TERMINAL_USE_RADIUS;
     }
 
     // ---------------------------------------------------------------- открытие GUI
@@ -130,6 +174,14 @@ public final class GarageManager {
         SESSIONS.put(player.getUUID(), fallbackSession(player));
         OPEN_TYPE.put(player.getUUID(), type == null ? GarageType.GROUND : type);
         PjmNetworking.sendToPlayer(player, new OpenGaragePacket(buildSnapshot(player)));
+    }
+
+    /** Сессии живут только в памяти: на выходе игрока они не должны переживать релог. */
+    public static void onPlayerLogout(UUID playerId) {
+        SESSIONS.remove(playerId);
+        OPEN_TYPE.remove(playerId);
+        SPAWN_CHOICES.remove(playerId);
+        EDIT_TARGET.remove(playerId);
     }
 
     private static void resync(ServerPlayer player) {
@@ -323,7 +375,7 @@ public final class GarageManager {
         return true;
     }
 
-    /** Привязывает ближайший терминал к именованному гаражу (админ-команда). */
+    /** Привязывает выбранный терминал к именованному гаражу (админ-команда). */
     public static boolean bindTerminal(ServerPlayer player, String garageId) {
         Session session = editableSession(player);
         if (session == null) {
@@ -345,7 +397,7 @@ public final class GarageManager {
         return true;
     }
 
-    /** Отвязывает ближайший терминал от именованного гаража. */
+    /** Отвязывает выбранный терминал от именованного гаража. */
     public static boolean unbindTerminal(ServerPlayer player) {
         Session session = editableSession(player);
         if (session == null) {
@@ -426,12 +478,18 @@ public final class GarageManager {
             player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.no_permission_craft"));
             return;
         }
-        if (garageAccessDenied(player)) {
+        if (garageActionDenied(player)) {
             return;
         }
         VehicleDefinition def = VehicleRegistry.get().get(defId);
         if (def == null) {
             player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.unknown_vehicle", defId));
+            return;
+        }
+        // Тип терминала клиенту не доверяем: каталог фильтруется в снимке, но пакет может прийти любой.
+        if (def.garageType() != openTypeOf(player)) {
+            player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.wrong_garage_type",
+                    Component.translatable(def.garageType().translationKey())));
             return;
         }
         if (!canUseVehicle(player, def)) {
@@ -492,6 +550,11 @@ public final class GarageManager {
         player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.crafted", def.displayName()));
         playGarageSound(player, SoundEvents.SMITHING_TABLE_USE, 0.9F, 0.95F);
         resync(player);
+    }
+
+    /** Тип гаража, открытого игроком (наземный по умолчанию). */
+    private static GarageType openTypeOf(ServerPlayer player) {
+        return OPEN_TYPE.getOrDefault(player.getUUID(), GarageType.GROUND);
     }
 
     /** Списывает {@code supplyCost} со склада фракции. false — не вышло, отказ уже отправлен. OP не платит. */
@@ -605,6 +668,9 @@ public final class GarageManager {
                 if (nbt == null) {
                     Pjmbasemod.LOGGER.warn("Garage: сборка '{}' отменена — определение или тип сущности недоступны.",
                             craft.defId());
+                    // Ресурсы уже списаны и не возвращаются — молчать об этом нельзя.
+                    notifyGarageAudience(server, entry.getKey(), craft.requester(),
+                            Component.translatable("gui.pjmbasemod.garage.assembly_cancelled", craft.defId()));
                     continue;
                 }
                 data.add(entry.getKey(), StoredVehicle.create(def.id(), def.displayName(), nbt));
@@ -616,7 +682,12 @@ public final class GarageManager {
 
     /** Кнопка «починить сейчас»: завершает ремонт мгновенно за очки SUPPLY склада фракции. */
     public static void handleInstantRepair(ServerPlayer player, UUID entryId) {
-        if (garageAccessDenied(player)) return;
+        // Ремонт за очки — производственное действие, право то же, что у сборки.
+        if (!GaragePermissions.can(player, GaragePermissions.CRAFT)) {
+            player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.no_permission_craft"));
+            return;
+        }
+        if (garageActionDenied(player)) return;
         int costFull = Config.getGarageRepairInstantCostFull();
         if (costFull <= 0) return;
         String key = garageKey(player);
@@ -680,7 +751,7 @@ public final class GarageManager {
             player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.no_permission_spawn"));
             return;
         }
-        if (garageAccessDenied(player)) {
+        if (garageActionDenied(player)) {
             return;
         }
         GarageSavedData data = GarageSavedData.get(player.server);
@@ -689,7 +760,7 @@ public final class GarageManager {
             resync(player);
             return;
         }
-        VehicleDefinition def = VehicleRegistry.get().get(stored.defId());
+        VehicleDefinition def = definitionFor(stored);
         if (!canUseVehicle(player, def)) {
             return;
         }
@@ -699,11 +770,24 @@ public final class GarageManager {
                     def == null ? stored.defId() : def.entityTypeString()));
             return;
         }
+        // Из наземного терминала не выезжает авиация (и наоборот) — как и при сдаче техники.
+        GarageType vehicleType = vehicleGarageType(def, typeId);
+        if (vehicleType != openTypeOf(player)) {
+            player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.wrong_garage_type",
+                    Component.translatable(vehicleType.translationKey())));
+            return;
+        }
+        // Лимит флота — до показа меню, иначе игрок выбирает точку и только потом узнаёт об отказе.
+        if (!ru.liko.pjmbasemod.common.fleet.VehicleFleetManager.canSpawn(player, vehicleType, typeId)) {
+            resync(player);
+            return;
+        }
 
+        SPAWN_CHOICES.remove(player.getUUID());
         Session session = SESSIONS.getOrDefault(player.getUUID(), fallbackSession(player));
         List<GarageSpawnPoint> points = session.settings().resolvedSpawnPoints();
         if (points.size() <= 1) {
-            performSpawn(player, instanceId, points.get(0));
+            performSpawn(player, session, instanceId, points.get(0));
             return;
         }
 
@@ -716,36 +800,46 @@ public final class GarageManager {
             String label = "Точка " + (i + 1) + " (" + formatPos(point.pos()) + ")";
             options.add(new SpawnPointOptionsPacket.PointOption(i, label, free));
         }
+        SPAWN_CHOICES.put(player.getUUID(), new SpawnChoice(session, instanceId, points));
         PjmNetworking.sendToPlayer(player, new SpawnPointOptionsPacket(instanceId, List.copyOf(options)));
     }
 
-    /** Выбор точки спавна из меню: спавнит технику на точке по индексу. */
+    /**
+     * Выбор точки спавна из меню. Индекс применяется к списку, для которого меню и строилось:
+     * иначе смена сессии между отправкой меню и кликом уводила технику на точку чужого терминала.
+     */
     public static void handleSpawnAtPoint(ServerPlayer player, UUID instanceId, int index) {
         if (!GaragePermissions.can(player, GaragePermissions.SPAWN)) {
             player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.no_permission_spawn"));
             return;
         }
-        if (garageAccessDenied(player)) {
+        if (garageActionDenied(player)) {
             return;
         }
-        Session session = SESSIONS.getOrDefault(player.getUUID(), fallbackSession(player));
-        List<GarageSpawnPoint> points = session.settings().resolvedSpawnPoints();
-        if (index < 0 || index >= points.size()) {
+        SpawnChoice choice = SPAWN_CHOICES.remove(player.getUUID());
+        if (choice == null || !choice.instanceId().equals(instanceId)
+                || index < 0 || index >= choice.points().size()
+                || !sameTerminal(choice.session(), SESSIONS.get(player.getUUID()))) {
             resync(player);
             return;
         }
-        performSpawn(player, instanceId, points.get(index));
+        performSpawn(player, choice.session(), instanceId, choice.points().get(index));
+    }
+
+    /** true — обе сессии указывают на один и тот же терминал. */
+    private static boolean sameTerminal(Session choice, @Nullable Session current) {
+        return current != null && choice.settings().terminalId().equals(current.settings().terminalId());
     }
 
     /** Непосредственно спавнит технику на точке с проверкой занятости. Не списывает технику, если точка занята. */
-    private static void performSpawn(ServerPlayer player, UUID instanceId, GarageSpawnPoint point) {
+    private static void performSpawn(ServerPlayer player, Session session, UUID instanceId, GarageSpawnPoint point) {
         GarageSavedData data = GarageSavedData.get(player.server);
         StoredVehicle stored = find(data.garageOf(garageKey(player)), instanceId);
         if (stored == null) {
             resync(player);
             return;
         }
-        VehicleDefinition def = VehicleRegistry.get().get(stored.defId());
+        VehicleDefinition def = definitionFor(stored);
         if (!canUseVehicle(player, def)) {
             return;
         }
@@ -758,7 +852,6 @@ public final class GarageManager {
         }
         String displayName = displayNameForStored(stored, def);
 
-        Session session = SESSIONS.getOrDefault(player.getUUID(), fallbackSession(player));
         ServerLevel level = session.level();
 
         if (!isSpawnPointFree(level, point)) {
@@ -808,8 +901,15 @@ public final class GarageManager {
         resync(player);
     }
 
-    /** true — на точке нет техники/сущностей (кроме игроков, ноутбуков и мелочи вроде предметов). */
+    /**
+     * true — точка свободна: не замурована блоками и на ней нет техники/сущностей
+     * (игроки, ноутбуки и мелочь вроде предметов и опыта не считаются).
+     */
     private static boolean isSpawnPointFree(ServerLevel level, GarageSpawnPoint point) {
+        // Замурованная точка — не свободна, иначе техника выезжает внутрь стены.
+        if (isBlocked(level, point.pos()) || isBlocked(level, point.pos().above())) {
+            return false;
+        }
         Vec3 center = Vec3.atCenterOf(point.pos());
         AABB box = AABB.ofSize(center, SPAWN_OCCUPANCY_RADIUS * 2.0D,
                 SPAWN_OCCUPANCY_RADIUS * 2.0D, SPAWN_OCCUPANCY_RADIUS * 2.0D);
@@ -821,6 +921,11 @@ public final class GarageManager {
             return false;
         }
         return true;
+    }
+
+    /** true — в блоке есть коллизия (стена/пол), техника в него не влезет. */
+    private static boolean isBlocked(ServerLevel level, BlockPos pos) {
+        return !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
     }
 
     /** Кнопка «Убрать»: собирает подходящую технику и открывает на клиенте меню выбора. */
@@ -868,6 +973,10 @@ public final class GarageManager {
             return;
         }
         if (chosen.session() != null) {
+            // Отказ — до подмены сессии, иначе она остаётся на чужом гараже и блокирует игроку его собственный.
+            if (deniedFor(player, chosen.session())) {
+                return;
+            }
             SESSIONS.put(player.getUUID(), chosen.session());
         }
         if (garageAccessDenied(player)) {
@@ -878,7 +987,7 @@ public final class GarageManager {
 
     /** Вся техника, доступная для возврата из текущего гаража игрока (отфильтрованная по типу гаража). */
     private static List<StoredTarget> collectStorableTargets(ServerPlayer player) {
-        GarageType openType = OPEN_TYPE.getOrDefault(player.getUUID(), GarageType.GROUND);
+        GarageType openType = openTypeOf(player);
         java.util.LinkedHashMap<UUID, StoredTarget> byEntity = new java.util.LinkedHashMap<>();
 
         Session session = activeStoreSession(player);
@@ -925,7 +1034,7 @@ public final class GarageManager {
             player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.no_permission_store"));
             return;
         }
-        if (garageAccessDenied(player)) {
+        if (garageActionDenied(player)) {
             return;
         }
 
@@ -936,7 +1045,7 @@ public final class GarageManager {
             return;
         }
 
-        VehicleDefinition def = VehicleRegistry.get().get(stored.defId());
+        VehicleDefinition def = definitionFor(stored);
         if (!canUseVehicle(player, def)) {
             return;
         }
@@ -947,9 +1056,14 @@ public final class GarageManager {
             return;
         }
 
-        player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.recycled", displayName));
         playGarageSound(player, SoundEvents.GRINDSTONE_USE, 0.75F, 0.85F);
-        resync(player);
+        // Распил безвозвратен и бьёт по общему пулу — объявляем фракции и пишем в лог, а не молча.
+        notifyGarageAudience(player.server, garageKey(player), player.getUUID(),
+                Component.translatable("gui.pjmbasemod.garage.recycled_notice", displayName,
+                        player.getGameProfile().getName()));
+        ru.liko.pjmbasemod.common.logging.PjmActionLogger.instance().logSubsystem(
+                ru.liko.pjmbasemod.common.logging.LogCategory.GARAGE,
+                player.getGameProfile().getName() + " распилил " + displayName);
     }
 
     // ---------------------------------------------------------------- возврат в гараж
@@ -1049,20 +1163,25 @@ public final class GarageManager {
         }
     }
 
-    /** Выдаёт игроку дефолтный экземпляр техники в гараж (для админ-команды). */
+    /**
+     * Выдаёт игроку дефолтный экземпляр техники в гараж (для админ-команды).
+     * Всегда в пул команды получателя (или личный) — не в случайный именованный гараж
+     * по последнему открытому им терминалу, иначе результат команды непредсказуем.
+     */
     public static boolean giveDefault(ServerPlayer target, String defId) {
         VehicleDefinition def = VehicleRegistry.get().get(defId);
         if (def == null || def.entityTypeId() == null) return false;
         CompoundTag nbt = buildDefaultNbt(target.serverLevel(), def);
         if (nbt == null) return false;
-        GarageSavedData.get(target.server).add(garageKey(target), StoredVehicle.create(def.id(), def.displayName(), nbt));
+        GarageSavedData.get(target.server)
+                .add(defaultGarageKey(target), StoredVehicle.create(def.id(), def.displayName(), nbt));
         return true;
     }
 
     // ---------------------------------------------------------------- снимок для GUI
 
     public static GarageSnapshot buildSnapshot(ServerPlayer player) {
-        GarageType type = OPEN_TYPE.getOrDefault(player.getUUID(), GarageType.GROUND);
+        GarageType type = openTypeOf(player);
         List<GarageSavedData.PendingCraft> pending = GarageSavedData.get(player.server).pendingOf(garageKey(player));
         long now = player.server.overworld().getGameTime();
 
@@ -1085,7 +1204,7 @@ public final class GarageManager {
             for (CostEntry cost : def.cost()) {
                 Item item = cost.resolveItem();
                 int have = item == null ? 0 : countItem(player.getInventory(), item);
-                boolean enough = item != null && have >= cost.count();
+                boolean enough = admin || (item != null && have >= cost.count());
                 if (!enough) affordable = false;
                 costViews.add(new GarageSnapshot.CostView(cost.item(), cost.count(), enough));
             }
@@ -1136,7 +1255,7 @@ public final class GarageManager {
 
         List<GarageSnapshot.InstanceEntry> instances = new ArrayList<>();
         for (StoredVehicle stored : GarageSavedData.get(player.server).garageOf(garageKey(player))) {
-            VehicleDefinition def = VehicleRegistry.get().get(stored.defId());
+            VehicleDefinition def = definitionFor(stored);
             ResourceLocation typeId = def != null ? def.entityTypeId() : ResourceLocation.tryParse(stored.defId());
             // Тип гаража: по определению, иначе авто-классификация по entity id (авиация SBW → авиагараж).
             GarageType instType = def != null
@@ -1224,6 +1343,17 @@ public final class GarageManager {
         return VehicleRegistry.get().findByEntityType(typeId);
     }
 
+    /**
+     * Определение для сохранённого экземпляра: по id, иначе по типу сущности.
+     * Легаси-записи и SBW-импорт хранят в {@code defId} сырой id сущности — без этого фолбэка
+     * такая техника считалась «неизвестной» и обходила ограничения по команде, роли и рангу.
+     */
+    @Nullable
+    private static VehicleDefinition definitionFor(StoredVehicle stored) {
+        VehicleDefinition def = VehicleRegistry.get().get(stored.defId());
+        return def != null ? def : findByEntityType(ResourceLocation.tryParse(stored.defId()));
+    }
+
     @Nullable
     private static StoredVehicle find(List<StoredVehicle> list, UUID instanceId) {
         for (StoredVehicle vehicle : list) {
@@ -1249,6 +1379,10 @@ public final class GarageManager {
         Session session = findStorageSession(player, entity);
         if (session == null) {
             player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.outside_storage_zone"));
+            return false;
+        }
+        // Отказ — до подмены сессии, иначе она остаётся на чужом гараже и блокирует игроку его собственный.
+        if (deniedFor(player, session)) {
             return false;
         }
 
@@ -1324,19 +1458,69 @@ public final class GarageManager {
         return null;
     }
 
+    /**
+     * Терминал, настройки которого правят команды {@code /pjm garage ...}.
+     *
+     * <p>Явно выбранный терминал (открытый GUI ноутбука) главнее близости: точка спавна задаётся
+     * позицией игрока, админ отходит от терминала на место выезда — и поиск «ближайшего» молча
+     * уводил правку в соседний ноутбук. Ближайший берётся только для первого выбора (сессии ещё нет)
+     * и только когда он однозначен; при двух и более терминалах рядом — отказ со списком.</p>
+     */
     @Nullable
     private static Session editableSession(ServerPlayer player) {
-        NotebookEntity terminal = findNearestTerminal(player.serverLevel(), player, TERMINAL_COMMAND_RADIUS);
-        if (terminal != null) {
-            return sessionFor(terminal);
-        }
-
         Session current = SESSIONS.get(player.getUUID());
         if (current != null && current.terminalBacked() && current.level() == player.serverLevel()) {
-            return current;
+            Session fresh = refreshed(current);
+            if (fresh != null) {
+                return announceTarget(player, fresh);
+            }
+            // Терминал больше не зарегистрирован (снесён) — сессия мертва, выбираем заново.
+            SESSIONS.remove(player.getUUID());
+            EDIT_TARGET.remove(player.getUUID());
+        }
+
+        List<NotebookEntity> nearby = terminalsAround(player, TERMINAL_COMMAND_RADIUS);
+        if (nearby.size() > 1) {
+            player.sendSystemMessage(Component.literal("Рядом " + nearby.size()
+                    + " терминалов гаража — открой нужный ноутбук, чтобы команда попала именно в него:"));
+            for (NotebookEntity terminal : nearby) {
+                player.sendSystemMessage(Component.literal(" • " + formatPos(terminal.blockPosition())));
+            }
+            return null;
+        }
+        if (nearby.size() == 1) {
+            return announceTarget(player, sessionFor(nearby.get(0)));
         }
 
         return null;
+    }
+
+    /** Настройки терминала сессии заново из мира; null — терминал больше не зарегистрирован. */
+    @Nullable
+    private static Session refreshed(Session session) {
+        GarageTerminalSettings fresh = GarageTerminalSavedData.get(session.level().getServer())
+                .get(session.settings().terminalId());
+        return fresh == null ? null : new Session(session.level(), fresh, true);
+    }
+
+    /** При смене цели правки сообщает игроку, какой терминал правится — чтобы правка не уходила молча. */
+    private static Session announceTarget(ServerPlayer player, Session session) {
+        UUID terminalId = session.settings().terminalId();
+        if (!terminalId.equals(EDIT_TARGET.put(player.getUUID(), terminalId))) {
+            String garageId = session.settings().garageId();
+            player.sendSystemMessage(Component.literal("Правится терминал " + shortId(terminalId)
+                    + " @ " + formatPos(session.settings().terminalPos())
+                    + (garageId.isEmpty() ? "" : " (гараж '" + garageId + "')")));
+        }
+        return session;
+    }
+
+    /** Терминалы вокруг игрока, ближайший первым. */
+    private static List<NotebookEntity> terminalsAround(ServerPlayer player, int radius) {
+        List<NotebookEntity> found = new ArrayList<>(player.serverLevel().getEntitiesOfClass(NotebookEntity.class,
+                player.getBoundingBox().inflate(radius), terminal -> !terminal.isRemoved()));
+        found.sort(Comparator.comparingDouble(terminal -> terminal.position().distanceToSqr(player.position())));
+        return found;
     }
 
     private static boolean isInsideStorageZone(Entity entity, GarageTerminalSettings settings) {
@@ -1483,7 +1667,9 @@ public final class GarageManager {
         };
     }
 
+    /** OP не платит ни очками склада, ни предметами — иначе выходило «бесплатно по очкам, но за железо». */
     private static boolean canAfford(ServerPlayer player, VehicleDefinition def) {
+        if (GaragePermissions.can(player, GaragePermissions.ADMIN)) return true;
         Inventory inv = player.getInventory();
         for (CostEntry cost : def.cost()) {
             Item item = cost.resolveItem();
@@ -1493,6 +1679,7 @@ public final class GarageManager {
     }
 
     private static void consumeCost(ServerPlayer player, VehicleDefinition def) {
+        if (GaragePermissions.can(player, GaragePermissions.ADMIN)) return;
         Inventory inv = player.getInventory();
         for (CostEntry cost : def.cost()) {
             Item item = cost.resolveItem();

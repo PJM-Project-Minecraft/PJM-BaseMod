@@ -22,7 +22,8 @@ public record CapturePointEditorActionPacket(
         String linkTargetId
 ) implements CustomPacketPayload {
 
-    public enum Action { ADD, REMOVE, UPDATE_VERTICES, UPDATE_DISPLAY_NAME, SET_OWNER, SET_ORDER, TOGGLE_LINK }
+    /** У {@code TOGGLE_LINK} в {@code linkTargetId} едет id точки, у {@code SET_BASE_ZONE} — имя зоны базы. */
+    public enum Action { ADD, REMOVE, UPDATE_VERTICES, UPDATE_DISPLAY_NAME, SET_OWNER, SET_ORDER, TOGGLE_LINK, SET_BASE_ZONE }
 
     public static final Type<CapturePointEditorActionPacket> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "capturepoint_editor_action"));

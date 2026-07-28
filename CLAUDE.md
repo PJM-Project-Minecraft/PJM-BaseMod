@@ -36,11 +36,11 @@
 - `ru.liko.pjmbasemod.Pjmbasemod` (`@Mod`, MODID `pjmbasemod`) — регистрирует `DeferredRegister`-ы (`PjmItems`, `PjmEntities`, `PjmSounds` в `common/init/`), сетевые пакеты, config.
 - `client/ClientInit` (`@EventBusSubscriber Dist.CLIENT`) — ставит клиентский прокси, регистрирует рендеры сущностей, кейбайндинги.
 - `server/ServerInit` — серверная точка входа.
-- `Config.java` (корень пакета, не в `common/init/`) — NeoForge Config с секциями: `general`, `hud`, `teams` (TEAM_JOIN_COMMANDS), `garage`, `fleet`, `faction`, `squad`, `antigrief`, `moderation`, `web`, `logging`, `baseZone`, `commands`, `events`, `capturePoints` (в т.ч. пассивный доход складов), `weapons` (лимит переноса: 1 основной + 1 вторичный ствол TACZ, вторичка задаётся `secondaryGunTypes`).
+- `Config.java` (корень пакета, не в `common/init/`) — NeoForge Config с секциями: `general`, `hud`, `teams` (TEAM_JOIN_COMMANDS), `garage`, `fleet`, `faction`, `squad`, `antigrief`, `moderation`, `web`, `logging`, `baseZone`, `commands`, `events`, `capturePoints` (в т.ч. пассивный доход складов), `stamina`, `weapons` (лимит переноса: 1 основной + 1 вторичный ствол TACZ, вторичка задаётся `secondaryGunTypes`).
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 61) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 63) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
 - **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`, `WarehouseManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
@@ -75,7 +75,22 @@
 `RolePermissions` — проверки прав роли.
 
 ### rank
-`RankService`, `RankSavedData`, `RankRegistry`, `RankDefinition`, `RankConfig`, `RankSnapshot` — система XP и ранга. JSON-конфиг из `config/pjmbasemod/ranks/`. Синхронизируется пакетами `RankSyncPacket` / `RankXpPacket`.
+`RankService`, `RankSavedData`, `RankRegistry`, `RankDefinition`, `RankConfig`, `RankSnapshot` — система XP и ранга. JSON-конфиг из `config/pjmbasemod/ranks/`.
+Ранг даёт перки: потолок личной квоты склада (`warehouseBudgetMax`/`warehouseBudgetRegenPerHour`) и выносливость (`staminaMax`/`staminaRegenPerSecond`); `null` в поле → значение из `config.json`.
+
+**За что дают XP и где это настраивается** (везде 0 = источник выключен, хардкода нет):
+
+| Причина (`reason` в логе) | Настройка |
+|---|---|
+| `kill` / `teamkill` | `ranks.json` → `enemyKillXp` / `teamKillXp` |
+| `vehicle` (уничтожена техника врага) | `ranks.json` → `enemyVehicleDestroyXp` |
+| `capture_point` (захват точки, всем в полигоне) | `ranks.json` → `sectorCaptureXp` |
+| `radio_spawn` (возрождение на твоей рации) | `ranks.json` → `radioSpawnXp` |
+| `order_complete` (выполнен приказ фракции) | `config.json` → `faction.orderCompleteXp` |
+| `event_signal_hunt` | `config/pjmbasemod/events/signal_hunt.json` → `xpPerBeacon` |
+| `event_drone` / `raid_loss` | `config/pjmbasemod/events/drone_raid.json` → `xpPerKill` / `teamFailPenaltyXp` |
+| фора победителю сезона | `config.json` → `campaign.winnerXpBonus` |
+| `admin` | `/pjm rank addxp\|setxp` | Синхронизируется пакетами `RankSyncPacket` / `RankXpPacket`.
 
 ### garage
 `GarageManager`, `GarageSavedData`, `GarageTerminalSavedData`, `GarageTerminalSettings` — управление гаражами.
@@ -137,18 +152,34 @@ owner-команда). Враг в чужой зоне получает полн
 и погибает от кастомного `DamageType` `pjmbasemod:base_zone`, если не вышел. OP и
 creative/spectator игнорируют защиту. Конфиг-секция `baseZone` (enabled,
 countdownSeconds). Команды `/pjm basezone`. Enforcement — серверный, в
-`PjmServerEvents.onPlayerTick`. Документация — [`docs/BASE_ZONE.md`](./docs/BASE_ZONE.md).
+`PjmServerEvents.onPlayerTick`. К зоне привязывается **точка захвата**
+(`CapturePointSavedData.Entry.baseZone`, ПКМ по точке на карте → «Зона базы») — стартовый
+плацдарм цепочки: владелец берётся у зоны, точка неотбираемая
+(`CapturePointManager.baseZoneOwner`/`forceBaseOwner`). Документация —
+[`docs/BASE_ZONE.md`](./docs/BASE_ZONE.md).
 
 ### squad
 `Squad`, `SquadSavedData`, `SquadManager` — отряды внутри фракции: позывные из фиксированного
-пула (alpha…hotel), лидер, открытые/закрытые, приглашения с TTL. Персистентно, чистится вайпом
-кампании; смена фракции выкидывает из отряда. Управление — из радиалки (`Page.SQUAD`) и
-`/pjm squad`. Конфиг-секция `squad` (enabled, maxSize, maxSquadsPerTeam, inviteTtlMinutes).
-Рация разделена на два канала (`RadioChannel`): `SQUAD` (бинд `X`, слышит свой отряд) и
-`COMMAND` (бинд `Z`, лидеры отрядов + командир/замы). Слушателей считает
+пула (alpha…hotel) + необязательное имя от лидера (`Squad.setName`, 24 символа), лидер,
+открытые/закрытые, приглашения с TTL. Персистентно, чистится вайпом кампании; смена фракции
+выкидывает из отряда. Управление — экран `client/gui/screen/SquadScreen` (открывается пунктом
+«Отряд» радиалки) и `/pjm squad`. Конфиг-секция `squad` (enabled, maxSize, maxSquadsPerTeam,
+inviteTtlMinutes). Рация разделена на два канала (`RadioChannel`): `FACTION` (бинд `X`, слышит
+**вся фракция**) и `COMMAND` (бинд `Z`, лидеры отрядов + командир/замы). Слушателей считает
 `SquadManager.listeners`, вещание — `PjmVoiceChatPlugin`. Громкость канала — страница
 «Рация» в радиалке (`RadioVolume` → категория SVC `pjm_radio`). Пункт «Роли» в радиалке
 виден только тем, кто может назначать роли — [`docs/SQUADS.md`](./docs/SQUADS.md).
+
+### stamina
+`StaminaService` — выносливость игрока: серверная, **не персистентная** (при входе шкала полная).
+Трата — бег и плавание (за секунду, в `PjmServerEvents.onPlayerTick`), прыжок (`LivingJumpEvent`,
+до сервера долетает через `handleMovePlayer`) и удар в ближнем бою (`AttackEntityEvent`).
+Шкала и восстановление берутся у ранга (`ranks.json`), при `null`/выключенных рангах — из секции
+`stamina`. Восстановление после паузы `regenDelaySeconds`. На нуле — истощение: сервер снимает спринт и вешает
+Slowness, клиент (`ClientStaminaState.enforce` в тике `ClientEvents`) гасит клавиши бега/прыжка —
+движение игрока авторитетно у клиента, сервером его не остановить. Синк — `StaminaSyncPacket`
+(только при изменении процента/флага), HUD — `StaminaHudOverlay` (левый нижний угол, полная шкала
+не рисуется). Конфиг-секция `stamina`.
 
 ### radiospawn
 `RadioSpawnManager` — спавн на радейках (как Radio Backpack в Arma Reforger): живой сокомандник
@@ -156,7 +187,7 @@ countdownSeconds). Команды `/pjm basezone`. Enforcement — сервер�
 фракции. Слоты (`MAX_ACTIVE = 3` на фракцию) занимают онлайн-носители в порядке появления,
 пересчёт раз в секунду в `onServerTick`; вытесненные видят статус в actionbar. При смерти уходит
 `RadioSpawnListPacket` со списком носителей, выбор возвращается `RadioSpawnSelectPacket` и
-применяется телепортом в `PlayerRespawnEvent`; носитель получает `CARRIER_XP = 50`.
+применяется телепортом в `PlayerRespawnEvent`; носитель получает XP (`ranks.json` → `radioSpawnXp`).
 После возрождения рация уходит на перезарядку `SPAWN_COOLDOWN_SECONDS = 20` секунд (карта
 `COOLDOWNS`, проверка авторитетно серверная) — на экране смерти такая рация остаётся в списке
 серой кнопкой с локальным отсчётом. Состояние **не персистентно**: живёт в памяти, слоты

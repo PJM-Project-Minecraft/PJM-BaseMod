@@ -29,7 +29,25 @@ public final class TaczKillWeaponCompat {
         }
     }
 
+    /** Id ствола TACZ, из которого прилетела пуля, или {@code null}. */
+    @Nullable
+    public static String resolveGunId(DamageSource source) {
+        if (!ModList.get().isLoaded("tacz")) return null;
+        try {
+            return Impl.resolveGunId(source);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private static final class Impl {
+        @Nullable
+        static String resolveGunId(DamageSource source) {
+            if (!(source.getDirectEntity() instanceof EntityKineticBullet bullet)) return null;
+            ResourceLocation gunId = bullet.getGunId();
+            return gunId == null ? null : gunId.toString();
+        }
+
         static String resolve(DamageSource source) {
             if (!(source.getDirectEntity() instanceof EntityKineticBullet bullet)) return null;
             ResourceLocation gunId = bullet.getGunId();
