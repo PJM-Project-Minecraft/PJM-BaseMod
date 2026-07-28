@@ -19,6 +19,7 @@ import ru.liko.pjmbasemod.common.network.packet.WarehouseSyncPacket;
 import ru.liko.pjmbasemod.common.rank.RankService;
 import ru.liko.pjmbasemod.common.access.AccessPermissions;
 import ru.liko.pjmbasemod.common.role.RoleService;
+import ru.liko.pjmbasemod.common.tutorial.TutorialHints;
 import ru.liko.pjmbasemod.common.tutorial.TutorialManager;
 import ru.liko.pjmbasemod.common.tutorial.TutorialStep;
 
@@ -150,6 +151,7 @@ public final class WarehouseManager {
                 ? WarehousePersonalBudgetSavedData.get(player.server) : null;
         if (budgetEnabled && !budget.trySpend(player.server, player.getUUID(), cost, limit.max(), limit.regenPerHour())) {
             player.displayClientMessage(Component.translatable("gui.pjmbasemod.warehouse.budget_exhausted"), true);
+            TutorialHints.show(player, TutorialHints.Hint.WAREHOUSE_POINTS);
             resync(player);
             return;
         }
@@ -158,6 +160,7 @@ public final class WarehouseManager {
         if (!stock.trySpend(session.warehouseId(), def.pool(), cost)) {
             if (budgetEnabled) budget.refund(player.server, player.getUUID(), cost, limit.max(), limit.regenPerHour()); // откат
             player.displayClientMessage(Component.translatable("gui.pjmbasemod.warehouse.not_enough_points"), true);
+            TutorialHints.show(player, TutorialHints.Hint.WAREHOUSE_POINTS);
             resync(player);
             return;
         }

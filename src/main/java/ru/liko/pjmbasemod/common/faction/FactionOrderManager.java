@@ -12,6 +12,7 @@ import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.FactionOrderSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.NotificationPacket;
+import ru.liko.pjmbasemod.common.tutorial.TutorialHints;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -76,6 +77,7 @@ public final class FactionOrderManager {
         for (ServerPlayer member : server.getPlayerList().getPlayers()) {
             if (team.equals(Teams.resolvePlayerTeamId(member))) {
                 PjmNetworking.sendToPlayer(member, new NotificationPacket(title, subtitle, color, NOTIFY_DURATION_MS));
+                TutorialHints.show(member, TutorialHints.Hint.FACTION_ORDER);
             }
         }
         FactionMenuService.resync(actor);
