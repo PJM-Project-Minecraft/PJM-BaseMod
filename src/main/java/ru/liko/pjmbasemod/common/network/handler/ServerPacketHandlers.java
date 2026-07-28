@@ -27,6 +27,7 @@ import ru.liko.pjmbasemod.common.network.packet.ManageFactionInvitePacket;
 import ru.liko.pjmbasemod.common.network.packet.ManageFactionKickPacket;
 import ru.liko.pjmbasemod.common.network.packet.ManageFactionRolePacket;
 import ru.liko.pjmbasemod.common.network.packet.ManageFactionSupplyPacket;
+import ru.liko.pjmbasemod.common.network.packet.ManageFactionBrigPacket;
 import ru.liko.pjmbasemod.common.network.packet.RadioSwitchPacket;
 import ru.liko.pjmbasemod.common.network.packet.SquadActionPacket;
 import ru.liko.pjmbasemod.common.squad.SquadManager;
@@ -126,6 +127,11 @@ public final class ServerPacketHandlers {
     public static void handleManageFactionSupply(ManageFactionSupplyPacket p, ServerPlayer player) {
         if (player == null) return;
         FactionMenuService.handleSupplyDecision(player, p.requestId(), p.approve());
+    }
+
+    public static void handleManageFactionBrig(ManageFactionBrigPacket p, ServerPlayer player) {
+        if (player == null) return;
+        FactionMenuService.handleBrig(player, p.targetId(), p.minutes(), p.reason());
     }
 
     public static void handleSetFactionOrder(SetFactionOrderPacket p, ServerPlayer player) {

@@ -373,6 +373,22 @@ public final class FactionMenuService {
             }
         }
 
+        List<FactionManagementSnapshot.BrigEntry> jailed = new ArrayList<>();
+        if (authority.canBrig()) {
+            long nowMs = System.currentTimeMillis();
+            for (Map.Entry<UUID, BrigSavedData.Sentence> entry :
+                    BrigSavedData.get(actor.getServer()).active().entrySet()) {
+                BrigSavedData.Sentence sentence = entry.getValue();
+                if (!authority.teamId().equals(sentence.teamId())) continue;
+                int left = (int) Math.max(0, (sentence.releaseAtMs() - nowMs) / 1000L);
+                ServerPlayer jailedPlayer = actor.getServer().getPlayerList().getPlayer(entry.getKey());
+                String name = jailedPlayer == null
+                        ? entry.getKey().toString() : jailedPlayer.getName().getString();
+                jailed.add(new FactionManagementSnapshot.BrigEntry(
+                        entry.getKey(), name, left, sentence.reason()));
+            }
+        }
+
         return new FactionManagementSnapshot(team,
                 Teams.displayName(server, team),
                 Teams.color(server, team),
@@ -386,7 +402,8 @@ public final class FactionMenuService {
                 deputies.deputyCount(team),
                 orderText, orderAuthor, orderSeconds,
                 inviteOnly, authority.canInvite(), List.copyOf(invites), authority.canKick(),
-                List.copyOf(requests), authority.canApproveSupply());
+                List.copyOf(requests), authority.canApproveSupply(),
+                List.copyOf(jailed), authority.canBrig(), Config.getFactionBrigMaxMinutes());
     }
 
     /** Выдать/отозвать приглашение в закрытую фракцию. Доступно командиру, заму с правом INVITE и админу. */
@@ -470,6 +487,46 @@ public final class FactionMenuService {
         if (!ok) {
             actor.displayClientMessage(
                     Component.translatable("gui.pjmbasemod.faction.manage.no_access"), true);
+        }
+        resync(actor);
+    }
+
+    // ---------------------------------------------------------------- гауптвахта
+
+    /**
+     * Посадка ({@code minutes > 0}) или освобождение ({@code minutes = 0}) из вкладки «Гауптвахта».
+     *
+     * <p>{@link BrigService#release} намеренно не проверяет права — его зовут системно (истечение
+     * срока, смена фракции). Здесь пользовательский путь, поэтому право {@code canBrig()} и
+     * принадлежность цели к фракции зрителя проверяются перед освобождением так же, как перед
+     * посадкой — иначе зам с правом BRIG в одной фракции освободил бы арестанта другой фракции
+     * поддельным пакетом с чужим {@code targetId} (та же дыра, что уже закрыта в
+     * {@code PjmCommands.canReleaseFromBrig}).</p>
+     */
+    public static void handleBrig(ServerPlayer actor, UUID targetId, int minutes, String reason) {
+        if (actor == null || actor.getServer() == null || targetId == null) return;
+        Authority authority = authority(actor);
+        if (!authority.valid() || !authority.canBrig()) {
+            actor.displayClientMessage(
+                    Component.translatable("gui.pjmbasemod.faction.manage.no_access"), true);
+            return;
+        }
+        MinecraftServer server = actor.getServer();
+
+        if (minutes <= 0) {
+            BrigSavedData.Sentence sentence = BrigSavedData.get(server).sentence(targetId);
+            if (sentence != null && authority.teamId().equals(sentence.teamId())) {
+                BrigService.release(server, targetId);
+            }
+            resync(actor);
+            return;
+        }
+
+        ServerPlayer target = server.getPlayerList().getPlayer(targetId);
+        BrigService.Result result = BrigService.sentence(actor, target, minutes, reason);
+        if (result != BrigService.Result.OK) {
+            actor.displayClientMessage(Component.translatable(
+                    "gui.pjmbasemod.brig.fail." + result.name().toLowerCase(java.util.Locale.ROOT)), true);
         }
         resync(actor);
     }
