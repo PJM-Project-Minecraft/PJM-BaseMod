@@ -95,6 +95,7 @@ public final class ClientEvents {
         ru.liko.pjmbasemod.client.missile.MissileSoundController.reset();
         ru.liko.pjmbasemod.client.missile.DistantMissileRenderer.reset();
         ru.liko.pjmbasemod.client.stamina.ClientStaminaState.reset();
+        ru.liko.pjmbasemod.client.tutorial.ClientTutorialState.reset();
     }
 
     @SubscribeEvent
@@ -141,6 +142,11 @@ public final class ClientEvents {
             PjmNetworking.sendToServer(RequestModerationPacket.INSTANCE);
         }
         while (ModKeyBindings.OPEN_WORLD_MAP.consumeClick()) {
+            // Шаг «открой карту» засчитывается по факту открытия — сервер проверит, что это текущий шаг.
+            if (ru.liko.pjmbasemod.client.tutorial.ClientTutorialState.step()
+                    == ru.liko.pjmbasemod.common.tutorial.TutorialStep.MAP) {
+                ru.liko.pjmbasemod.client.tutorial.ClientTutorialState.sendAction(false);
+            }
             mc.setScreen(new ru.liko.pjmbasemod.client.worldmap.gui.MapScreen());
         }
     }
