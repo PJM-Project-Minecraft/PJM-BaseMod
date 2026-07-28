@@ -203,8 +203,9 @@ Slowness, клиент (`ClientStaminaState.enforce` в тике `ClientEvents`)
 (`client/worldmap/overlay/MapOverlays.drawTutorialTarget`) и для автопропуска (шаг снимается без
 XP, если цели физически нет в мире, — тик `TutorialManager.onServerTick`). Постоянный слой
 кладовщиков на карте (`drawQuartermasters`, `QuartermasterSyncPacket`) от цепочки не зависит.
-Прогресс **не персистентен относительно вайпа кампании** — свойство игрока, а не сезона. Конфиг-
-секция `tutorial` (enabled, stepXp, hintsEnabled, quartermastersOnMap). Команды `/pjm tutorial
+Прогресс переживает вайп кампании — `WipeService.wipeAll` этот класс не трогает: обучение —
+свойство игрока, а не сезона. Конфиг-секция `tutorial` (enabled, stepXp, hintsEnabled,
+quartermastersOnMap). Команды `/pjm tutorial
 status|restart|skip|finish`; пункт «Пропустить шаг» кругового меню дублирует `skip` —
 [`docs/TUTORIAL.md`](./docs/TUTORIAL.md).
 
