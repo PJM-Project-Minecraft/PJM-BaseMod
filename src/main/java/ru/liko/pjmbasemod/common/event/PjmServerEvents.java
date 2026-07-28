@@ -100,6 +100,7 @@ public final class PjmServerEvents {
         SkinService.onPlayerLogin(sp);
         ServerEventManager.sendInitialSync(sp);
         ru.liko.pjmbasemod.common.vanish.VanishService.onPlayerLogin(sp);
+        ru.liko.pjmbasemod.common.tutorial.TutorialManager.onPlayerLogin(sp);
         if (Config.isWelcomeGuideEnabled()) {
             // Показываем гайд один раз на игрока: флаг в персистентных данных (переживает смерть и рестарт).
             CompoundTag persisted = sp.getPersistentData().getCompound(ServerPlayer.PERSISTED_NBT_TAG);
@@ -256,6 +257,7 @@ public final class PjmServerEvents {
             ru.liko.pjmbasemod.common.vanish.VanishService.onPlayerLogout(sp);
             ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerLogout(sp.getUUID());
             SupplyApprovalManager.onPlayerLogout(sp.getUUID());
+            ru.liko.pjmbasemod.common.tutorial.TutorialManager.onPlayerLogout(sp);
         }
     }
 
@@ -465,6 +467,8 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.alliance.Alliances.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.garage.GarageManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.missile.MissileStrikeManager.onServerTick(event.getServer());
+        ru.liko.pjmbasemod.common.tutorial.TutorialManager.onServerTick(event.getServer());
+        ru.liko.pjmbasemod.common.tutorial.TutorialManager.tickQuartermasters(event.getServer());
         tickDayCycle(event.getServer());
 
         if (++warehouseScanCounter >= 20) {

@@ -16,7 +16,9 @@ import ru.liko.pjmbasemod.common.warehouse.WarehouseManager;
 
 public final class PjmNetworking {
 
-    public static final String VERSION = "67";
+    // 67 — власть командира (заявки на снабжение, гауптвахта), 66 — обучение новичков.
+    // В слитом состоянии состав пакетов включает оба набора, поэтому номер новый.
+    public static final String VERSION = "68";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -115,8 +117,15 @@ public final class PjmNetworking {
         r.playToClient(MissileTrackPacket.TYPE, MissileTrackPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.missileTrack(p)));
         r.playToClient(StaminaSyncPacket.TYPE, StaminaSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.staminaSync(p)));
         r.playToServer(RadioSpawnSelectPacket.TYPE, RadioSpawnSelectPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager.selectSpawn((ServerPlayer) ctx.player(), p.radioId())));
+        r.playToClient(TutorialSyncPacket.TYPE, TutorialSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.tutorialSync(p)));
+        r.playToClient(QuartermasterSyncPacket.TYPE, QuartermasterSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.quartermasterSync(p)));
+        r.playToServer(TutorialActionPacket.TYPE, TutorialActionPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            if (ctx.player() instanceof net.minecraft.server.level.ServerPlayer sp) {
+                ru.liko.pjmbasemod.common.tutorial.TutorialManager.handleAction(sp, p);
+            }
+        }));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 81);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 84);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

@@ -21,6 +21,7 @@ import ru.liko.pjmbasemod.common.network.packet.RadioCarrierSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.RadioSpawnListPacket;
 import ru.liko.pjmbasemod.common.rank.RankService;
 import ru.liko.pjmbasemod.common.teams.Teams;
+import ru.liko.pjmbasemod.common.tutorial.TutorialHints;
 import top.theillusivec4.curios.api.CuriosApi;
 
 import java.util.ArrayList;
@@ -267,6 +268,7 @@ public final class RadioSpawnManager {
                         cooldownSeconds(victim.server, carrier.getUUID())));
             }
         }
+        if (!entries.isEmpty()) TutorialHints.show(victim, TutorialHints.Hint.RESPAWN_RADIO);
         PjmNetworking.sendToPlayer(victim, new RadioSpawnListPacket(entries));
     }
 

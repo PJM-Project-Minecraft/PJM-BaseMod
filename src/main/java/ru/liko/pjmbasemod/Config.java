@@ -173,6 +173,11 @@ public final class Config {
     public static int     getStaminaExhaustedSlowness()       { return data().stamina.exhaustedSlowness; }
     public static boolean isStaminaBlockJumpWhenExhausted()   { return data().stamina.blockJumpWhenExhausted; }
 
+    public static boolean isTutorialEnabled()             { return data().tutorial.enabled; }
+    public static int     getTutorialStepXp()             { return data().tutorial.stepXp; }
+    public static boolean isTutorialHintsEnabled()        { return data().tutorial.hintsEnabled; }
+    public static boolean isTutorialQuartermastersOnMap() { return data().tutorial.quartermastersOnMap; }
+
     public static boolean isNightDarknessEnabled()      { return data().nightDarkness.enabled; }
     public static double  getNightDarknessIntensity()   { return data().nightDarkness.intensity; }
 
@@ -479,6 +484,7 @@ public final class Config {
         NightDarkness nightDarkness = new NightDarkness();
         Commands commands = new Commands();
         Stamina stamina = new Stamina();
+        Tutorial tutorial = new Tutorial();
         Events events = new Events();
         CapturePoints capturePoints = new CapturePoints();
         Campaign campaign = new Campaign();
@@ -558,6 +564,8 @@ public final class Config {
             stamina.regenDelaySeconds = Math.min(Math.max(stamina.regenDelaySeconds, 0.0), 60.0);
             stamina.exhaustedRecoverPercent = Math.min(Math.max(stamina.exhaustedRecoverPercent, 0.0), 100.0);
             stamina.exhaustedSlowness = clamp(stamina.exhaustedSlowness, -1, 9);
+            if (tutorial == null) tutorial = new Tutorial();
+            tutorial.stepXp = clamp(tutorial.stepXp, 0, 100_000);
             if (events == null) events = new Events();
             events.minIntervalMinutes = clamp(events.minIntervalMinutes, 1, 10_080);
             events.maxIntervalMinutes = clamp(events.maxIntervalMinutes, events.minIntervalMinutes, 10_080);
@@ -834,6 +842,18 @@ public final class Config {
         int exhaustedSlowness = 1;
         /** Блокировать прыжок при истощении (спринт блокируется всегда). */
         boolean blockJumpWhenExhausted = true;
+    }
+
+    /** Обучение новичков: цепочка заданий, контекстные подсказки, слой кладовщиков на карте. */
+    static final class Tutorial {
+        /** Цепочка обучающих заданий целиком. */
+        boolean enabled = true;
+        /** XP за честно выполненный шаг; 0 — источник выключен. */
+        int stepXp = 50;
+        /** Одноразовые контекстные подсказки (работают и без цепочки). */
+        boolean hintsEnabled = true;
+        /** Слой кладовщиков на карте мира — полезен и без обучения, поэтому отдельный флаг. */
+        boolean quartermastersOnMap = true;
     }
 
     static final class Weapons {

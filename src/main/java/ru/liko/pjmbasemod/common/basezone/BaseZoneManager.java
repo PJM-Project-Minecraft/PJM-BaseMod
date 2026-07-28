@@ -21,6 +21,7 @@ import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.alliance.Alliances;
 import ru.liko.pjmbasemod.common.teams.Teams;
+import ru.liko.pjmbasemod.common.tutorial.TutorialHints;
 
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.BaseZoneMapSyncPacket;
@@ -80,6 +81,7 @@ public final class BaseZoneManager {
         if (prev == null || remaining % 20 == 0) {
             int secondsLeft = (remaining + 19) / 20; // ceil до целых секунд
             sendWarning(player, secondsLeft);
+            TutorialHints.show(player, TutorialHints.Hint.ENEMY_BASE);
         }
     }
 

@@ -100,4 +100,10 @@ public interface ClientPacketProxy {
 
     /** Выносливость игрока для HUD и клиентского гейта бега/прыжка. */
     default void staminaSync(ru.liko.pjmbasemod.common.network.packet.StaminaSyncPacket payload) {}
+
+    /** Текущий шаг обучения и позиция его цели для HUD и маркера на карте. */
+    default void tutorialSync(ru.liko.pjmbasemod.common.network.packet.TutorialSyncPacket payload) {}
+
+    /** Кладовщики, доступные фракции получателя — слой на карте мира. */
+    default void quartermasterSync(ru.liko.pjmbasemod.common.network.packet.QuartermasterSyncPacket payload) {}
 }

@@ -36,11 +36,11 @@
 - `ru.liko.pjmbasemod.Pjmbasemod` (`@Mod`, MODID `pjmbasemod`) — регистрирует `DeferredRegister`-ы (`PjmItems`, `PjmEntities`, `PjmSounds` в `common/init/`), сетевые пакеты, config.
 - `client/ClientInit` (`@EventBusSubscriber Dist.CLIENT`) — ставит клиентский прокси, регистрирует рендеры сущностей, кейбайндинги.
 - `server/ServerInit` — серверная точка входа.
-- `Config.java` (корень пакета, не в `common/init/`) — NeoForge Config с секциями: `general`, `hud`, `teams` (TEAM_JOIN_COMMANDS), `garage`, `fleet`, `faction`, `squad`, `antigrief`, `moderation`, `web`, `logging`, `baseZone`, `commands`, `events`, `capturePoints` (в т.ч. пассивный доход складов), `stamina`, `weapons` (лимит переноса: 1 основной + 1 вторичный ствол TACZ, вторичка задаётся `secondaryGunTypes`).
+- `Config.java` (корень пакета, не в `common/init/`) — NeoForge Config с секциями: `general`, `hud`, `teams` (TEAM_JOIN_COMMANDS), `garage`, `fleet`, `faction`, `squad`, `antigrief`, `moderation`, `web`, `logging`, `baseZone`, `commands`, `events`, `capturePoints` (в т.ч. пассивный доход складов), `stamina`, `weapons` (лимит переноса: 1 основной + 1 вторичный ствол TACZ, вторичка задаётся `secondaryGunTypes`), `tutorial`.
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 67) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 68) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
 - **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`, `WarehouseManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
@@ -89,6 +89,7 @@
 | `capture_point` (захват точки, всем в полигоне) | `ranks.json` → `sectorCaptureXp` |
 | `radio_spawn` (возрождение на твоей рации) | `ranks.json` → `radioSpawnXp` |
 | `order_complete` (выполнен приказ фракции) | `config.json` → `faction.orderCompleteXp` |
+| `tutorial` (честно выполненный шаг обучения) | `config.json` → `tutorial.stepXp` |
 | `event_signal_hunt` | `config/pjmbasemod/events/signal_hunt.json` → `xpPerBeacon` |
 | `event_drone` / `raid_loss` | `config/pjmbasemod/events/drone_raid.json` → `xpPerKill` / `teamFailPenaltyXp` |
 | фора победителю сезона | `config.json` → `campaign.winnerXpBonus` |
@@ -195,6 +196,21 @@ Slowness, клиент (`ClientStaminaState.enforce` в тике `ClientEvents`)
 серой кнопкой с локальным отсчётом. Состояние **не персистентно**: живёт в памяти, слоты
 восстанавливаются по факту онлайна. Curios — мягкая зависимость, без мода спавн просто не работает.
 
+### tutorial
+`TutorialManager`, `TutorialSavedData`, `TutorialStep` (enum, 8 шагов), `TutorialHints` (5 подсказок) —
+линейная цепочка заданий для новичков (фракция → карта → склад → отряд → гараж → рация → точка →
+убийство) поверх уже существующих подсистем: хуки — по одному вызову `TutorialManager.complete`
+в месте, где действие уже засчитывается (например, `GarageManager.performSpawn` — общий приватный
+метод для сборки и выдачи техники). `targetFor` — единственный источник цели шага на карте
+(`client/worldmap/overlay/MapOverlays.drawTutorialTarget`) и для автопропуска (шаг снимается без
+XP, если цели физически нет в мире, — тик `TutorialManager.onServerTick`). Постоянный слой
+кладовщиков на карте (`drawQuartermasters`, `QuartermasterSyncPacket`) от цепочки не зависит.
+Прогресс переживает вайп кампании — `WipeService.wipeAll` этот класс не трогает: обучение —
+свойство игрока, а не сезона. Конфиг-секция `tutorial` (enabled, stepXp, hintsEnabled,
+quartermastersOnMap). Команды `/pjm tutorial
+status|restart|skip|finish`; пункт «Пропустить шаг» кругового меню дублирует `skip` —
+[`docs/TUTORIAL.md`](./docs/TUTORIAL.md).
+
 ### vanish
 `VanishService` — ваниш админа: игрок пропадает из TAB и из мира для всех, кроме себя и других
 админов (`hasPermissions(2)`). Админы видят ванишнутых в мире и в TAB с приставкой `[V]`
@@ -300,6 +316,7 @@ Brigadier-дерево: `common/command/PjmCommands` (корень `/pjm`) + `Wa
 | [`docs/FACTION_COMMANDER.md`](./docs/FACTION_COMMANDER.md) | Роль командира фракции (`КМД`), отдельная от XP-званий. |
 | [`docs/FACTION_MANAGEMENT.md`](./docs/FACTION_MANAGEMENT.md) | Экран управления фракцией: командир/зам, права заместителей (`DeputyPermission`), приказ фракции с TTL, заявки на снабжение, гауптвахта, конфиг `faction`. |
 | [`docs/SQUADS.md`](./docs/SQUADS.md) | Отряды внутри фракции, приглашения, каналы рации (отряд/командный), страницы радиального меню. |
+| [`docs/TUTORIAL.md`](./docs/TUTORIAL.md) | Обучение новичков: 8 шагов цепочки, `targetFor` и автопропуск, слой кладовщиков на карте, 5 контекстных подсказок, конфиг `tutorial`. |
 | [`docs/GUI_SCREENS.md`](./docs/GUI_SCREENS.md) | Руководство по полноэкранным `Screen`-меню с масштабированием (`PjmBaseScreen`). |
 | [`docs/DEPENDENCIES.md`](./docs/DEPENDENCIES.md) | Зависимости фронтенда: что UI ожидает от мода, импорты по слоям. |
 | [`docs/WEBPANEL.md`](./docs/WEBPANEL.md) | Веб-панель: конфиг `web`, вход через `/pjm web login`, метрики, профайлер entity, API, reverse proxy. |
