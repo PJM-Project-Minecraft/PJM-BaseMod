@@ -445,6 +445,7 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
         VoicechatBridge.onServerStop();
+        SupplyApprovalManager.onServerStop();
         PjmActionLogger.instance().stop();
     }
 
@@ -454,6 +455,7 @@ public final class PjmServerEvents {
     public static void onServerTick(ServerTickEvent.Post event) {
         FactionOrderManager.onServerTick(event.getServer());
         SupplyApprovalManager.onServerTick(event.getServer());
+        BrigService.onServerTick(event.getServer());
         ModerationService.tick(event.getServer());
         ru.liko.pjmbasemod.common.fleet.VehicleFleetManager.onServerTick(event.getServer());
         ServerEventManager.onServerTick(event.getServer());

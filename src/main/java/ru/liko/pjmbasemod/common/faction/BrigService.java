@@ -19,6 +19,7 @@ import ru.liko.pjmbasemod.common.network.packet.NotificationPacket;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
 import javax.annotation.Nullable;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -34,6 +35,7 @@ import java.util.UUID;
 public final class BrigService {
 
     private static final long NOTIFY_DURATION_MS = 6000L;
+    private static int tickCounter;
 
     /** Причина отказа в приговоре — переводится в сообщение вызывающим кодом. */
     public enum Result { OK, NO_ACCESS, NO_CELL, OFFLINE, ROOKIE, COOLDOWN, BAD_TARGET, BAD_DURATION,
@@ -102,16 +104,49 @@ public final class BrigService {
     }
 
     public static boolean release(MinecraftServer server, UUID playerId) {
+        return release(server, playerId, System.currentTimeMillis(), true);
+    }
+
+    /**
+     * @param cooldownBaseMs момент, от которого отсчитывается {@code brigCooldownMinutes}:
+     *        "сейчас" при обычном освобождении, но момент истечения срока при системном закрытии
+     *        приговора оффлайн-игрока — иначе кулдаун стартовал бы не с истечения, а с момента
+     *        возвращения игрока в игру.
+     * @param notify слать ли игроку "ты освобождён" — молчим при системном закрытии, некому слать.
+     */
+    private static boolean release(MinecraftServer server, UUID playerId, long cooldownBaseMs, boolean notify) {
         if (server == null || playerId == null) return false;
-        long cooldownUntil = System.currentTimeMillis()
-                + (long) Config.getFactionBrigCooldownMinutes() * 60_000L;
+        long cooldownUntil = cooldownBaseMs + (long) Config.getFactionBrigCooldownMinutes() * 60_000L;
         if (!BrigSavedData.get(server).release(playerId, cooldownUntil)) return false;
 
-        ServerPlayer player = server.getPlayerList().getPlayer(playerId);
-        if (player != null) {
-            player.displayClientMessage(Component.translatable("gui.pjmbasemod.brig.released"), false);
+        if (notify) {
+            ServerPlayer player = server.getPlayerList().getPlayer(playerId);
+            if (player != null) {
+                player.displayClientMessage(Component.translatable("gui.pjmbasemod.brig.released"), false);
+            }
         }
         return true;
+    }
+
+    /**
+     * Раз в секунду: закрывает истёкшие приговоры <b>оффлайн</b>-игроков — их тик не идёт, и
+     * {@link #onPlayerTick} для них не вызывается. Онлайн-арестантов не трогаем: их освобождает
+     * штатный путь через {@code onPlayerTick} — с сообщением игроку и кулдауном от "сейчас"
+     * (для них "сейчас" и есть честный момент истечения, т.к. тик идёт каждую секунду).
+     */
+    public static void onServerTick(MinecraftServer server) {
+        if (server == null) return;
+        if (++tickCounter < 20) return;
+        tickCounter = 0;
+
+        long now = System.currentTimeMillis();
+        for (Map.Entry<UUID, BrigSavedData.Sentence> entry : BrigSavedData.get(server).active().entrySet()) {
+            UUID playerId = entry.getKey();
+            BrigSavedData.Sentence sentence = entry.getValue();
+            if (sentence.releaseAtMs() > now) continue;
+            if (server.getPlayerList().getPlayer(playerId) != null) continue; // онлайн — освободит onPlayerTick
+            release(server, playerId, sentence.releaseAtMs(), false);
+        }
     }
 
     // ------------------------------------------------------------------ удержание

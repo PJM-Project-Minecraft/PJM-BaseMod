@@ -15,6 +15,7 @@ import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.alliance.Alliances;
 import ru.liko.pjmbasemod.common.basezone.BaseZone;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneSavedData;
+import ru.liko.pjmbasemod.common.faction.BrigService;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.RadioCarrierSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.RadioSpawnListPacket;
@@ -110,6 +111,9 @@ public final class RadioSpawnManager {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             String team = Teams.resolvePlayerTeamId(p);
             if (team == null || team.isBlank() || p.isSpectator()) continue;
+            // Арестант на гауптвахте не может быть точкой возрождения: handleDeploy/onRespawn
+            // телепортируют носителя прямо в его координаты — то есть в камеру.
+            if (BrigService.isJailed(p)) continue;
             if (!isWearingRadio(p)) continue;
             wearers.computeIfAbsent(team, k -> new ArrayList<>()).add(p.getUUID());
         }

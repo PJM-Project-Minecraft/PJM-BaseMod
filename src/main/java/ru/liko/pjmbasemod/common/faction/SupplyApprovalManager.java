@@ -170,6 +170,16 @@ public final class SupplyApprovalManager {
         TOKENS.keySet().removeIf(key -> key.startsWith(playerId + "|"));
     }
 
+    /**
+     * Останов сервера: карты статические и переживают смену мира на интегрированном сервере —
+     * без явной очистки заявки и талоны одного мира протекли бы в следующий, открытый после
+     * выхода в меню и захода в другой мир той же JVM.
+     */
+    public static void onServerStop() {
+        REQUESTS.clear();
+        TOKENS.clear();
+    }
+
     private static long ttlMs() {
         return (long) Config.getFactionApprovalTtlMinutes() * 60_000L;
     }

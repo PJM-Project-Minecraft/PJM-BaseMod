@@ -380,6 +380,9 @@ public final class FactionMenuService {
                     BrigSavedData.get(actor.getServer()).active().entrySet()) {
                 BrigSavedData.Sentence sentence = entry.getValue();
                 if (!authority.teamId().equals(sentence.teamId())) continue;
+                // Истёкший приговор оффлайн-арестанта: BrigService.onServerTick закрывает его
+                // сам, но раз в секунду возможен зазор — не рисуем "00:00" в списке.
+                if (sentence.releaseAtMs() <= nowMs) continue;
                 int left = (int) Math.max(0, (sentence.releaseAtMs() - nowMs) / 1000L);
                 String name = resolveName(actor.getServer(), entry.getKey());
                 jailed.add(new FactionManagementSnapshot.BrigEntry(

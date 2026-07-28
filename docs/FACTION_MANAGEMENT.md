@@ -192,9 +192,11 @@
   не себя, не командира и не OP.
 - Пока приговор активен: телепорт в камеру, выход за радиус камеры возвращает обратно (тик
   игрока), смерть возвращает (`PlayerRespawnEvent`), релог возвращает (`onLogin`); в actionbar
-  раз в секунду тикает остаток `гг:сс` и причина. Склад и гараж отказывают в любом действии
-  (`GarageManager.garageAccessDenied`, `WarehouseManager` — сообщение
-  `gui.pjmbasemod.brig.blocked`).
+  раз в секунду тикает остаток `гг:сс` и причина. Гараж отказывает в любом действии
+  (`GarageManager.garageAccessDenied`). Склад отказывает только в **выдаче**
+  (`WarehouseManager.handleWithdraw` — сообщение `gui.pjmbasemod.brig.blocked`), сдачу
+  (`handleDeposit`) и взаимодействие с ящиками (`handleCrateInteract`) не блокирует —
+  арестант может сдавать снаряжение, но не получать.
 - По истечении срока или через `/pjm brig release <цель>` (OP либо командир/зам с `BRIG` той же
   фракции) — освобождение, запускающее кулдаун `faction.brigCooldownMinutes` на повторную
   посадку того же игрока.
