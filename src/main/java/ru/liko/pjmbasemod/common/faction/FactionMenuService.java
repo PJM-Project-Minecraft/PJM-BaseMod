@@ -667,6 +667,7 @@ public final class FactionMenuService {
         ensureScoreboardTeam(server, team);
         scoreboard.addPlayerToTeam(name, scoreboard.getPlayerTeam(team));
         ru.liko.pjmbasemod.common.squad.SquadManager.onTeamChanged(player);
+        BrigService.onTeamChanged(server, player.getUUID(), team);
         invites.consume(team, name);
 
         if (roleCarried) {
