@@ -30,6 +30,8 @@ import ru.liko.pjmbasemod.common.network.packet.StoreOptionsPacket;
 import net.minecraft.server.MinecraftServer;
 import ru.liko.pjmbasemod.common.rank.RankService;
 import ru.liko.pjmbasemod.common.role.RoleService;
+import ru.liko.pjmbasemod.common.tutorial.TutorialManager;
+import ru.liko.pjmbasemod.common.tutorial.TutorialStep;
 import ru.liko.pjmbasemod.common.warehouse.WarehousePoolCategory;
 import ru.liko.pjmbasemod.common.warehouse.WarehouseSavedData;
 
@@ -898,6 +900,7 @@ public final class GarageManager {
                         + " @ " + spawn.getX() + "," + spawn.getY() + "," + spawn.getZ());
         playGarageSound(level, entity.position(), SoundEvents.PISTON_EXTEND, 0.9F, 0.85F);
         playGarageSound(level, entity.position(), SoundEvents.DISPENSER_LAUNCH, 0.65F, 0.75F);
+        TutorialManager.complete(player, TutorialStep.GARAGE);
         resync(player);
     }
 

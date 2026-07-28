@@ -19,6 +19,8 @@ import ru.liko.pjmbasemod.common.network.packet.WarehouseSyncPacket;
 import ru.liko.pjmbasemod.common.rank.RankService;
 import ru.liko.pjmbasemod.common.access.AccessPermissions;
 import ru.liko.pjmbasemod.common.role.RoleService;
+import ru.liko.pjmbasemod.common.tutorial.TutorialManager;
+import ru.liko.pjmbasemod.common.tutorial.TutorialStep;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -170,6 +172,7 @@ public final class WarehouseManager {
                 amount, def.displayName()), true);
         player.serverLevel().playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP,
                 SoundSource.PLAYERS, 0.6F, 1.0F);
+        TutorialManager.complete(player, TutorialStep.WAREHOUSE);
         resync(player);
     }
 

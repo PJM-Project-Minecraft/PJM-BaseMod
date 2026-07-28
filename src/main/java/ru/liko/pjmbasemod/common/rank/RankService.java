@@ -13,6 +13,8 @@ import ru.liko.pjmbasemod.common.faction.FactionOrderManager;
 import ru.liko.pjmbasemod.common.faction.FactionOrderSavedData;
 import ru.liko.pjmbasemod.common.fleet.VehicleFleetManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
+import ru.liko.pjmbasemod.common.tutorial.TutorialManager;
+import ru.liko.pjmbasemod.common.tutorial.TutorialStep;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.RankSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.RankXpPacket;
@@ -147,6 +149,7 @@ public final class RankService {
             addXp(killer, config.teamKillXp(), "teamkill");
         } else {
             addXp(killer, config.enemyKillXp(), "kill");
+            TutorialManager.complete(killer, TutorialStep.KILL);
         }
     }
 
