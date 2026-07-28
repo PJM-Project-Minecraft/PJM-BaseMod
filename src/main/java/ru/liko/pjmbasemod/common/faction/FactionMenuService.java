@@ -105,7 +105,7 @@ public final class FactionMenuService {
         String team = Teams.resolvePlayerTeamId(target);
         if (team == null || team.isBlank()) return false;
         // Debug всегда открывает с полными правами, минуя проверки прав.
-        Authority full = new Authority(team, true, true, true, true, true, true);
+        Authority full = new Authority(team, true, true, true, true, true, true, true, true);
         PjmNetworking.sendToPlayer(target, new OpenFactionManagementPacket(managementSnapshot(target, full)));
         return true;
     }
@@ -168,6 +168,7 @@ public final class FactionMenuService {
                 String.format("%s вступил во фракцию %s (роль %s)",
                         player.getName().getString(), team, role.id()));
         FactionSelectionSavedData.get(server).markComplete(player.getUUID(), player.getName().getString(), team, role);
+        BrigService.onTeamChanged(server, player.getUUID(), team);
         FactionCommanderService.sync(player);
         FactionCommanderService.refreshTabName(player);
         player.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.selection.complete",
@@ -295,13 +296,16 @@ public final class FactionMenuService {
         boolean order = full || DeputyPermission.has(perms, DeputyPermission.SET_ORDER);
         boolean invite = full || DeputyPermission.has(perms, DeputyPermission.INVITE);
         boolean kick = full || DeputyPermission.has(perms, DeputyPermission.KICK);
-        return new Authority(team, open, roles, order, full, invite, kick);
+        boolean approveSupply = full || DeputyPermission.has(perms, DeputyPermission.APPROVE_SUPPLY);
+        boolean brig = full || DeputyPermission.has(perms, DeputyPermission.BRIG);
+        return new Authority(team, open, roles, order, full, invite, kick, approveSupply, brig);
     }
 
     public record Authority(String teamId, boolean canOpen, boolean canAssignRoles,
                             boolean canSetOrder, boolean canManageDeputies, boolean canInvite,
-                            boolean canKick) {
-        public static final Authority NONE = new Authority("", false, false, false, false, false, false);
+                            boolean canKick, boolean canApproveSupply, boolean canBrig) {
+        public static final Authority NONE =
+                new Authority("", false, false, false, false, false, false, false, false);
 
         public boolean valid() {
             return teamId != null && !teamId.isBlank();
@@ -358,6 +362,34 @@ public final class FactionMenuService {
             invites.sort(Comparator.comparing(FactionManagementSnapshot.InviteEntry::name));
         }
 
+        List<FactionManagementSnapshot.RequestEntry> requests = new ArrayList<>();
+        if (authority.canApproveSupply()) {
+            long approvalNowMs = System.currentTimeMillis();
+            long ttlMs = (long) Config.getFactionApprovalTtlMinutes() * 60_000L;
+            for (SupplyApprovalManager.Request request : SupplyApprovalManager.forTeam(authority.teamId())) {
+                int left = (int) Math.max(0, (ttlMs - (approvalNowMs - request.createdMs())) / 1000L);
+                requests.add(new FactionManagementSnapshot.RequestEntry(request.id(),
+                        request.playerName(), request.displayName(), request.cost(), left));
+            }
+        }
+
+        List<FactionManagementSnapshot.BrigEntry> jailed = new ArrayList<>();
+        if (authority.canBrig()) {
+            long nowMs = System.currentTimeMillis();
+            for (Map.Entry<UUID, BrigSavedData.Sentence> entry :
+                    BrigSavedData.get(actor.getServer()).active().entrySet()) {
+                BrigSavedData.Sentence sentence = entry.getValue();
+                if (!authority.teamId().equals(sentence.teamId())) continue;
+                // Истёкший приговор оффлайн-арестанта: BrigService.onServerTick закрывает его
+                // сам, но раз в секунду возможен зазор — не рисуем "00:00" в списке.
+                if (sentence.releaseAtMs() <= nowMs) continue;
+                int left = (int) Math.max(0, (sentence.releaseAtMs() - nowMs) / 1000L);
+                String name = resolveName(actor.getServer(), entry.getKey());
+                jailed.add(new FactionManagementSnapshot.BrigEntry(
+                        entry.getKey(), name, left, sentence.reason()));
+            }
+        }
+
         return new FactionManagementSnapshot(team,
                 Teams.displayName(server, team),
                 Teams.color(server, team),
@@ -370,7 +402,9 @@ public final class FactionMenuService {
                 Config.getFactionMaxDeputies(),
                 deputies.deputyCount(team),
                 orderText, orderAuthor, orderSeconds,
-                inviteOnly, authority.canInvite(), List.copyOf(invites), authority.canKick());
+                inviteOnly, authority.canInvite(), List.copyOf(invites), authority.canKick(),
+                List.copyOf(requests), authority.canApproveSupply(),
+                List.copyOf(jailed), authority.canBrig(), Config.getFactionBrigMaxMinutes());
     }
 
     /** Выдать/отозвать приглашение в закрытую фракцию. Доступно командиру, заму с правом INVITE и админу. */
@@ -443,6 +477,61 @@ public final class FactionMenuService {
         resync(actor);
     }
 
+    // ---------------------------------------------------------------- заявки на снабжение
+
+    /** Решение по заявке на снабжение из вкладки «Заявки». Права проверяет менеджер. */
+    public static void handleSupplyDecision(ServerPlayer actor, UUID requestId, boolean approve) {
+        if (actor == null || actor.getServer() == null) return;
+        boolean ok = approve
+                ? SupplyApprovalManager.approve(actor.getServer(), requestId, actor)
+                : SupplyApprovalManager.deny(actor.getServer(), requestId, actor);
+        if (!ok) {
+            actor.displayClientMessage(
+                    Component.translatable("gui.pjmbasemod.faction.manage.no_access"), true);
+        }
+        resync(actor);
+    }
+
+    // ---------------------------------------------------------------- гауптвахта
+
+    /**
+     * Посадка ({@code minutes > 0}) или освобождение ({@code minutes = 0}) из вкладки «Гауптвахта».
+     *
+     * <p>{@link BrigService#release} намеренно не проверяет права — его зовут системно (истечение
+     * срока, смена фракции). Здесь пользовательский путь, поэтому право {@code canBrig()} и
+     * принадлежность цели к фракции зрителя проверяются перед освобождением так же, как перед
+     * посадкой — иначе зам с правом BRIG в одной фракции освободил бы арестанта другой фракции
+     * поддельным пакетом с чужим {@code targetId} (та же дыра, что уже закрыта в
+     * {@code PjmCommands.canReleaseFromBrig}).</p>
+     */
+    public static void handleBrig(ServerPlayer actor, UUID targetId, int minutes, String reason) {
+        if (actor == null || actor.getServer() == null || targetId == null) return;
+        Authority authority = authority(actor);
+        if (!authority.valid() || !authority.canBrig()) {
+            actor.displayClientMessage(
+                    Component.translatable("gui.pjmbasemod.faction.manage.no_access"), true);
+            return;
+        }
+        MinecraftServer server = actor.getServer();
+
+        if (minutes <= 0) {
+            BrigSavedData.Sentence sentence = BrigSavedData.get(server).sentence(targetId);
+            if (sentence != null && authority.teamId().equals(sentence.teamId())) {
+                BrigService.release(server, targetId);
+            }
+            resync(actor);
+            return;
+        }
+
+        ServerPlayer target = server.getPlayerList().getPlayer(targetId);
+        BrigService.Result result = BrigService.sentence(actor, target, minutes, reason);
+        if (result != BrigService.Result.OK) {
+            actor.displayClientMessage(Component.translatable(
+                    "gui.pjmbasemod.brig.fail." + result.name().toLowerCase(java.util.Locale.ROOT)), true);
+        }
+        resync(actor);
+    }
+
     /**
      * Исключает игрока (в т.ч. оффлайн) из фракции по имени — для команды {@code /pjm faction kick}.
      * Право проверяет вызывающий (командир/зам с {@code MANAGE}/админ через resolve-фракции).
@@ -492,6 +581,7 @@ public final class FactionMenuService {
         FactionDeputySavedData.get(server).removeDeputy(team, targetId);
         ru.liko.pjmbasemod.common.squad.SquadManager.removeFromSquad(server, targetId);
         FactionSelectionSavedData.get(server).clear(targetId);
+        BrigService.onTeamChanged(server, targetId, null);
         FactionInviteSavedData.get(server).revoke(team, targetName);
 
         if (targetOnline != null) {
@@ -635,6 +725,7 @@ public final class FactionMenuService {
         ensureScoreboardTeam(server, team);
         scoreboard.addPlayerToTeam(name, scoreboard.getPlayerTeam(team));
         ru.liko.pjmbasemod.common.squad.SquadManager.onTeamChanged(player);
+        BrigService.onTeamChanged(server, player.getUUID(), team);
         invites.consume(team, name);
 
         if (roleCarried) {
@@ -703,6 +794,24 @@ public final class FactionMenuService {
     private static UUID profileId(MinecraftServer server, String name) {
         GameProfileCache cache = server.getProfileCache();
         return cache == null ? null : cache.get(name).map(GameProfile::getId).orElse(null);
+    }
+
+    /**
+     * Ник по UUID — онлайн-игрок или запись в кэше профилей (тот же паттерн, что у
+     * {@link #profileId} и {@link #resolveTarget}, только имя ищется по UUID, а не наоборот).
+     * Используется везде, где список сидящих на гауптвахте показывает оффлайн-арестанта
+     * (GUI-снапшот и {@code /pjm brig list}) — иначе вместо ника был бы сырой UUID.
+     * Профиля нет вовсе — сырой UUID как последний резерв.
+     */
+    public static String resolveName(MinecraftServer server, UUID id) {
+        ServerPlayer online = server.getPlayerList().getPlayer(id);
+        if (online != null) return online.getName().getString();
+        GameProfileCache cache = server.getProfileCache();
+        if (cache != null) {
+            var profile = cache.get(id);
+            if (profile.isPresent()) return profile.get().getName();
+        }
+        return id.toString();
     }
 
     /** Цель действия управления: работает и для оффлайн-игрока — имя и команда берутся из scoreboard. */

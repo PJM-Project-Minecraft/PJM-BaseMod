@@ -41,9 +41,11 @@ import ru.liko.pjmbasemod.common.chat.ChatService;
 import ru.liko.pjmbasemod.common.customization.SkinRegistry;
 import ru.liko.pjmbasemod.common.customization.SkinService;
 import ru.liko.pjmbasemod.common.dimension.LobbyService;
+import ru.liko.pjmbasemod.common.faction.BrigService;
 import ru.liko.pjmbasemod.common.faction.FactionMenuService;
 import ru.liko.pjmbasemod.common.faction.FactionOrderManager;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
+import ru.liko.pjmbasemod.common.faction.SupplyApprovalManager;
 import ru.liko.pjmbasemod.common.garage.GarageManager;
 import ru.liko.pjmbasemod.common.garage.VehicleDefinition;
 import ru.liko.pjmbasemod.common.garage.VehicleRegistry;
@@ -107,6 +109,7 @@ public final class PjmServerEvents {
                 PjmNetworking.sendToPlayer(sp, OpenWelcomeGuidePacket.INSTANCE);
             }
         }
+        BrigService.onLogin(sp);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -252,6 +255,7 @@ public final class PjmServerEvents {
             ru.liko.pjmbasemod.common.garage.GarageManager.onPlayerLogout(sp.getUUID());
             ru.liko.pjmbasemod.common.vanish.VanishService.onPlayerLogout(sp);
             ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerLogout(sp.getUUID());
+            SupplyApprovalManager.onPlayerLogout(sp.getUUID());
         }
     }
 
@@ -277,6 +281,7 @@ public final class PjmServerEvents {
         LobbyService.onPlayerTick(player);
         FactionMenuService.onPlayerTick(player);
         BaseZoneManager.onPlayerTick(player);
+        BrigService.onPlayerTick(player);
         SignalHuntService.onPlayerTick(player);
         ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerTick(player);
         WeaponLimitService.enforce(player);
@@ -440,6 +445,7 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
         VoicechatBridge.onServerStop();
+        SupplyApprovalManager.onServerStop();
         PjmActionLogger.instance().stop();
     }
 
@@ -448,6 +454,8 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         FactionOrderManager.onServerTick(event.getServer());
+        SupplyApprovalManager.onServerTick(event.getServer());
+        BrigService.onServerTick(event.getServer());
         ModerationService.tick(event.getServer());
         ru.liko.pjmbasemod.common.fleet.VehicleFleetManager.onServerTick(event.getServer());
         ServerEventManager.onServerTick(event.getServer());

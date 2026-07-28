@@ -10,6 +10,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import ru.liko.pjmbasemod.common.entity.QuartermasterEntity;
+import ru.liko.pjmbasemod.common.faction.BrigService;
+import ru.liko.pjmbasemod.common.faction.SupplyApprovalManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.inventory.InventoryLimitService;
 import ru.liko.pjmbasemod.common.item.SupplyCrateItem;
@@ -81,6 +83,10 @@ public final class WarehouseManager {
             player.displayClientMessage(Component.translatable("gui.pjmbasemod.warehouse.no_permission"), true);
             return;
         }
+        if (BrigService.isJailed(player)) {
+            player.displayClientMessage(Component.translatable("gui.pjmbasemod.brig.blocked"), true);
+            return;
+        }
 
         WarehouseItemDefinition def = WarehouseItemRegistry.get().get(defId);
         if (def == null) {
@@ -136,6 +142,14 @@ public final class WarehouseManager {
         ItemStack template = def.createStack(1, player.level().registryAccess());
         if (InventoryLimitService.freeSpaceFor(player, template) < amount) {
             player.displayClientMessage(Component.translatable("gui.pjmbasemod.warehouse.inventory_full"), true);
+            resync(player);
+            return;
+        }
+
+        // Дорогая позиция — только с санкции командира. Стоит после проверки места в инвентаре,
+        // чтобы не гонять командира ради выдачи, которая всё равно не влезет.
+        if (SupplyApprovalManager.gate(player, SupplyApprovalManager.Kind.WAREHOUSE_WITHDRAW,
+                def.id(), def.displayName(), cost, def.requiresApproval())) {
             resync(player);
             return;
         }
