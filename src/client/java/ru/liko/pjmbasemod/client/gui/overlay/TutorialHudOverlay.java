@@ -17,7 +17,7 @@ public final class TutorialHudOverlay {
     public static final LayeredDraw.Layer OVERLAY = (graphics, deltaTracker) -> render(graphics);
 
     private static final int X = 8;
-    private static final int Y = 40;
+    private static final int Y = 80; // ниже FactionOrderHudOverlay (y 45..75), чтобы не накладываться
     private static final int WIDTH = 150;
     private static final int PAD = 5;
     private static final int LINE = 10;
