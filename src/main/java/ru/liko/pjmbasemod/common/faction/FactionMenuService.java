@@ -105,7 +105,7 @@ public final class FactionMenuService {
         String team = Teams.resolvePlayerTeamId(target);
         if (team == null || team.isBlank()) return false;
         // Debug всегда открывает с полными правами, минуя проверки прав.
-        Authority full = new Authority(team, true, true, true, true, true, true, true);
+        Authority full = new Authority(team, true, true, true, true, true, true, true, true);
         PjmNetworking.sendToPlayer(target, new OpenFactionManagementPacket(managementSnapshot(target, full)));
         return true;
     }
@@ -168,6 +168,7 @@ public final class FactionMenuService {
                 String.format("%s вступил во фракцию %s (роль %s)",
                         player.getName().getString(), team, role.id()));
         FactionSelectionSavedData.get(server).markComplete(player.getUUID(), player.getName().getString(), team, role);
+        BrigService.onTeamChanged(server, player.getUUID(), team);
         FactionCommanderService.sync(player);
         FactionCommanderService.refreshTabName(player);
         player.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.selection.complete",
@@ -296,14 +297,15 @@ public final class FactionMenuService {
         boolean invite = full || DeputyPermission.has(perms, DeputyPermission.INVITE);
         boolean kick = full || DeputyPermission.has(perms, DeputyPermission.KICK);
         boolean approveSupply = full || DeputyPermission.has(perms, DeputyPermission.APPROVE_SUPPLY);
-        return new Authority(team, open, roles, order, full, invite, kick, approveSupply);
+        boolean brig = full || DeputyPermission.has(perms, DeputyPermission.BRIG);
+        return new Authority(team, open, roles, order, full, invite, kick, approveSupply, brig);
     }
 
     public record Authority(String teamId, boolean canOpen, boolean canAssignRoles,
                             boolean canSetOrder, boolean canManageDeputies, boolean canInvite,
-                            boolean canKick, boolean canApproveSupply) {
+                            boolean canKick, boolean canApproveSupply, boolean canBrig) {
         public static final Authority NONE =
-                new Authority("", false, false, false, false, false, false, false);
+                new Authority("", false, false, false, false, false, false, false, false);
 
         public boolean valid() {
             return teamId != null && !teamId.isBlank();
@@ -521,6 +523,7 @@ public final class FactionMenuService {
         FactionDeputySavedData.get(server).removeDeputy(team, targetId);
         ru.liko.pjmbasemod.common.squad.SquadManager.removeFromSquad(server, targetId);
         FactionSelectionSavedData.get(server).clear(targetId);
+        BrigService.onTeamChanged(server, targetId, null);
         FactionInviteSavedData.get(server).revoke(team, targetName);
 
         if (targetOnline != null) {

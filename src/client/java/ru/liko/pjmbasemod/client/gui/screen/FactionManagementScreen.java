@@ -507,6 +507,7 @@ public class FactionManagementScreen extends PjmBaseScreen {
             case KICK -> Component.translatable("gui.pjmbasemod.faction.manage.deputy.perm.kick");
             case LAUNCH_MISSILE -> Component.translatable("gui.pjmbasemod.faction.manage.deputy.perm.launch_missile");
             case APPROVE_SUPPLY -> Component.translatable("gui.pjmbasemod.faction.manage.deputy.perm.approve_supply");
+            case BRIG -> Component.translatable("gui.pjmbasemod.faction.manage.deputy.perm.brig");
         };
     }
 

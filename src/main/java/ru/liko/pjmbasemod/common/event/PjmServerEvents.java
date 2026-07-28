@@ -41,6 +41,7 @@ import ru.liko.pjmbasemod.common.chat.ChatService;
 import ru.liko.pjmbasemod.common.customization.SkinRegistry;
 import ru.liko.pjmbasemod.common.customization.SkinService;
 import ru.liko.pjmbasemod.common.dimension.LobbyService;
+import ru.liko.pjmbasemod.common.faction.BrigService;
 import ru.liko.pjmbasemod.common.faction.FactionMenuService;
 import ru.liko.pjmbasemod.common.faction.FactionOrderManager;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
@@ -108,6 +109,7 @@ public final class PjmServerEvents {
                 PjmNetworking.sendToPlayer(sp, OpenWelcomeGuidePacket.INSTANCE);
             }
         }
+        BrigService.onLogin(sp);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -279,6 +281,7 @@ public final class PjmServerEvents {
         LobbyService.onPlayerTick(player);
         FactionMenuService.onPlayerTick(player);
         BaseZoneManager.onPlayerTick(player);
+        BrigService.onPlayerTick(player);
         SignalHuntService.onPlayerTick(player);
         ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerTick(player);
         WeaponLimitService.enforce(player);

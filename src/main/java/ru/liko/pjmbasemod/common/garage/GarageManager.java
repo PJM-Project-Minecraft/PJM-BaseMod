@@ -21,6 +21,7 @@ import net.minecraft.world.phys.Vec3;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.entity.NotebookEntity;
+import ru.liko.pjmbasemod.common.faction.BrigService;
 import ru.liko.pjmbasemod.common.faction.SupplyApprovalManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
@@ -129,6 +130,10 @@ public final class GarageManager {
      * дистанции можно было уехать на другой конец карты и продолжать выгонять технику на базе.</p>
      */
     private static boolean garageActionDenied(ServerPlayer player) {
+        if (BrigService.isJailed(player)) {
+            player.sendSystemMessage(Component.translatable("gui.pjmbasemod.brig.blocked"));
+            return true;
+        }
         if (garageAccessDenied(player)) {
             return true;
         }

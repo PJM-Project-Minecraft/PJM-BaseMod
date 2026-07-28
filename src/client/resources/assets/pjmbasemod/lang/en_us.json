@@ -561,6 +561,7 @@
   "gui.pjmbasemod.garage.supply_cost": "%s pts",
   "gui.pjmbasemod.faction.manage.deputy.perm.launch_missile": "Launch missiles",
   "gui.pjmbasemod.faction.manage.deputy.perm.approve_supply": "Approve supply",
+  "gui.pjmbasemod.faction.manage.deputy.perm.brig": "Brig",
   "gui.pjmbasemod.radial.squad": "Squad",
   "gui.pjmbasemod.radial.radio": "Radio",
   "gui.pjmbasemod.radial.radio.center": "Volume: %s%%",

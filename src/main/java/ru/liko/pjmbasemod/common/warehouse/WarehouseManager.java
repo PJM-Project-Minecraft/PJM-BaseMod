@@ -10,6 +10,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import ru.liko.pjmbasemod.common.entity.QuartermasterEntity;
+import ru.liko.pjmbasemod.common.faction.BrigService;
 import ru.liko.pjmbasemod.common.faction.SupplyApprovalManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.inventory.InventoryLimitService;
@@ -80,6 +81,10 @@ public final class WarehouseManager {
         if (session == null) return;
         if (!WarehousePermissions.can(player, WarehousePermissions.WITHDRAW)) {
             player.displayClientMessage(Component.translatable("gui.pjmbasemod.warehouse.no_permission"), true);
+            return;
+        }
+        if (BrigService.isJailed(player)) {
+            player.displayClientMessage(Component.translatable("gui.pjmbasemod.brig.blocked"), true);
             return;
         }
 

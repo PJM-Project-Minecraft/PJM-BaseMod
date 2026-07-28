@@ -10,7 +10,8 @@ public enum DeputyPermission {
     INVITE(8),
     KICK(16),
     LAUNCH_MISSILE(32),
-    APPROVE_SUPPLY(64);
+    APPROVE_SUPPLY(64),
+    BRIG(128);
 
     private final int bit;
 
