@@ -7,7 +7,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import ru.liko.pjmbasemod.Pjmbasemod;
+import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
+import ru.liko.pjmbasemod.common.faction.FactionOrderManager;
+import ru.liko.pjmbasemod.common.faction.FactionOrderSavedData;
 import ru.liko.pjmbasemod.common.fleet.VehicleFleetManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
@@ -84,6 +87,8 @@ public final class RankService {
         RankConfig config = RankRegistry.get().config();
         if (!config.enabled() || delta == 0) return;
 
+        delta = applyOrderZoneBonus(player, delta, reason);
+
         RankSavedData data = RankSavedData.get(player.getServer());
         int oldXp = data.xp(player.getUUID());
         RankDefinition oldRank = RankRegistry.get().rankForXp(oldXp);
@@ -92,6 +97,30 @@ public final class RankService {
             newXp = Math.max(oldRank.minXp(), newXp);
         }
         setXpInternal(player, data, oldXp, Math.max(0, newXp), delta, reason, true);
+    }
+
+    /**
+     * Множитель XP за игру в зоне активного боевого приказа своей фракции — главный
+     * стимул выполнять приказ. Штрафы (отрицательная дельта) не умножаются: невыполнение
+     * приказа не наказывается, оно просто не приносит бонуса.
+     *
+     * <p>Исключены причины {@code order_complete} (награда за выполнение приказа, иначе бонус
+     * наложится сам на себя) и {@code admin} (ручная выдача не должна зависеть от того, где
+     * стоит игрок).</p>
+     */
+    private static int applyOrderZoneBonus(ServerPlayer player, int delta, String reason) {
+        double multiplier = Config.getFactionOrderZoneXpMultiplier();
+        if (multiplier <= 1.0 || delta <= 0) return delta;
+        if ("order_complete".equals(reason) || "admin".equals(reason)) return delta;
+
+        String team = Teams.resolvePlayerTeamId(player);
+        if (team == null || team.isBlank()) return delta;
+
+        FactionOrderSavedData.OrderEntry order =
+                FactionOrderManager.activeCombatOrder(player.getServer(), team);
+        if (order == null || !FactionOrderManager.inOrderZone(player, order)) return delta;
+
+        return (int) Math.round(delta * multiplier);
     }
 
     public static void setXp(ServerPlayer player, int xp, String reason) {
