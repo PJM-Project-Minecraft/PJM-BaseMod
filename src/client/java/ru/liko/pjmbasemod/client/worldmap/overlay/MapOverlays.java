@@ -20,6 +20,8 @@ import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.mapmarker.ClientMapMarkerState;
 import ru.liko.pjmbasemod.client.radiospawn.ClientRadioCarrierState;
 import ru.liko.pjmbasemod.client.tutorial.ClientQuartermasterState;
+import ru.liko.pjmbasemod.client.tutorial.ClientTutorialState;
+import ru.liko.pjmbasemod.common.tutorial.TutorialStep;
 import ru.liko.pjmbasemod.client.worldmap.MapSettings;
 import ru.liko.pjmbasemod.client.worldmap.gui.MapRenderer;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneView;
@@ -207,6 +209,7 @@ public final class MapOverlays {
     }
 
     private static final int QUARTERMASTER_RGB = 0xE0A030;
+    private static final int TUTORIAL_RGB = PjmGuiUtils.ACCENT & 0xFFFFFF;
 
     /** Кладовщики фракции: постоянный слой карты, к обучению не привязан. */
     public static void drawQuartermasters(GuiGraphics gg, Font font, double camX, double camZ,
@@ -223,6 +226,29 @@ public final class MapOverlays {
                     : e.label();
             drawLabelPill(gg, font, sx, sy + 8, label, QUARTERMASTER_RGB);
         }
+    }
+
+    /**
+     * Цель текущего шага обучения: пульсирующий пинг с подписью. Ровно один маркер и только
+     * у того, кто обучение проходит.
+     */
+    public static void drawTutorialTarget(GuiGraphics gg, Font font, double camX, double camZ,
+                                          double scale, int width, int height, String dim) {
+        if (!ClientTutorialState.active() || !ClientTutorialState.hasTarget()) return;
+        if (!ClientTutorialState.targetDim().equals(dim)) return;
+        TutorialStep step = ClientTutorialState.step();
+        if (step == null) return;
+
+        int sx = (int) MapRenderer.worldToScreenX(ClientTutorialState.targetX() + 0.5, camX, scale, width);
+        int sy = (int) MapRenderer.worldToScreenY(ClientTutorialState.targetZ() + 0.5, camZ, scale, height);
+        if (sx < -24 || sx > width + 24 || sy < -32 || sy > height + 24) return;
+
+        float t = (Util.getMillis() % 1600L) / 1600f;
+        blitSprite(gg, PING, sx, sy, 14 + t * 22, PING_TW, PING_TH, TUTORIAL_RGB, (1f - t) * 0.8f);
+        drawDisc(gg, sx, sy, 6.0, 0xD00A0A12);
+        drawDisc(gg, sx, sy, 4.5, 0xFF000000 | TUTORIAL_RGB);
+        drawLabelPill(gg, font, sx, sy + 9,
+                Component.translatable(step.titleKey()).getString(), TUTORIAL_RGB);
     }
 
     // ── тактические метки команды (иконки NATO-стиля, видны только своей команде) ──
