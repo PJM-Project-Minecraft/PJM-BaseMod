@@ -2,6 +2,8 @@ package ru.liko.pjmbasemod.common.kit;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.Reader;
 import java.io.Writer;
@@ -25,6 +27,7 @@ import java.util.UUID;
  */
 public final class KitLoadoutStore {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(KitLoadoutStore.class);
     private static final Gson GSON = new GsonBuilder()
             .setPrettyPrinting().disableHtmlEscaping().create();
 
@@ -86,6 +89,7 @@ public final class KitLoadoutStore {
             });
         } catch (Exception e) {
             // Битый файл не должен ронять сервер: игроки просто получат дефолтные лоадауты.
+            LOGGER.error("Киты: не удалось прочитать {}, лоадауты игроков сброшены на дефолтные", file, e);
             players.clear();
         }
     }
@@ -105,6 +109,7 @@ public final class KitLoadoutStore {
             dirty = false;
         } catch (Exception e) {
             // Оставляем dirty — попробуем записать на следующем сохранении.
+            LOGGER.error("Киты: не удалось сохранить {}, попробуем при следующем сохранении", file, e);
         }
     }
 

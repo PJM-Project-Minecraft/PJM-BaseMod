@@ -211,6 +211,8 @@ dependencies {
     // Config тянет Gson на статической инициализации — в игре он приходит с Minecraft.
     // На compile-классpath тестов он нужен для WarehouseItemConfigTest (правка items.json).
     testImplementation 'com.google.code.gson:gson:2.10.1'
+    // SLF4J-реализация для тестов (API приходит с Minecraft в продакшене)
+    testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.7'
 }
 
 tasks.named('test', Test).configure {
