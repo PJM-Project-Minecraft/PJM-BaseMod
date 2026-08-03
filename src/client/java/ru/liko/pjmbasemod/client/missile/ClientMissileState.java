@@ -99,6 +99,6 @@ public final class ClientMissileState {
     }
 
     private static MissileCatalogSyncPacket empty() {
-        return new MissileCatalogSyncPacket(false, false, false, "", 0, java.util.List.of());
+        return new MissileCatalogSyncPacket(false, false, false, java.util.List.of());
     }
 }

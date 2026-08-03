@@ -12,13 +12,12 @@ import ru.liko.pjmbasemod.common.garage.GarageManager;
 import ru.liko.pjmbasemod.common.network.handler.ServerPacketHandlers;
 import ru.liko.pjmbasemod.common.network.packet.*;
 import ru.liko.pjmbasemod.common.report.ReportManager;
-import ru.liko.pjmbasemod.common.warehouse.WarehouseManager;
 
 public final class PjmNetworking {
 
-    // 67 — власть командира (заявки на снабжение, гауптвахта), 66 — обучение новичков.
-    // В слитом состоянии состав пакетов включает оба набора, поэтому номер новый.
-    public static final String VERSION = "68";
+    // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
+    // 67 — власть командира (заявки на снабжение, гауптвахта).
+    public static final String VERSION = "71";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -44,9 +43,6 @@ public final class PjmNetworking {
         r.playToServer(StoreSelectedPacket.TYPE,       StoreSelectedPacket.STREAM_CODEC,       (p, ctx) -> ctx.enqueueWork(() -> GarageManager.handleStoreSelected((ServerPlayer) ctx.player(), p.entityId())));
         r.playToServer(SpawnAtPointPacket.TYPE,        SpawnAtPointPacket.STREAM_CODEC,        (p, ctx) -> ctx.enqueueWork(() -> GarageManager.handleSpawnAtPoint((ServerPlayer) ctx.player(), p.instanceId(), p.index())));
         r.playToServer(RecycleVehiclePacket.TYPE,      RecycleVehiclePacket.STREAM_CODEC,      (p, ctx) -> ctx.enqueueWork(() -> GarageManager.handleRecycle((ServerPlayer) ctx.player(), p.instanceId())));
-        r.playToServer(GarageInstantRepairPacket.TYPE, GarageInstantRepairPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> GarageManager.handleInstantRepair((ServerPlayer) ctx.player(), p.entryId())));
-        r.playToServer(WithdrawItemPacket.TYPE,        WithdrawItemPacket.STREAM_CODEC,        (p, ctx) -> ctx.enqueueWork(() -> WarehouseManager.handleWithdraw((ServerPlayer) ctx.player(), p.defId(), p.count())));
-        r.playToServer(DepositItemPacket.TYPE,         DepositItemPacket.STREAM_CODEC,         (p, ctx) -> ctx.enqueueWork(() -> WarehouseManager.handleDeposit((ServerPlayer) ctx.player(), p.defId(), p.count())));
         r.playToServer(SelectRolePacket.TYPE,          SelectRolePacket.STREAM_CODEC,          (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleSelectRole(p, (ServerPlayer) ctx.player())));
         r.playToServer(EnterVehicleSeatPacket.TYPE,    EnterVehicleSeatPacket.STREAM_CODEC,    (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.compat.SbwVehicleSeats.handleEnterSeat((ServerPlayer) ctx.player(), p.vehicleId(), p.seat())));
         r.playToServer(SubmitFactionSelectionPacket.TYPE, SubmitFactionSelectionPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleSubmitFactionSelection(p, (ServerPlayer) ctx.player())));
@@ -83,8 +79,6 @@ public final class PjmNetworking {
         r.playToClient(RankXpPacket.TYPE,       RankXpPacket.STREAM_CODEC,       (p, ctx) -> ctx.enqueueWork(() -> CLIENT.rankXp(p)));
         r.playToClient(RoleSyncPacket.TYPE,     RoleSyncPacket.STREAM_CODEC,     (p, ctx) -> ctx.enqueueWork(() -> CLIENT.roleSync(p)));
         r.playToClient(FactionCommanderSyncPacket.TYPE, FactionCommanderSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.factionCommanderSync(p)));
-        r.playToClient(OpenWarehousePacket.TYPE, OpenWarehousePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openWarehouse(p)));
-        r.playToClient(WarehouseSyncPacket.TYPE, WarehouseSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.warehouseSync(p)));
         r.playToClient(OpenFactionSelectionPacket.TYPE, OpenFactionSelectionPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openFactionSelection(p)));
         r.playToClient(OpenFactionInvitePacket.TYPE, OpenFactionInvitePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openFactionInvite(p)));
         r.playToClient(OpenFactionManagementPacket.TYPE, OpenFactionManagementPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openFactionManagement(p)));
@@ -101,6 +95,7 @@ public final class PjmNetworking {
         r.playToClient(CapturePointMapSyncPacket.TYPE, CapturePointMapSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.capturePointMapSync(p)));
         r.playToClient(BaseZoneMapSyncPacket.TYPE, BaseZoneMapSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.baseZoneMapSync(p)));
         r.playToClient(RadioCarrierSyncPacket.TYPE, RadioCarrierSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.radioCarrierSync(p)));
+        r.playToClient(MapTrackSyncPacket.TYPE, MapTrackSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.mapTrackSync(p)));
         r.playToClient(CapturePointHudPacket.TYPE, CapturePointHudPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.capturePointHud(p)));
         r.playToClient(CampaignSyncPacket.TYPE, CampaignSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.campaignSync(p)));
         r.playToClient(OpenReportsPacket.TYPE, OpenReportsPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openReports(p)));
@@ -117,15 +112,8 @@ public final class PjmNetworking {
         r.playToClient(MissileTrackPacket.TYPE, MissileTrackPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.missileTrack(p)));
         r.playToClient(StaminaSyncPacket.TYPE, StaminaSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.staminaSync(p)));
         r.playToServer(RadioSpawnSelectPacket.TYPE, RadioSpawnSelectPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager.selectSpawn((ServerPlayer) ctx.player(), p.radioId())));
-        r.playToClient(TutorialSyncPacket.TYPE, TutorialSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.tutorialSync(p)));
-        r.playToClient(QuartermasterSyncPacket.TYPE, QuartermasterSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.quartermasterSync(p)));
-        r.playToServer(TutorialActionPacket.TYPE, TutorialActionPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
-            if (ctx.player() instanceof net.minecraft.server.level.ServerPlayer sp) {
-                ru.liko.pjmbasemod.common.tutorial.TutorialManager.handleAction(sp, p);
-            }
-        }));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 84);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 78);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

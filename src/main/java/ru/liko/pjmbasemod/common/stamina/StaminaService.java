@@ -38,14 +38,34 @@ public final class StaminaService {
 
     private StaminaService() {}
 
+    /** Порог «игрок реально бежит» — квадрат горизонтального сдвига за тик (0.05 блока). */
+    private static final double MOVE_EPSILON_SQR = 0.0025D;
+
     private static final class State {
         float value;
         int idleTicks;
         boolean exhausted;
         int sentPercent = -1;
         boolean sentExhausted;
+        double lastX = Double.NaN;
+        double lastZ;
 
         State(float value) { this.value = value; }
+
+        /**
+         * Сдвиг игрока по горизонтали за этот тик. {@code getDeltaMovement()} на сервере для
+         * игрока почти всегда ноль (движение авторитетно у клиента и приходит пакетами позиции),
+         * поэтому считаем по фактическим координатам.
+         */
+        double stepSqr(ServerPlayer player) {
+            double x = player.getX();
+            double z = player.getZ();
+            double dx = Double.isNaN(lastX) ? 0D : x - lastX;
+            double dz = Double.isNaN(lastX) ? 0D : z - lastZ;
+            lastX = x;
+            lastZ = z;
+            return dx * dx + dz * dz;
+        }
     }
 
     public static void onPlayerLogout(UUID playerId) {
@@ -65,6 +85,8 @@ public final class StaminaService {
 
         State st = STATES.computeIfAbsent(player.getUUID(), id -> new State(max));
 
+        double stepSqr = st.stepSqr(player);
+
         // Креатив/спектатор/пассажир техники выносливость не тратят и не копят усталость.
         if (player.isCreative() || player.isSpectator() || player.isPassenger()) {
             st.value = max;
@@ -74,12 +96,15 @@ public final class StaminaService {
             return;
         }
 
+        // Плавание в ванилле требует зажатого спринта, поэтому траты НЕ складываются:
+        // в воде берём только плавание, иначе — бег.
         float drainPerSecond = 0f;
-        if (player.isSprinting() && player.getDeltaMovement().horizontalDistanceSqr() > 1.0E-4D) {
-            drainPerSecond += (float) Config.getStaminaSprintDrainPerSecond();
-        }
-        if (player.isSwimming()) {
-            drainPerSecond += (float) Config.getStaminaSwimDrainPerSecond();
+        if (stepSqr > MOVE_EPSILON_SQR) {
+            if (player.isSwimming()) {
+                drainPerSecond = (float) Config.getStaminaSwimDrainPerSecond();
+            } else if (player.isSprinting()) {
+                drainPerSecond = (float) Config.getStaminaSprintDrainPerSecond();
+            }
         }
 
         if (drainPerSecond > 0f) {

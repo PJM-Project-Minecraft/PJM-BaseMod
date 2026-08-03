@@ -125,11 +125,7 @@ dependencies {
     // Curios API (optional) — детект радио-рюкзака Warborn в слоте "back" (спавн на радейках)
     compileOnly "top.theillusivec4.curios:curios-neoforge:9.5.1+1.21.1:api"
 
-    // LuckPerms API (optional) — прямой строковый запрос прав в обход реестра нод NeoForge,
-    // чтобы донат-ключи из items.json работали сразу после /pjm reload без рестарта сервера.
-    compileOnly "net.luckperms:api:5.4"
-
-    // TACZ (optional warehouse item integration) — local reference/dev runtime jar, not bundled
+    // TACZ (optional) — local reference/dev runtime jar, not bundled
     compileOnly files(taczReferenceJar)
     clientCompileOnly files(taczReferenceJar)
     runtimeOnly files(taczReferenceJar)
@@ -213,7 +209,8 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     // Config тянет Gson на статической инициализации — в игре он приходит с Minecraft.
-    testRuntimeOnly 'com.google.code.gson:gson:2.10.1'
+    // На compile-классpath тестов он нужен для WarehouseItemConfigTest (правка items.json).
+    testImplementation 'com.google.code.gson:gson:2.10.1'
 }
 
 tasks.named('test', Test).configure {

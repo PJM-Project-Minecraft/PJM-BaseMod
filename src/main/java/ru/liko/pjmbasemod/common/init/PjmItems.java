@@ -12,7 +12,6 @@ import ru.liko.pjmbasemod.common.garage.GarageType;
 import ru.liko.pjmbasemod.common.item.NotebookItem;
 import ru.liko.pjmbasemod.common.item.RadioDetectorItem;
 import ru.liko.pjmbasemod.common.item.RemkaItem;
-import ru.liko.pjmbasemod.common.item.SupplyCrateItem;
 
 public final class PjmItems {
 
@@ -36,13 +35,6 @@ public final class PjmItems {
     public static final DeferredHolder<Item, RadioDetectorItem> RADIO_DETECTOR =
             ITEMS.register("radio_detector", () -> new RadioDetectorItem(new Item.Properties().stacksTo(1)));
 
-    // Ящики поставок склада. id предмета = crateId в CrateRegistry.
-    public static final DeferredHolder<Item, Item> WEAPON_CRATE = registerCrate("weapon_crate");
-    public static final DeferredHolder<Item, Item> SUPPLY_CRATE = registerCrate("supply_crate");
-    public static final DeferredHolder<Item, Item> EQUIPMENT_CRATE = registerCrate("equipment_crate");
-    public static final DeferredHolder<Item, Item> RAW_CRATE = registerCrate("raw_crate");
-    public static final DeferredHolder<Item, Item> SPECIAL_CRATE = registerCrate("special_crate");
-
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB =
             TABS.register("main", () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.pjmbasemod"))
@@ -54,24 +46,6 @@ public final class PjmItems {
                         output.accept(RADIO_DETECTOR.get());
                     })
                     .build());
-
-    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> WAREHOUSE_TAB =
-            TABS.register("warehouse", () -> CreativeModeTab.builder()
-                    .title(Component.translatable("itemGroup.pjmbasemod.warehouse"))
-                    .withTabsBefore(TAB.getId())
-                    .icon(() -> WEAPON_CRATE.get().getDefaultInstance())
-                    .displayItems((params, output) -> {
-                        output.accept(WEAPON_CRATE.get());
-                        output.accept(SUPPLY_CRATE.get());
-                        output.accept(EQUIPMENT_CRATE.get());
-                        output.accept(RAW_CRATE.get());
-                        output.accept(SPECIAL_CRATE.get());
-                    })
-                    .build());
-
-    private static DeferredHolder<Item, Item> registerCrate(String crateId) {
-        return ITEMS.register(crateId, () -> new SupplyCrateItem(new Item.Properties().stacksTo(16), crateId));
-    }
 
     private PjmItems() {}
 

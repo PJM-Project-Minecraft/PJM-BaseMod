@@ -16,14 +16,13 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Заявки на дорогое снабжение: техника и предметы дороже порога (или помеченные
- * {@code requiresApproval}) выдаются только с санкции командира или зама с правом
+ * Заявки на дорогое снабжение: техника дороже порога (или помеченная
+ * {@code requiresApproval}) собирается только с санкции командира или зама с правом
  * {@link DeputyPermission#APPROVE_SUPPLY}.
  *
  * <p>Одобрение не доигрывает действие за игрока, а выдаёт <b>талон</b>: игрок повторяет то же
  * действие обычным путём, талон гасится. Это избавляет от повторного входа в выдачу и от случая,
- * когда экран склада уже закрыт ({@code WarehouseManager.handleWithdraw} работает только при
- * открытой сессии).</p>
+ * когда экран гаража к моменту решения уже закрыт.</p>
  *
  * <p>Состояние живёт в памяти: заявка, пережившая рестарт сервера, — мусор, а не ценность.</p>
  */
@@ -31,7 +30,7 @@ public final class SupplyApprovalManager {
 
     private static final long NOTIFY_DURATION_MS = 5000L;
 
-    public enum Kind { GARAGE_CRAFT, WAREHOUSE_WITHDRAW }
+    public enum Kind { GARAGE_CRAFT }
 
     /** Заявка, ждущая решения командира. */
     public record Request(UUID id, UUID playerId, String playerName, String teamId,
@@ -62,7 +61,6 @@ public final class SupplyApprovalManager {
      *
      * <p>Талон гасится здесь, а не по факту успешной выдачи: протаскивать его через весь путь
      * выдачи дороже, чем редкий повтор заявки.</p>
-     * ponytail: талон гасится до выдачи; если после этого выдача сорвётся по очкам склада, нужна новая заявка
      */
     public static boolean gate(ServerPlayer player, Kind kind, String defId, String displayName,
             int cost, boolean flagged) {

@@ -1,6 +1,6 @@
 # GUI-экраны: руководство по разработке
 
-Документ описывает, как делать полноэкранные `Screen`-меню мода (Garage, Warehouse, Faction* и т.п.) с корректным масштабированием, чтобы они **не вылезали за края экрана** и одинаково выглядели на любом разрешении.
+Документ описывает, как делать полноэкранные `Screen`-меню мода (Garage, Faction* и т.п.) с корректным масштабированием, чтобы они **не вылезали за края экрана** и одинаково выглядели на любом разрешении.
 
 > Касается только полноэкранных `Screen`. HUD-оверлеи (`client/gui/overlay/`) сюда не относятся — у них своя логика позиционирования.
 
@@ -172,7 +172,7 @@ boolean hoverClose = closeRect().contains(mouseX, mouseY);
 if (closeRect().contains(mouseX, mouseY)) { onClose(); return true; }
 ```
 
-Для зон, зависящих от строки списка, передавай y строки параметром: `craftButtonRect(int rowY)`, `withdrawRect(int rowY)` и т.п. Примеры — `GarageScreen` (`tabRect`, `storeButtonRect`, `craftButtonRect`, `spawnButtonRect`, `recycleButtonRect`) и `WarehouseScreen` (`withdrawRect`, `depositRect`).
+Для зон, зависящих от строки списка, передавай y строки параметром: `craftButtonRect(int rowY)`, `withdrawRect(int rowY)` и т.п. Примеры — `GarageScreen` (`tabRect`, `storeButtonRect`, `craftButtonRect`, `spawnButtonRect`, `recycleButtonRect`).
 
 ## Модальные оверлеи внутри экрана
 
@@ -232,6 +232,5 @@ animStep = 1f - (float) Math.exp(-dt * 21.3f); // 21.3 ≈ соответств�
 ## Эталонные примеры
 
 - **`GarageScreen`** — вкладки, список, скроллбар, 3D-превью сущности, модальные оверлеи.
-- **`WarehouseScreen`** — сайдбар категорий, список с двумя кнопками на строку, панель очков.
 - **`FactionSelectionScreen`** — две колонки (фракции/роли), hover-анимации (FPS-независимые), затемняющий скрим.
 - **`FactionManagementScreen`** — список участников + панель ролей.

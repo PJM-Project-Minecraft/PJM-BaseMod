@@ -13,8 +13,6 @@ import ru.liko.pjmbasemod.common.faction.FactionOrderManager;
 import ru.liko.pjmbasemod.common.faction.FactionOrderSavedData;
 import ru.liko.pjmbasemod.common.fleet.VehicleFleetManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
-import ru.liko.pjmbasemod.common.tutorial.TutorialManager;
-import ru.liko.pjmbasemod.common.tutorial.TutorialStep;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.RankSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.RankXpPacket;
@@ -58,7 +56,7 @@ public final class RankService {
      */
     public static boolean meetsMinRank(ServerPlayer player, @Nullable String minRankId) {
         if (minRankId == null || minRankId.isBlank()) return true;
-        // Командир фракции («генерал») игнорирует ограничения по званию — доступ ко всему складу/гаражу.
+        // Командир фракции («генерал») игнорирует ограничения по званию — доступ ко всему гаражу.
         if (ru.liko.pjmbasemod.common.faction.FactionCommanderService.isActiveCommander(player)) return true;
         RankDefinition required = RankRegistry.get().byId(minRankId);
         if (required == null) return true;
@@ -149,8 +147,23 @@ public final class RankService {
             addXp(killer, config.teamKillXp(), "teamkill");
         } else {
             addXp(killer, config.enemyKillXp(), "kill");
-            TutorialManager.complete(killer, TutorialStep.KILL);
         }
+    }
+
+    /**
+     * Начисляет XP медику за подъём сокомандника из нока (мод Trauma, хук —
+     * {@link ru.liko.pjmbasemod.mixin.TraumaReviveMixin}). Награда только за своих:
+     * подъём чужого либо игрока вне фракции не оплачивается.
+     */
+    public static void handleRevive(ServerPlayer medic, ServerPlayer patient) {
+        RankConfig config = RankRegistry.get().config();
+        if (!config.enabled() || config.revivePlayerXp() == 0
+                || medic == null || patient == null || medic == patient) return;
+
+        String medicTeam = Teams.resolvePlayerTeamId(medic);
+        if (!Teams.isCombatTeam(medicTeam) || !medicTeam.equals(Teams.resolvePlayerTeamId(patient))) return;
+
+        addXp(medic, config.revivePlayerXp(), "revive");
     }
 
     /** Начисляет XP за уничтожение техники команды-противника. */
@@ -221,6 +234,29 @@ public final class RankService {
     /** ResourceLocation bitmap-шрифта с иконками рангов ({@code assets/pjmbasemod/font/rank_icons.json}). */
     private static final ResourceLocation CHAT_RANK_FONT =
             ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "rank_icons");
+
+    /**
+     * Глиф админского бейджа (красный фон, белая «A») в том же шрифте: {@code rangs/admin.png}.
+     * Публичный: тактический TAB-оверлей опознаёт администрацию по нему же — как командира
+     * и звание по маркерам {@code [КМД]} / {@code [сокр]} в присланном сервером display name.
+     */
+    public static final String ADMIN_GLYPH = "";
+
+    /**
+     * Бейдж администрации — иконка перед ником там же, где показывается ранг (чат, TAB).
+     * Критерий тот же, что у ваниша и модерации: OP уровня 2. От настроек рангов не зависит —
+     * при выключенных рангах бейдж остаётся. {@code null} — игрок не из администрации.
+     */
+    @Nullable
+    public static Component adminBadge(@Nullable ServerPlayer player) {
+        if (player == null || !player.hasPermissions(2)) return null;
+        net.minecraft.network.chat.MutableComponent badge = Component.empty();
+        badge.append(Component.literal(ADMIN_GLYPH)
+                .withStyle(style -> style.withFont(CHAT_RANK_FONT).withColor(TextColor.fromRgb(0xFFFFFF))));
+        // Пробел отдельным компонентом: в bitmap-шрифте иконок его нет, наследованный стиль дал бы «missing glyph».
+        badge.append(Component.literal(" "));
+        return badge;
+    }
 
     /**
      * Бейдж ранга для строки чата: иконка (bitmap-шрифт) + {@code [shortName]} цветом ранга + пробел.

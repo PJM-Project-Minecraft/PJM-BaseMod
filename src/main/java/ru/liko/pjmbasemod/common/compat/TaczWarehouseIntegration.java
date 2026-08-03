@@ -16,8 +16,10 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import ru.liko.pjmbasemod.Pjmbasemod;
+import ru.liko.pjmbasemod.common.inventory.AttachmentLockService;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -84,6 +86,7 @@ final class TaczWarehouseIntegration {
         if (fm != null) builder.setFireMode(fm);
         builder.setAmmoInBarrel(ammoInBarrel != null ? ammoInBarrel : ammo > 0);
 
+        List<String> lockedSlots = new ArrayList<>();
         if (attachments != null) {
             for (Map.Entry<String, String> entry : attachments.entrySet()) {
                 AttachmentType type = parseAttachmentType(entry.getKey());
@@ -94,9 +97,13 @@ final class TaczWarehouseIntegration {
                     continue;
                 }
                 builder.putAttachment(type, attachmentId);
+                lockedSlots.add(type.name());
             }
         }
-        return builder.build(lookup);
+        ItemStack gun = builder.build(lookup);
+        // Обвесы, которые поставил мод, снять нельзя — см. AttachmentLockService.
+        AttachmentLockService.lock(gun, lockedSlots);
+        return gun;
     }
 
     /**

@@ -101,18 +101,18 @@ public final class MissileRegistry {
         // Искандер-К ~480 кг, Storm Shadow ~450 кг, Х-101 ~450 кг, Искандер-М ~700 кг + кинетика,
         // Flamingo ~1150 кг — заметно мощнее всех. Минимальный радиус — 25 блоков.
         result.add(MissileDefinition.create("iskander_k", "Искандер-К", MissileDefinition.Trajectory.CRUISE,
-                25, 480, 16, 2500, 24, 48, 140, 200, 25, 40, 0.30f, false)
+                480, 16, 2500, 24, 48, 140, 200, 25, 40, 0.30f, false)
                 .withApproach(4.0f, 1.0f));
         result.add(MissileDefinition.create("storm_shadow", "Storm Shadow", MissileDefinition.Trajectory.CRUISE,
-                35, 600, 17, 2500, 20, 56, 150, 190, 25, 48, 0.30f, false)
+                600, 17, 2500, 20, 56, 150, 190, 25, 48, 0.30f, false)
                 .withApproach(8.0f, 1.5f));
         result.add(MissileDefinition.create("kh_101", "Х-101", MissileDefinition.Trajectory.CRUISE,
-                50, 780, 17, 2500, 32, 64, 170, 195, 26, 60, 0.35f, false)
+                780, 17, 2500, 32, 64, 170, 195, 26, 60, 0.35f, false)
                 .withApproach(14.0f, 2.0f));
         result.add(MissileDefinition.create("iskander_m", "Искандер-М", MissileDefinition.Trajectory.BALLISTIC,
-                70, 1080, 11, 2500, 24, 32, 500, 260, 30, 85, 0.25f, false));
+                1080, 11, 2500, 24, 32, 500, 260, 30, 85, 0.25f, false));
         result.add(MissileDefinition.create("flamingo", "Flamingo", MissileDefinition.Trajectory.CRUISE,
-                95, 1500, 18, 2500, 38, 72, 190, 320, 38, 95, 0.40f, false)
+                1500, 18, 2500, 38, 72, 190, 320, 38, 95, 0.40f, false)
                 .withApproach(2.0f, 0.5f));
         return result;
     }

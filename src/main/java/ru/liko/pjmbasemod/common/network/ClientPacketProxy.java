@@ -25,11 +25,9 @@ import ru.liko.pjmbasemod.common.network.packet.RadioCarrierSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.DeathScreenPacket;
 import ru.liko.pjmbasemod.common.network.packet.RadioSpawnListPacket;
 import ru.liko.pjmbasemod.common.network.packet.ModerationSyncPacket;
-import ru.liko.pjmbasemod.common.network.packet.OpenWarehousePacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenWelcomeGuidePacket;
 import ru.liko.pjmbasemod.common.network.packet.PlayerSkinSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.SkinSelectionSyncPacket;
-import ru.liko.pjmbasemod.common.network.packet.WarehouseSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.FactionCommanderSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.RadioEventPacket;
 import ru.liko.pjmbasemod.common.network.packet.RankSyncPacket;
@@ -60,8 +58,7 @@ public interface ClientPacketProxy {
     default void rankXp(RankXpPacket payload) {}
     default void roleSync(RoleSyncPacket payload) {}
     default void factionCommanderSync(FactionCommanderSyncPacket payload) {}
-    default void openWarehouse(OpenWarehousePacket payload) {}
-    default void warehouseSync(WarehouseSyncPacket payload) {}
+
     default void openFactionSelection(OpenFactionSelectionPacket payload) {}
     default void openFactionInvite(OpenFactionInvitePacket payload) {}
     default void openFactionManagement(OpenFactionManagementPacket payload) {}
@@ -79,6 +76,7 @@ public interface ClientPacketProxy {
     default void capturePointHud(CapturePointHudPacket payload) {}
     default void baseZoneMapSync(BaseZoneMapSyncPacket payload) {}
     default void radioCarrierSync(RadioCarrierSyncPacket payload) {}
+    default void mapTrackSync(ru.liko.pjmbasemod.common.network.packet.MapTrackSyncPacket payload) {}
     default void campaignSync(CampaignSyncPacket payload) {}
     default void openReports(OpenReportsPacket payload) {}
     default void reportSync(ReportSyncPacket payload) {}
@@ -100,10 +98,4 @@ public interface ClientPacketProxy {
 
     /** Выносливость игрока для HUD и клиентского гейта бега/прыжка. */
     default void staminaSync(ru.liko.pjmbasemod.common.network.packet.StaminaSyncPacket payload) {}
-
-    /** Текущий шаг обучения и позиция его цели для HUD и маркера на карте. */
-    default void tutorialSync(ru.liko.pjmbasemod.common.network.packet.TutorialSyncPacket payload) {}
-
-    /** Кладовщики, доступные фракции получателя — слой на карте мира. */
-    default void quartermasterSync(ru.liko.pjmbasemod.common.network.packet.QuartermasterSyncPacket payload) {}
 }

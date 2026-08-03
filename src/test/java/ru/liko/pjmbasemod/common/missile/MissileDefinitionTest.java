@@ -13,7 +13,6 @@ class MissileDefinitionTest {
         MissileDefinition definition = new MissileDefinition();
         definition.id = "  Storm Shadow!!!  ";
         definition.trajectory = "unknown";
-        definition.supplyCost = -20;
         definition.cooldownSeconds = -1;
         definition.flightSeconds = 0;
         definition.spawnDistance = 9000;
@@ -29,7 +28,6 @@ class MissileDefinitionTest {
 
         assertEquals("storm_shadow", definition.id());
         assertEquals(MissileDefinition.Trajectory.CRUISE, definition.trajectoryType());
-        assertEquals(0, definition.supplyCost());
         assertEquals(0, definition.cooldownSeconds());
         assertEquals(2, definition.flightSeconds());
         assertEquals(4096, definition.spawnDistance());
@@ -46,7 +44,7 @@ class MissileDefinitionTest {
     void normalizedDefinitionKeepsStableDisplayAndValidity() {
         MissileDefinition definition = MissileDefinition.create(
                 "iskander_m", "Искандер-М", MissileDefinition.Trajectory.BALLISTIC,
-                80, 1200, 8, 96, 24, 32, 220,
+                1200, 8, 96, 24, 32, 220,
                 260.0f, 14.0f, 80.0f, 0.35f, false);
 
         assertTrue(definition.isValid());

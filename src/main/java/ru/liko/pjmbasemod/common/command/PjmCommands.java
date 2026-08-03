@@ -32,7 +32,6 @@ import ru.liko.pjmbasemod.common.capturepoint.CapturePointSavedData;
 import ru.liko.pjmbasemod.common.chat.ChatMode;
 import ru.liko.pjmbasemod.common.web.WebAuthService;
 import ru.liko.pjmbasemod.common.entity.NotebookEntity;
-import ru.liko.pjmbasemod.common.entity.QuartermasterEntity;
 import ru.liko.pjmbasemod.common.faction.BrigSavedData;
 import ru.liko.pjmbasemod.common.faction.BrigService;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderSavedData;
@@ -63,6 +62,7 @@ import javax.annotation.Nullable;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.StringJoiner;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -85,9 +85,7 @@ public final class PjmCommands {
                 .then(roleCommand())
                 .then(rankCommand())
                 .then(garageCommand())
-                .then(WarehouseCommands.build())
                 .then(SquadCommands.build())
-                .then(TutorialCommands.build())
                 // --- админ / управление миром ---
                 .then(webCommand())
                 .then(baseZoneCommand())
@@ -175,7 +173,7 @@ public final class PjmCommands {
     private static final double ENTITY_REMOVE_REACH = 6.0D;
 
     /**
-     * Сущности мода (терминал гаража, кладовщик склада) иммунны к ванильному /kill.
+     * Сущности мода (терминал гаража) иммунны к ванильному /kill.
      * Снести их можно только этой командой — рейкастом по сущности, на которую смотрит игрок.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> entityCommand() {
@@ -193,24 +191,18 @@ public final class PjmCommands {
         AABB searchBox = player.getBoundingBox().expandTowards(view.scale(ENTITY_REMOVE_REACH)).inflate(1.0D);
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(
                 player, eye, end, searchBox,
-                e -> e instanceof NotebookEntity || e instanceof QuartermasterEntity,
+                e -> e instanceof NotebookEntity,
                 ENTITY_REMOVE_REACH * ENTITY_REMOVE_REACH);
         if (hit == null) {
-            source.sendFailure(Component.literal("Наведись на терминал гаража или кладовщика склада (не дальше "
+            source.sendFailure(Component.literal("Наведись на терминал гаража (не дальше "
                     + (int) ENTITY_REMOVE_REACH + " блоков)"));
             return 0;
         }
         Entity target = hit.getEntity();
-        final String label;
-        if (target instanceof NotebookEntity) {
-            label = "терминал гаража";
-            // Чистим осиротевшие настройки терминала, привязанные к UUID сущности.
-            GarageTerminalSavedData.get(source.getServer()).forget(target.getUUID());
-        } else {
-            label = "кладовщика склада";
-        }
+        // Чистим осиротевшие настройки терминала, привязанные к UUID сущности.
+        GarageTerminalSavedData.get(source.getServer()).forget(target.getUUID());
         target.discard();
-        source.sendSuccess(() -> Component.literal("Удалён " + label), true);
+        source.sendSuccess(() -> Component.literal("Удалён терминал гаража"), true);
         return 1;
     }
 
@@ -244,12 +236,7 @@ public final class PjmCommands {
                                         .executes(ctx -> debugOpenGarage(ctx.getSource(), requirePlayer(ctx.getSource()), "aviation"))
                                         .then(Commands.argument("target", EntityArgument.player())
                                                 .executes(ctx -> debugOpenGarage(ctx.getSource(),
-                                                        EntityArgument.getPlayer(ctx, "target"), "aviation")))))
-                        .then(Commands.literal("warehouse")
-                                .executes(ctx -> debugOpenWarehouse(ctx.getSource(), requirePlayer(ctx.getSource())))
-                                .then(Commands.argument("target", EntityArgument.player())
-                                        .executes(ctx -> debugOpenWarehouse(ctx.getSource(),
-                                                EntityArgument.getPlayer(ctx, "target"))))));
+                                                        EntityArgument.getPlayer(ctx, "target"), "aviation"))))));
     }
 
     private static int debugOpenSelection(CommandSourceStack source, @Nullable ServerPlayer target) {
@@ -286,14 +273,6 @@ public final class PjmCommands {
         return 1;
     }
 
-    private static int debugOpenWarehouse(CommandSourceStack source, @Nullable ServerPlayer target) {
-        if (target == null) return 0;
-        ru.liko.pjmbasemod.common.warehouse.WarehouseManager.openWarehouseDebug(target);
-        source.sendSuccess(() -> Component.literal(
-                "Открыт склад (debug) у игрока " + target.getName().getString()), false);
-        return 1;
-    }
-
     private static LiteralArgumentBuilder<CommandSourceStack> inventoryCommand() {
         return Commands.literal("inventory")
                 .then(Commands.literal("info")
@@ -304,7 +283,7 @@ public final class PjmCommands {
     // ---------------------------------------------------------------- config (централизованная перезагрузка)
 
     /** Секции, которые умеет перезагружать {@code /pjm config reload <section>}. */
-    private static final String[] CONFIG_SECTIONS = {"all", "general", "vehicles", "warehouse", "ranks", "roles", "inventory", "skins", "events", "missiles"};
+    private static final String[] CONFIG_SECTIONS = {"all", "general", "vehicles", "ranks", "roles", "inventory", "skins", "events", "missiles"};
 
     private static LiteralArgumentBuilder<CommandSourceStack> configCommand() {
         return Commands.literal("config")
@@ -319,7 +298,7 @@ public final class PjmCommands {
 
     /**
      * Централизованная перезагрузка JSON-реестров мода. {@code section} = all или конкретная
-     * подсистема (vehicles/warehouse/ranks/roles/inventory). Зеркалит логику {@code onServerStarted}.
+     * подсистема (vehicles/ranks/roles/inventory). Зеркалит логику {@code onServerStarted}.
      */
     private static int reloadConfig(CommandSourceStack source, String section) {
         boolean all = section.equalsIgnoreCase("all");
@@ -337,13 +316,6 @@ public final class PjmCommands {
             ru.liko.pjmbasemod.common.compat.SbwVehicleClassifier.reload(server);
             int count = VehicleRegistry.get().reload();
             report.append("техника ").append(count).append("; ");
-            sections++;
-        }
-        if (all || section.equalsIgnoreCase("warehouse")) {
-            int items = ru.liko.pjmbasemod.common.warehouse.WarehouseItemRegistry.get().reload();
-            int crates = ru.liko.pjmbasemod.common.warehouse.CrateRegistry.get().reload();
-            ru.liko.pjmbasemod.common.inventory.EquipmentRoleIndex.get().rebuild();
-            report.append("склад: предметы ").append(items).append(", ящики ").append(crates).append("; ");
             sections++;
         }
         if (all || section.equalsIgnoreCase("ranks")) {
@@ -387,7 +359,7 @@ public final class PjmCommands {
 
         if (sections == 0) {
             source.sendFailure(Component.literal("Неизвестная секция '" + section
-                    + "'. Используй all, general, vehicles, warehouse, ranks, roles, inventory, skins, events или missiles."));
+                    + "'. Используй all, general, vehicles, ranks, roles, inventory, skins, events или missiles."));
             return 0;
         }
 
@@ -1781,7 +1753,9 @@ public final class PjmCommands {
     private static CombatRole parseRole(CommandSourceStack source, String raw) {
         CombatRole role = CombatRole.byIdOrAlias(raw);
         if (role == null) {
-            source.sendFailure(Component.literal("Неизвестная роль '" + raw + "'. Используй assault, machine_gunner, sniper, pilot или crew."));
+            StringJoiner ids = new StringJoiner(", ");
+            for (CombatRole known : CombatRole.values()) ids.add(known.id());
+            source.sendFailure(Component.literal("Неизвестная роль '" + raw + "'. Используй: " + ids + "."));
             return null;
         }
         return role;
@@ -1865,23 +1839,6 @@ public final class PjmCommands {
                                                 IntegerArgumentType.getInteger(ctx, "order"))))))
                 .then(Commands.literal("sync")
                         .executes(ctx -> capturePointSync(ctx.getSource())))
-                .then(Commands.literal("warehouse")
-                        .executes(ctx -> capturePointWarehouseList(ctx.getSource()))
-                        .then(Commands.argument("team", StringArgumentType.word())
-                                .then(Commands.literal("clear")
-                                        .executes(ctx -> capturePointWarehouseSet(ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "team"), null)))
-                                .then(Commands.argument("warehouse", StringArgumentType.word())
-                                        .suggests((ctx, builder) -> {
-                                            for (String id : ru.liko.pjmbasemod.common.warehouse.WarehouseSavedData
-                                                    .get(ctx.getSource().getServer()).ids()) {
-                                                builder.suggest(id);
-                                            }
-                                            return builder.buildFuture();
-                                        })
-                                        .executes(ctx -> capturePointWarehouseSet(ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "team"),
-                                                StringArgumentType.getString(ctx, "warehouse"))))))
                 .then(Commands.literal("enable")
                         .executes(ctx -> capturePointSetEnabled(ctx.getSource(), true)))
                 .then(Commands.literal("disable")
@@ -2088,34 +2045,6 @@ public final class PjmCommands {
         CapturePointSavedData data = CapturePointSavedData.get(source.getServer());
         CapturePointManager.broadcastMapSync(source.getServer(), data, "command_capturepoint_sync");
         source.sendSuccess(() -> Component.literal("Синхронизация точек захвата отправлена игрокам"), false);
-        return 1;
-    }
-
-    private static int capturePointWarehouseList(CommandSourceStack source) {
-        Map<String, String> map = Config.getCapturePointWarehouseByTeam();
-        if (map.isEmpty()) {
-            source.sendSuccess(() -> Component.literal("Склады-получатели дохода не привязаны. "
-                    + "Привязка: /pjm capturepoint warehouse <фракция> <склад>"), false);
-            return 0;
-        }
-        source.sendSuccess(() -> Component.literal("Доход с точек: " + Config.getCapturePointIncomePerPoint()
-                + " очков SUPPLY за точку каждые " + Config.getCapturePointIncomeIntervalMinutes() + " мин."), false);
-        map.forEach((team, warehouse) -> source.sendSuccess(
-                () -> Component.literal(" - " + team + " → склад '" + warehouse + "'"), false));
-        return map.size();
-    }
-
-    private static int capturePointWarehouseSet(CommandSourceStack source, String teamArg, @Nullable String warehouseId) {
-        String team = parseTeam(source, teamArg);
-        if (team == null) return 0;
-        if (team.isEmpty()) {
-            source.sendFailure(Component.literal("Укажи боевую фракцию, а не neutral"));
-            return 0;
-        }
-        Config.setCapturePointWarehouseForTeam(team, warehouseId);
-        source.sendSuccess(() -> Component.literal(warehouseId == null
-                ? "Привязка склада для '" + team + "' снята"
-                : "Доход фракции '" + team + "' идёт на склад '" + warehouseId + "'"), true);
         return 1;
     }
 

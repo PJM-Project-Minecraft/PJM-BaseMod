@@ -54,4 +54,3 @@
 - [`docs/GUI_SCREENS.md`](./docs/GUI_SCREENS.md) — как делать GUI-экраны (`PjmBaseScreen`, масштабирование)
 - [`docs/FACTION_COMMANDER.md`](./docs/FACTION_COMMANDER.md) — роль командира фракции
 - [`docs/ROLES.md`](./docs/ROLES.md) — боевые роли и лимиты
-- [`docs/WAREHOUSE_CONFIG.md`](./docs/WAREHOUSE_CONFIG.md) — конфигурация склада

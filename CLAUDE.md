@@ -36,13 +36,13 @@
 - `ru.liko.pjmbasemod.Pjmbasemod` (`@Mod`, MODID `pjmbasemod`) — регистрирует `DeferredRegister`-ы (`PjmItems`, `PjmEntities`, `PjmSounds` в `common/init/`), сетевые пакеты, config.
 - `client/ClientInit` (`@EventBusSubscriber Dist.CLIENT`) — ставит клиентский прокси, регистрирует рендеры сущностей, кейбайндинги.
 - `server/ServerInit` — серверная точка входа.
-- `Config.java` (корень пакета, не в `common/init/`) — NeoForge Config с секциями: `general`, `hud`, `teams` (TEAM_JOIN_COMMANDS), `garage`, `fleet`, `faction`, `squad`, `antigrief`, `moderation`, `web`, `logging`, `baseZone`, `commands`, `events`, `capturePoints` (в т.ч. пассивный доход складов), `stamina`, `weapons` (лимит переноса: 1 основной + 1 вторичный ствол TACZ, вторичка задаётся `secondaryGunTypes`), `tutorial`.
+- `Config.java` (корень пакета, не в `common/init/`) — NeoForge Config с секциями: `general`, `hud`, `teams` (TEAM_JOIN_COMMANDS), `garage`, `fleet`, `faction`, `squad`, `antigrief`, `moderation`, `web`, `logging`, `baseZone`, `commands`, `events`, `capturePoints`, `stamina`, `weapons` (лимит переноса: 1 основной + 1 вторичный ствол TACZ, вторичка задаётся `secondaryGunTypes`).
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 68) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 71) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
-- **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`, `WarehouseManager`).
+- **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
 
 Добавляя пакет: создать record-payload → зарегистрировать в `PjmNetworking` → (для S→C) добавить метод в `ClientPacketProxy` + реализацию.
@@ -67,18 +67,26 @@
 `FactionDeputySavedData` + enum `DeputyPermission` (ASSIGN_ROLES/SET_ORDER/OPEN_GUI/INVITE/KICK/LAUNCH_MISSILE/APPROVE_SUPPLY/BRIG) — заместители фракции (teamId → playerId → битмаска), лимит `faction.maxDeputies`.
 `FactionInviteSavedData` — приглашения в закрытые фракции (`teams.inviteOnly` в конфиге): teamId → (ник → срок, TTL `faction.inviteTtlMinutes`). Выдаёт командир/зам с правом INVITE/админ — вкладка «Приглашения» в GUI управления или `/pjm faction invite|uninvite|invites` (OP может указать фракцию явно). Закрытая фракция на экране выбора рисуется с замком; серверная проверка — в `FactionMenuService.handleSelection`, приглашение одноразовое. Помимо приглашений — постоянный whitelist в конфиге (`teams.whitelist`: id фракции → список ников): вписанные игроки вступают без приглашения (переживает вайп кампании).
 `FactionOrderSavedData`, `FactionOrderManager` + enum `OrderType` (TEXT/ATTACK/DEFEND) — приказ фракции: свободный текст либо боевая задача по точке захвата. Разовое уведомление + постоянная HUD-плашка у всех членов команды; у боевого приказа цель подсвечивается на карте мира пульсирующей обводкой и пилюлей типа. Выдача — вкладка «Приказ» (переключатель типа + список точек) или ПКМ по точке на карте мира. Выполнение: ATTACK — точка перешла к команде (хук в `CapturePointManager`, приказ снимается сам), DEFEND — точка осталась своей к истечению TTL; XP (`faction.orderCompleteXp`) получают те, кто в зоне задачи (`faction.orderZoneRadius` вокруг bbox точки). Клиент: `ClientFactionOrderState`, `FactionOrderHudOverlay`.
-`SupplyApprovalManager` — заявки на дорогое снабжение (техника/предметы дороже `faction.approvalCostThreshold` либо помеченные `requiresApproval`): гейт перед выдачей создаёт заявку вместо неё, командир/зам с правом APPROVE_SUPPLY одобряет/отклоняет во вкладке «Заявки». Одобрение не доигрывает действие за игрока, а выдаёт **талон** (`faction.approvalTtlMinutes` на саму заявку) — игрок повторяет то же действие сам, талон гасится. Никого с правом онлайн — авто-одобрение через `faction.approvalAutoMinutes` (`0` = никогда). Состояние в памяти, не персистентно.
-`BrigService`, `BrigSavedData` — гауптвахта: командир/зам с правом BRIG сажает члена фракции до `faction.brigMaxMinutes` с обязательной причиной; камера — именованная точка+радиус на команду (`/pjm brig set`). Пока сидит: телепорт в камеру при выходе за радиус/смерти/логине, actionbar-отсчёт, гараж отказывает целиком (`GarageManager.garageAccessDenied`), склад отказывает только в выдаче (`WarehouseManager.handleWithdraw`) — сдачу и ящики не блокирует; арестант также исключён из носителей рации фракции (`RadioSpawnManager`). `BrigService.Result.ALREADY_JAILED` запрещает повторный приговор поверх активного (иначе обходится `faction.brigCooldownMinutes`, который выставляется только в `release()`); иммунитет новичка — суммарный онлайн меньше `faction.brigMinPlaytimeMinutes`. Приговор снимается на всех трёх путях смены фракции (выбор/кик/приглашение). Истёкший приговор оффлайн-игрока закрывается сам (`BrigService.onServerTick`, раз в секунду), кулдаун — от момента истечения, а не от возвращения игрока. `/pjm brig set|release|list|<цель> <минуты> <причина>` — дерево целиком закрыто OP/командиром/замом с правом BRIG (`hasBrigAccess`), `list` показывает только свою фракцию (OP — все); `release()` сам прав не проверяет — вызывается системно, права проверяет командный/GUI-слой.
+`SupplyApprovalManager` — заявки на дорогое снабжение (техника дороже `faction.approvalCostThreshold` — поле `supplyCost` в `vehicles/*.json` — условная цена, очками не оплачивается — либо помеченная `requiresApproval`): гейт перед сборкой создаёт заявку вместо неё, командир/зам с правом APPROVE_SUPPLY одобряет/отклоняет во вкладке «Заявки». Одобрение не доигрывает действие за игрока, а выдаёт **талон** (`faction.approvalTtlMinutes` на саму заявку) — игрок повторяет то же действие сам, талон гасится. Никого с правом онлайн — авто-одобрение через `faction.approvalAutoMinutes` (`0` = никогда). Состояние в памяти, не персистентно.
+`BrigService`, `BrigSavedData` — гауптвахта: командир/зам с правом BRIG сажает члена фракции до `faction.brigMaxMinutes` с обязательной причиной; камера — именованная точка+радиус на команду (`/pjm brig set`). Пока сидит: телепорт в камеру при выходе за радиус/смерти/логине, actionbar-отсчёт, гараж отказывает целиком (`GarageManager.garageAccessDenied`); арестант также исключён из носителей рации фракции (`RadioSpawnManager`). `BrigService.Result.ALREADY_JAILED` запрещает повторный приговор поверх активного (иначе обходится `faction.brigCooldownMinutes`, который выставляется только в `release()`); иммунитет новичка — суммарный онлайн меньше `faction.brigMinPlaytimeMinutes`. Приговор снимается на всех трёх путях смены фракции (выбор/кик/приглашение). Истёкший приговор оффлайн-игрока закрывается сам (`BrigService.onServerTick`, раз в секунду), кулдаун — от момента истечения, а не от возвращения игрока. `/pjm brig set|release|list|<цель> <минуты> <причина>` — дерево целиком закрыто OP/командиром/замом с правом BRIG (`hasBrigAccess`), `list` показывает только свою фракцию (OP — все); `release()` сам прав не проверяет — вызывается системно, права проверяет командный/GUI-слой.
 `FactionMenuService.Authority` — права зрителя. Конфиг-секция `faction` (maxDeputies, orderMaxLength, orderDefaultTtlMinutes, orderMaxTtlMinutes, orderZoneXpMultiplier, approvalCostThreshold, approvalTtlMinutes, approvalAutoMinutes, brigMaxMinutes, brigCooldownMinutes, brigMinPlaytimeMinutes). Экран: вкладки Роль/Зам/Приказ/Заявки/Гауптвахта, недоступные скрыты; список членов строится по scoreboard-команде и включает **оффлайн**-игроков (роль и зам выдаются им наравне с онлайн), сверху — поиск по нику — [`docs/FACTION_MANAGEMENT.md`](./docs/FACTION_MANAGEMENT.md).
 
 ### role
-`RoleService`, `RoleSavedData` — боевая роль игрока (enum `CombatRole`).
+`RoleService`, `RoleSavedData` — боевая роль игрока (enum `CombatRole`). Игроков во фракции
+без роли не бывает: нет записи (новичок, сброс, смена фракции) → `CombatRole.DEFAULT` = штурмовик.
+Дефолт виртуальный (в `RoleSavedData` не пишется) — не занимает слот лимита и не запускает
+кулдаун смены роли; вне фракции роли нет вовсе (`currentRole` → `null`).
 `RoleLimitRegistry` — JSON-лимиты ролей из `config/pjmbasemod/roles/`.
 `RolePermissions` — проверки прав роли.
 
 ### rank
 `RankService`, `RankSavedData`, `RankRegistry`, `RankDefinition`, `RankConfig`, `RankSnapshot` — система XP и ранга. JSON-конфиг из `config/pjmbasemod/ranks/`.
-Ранг даёт перки: потолок личной квоты склада (`warehouseBudgetMax`/`warehouseBudgetRegenPerHour`) и выносливость (`staminaMax`/`staminaRegenPerSecond`); `null` в поле → значение из `config.json`.
+Ранг даёт перки выносливости (`staminaMax`/`staminaRegenPerSecond`); `null` в поле → значение из `config.json`.
+`RankService.adminBadge` — бейдж администрации (OP ≥ 2) иконкой `rangs/admin.png` из того же
+bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankService.ADMIN_GLYPH`). Рисуется везде, где
+показывается звание: чат (`ChatService.decorate`), TAB (`PjmServerEvents.onTabListName`) и
+тактический TAB-оверлей (`TacticalTabOverlay` строку собирает сам и опознаёт админа по глифу в
+присланном display name — как `[КМД]`/`[ЗАМ]`/`[сокр]`). От настроек рангов не зависит.
 
 **За что дают XP и где это настраивается** (везде 0 = источник выключен, хардкода нет):
 
@@ -88,8 +96,8 @@
 | `vehicle` (уничтожена техника врага) | `ranks.json` → `enemyVehicleDestroyXp` |
 | `capture_point` (захват точки, всем в полигоне) | `ranks.json` → `sectorCaptureXp` |
 | `radio_spawn` (возрождение на твоей рации) | `ranks.json` → `radioSpawnXp` |
+| `revive` (поднял сокомандника из нока, мод Trauma) | `ranks.json` → `revivePlayerXp` |
 | `order_complete` (выполнен приказ фракции) | `config.json` → `faction.orderCompleteXp` |
-| `tutorial` (честно выполненный шаг обучения) | `config.json` → `tutorial.stepXp` |
 | `event_signal_hunt` | `config/pjmbasemod/events/signal_hunt.json` → `xpPerBeacon` |
 | `event_drone` / `raid_loss` | `config/pjmbasemod/events/drone_raid.json` → `xpPerKill` / `teamFailPenaltyXp` |
 | фора победителю сезона | `config.json` → `campaign.winnerXpBonus` |
@@ -105,23 +113,12 @@
 реестр в `GarageSavedData.named`, ключ `garage:<id>`) → его пул; гараж с фракцией открывается только ей.
 Непривязанный терминал → общий пул команды (`team:<id>`) либо личный (`player:<uuid>`).
 Очередь `PendingCraft` — сборки И ремонты (сдача повреждённой техники: полный починенный NBT + таймер
-по доле урона; мгновенное завершение за очки SUPPLY — `GarageInstantRepairPacket`). Сборка может стоить
-`supplyCost` очков SUPPLY склада фракции (привязка `capturePoints.warehouseByTeam`, как у ракет).
-Конфиг-секция `garage`: enabled, assemblySlots (параллельные сборки на тип), repairSecondsPerFullHealth,
-repairInstantCostFull. Готовность сборки/ремонта объявляется всей фракции; очередь видна в GUI
+по доле урона). Сборка стоит только предметов (`cost`); `supplyCost` — условная цена позиции
+для порога заявки на снабжение (`faction.approvalCostThreshold`), очками не оплачивается.
+Конфиг-секция `garage`: enabled, assemblySlots (параллельные сборки на тип), repairSecondsPerFullHealth.
+Готовность сборки/ремонта объявляется всей фракции; очередь видна в GUI
 (плашка в сайдбаре). Аварийная очистка: `/pjm garage pending list|clear [фракция]`.
 Клиентский экран: `client/gui/screen/GarageScreen`.
-
-### warehouse
-`WarehouseManager`, `WarehouseSavedData`, `WarehouseSettingsSavedData`, `WarehouseSettings`, `WarehouseSnapshot` — склад очков.
-`WarehouseItemRegistry`, `WarehouseItemDefinition`, `CrateRegistry`, `CrateDefinition` — JSON-каталоги.
-`WarehousePersonalBudgetSavedData` — личный лимит очков на игрока (анти-«пылесос», секция `warehouse` в конфиге).
-`WarehousePoolCategory` — 2 пула: SUPPLY (припасы) / RAW (сырьё). Старые weapon/equipment/special схлопнуты в SUPPLY (алиасы в `byId`, суммирование в `WarehouseSavedData.load`).
-`WarehousePermissions` — права.
-`QuartermasterEntity` — NPC-кладовщик (`Mob` без ИИ, рендер `QuartermasterRenderer` через ванильную `PlayerModel`).
-Ящики: `SupplyCrateItem` × 5 (weapon_crate/supply_crate/equipment_crate/raw_crate/special_crate).
-Клиентский экран: `client/gui/screen/WarehouseScreen`.
-Полная документация подсистемы (флаги конфига, `items.json`, `crates/`, команды, NPC, TACZ) — [`docs/WAREHOUSE.md`](./docs/WAREHOUSE.md).
 
 ### inventory
 `InventoryLimitService`, `InventoryLimitRegistry`, `InventoryLimitConfig` — блокировка слотов инвентаря.
@@ -145,16 +142,17 @@ repairInstantCostFull. Готовность сборки/ремонта объя
 удаление техники SBW и предметов на карте (`campaign.wipeClearEntities`). XP-бонус победителям
 (`campaign.winnerXpBonus`) начисляется ПОСЛЕ вайпа — фора нового сезона. HUD-счёт вверху по
 центру: `CampaignSyncPacket` → `ClientCampaignState` → `CampaignHudOverlay`. Команды
-`/pjm campaign status|on|off|restart|finish confirm`. Пассивный доход складов с точек —
-в `CapturePointManager.tickIncome`: `capturePoints.incomePerPoint` очков SUPPLY за точку раз в
-`incomeIntervalMinutes`, склад команды — `/pjm capturepoint warehouse <фракция> <склад>`.
+`/pjm campaign status|on|off|restart|finish confirm`.
 
 ### basezone
 `BaseZone`, `BaseZoneSavedData`, `BaseZoneManager` — зоны базы (блочный AABB с Y +
 owner-команда). Враг в чужой зоне получает полноэкранное предупреждение с отсчётом
 и погибает от кастомного `DamageType` `pjmbasemod:base_zone`, если не вышел. OP и
-creative/spectator игнорируют защиту. Конфиг-секция `baseZone` (enabled,
-countdownSeconds). Команды `/pjm basezone`. Enforcement — серверный, в
+creative/spectator игнорируют защиту. Внутри зоны **всем**, включая владельцев,
+запрещено применять развёртывание и метательную взрывчатку (миномёт, дроны, мины,
+гранаты) — список `baseZone.blockedItems`, гейт `BaseZoneManager.shouldCancelUse` в
+`PlayerInteractEvent.RightClickItem`/`RightClickBlock`. Конфиг-секция `baseZone` (enabled,
+countdownSeconds, blockExplosions, blockedItems). Команды `/pjm basezone`. Enforcement — серверный, в
 `PjmServerEvents.onPlayerTick`. К зоне привязывается **точка захвата**
 (`CapturePointSavedData.Entry.baseZone`, ПКМ по точке на карте → «Зона базы») — стартовый
 плацдарм цепочки: владелец берётся у зоны, точка неотбираемая
@@ -175,14 +173,28 @@ inviteTtlMinutes). Рация разделена на два канала (`Radi
 
 ### stamina
 `StaminaService` — выносливость игрока: серверная, **не персистентная** (при входе шкала полная).
-Трата — бег и плавание (за секунду, в `PjmServerEvents.onPlayerTick`), прыжок (`LivingJumpEvent`,
+Трата — бег **или** плавание (за секунду, в `PjmServerEvents.onPlayerTick`; не складываются —
+плавание в ванилле требует зажатого спринта), прыжок (`LivingJumpEvent`,
 до сервера долетает через `handleMovePlayer`) и удар в ближнем бою (`AttackEntityEvent`).
+Факт движения считается по сдвигу координат за тик (`State.stepSqr`), а не по
+`getDeltaMovement()` — у серверного игрока он почти всегда ноль, из-за чего бег не тратил ничего.
 Шкала и восстановление берутся у ранга (`ranks.json`), при `null`/выключенных рангах — из секции
 `stamina`. Восстановление после паузы `regenDelaySeconds`. На нуле — истощение: сервер снимает спринт и вешает
 Slowness, клиент (`ClientStaminaState.enforce` в тике `ClientEvents`) гасит клавиши бега/прыжка —
 движение игрока авторитетно у клиента, сервером его не остановить. Синк — `StaminaSyncPacket`
-(только при изменении процента/флага), HUD — `StaminaHudOverlay` (левый нижний угол, полная шкала
-не рисуется). Конфиг-секция `stamina`.
+(только при изменении процента/флага), HUD — `StaminaHudOverlay`: 10 сегментов по центру над
+компасом, клиент сам сглаживает присланный процент и проявляет/гасит шкалу альфой (полная шкала
+не рисуется, но исчезает не рывком), при истощении сегменты пульсируют красным. Конфиг-секция `stamina`.
+
+### maptrack
+`MapTrackService` — слой живых тиммейтов и техники фракции на полноэкранной карте. Своих
+реестров не заводит: люди — онлайн-состав scoreboard-команды (минус спектейторы и ванишнутые),
+техника — записи `VehicleFleetSavedData` своей команды (позиция берётся у живой сущности,
+иначе `lastPos` записи) плюс техника, в которой сидит тиммейт (фоллбэк при `fleet.enabled=false`).
+Раз в секунду из `PjmServerEvents.onServerTick` каждой команде уходит свой `MapTrackSyncPacket`;
+чужой команде пакет не отправляется вовсе. Клиент: `ClientMapTrackState` (интерполяция между
+снимками) → `MapOverlays.drawTeammates`/`drawVehicles`. Свой отряд — акцентный цвет + ник,
+остальная фракция — цвет команды, ник на зуме `scale >= 2.0`.
 
 ### radiospawn
 `RadioSpawnManager` — спавн на радейках (как Radio Backpack в Arma Reforger): живой сокомандник
@@ -195,21 +207,6 @@ Slowness, клиент (`ClientStaminaState.enforce` в тике `ClientEvents`)
 `COOLDOWNS`, проверка авторитетно серверная) — на экране смерти такая рация остаётся в списке
 серой кнопкой с локальным отсчётом. Состояние **не персистентно**: живёт в памяти, слоты
 восстанавливаются по факту онлайна. Curios — мягкая зависимость, без мода спавн просто не работает.
-
-### tutorial
-`TutorialManager`, `TutorialSavedData`, `TutorialStep` (enum, 8 шагов), `TutorialHints` (5 подсказок) —
-линейная цепочка заданий для новичков (фракция → карта → склад → отряд → гараж → рация → точка →
-убийство) поверх уже существующих подсистем: хуки — по одному вызову `TutorialManager.complete`
-в месте, где действие уже засчитывается (например, `GarageManager.performSpawn` — общий приватный
-метод для сборки и выдачи техники). `targetFor` — единственный источник цели шага на карте
-(`client/worldmap/overlay/MapOverlays.drawTutorialTarget`) и для автопропуска (шаг снимается без
-XP, если цели физически нет в мире, — тик `TutorialManager.onServerTick`). Постоянный слой
-кладовщиков на карте (`drawQuartermasters`, `QuartermasterSyncPacket`) от цепочки не зависит.
-Прогресс переживает вайп кампании — `WipeService.wipeAll` этот класс не трогает: обучение —
-свойство игрока, а не сезона. Конфиг-секция `tutorial` (enabled, stepXp, hintsEnabled,
-quartermastersOnMap). Команды `/pjm tutorial
-status|restart|skip|finish`; пункт «Пропустить шаг» кругового меню дублирует `skip` —
-[`docs/TUTORIAL.md`](./docs/TUTORIAL.md).
 
 ### vanish
 `VanishService` — ваниш админа: игрок пропадает из TAB и из мира для всех, кроме себя и других
@@ -240,7 +237,11 @@ status|restart|skip|finish`; пункт «Пропустить шаг» круг
 
 ### compat
 `SbwVehicleClassifier` — SuperBWarfare определение типа техники.
-`TaczWarehouseCompat`, `TaczWarehouseIntegration` — интеграция TACZ с системой склада.
+`TaczWarehouseCompat`, `TaczWarehouseIntegration` — мост к TACZ (сборка стволов, опознание, тип). Обвесы,
+поставленные модом при выдаче ствола, несъёмны: слоты пишутся в `CUSTOM_DATA`
+(`common/inventory/AttachmentLockService`), запрет — миксинами в обработчики пакетов TACZ
+(`TaczAttachmentUnloadMixin`, `TaczAttachmentRefitMixin`, конфиг `pjmbasemod.tacz.mixins.json`,
+`required=false`). Свои обвесы в свободные слоты игрок ставит и снимает свободно.
 `client/compat/WarBornGuardCompat` — клиентская совместимость WarBorn Guard.
 
 ### web
@@ -262,7 +263,7 @@ status|restart|skip|finish`; пункт «Пропустить шаг» круг
 
 ## Клиентские GUI
 
-**Экраны** (`client/gui/screen/`): `FactionSelectionScreen`, `FactionManagementScreen`, `GarageScreen`, `WarehouseScreen`, `TacticalMainMenuScreen`, `RadialMenuScreen` (радиальное меню выбора).
+**Экраны** (`client/gui/screen/`): `FactionSelectionScreen`, `FactionManagementScreen`, `GarageScreen`, `TacticalMainMenuScreen`, `RadialMenuScreen` (радиальное меню выбора).
 GUI — кастомные `Screen` **без `AbstractContainerMenu`**.
 Полноэкранные меню наследуют **`PjmBaseScreen`** (`client/gui/screen/`): автоматическое масштабирование панели через `PoseStack`, чтобы не вылезала за края при любом разрешении. Рисуй в `renderScaled()`, мышь — в `*Scaled`-методах. Подробности и шаблон — [`docs/GUI_SCREENS.md`](./docs/GUI_SCREENS.md).
 
@@ -274,17 +275,17 @@ GUI — кастомные `Screen` **без `AbstractContainerMenu`**.
 
 ## Персистентность
 
-Состояние мира — ванильный **`SavedData`**: `*SavedData` классы. Доступ через `level.getDataStorage().computeIfAbsent(...)`. Каждый класс — per-world сохранение. Примеры: `FactionSelectionSavedData`, `GarageSavedData`, `GarageTerminalSavedData`, `RankSavedData`, `RoleSavedData`, `WarehouseSavedData`, `WarehouseSettingsSavedData`, `FactionCommanderSavedData`.
+Состояние мира — ванильный **`SavedData`**: `*SavedData` классы. Доступ через `level.getDataStorage().computeIfAbsent(...)`. Каждый класс — per-world сохранение. Примеры: `FactionSelectionSavedData`, `GarageSavedData`, `GarageTerminalSavedData`, `RankSavedData`, `RoleSavedData`, `FactionCommanderSavedData`.
 
 ## Конфигурируемые JSON-регистры
 
 Загружаются из `config/pjmbasemod/<subsystem>/` (НЕ из ресурсов мода), читаются через Gson:
-`VehicleRegistry`, `WarehouseItemRegistry`, `CrateRegistry`, `RoleLimitRegistry`, `RankRegistry`.
+`VehicleRegistry`, `RoleLimitRegistry`, `RankRegistry`.
 Перезагружаются на `ServerStartedEvent` и через `/pjm ... reload`.
 
 ## Команды
 
-Brigadier-дерево: `common/command/PjmCommands` (корень `/pjm`) + `WarehouseCommands`.
+Brigadier-дерево: `common/command/PjmCommands` (корень `/pjm`).
 Регистрация через `RegisterCommandsEvent`.
 
 ## Локализация
@@ -295,7 +296,7 @@ Brigadier-дерево: `common/command/PjmCommands` (корень `/pjm`) + `Wa
 
 `geckolib` (required — используется для `NotebookEntity`), `voicechat`/Simple Voice Chat (`compileOnly`), `journeymap` (client), `bluemap`, `superbwarfare`, `tacz` (локальный jar по абсолютному пути в `build.gradle`). Soft-deps загружаются через `common/compat/` и `client/compat/`.
 
-## Шаблон новой подсистемы (garage / warehouse)
+## Шаблон новой подсистемы (по образцу garage)
 
 1. `common/<name>/` — `*Manager` + `*Registry` (JSON) + `*SavedData` + `*Snapshot` + `*Permissions`
 2. Пакеты: `Open*Packet` (S→C), `*SyncPacket` (S→C), action-пакеты (C→S) в `common/network/packet/`
@@ -310,13 +311,10 @@ Brigadier-дерево: `common/command/PjmCommands` (корень `/pjm`) + `Wa
 
 | Файл | О чём |
 |------|-------|
-| [`docs/WAREHOUSE.md`](./docs/WAREHOUSE.md) | Система склада: флаги конфига, `items.json`, ящики `crates/`, пулы очков, NPC-кладовщик, зона приёма, личный бюджет, сдача, команды, права, TACZ. |
-| [`docs/WAREHOUSE_CONFIG.md`](./docs/WAREHOUSE_CONFIG.md) | Краткий редирект на `WAREHOUSE.md`. |
 | [`docs/ROLES.md`](./docs/ROLES.md) | Система боевых ролей: назначение через radial menu, лимиты. |
 | [`docs/FACTION_COMMANDER.md`](./docs/FACTION_COMMANDER.md) | Роль командира фракции (`КМД`), отдельная от XP-званий. |
 | [`docs/FACTION_MANAGEMENT.md`](./docs/FACTION_MANAGEMENT.md) | Экран управления фракцией: командир/зам, права заместителей (`DeputyPermission`), приказ фракции с TTL, заявки на снабжение, гауптвахта, конфиг `faction`. |
 | [`docs/SQUADS.md`](./docs/SQUADS.md) | Отряды внутри фракции, приглашения, каналы рации (отряд/командный), страницы радиального меню. |
-| [`docs/TUTORIAL.md`](./docs/TUTORIAL.md) | Обучение новичков: 8 шагов цепочки, `targetFor` и автопропуск, слой кладовщиков на карте, 5 контекстных подсказок, конфиг `tutorial`. |
 | [`docs/GUI_SCREENS.md`](./docs/GUI_SCREENS.md) | Руководство по полноэкранным `Screen`-меню с масштабированием (`PjmBaseScreen`). |
 | [`docs/DEPENDENCIES.md`](./docs/DEPENDENCIES.md) | Зависимости фронтенда: что UI ожидает от мода, импорты по слоям. |
 | [`docs/WEBPANEL.md`](./docs/WEBPANEL.md) | Веб-панель: конфиг `web`, вход через `/pjm web login`, метрики, профайлер entity, API, reverse proxy. |
@@ -330,7 +328,7 @@ Brigadier-дерево: `common/command/PjmCommands` (корень `/pjm`) + `Wa
 - Команды/состояние игроков — через ванильный **scoreboard** (`Teams.resolvePlayerTeamId`, `Teams.all()`, пакет `common/teams/`). Классов `PjmPlayerData`/`PjmPermissions` нет.
 - `SoundEvents` в моде = собственный `SoundEvent` (не ванильный `Holder<SoundEvent>`). Передавай напрямую в `level.playSound(...)`, без `.value()`.
 - Гаражи двух типов: `GarageType.GROUND` и `GarageType.AVIATION` — раздельные слоты и терминалы.
-- Mixins (пакет `mixin/`, конфиг `pjmbasemod.mixins.json`): `SlotMixin` (блокировка инвентаря), `ServerPlayerMixin` (ваниш через `broadcastToPlayer`), клиентский `AbstractClientPlayerMixin`.
+- Mixins (пакет `mixin/`, конфиг `pjmbasemod.mixins.json`): `SlotMixin` (блокировка инвентаря), `ServerPlayerMixin` (ваниш через `broadcastToPlayer`), клиентский `AbstractClientPlayerMixin`. Миксины в чужие моды — отдельными конфигами с `required=false`: `pjmbasemod.sbw.mixins.json` (SuperbWarfare), `pjmbasemod.tacz.mixins.json` (TACZ, несъёмные обвесы).
 
 ## Git и контроль версий
 

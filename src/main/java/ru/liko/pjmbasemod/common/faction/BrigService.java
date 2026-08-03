@@ -179,7 +179,7 @@ public final class BrigService {
             return;
         }
 
-        // Камеру могли снести — тогда держать негде, но склад/гараж всё ещё заперты
+        // Камеру могли снести — тогда держать негде, но гараж всё ещё заперт
         // (isJailed) и отсчёт ниже обязан продолжать идти, а не гаснуть молча.
         BrigSavedData.Cell cell = data.cell(sentence.teamId());
         if (cell != null && outsideCell(player, cell)) {

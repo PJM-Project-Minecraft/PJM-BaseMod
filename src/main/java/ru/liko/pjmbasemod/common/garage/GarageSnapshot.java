@@ -22,14 +22,13 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
      */
     public record DefEntry(String id, String displayName, String entityType, String iconItem, String category,
                            int assemblyTime, List<CostView> cost, boolean affordable,
-                           int supplyCost, boolean supplyEnough,
                            boolean roleAllowed, List<String> allowedRoles,
                            boolean rankAllowed, String requiredRankName,
                            int pendingCount, int pendingSeconds, CompoundTag previewNbt) {}
 
-    /** Запись очереди гаража: сборка или ремонт. {@code instantCost} > 0 — доступен мгновенный ремонт за очки. */
+    /** Запись очереди гаража: сборка или ремонт. */
     public record QueueEntry(UUID id, boolean repair, String displayName, String requesterName,
-                             int remainingSeconds, int instantCost) {}
+                             int remainingSeconds) {}
 
     public record CostView(String item, int count, boolean enough) {}
 
@@ -51,7 +50,6 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
             buf.writeUtf(entry.displayName());
             buf.writeUtf(entry.requesterName());
             buf.writeVarInt(entry.remainingSeconds());
-            buf.writeVarInt(entry.instantCost());
         }
 
         buf.writeVarInt(snapshot.definitions().size());
@@ -63,8 +61,6 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
             buf.writeUtf(def.category());
             buf.writeInt(def.assemblyTime());
             buf.writeBoolean(def.affordable());
-            buf.writeVarInt(def.supplyCost());
-            buf.writeBoolean(def.supplyEnough());
             buf.writeBoolean(def.roleAllowed());
             buf.writeVarInt(def.allowedRoles().size());
             for (String role : def.allowedRoles()) {
@@ -110,7 +106,7 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
         List<QueueEntry> queue = new ArrayList<>(queueCount);
         for (int i = 0; i < queueCount; i++) {
             queue.add(new QueueEntry(buf.readUUID(), buf.readBoolean(), buf.readUtf(), buf.readUtf(),
-                    buf.readVarInt(), buf.readVarInt()));
+                    buf.readVarInt()));
         }
 
         int defCount = buf.readVarInt();
@@ -123,8 +119,6 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
             String category = buf.readUtf();
             int assemblyTime = buf.readInt();
             boolean affordable = buf.readBoolean();
-            int supplyCost = buf.readVarInt();
-            boolean supplyEnough = buf.readBoolean();
             boolean roleAllowed = buf.readBoolean();
             int roleCount = buf.readVarInt();
             List<String> allowedRoles = new ArrayList<>(roleCount);
@@ -142,7 +136,7 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
                 cost.add(new CostView(buf.readUtf(), buf.readVarInt(), buf.readBoolean()));
             }
             defs.add(new DefEntry(id, displayName, entityType, icon, category, assemblyTime,
-                    List.copyOf(cost), affordable, supplyCost, supplyEnough,
+                    List.copyOf(cost), affordable,
                     roleAllowed, List.copyOf(allowedRoles),
                     rankAllowed, requiredRankName, pendingCount, pendingSeconds,
                     previewNbt == null ? new CompoundTag() : previewNbt));

@@ -18,7 +18,6 @@ public final class MissileDefinition {
     String translationKey = "";
     String trajectory = "cruise";
     boolean enabled = true;
-    int supplyCost = 25;
     int cooldownSeconds = 600;
     int flightSeconds = 10;
     int spawnDistance = 128;
@@ -39,7 +38,7 @@ public final class MissileDefinition {
 
     public static MissileDefinition create(
             String id, String displayName, Trajectory trajectory,
-            int supplyCost, int cooldownSeconds, int flightSeconds,
+            int cooldownSeconds, int flightSeconds,
             int spawnDistance, int cruiseHeight, int terminalDiveDistance, int ballisticApex,
             float damage, float radius, float hitPoints, float shotDownPower, boolean destroyBlocks) {
         MissileDefinition definition = new MissileDefinition();
@@ -47,7 +46,6 @@ public final class MissileDefinition {
         definition.displayName = displayName;
         definition.translationKey = "missile.pjmbasemod." + id;
         definition.trajectory = trajectory.name().toLowerCase(Locale.ROOT);
-        definition.supplyCost = supplyCost;
         definition.cooldownSeconds = cooldownSeconds;
         definition.flightSeconds = flightSeconds;
         definition.spawnDistance = spawnDistance;
@@ -71,7 +69,6 @@ public final class MissileDefinition {
         translationKey = translationKey.trim();
         trajectory = trajectory == null ? "cruise" : trajectory.trim().toLowerCase(Locale.ROOT);
         if (!trajectory.equals("cruise") && !trajectory.equals("ballistic")) trajectory = "cruise";
-        supplyCost = clamp(supplyCost, 0, 1_000_000);
         cooldownSeconds = clamp(cooldownSeconds, 0, 86_400);
         flightSeconds = clamp(flightSeconds, 2, 120);
         // Дальний спавн допустим: сущность сама держит runtime-ticket и подгружает чанки по пути.
@@ -116,7 +113,6 @@ public final class MissileDefinition {
     public String translationKey() { return translationKey; }
     public Trajectory trajectoryType() { return trajectory.equals("ballistic") ? Trajectory.BALLISTIC : Trajectory.CRUISE; }
     public boolean enabled() { return enabled; }
-    public int supplyCost() { return supplyCost; }
     public int cooldownSeconds() { return cooldownSeconds; }
     public int flightSeconds() { return flightSeconds; }
     public int spawnDistance() { return spawnDistance; }

@@ -16,6 +16,13 @@
   игроков и от взрывов** (взрывы — если включён `blockExplosions`). Столкновения, лава и
   падение действуют как обычно. Команда техники не проверяется: у `VehicleEntity` её нет,
   а враг в чужой зоне и так гибнет по отсчёту.
+- **Развёртывание и метательная взрывчатка внутри зоны запрещены всем**, включая
+  владельцев: миномёт, дрон, рой-дроны, мины (C4, Claymore, TM-62, PTKM-1R, BLU-43,
+  Lunge Mine, EDD), гранаты и дымы. Зона делает защитников и технику неуязвимыми,
+  поэтому без этого запрета из-под щита безнаказанно обстреливают всю карту.
+  Список — `baseZone.blockedItems`; контейнер техники SBW в него намеренно не входит
+  (гаражи стоят на базе). Проверяются обе позиции — игрока и целевого блока, иначе
+  запрет обходится постановкой через границу зоны. Исключение — OP и creative/spectator.
 - **Враги** (любая другая команда, включая игроков без команды) при входе видят
   титр «⚠ ЧУЖАЯ БАЗА» + подзаголовок с отсчётом. Отсчёт по умолчанию 5 секунд.
 - Отсчёт **сбрасывается при выходе** из зоны; повторный вход — с начала.
@@ -69,6 +76,10 @@
   гранат WarBornExplosives любому игроку внутри зоны базы (защита от закидывания
   взрывчаткой). Ловится по тегу `IS_EXPLOSION`, SBW-типам `vehicle_explosion`/`mine`
   и любому урону от сущностей мода `warbornexplosives` (осколки/граната).
+- `blockedItems` (список, дефолт — развёртывание SBW, мины, гранаты + весь
+  `warbornexplosives`) — что нельзя применять внутри зоны. Запись — либо id предмета
+  (`superbwarfare:mortar_deployer`), либо один namespace (`warbornexplosives`), тогда
+  блокируется весь мод. Пустой список отключает запрет.
 
 ## Реализация
 
@@ -78,7 +89,9 @@
   (`PjmServerEvents.onPlayerTick`): титры, отсчёт, смерть. Состояние отсчёта —
   рантайм-`Map`, не персистится. Неуязвимость защитников от урона игроков
   (`shouldCancelPlayerDamage`) и отмена урона от взрывов (`shouldCancelExplosion`) —
-  в `LivingIncomingDamageEvent` (`PjmServerEvents.onIncomingDamage`).
+  в `LivingIncomingDamageEvent` (`PjmServerEvents.onIncomingDamage`). Запрет применения
+  предметов (`shouldCancelUse`) — в `PlayerInteractEvent.RightClickItem`/`RightClickBlock`
+  рядом с `EquipmentLockService.shouldCancelUse`.
 - `mixin/SbwVehicleImmunityMixin` — иммунитет техники: HEAD `VehicleEntity.hurt`
   (`BaseZoneManager.shouldCancelVehicleDamage`). Именно HEAD, а не
   `EntityInvulnerabilityCheckEvent`: SBW списывает здоровье в `onHurt` до `super.hurt`.

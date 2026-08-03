@@ -32,10 +32,6 @@ public final class RankDefinition {
     private String accentColor;
     /** Символ bitmap-шрифта для иконки ранга в чате. Пусто → берётся из {@link #DEFAULT_CHAT_GLYPHS} по id. */
     private String chatGlyph;
-    /** Потолок личной квоты склада для ранга. {@code null} (не задано) или {@code -1} → безлимит. */
-    private Integer warehouseBudgetMax;
-    /** Регенерация квоты, очков/час. {@code null} (не задано) → равна потолку {@link #warehouseBudgetMax}. */
-    private Integer warehouseBudgetRegenPerHour;
     /** Полная шкала выносливости для ранга. {@code null} → берётся {@code stamina.max} из конфига. */
     private Double staminaMax;
     /** Восстановление выносливости, ед./сек. {@code null} → {@code stamina.regenPerSecond} из конфига. */
@@ -87,21 +83,6 @@ public final class RankDefinition {
         return DEFAULT_CHAT_GLYPHS.getOrDefault(id(), "");
     }
 
-    /** Потолок личной квоты склада. {@code null}/{@code -1} → безлимит (см. {@code WarehouseBudgetLimits}). */
-    @Nullable
-    public Integer warehouseBudgetMax() { return warehouseBudgetMax; }
-
-    /** Регенерация квоты, очков/час. {@code null} → равна потолку. */
-    @Nullable
-    public Integer warehouseBudgetRegenPerHour() { return warehouseBudgetRegenPerHour; }
-
-    /** Флюент-сеттер квоты склада (для дефолтного конфига рангов). */
-    public RankDefinition budget(@Nullable Integer max, @Nullable Integer regenPerHour) {
-        this.warehouseBudgetMax = max;
-        this.warehouseBudgetRegenPerHour = regenPerHour;
-        return this;
-    }
-
     /** Полная шкала выносливости ранга. {@code null} → значение из конфига. */
     @Nullable
     public Double staminaMax() { return staminaMax; }
@@ -125,13 +106,6 @@ public final class RankDefinition {
         minXp = Math.max(0, minXp);
         if (icon == null || icon.isBlank()) icon = "textures/rangs/" + id + ".png";
         if (accentColor == null || accentColor.isBlank()) accentColor = "#d8b15f";
-        // Квота: отрицательный потолок нормализуем к -1 (безлимит); зажимаем в допустимый диапазон.
-        if (warehouseBudgetMax != null) {
-            warehouseBudgetMax = warehouseBudgetMax < 0 ? -1 : Math.min(warehouseBudgetMax, 1_000_000);
-        }
-        if (warehouseBudgetRegenPerHour != null) {
-            warehouseBudgetRegenPerHour = Math.max(0, Math.min(warehouseBudgetRegenPerHour, 1_000_000));
-        }
         // Выносливость: не задано → дефолт из конфига; заданное зажимаем в разумный диапазон.
         if (staminaMax != null) {
             staminaMax = Math.min(Math.max(staminaMax, 1.0), 10_000.0);

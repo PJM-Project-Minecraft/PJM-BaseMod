@@ -58,7 +58,6 @@ public final class WelcomeGuideScreen extends PjmBaseScreen {
             new Section("H",   "gui.pjmbasemod.welcome.role.title",     "gui.pjmbasemod.welcome.role.desc"),
             new Section("XP",  "gui.pjmbasemod.welcome.rank.title",     "gui.pjmbasemod.welcome.rank.desc"),
             new Section("ПКМ", "gui.pjmbasemod.welcome.garage.title",   "gui.pjmbasemod.welcome.garage.desc"),
-            new Section("$",   "gui.pjmbasemod.welcome.warehouse.title","gui.pjmbasemod.welcome.warehouse.desc"),
             new Section("CAP", "gui.pjmbasemod.welcome.capture.title",  "gui.pjmbasemod.welcome.capture.desc"),
             new Section("!",   "gui.pjmbasemod.welcome.base.title",     "gui.pjmbasemod.welcome.base.desc"),
             new Section("Y/Z", "gui.pjmbasemod.welcome.comms.title",    "gui.pjmbasemod.welcome.comms.desc"),

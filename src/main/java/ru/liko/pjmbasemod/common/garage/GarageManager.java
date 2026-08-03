@@ -32,10 +32,6 @@ import ru.liko.pjmbasemod.common.network.packet.StoreOptionsPacket;
 import net.minecraft.server.MinecraftServer;
 import ru.liko.pjmbasemod.common.rank.RankService;
 import ru.liko.pjmbasemod.common.role.RoleService;
-import ru.liko.pjmbasemod.common.tutorial.TutorialManager;
-import ru.liko.pjmbasemod.common.tutorial.TutorialStep;
-import ru.liko.pjmbasemod.common.warehouse.WarehousePoolCategory;
-import ru.liko.pjmbasemod.common.warehouse.WarehouseSavedData;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -549,10 +545,6 @@ public final class GarageManager {
             }
         }
 
-        if (!chargeSupplyCost(player, def)) {
-            resync(player);
-            return;
-        }
         consumeCost(player, def);
 
         // assemblyTime > 0 — техника уходит в очередь сборки и попадёт в гараж по таймеру.
@@ -577,29 +569,6 @@ public final class GarageManager {
     /** Тип гаража, открытого игроком (наземный по умолчанию). */
     private static GarageType openTypeOf(ServerPlayer player) {
         return OPEN_TYPE.getOrDefault(player.getUUID(), GarageType.GROUND);
-    }
-
-    /** Списывает {@code supplyCost} со склада фракции. false — не вышло, отказ уже отправлен. OP не платит. */
-    private static boolean chargeSupplyCost(ServerPlayer player, VehicleDefinition def) {
-        int cost = def.supplyCost();
-        if (cost <= 0 || GaragePermissions.can(player, GaragePermissions.ADMIN)) return true;
-        WarehouseSavedData stock = WarehouseSavedData.get(player.server);
-        String warehouseId = warehouseForTeam(Teams.resolvePlayerTeamId(player));
-        if (warehouseId.isBlank() || !stock.exists(warehouseId)) {
-            player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.no_warehouse"));
-            return false;
-        }
-        if (!stock.trySpend(warehouseId, WarehousePoolCategory.SUPPLY, cost)) {
-            player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.no_supply", cost));
-            return false;
-        }
-        return true;
-    }
-
-    /** Склад фракции — та же привязка, что у пассивного дохода точек и ракетных ударов. */
-    private static String warehouseForTeam(@Nullable String teamId) {
-        if (teamId == null) return "";
-        return Config.getCapturePointWarehouseByTeam().getOrDefault(teamId.toLowerCase(Locale.ROOT), "");
     }
 
     /** Незавершённые сборки этого типа гаража в текущем гараже игрока. Ремонты не считаются. */
@@ -700,54 +669,6 @@ public final class GarageManager {
                         Component.translatable("gui.pjmbasemod.garage.assembly_done", def.displayName()));
             }
         }
-    }
-
-    /** Кнопка «починить сейчас»: завершает ремонт мгновенно за очки SUPPLY склада фракции. */
-    public static void handleInstantRepair(ServerPlayer player, UUID entryId) {
-        // Ремонт за очки — производственное действие, право то же, что у сборки.
-        if (!GaragePermissions.can(player, GaragePermissions.CRAFT)) {
-            player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.no_permission_craft"));
-            return;
-        }
-        if (garageActionDenied(player)) return;
-        int costFull = Config.getGarageRepairInstantCostFull();
-        if (costFull <= 0) return;
-        String key = garageKey(player);
-        GarageSavedData data = GarageSavedData.get(player.server);
-        GarageSavedData.PendingCraft target = null;
-        for (GarageSavedData.PendingCraft craft : data.pendingOf(key)) {
-            if (craft.isRepair() && craft.id().equals(entryId)) {
-                target = craft;
-                break;
-            }
-        }
-        if (target == null) {
-            resync(player);
-            return;
-        }
-        if (!GaragePermissions.can(player, GaragePermissions.ADMIN)) {
-            int cost = instantRepairCost(player.server, target);
-            WarehouseSavedData stock = WarehouseSavedData.get(player.server);
-            String warehouseId = warehouseForTeam(Teams.resolvePlayerTeamId(player));
-            if (warehouseId.isBlank() || !stock.exists(warehouseId)
-                    || !stock.trySpend(warehouseId, WarehousePoolCategory.SUPPLY, cost)) {
-                player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.no_supply", cost));
-                return;
-            }
-        }
-        data.removePending(key, target.id());
-        data.add(key, StoredVehicle.create(target.defId(), target.storedName(), target.repairNbt().copy()));
-        notifyGarageAudience(player.server, key, target.requester(),
-                Component.translatable("gui.pjmbasemod.garage.repair_done", target.storedName()));
-    }
-
-    /** Стоимость мгновенного ремонта: пропорциональна оставшемуся времени, минимум 1 очко. */
-    private static int instantRepairCost(MinecraftServer server, GarageSavedData.PendingCraft repair) {
-        int costFull = Config.getGarageRepairInstantCostFull();
-        int fullSeconds = Math.max(1, Config.getGarageRepairSecondsPerFullHealth());
-        long remaining = Math.max(0L, repair.finishTick() - server.overworld().getGameTime());
-        double ratio = Math.min(1.0, remaining / (fullSeconds * 20.0));
-        return Math.max(1, (int) Math.ceil(costFull * ratio));
     }
 
     /** Человекочитаемая длительность: "1ч 5м", "5м 30с", "45с". */
@@ -882,7 +803,7 @@ public final class GarageManager {
             return;
         }
 
-        // Проверка лимита флота: до списания техники со склада, чтобы при отказе не снимать экземпляр
+        // Проверка лимита флота: до списания экземпляра из гаража, чтобы при отказе его не терять
         GarageType fleetType = vehicleGarageType(def, typeId);
         if (!ru.liko.pjmbasemod.common.fleet.VehicleFleetManager.canSpawn(player, fleetType, typeId)) {
             resync(player);
@@ -920,7 +841,6 @@ public final class GarageManager {
                         + " @ " + spawn.getX() + "," + spawn.getY() + "," + spawn.getZ());
         playGarageSound(level, entity.position(), SoundEvents.PISTON_EXTEND, 0.9F, 0.85F);
         playGarageSound(level, entity.position(), SoundEvents.DISPENSER_LAUNCH, 0.65F, 0.75F);
-        TutorialManager.complete(player, TutorialStep.GARAGE);
         resync(player);
     }
 
@@ -1208,13 +1128,6 @@ public final class GarageManager {
         List<GarageSavedData.PendingCraft> pending = GarageSavedData.get(player.server).pendingOf(garageKey(player));
         long now = player.server.overworld().getGameTime();
 
-        // Очки SUPPLY склада фракции для supplyCost; -1 — склад не привязан/не существует.
-        int supplyAvailable = -1;
-        String warehouseId = warehouseForTeam(Teams.resolvePlayerTeamId(player));
-        WarehouseSavedData stock = WarehouseSavedData.get(player.server);
-        if (!warehouseId.isBlank() && stock.exists(warehouseId)) {
-            supplyAvailable = stock.getPoints(warehouseId, WarehousePoolCategory.SUPPLY);
-        }
         boolean admin = GaragePermissions.can(player, GaragePermissions.ADMIN);
 
         List<GarageSnapshot.DefEntry> defs = new ArrayList<>();
@@ -1231,8 +1144,6 @@ public final class GarageManager {
                 if (!enough) affordable = false;
                 costViews.add(new GarageSnapshot.CostView(cost.item(), cost.count(), enough));
             }
-            boolean supplyEnough = admin || def.supplyCost() <= 0 || supplyAvailable >= def.supplyCost();
-            if (!supplyEnough) affordable = false;
             String iconItem = def.iconStack().getItem().builtInRegistryHolder().key().location().toString();
             boolean roleAllowed = RoleService.hasAllowedRole(player, def.allowedRoles());
             boolean rankAllowed = RankService.meetsMinRank(player, def.minRank());
@@ -1249,7 +1160,6 @@ public final class GarageManager {
                     : (int) Math.max(0L, (earliestFinish - now + 19L) / 20L);
             defs.add(new GarageSnapshot.DefEntry(def.id(), def.displayName(), def.entityTypeString(), iconItem,
                     def.category(), def.assemblyTime(), List.copyOf(costViews), affordable,
-                    def.supplyCost(), supplyEnough,
                     roleAllowed, def.allowedRoles(), rankAllowed, requiredRankName,
                     pendingCount, pendingSeconds,
                     def.extraNbt() == null ? new CompoundTag() : def.extraNbt().copy()));
@@ -1266,10 +1176,8 @@ public final class GarageManager {
                 name = craftDef == null ? craft.defId() : craftDef.displayName();
             }
             int remainingSeconds = (int) Math.max(0L, (craft.finishTick() - now + 19L) / 20L);
-            int instantCost = craft.isRepair() && Config.getGarageRepairInstantCostFull() > 0
-                    ? instantRepairCost(player.server, craft) : 0;
             queue.add(new GarageSnapshot.QueueEntry(craft.id(), craft.isRepair(), name,
-                    requesterName(player.server, craft.requester()), remainingSeconds, instantCost));
+                    requesterName(player.server, craft.requester()), remainingSeconds));
         }
 
         Session session = SESSIONS.get(player.getUUID());
@@ -1690,7 +1598,7 @@ public final class GarageManager {
         };
     }
 
-    /** OP не платит ни очками склада, ни предметами — иначе выходило «бесплатно по очкам, но за железо». */
+    /** OP не платит предметами. */
     private static boolean canAfford(ServerPlayer player, VehicleDefinition def) {
         if (GaragePermissions.can(player, GaragePermissions.ADMIN)) return true;
         Inventory inv = player.getInventory();

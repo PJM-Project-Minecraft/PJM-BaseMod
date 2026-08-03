@@ -18,16 +18,14 @@ import ru.liko.pjmbasemod.client.missile.ClientMissileState;
 import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.mapmarker.ClientMapMarkerState;
+import ru.liko.pjmbasemod.client.maptrack.ClientMapTrackState;
 import ru.liko.pjmbasemod.client.radiospawn.ClientRadioCarrierState;
-import ru.liko.pjmbasemod.client.tutorial.ClientQuartermasterState;
-import ru.liko.pjmbasemod.client.tutorial.ClientTutorialState;
-import ru.liko.pjmbasemod.common.tutorial.TutorialStep;
 import ru.liko.pjmbasemod.client.worldmap.MapSettings;
 import ru.liko.pjmbasemod.client.worldmap.gui.MapRenderer;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneView;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
 import ru.liko.pjmbasemod.common.network.packet.MapMarkerSyncPacket;
-import ru.liko.pjmbasemod.common.network.packet.QuartermasterSyncPacket;
+import ru.liko.pjmbasemod.common.network.packet.MapTrackSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.RadioSpawnListPacket;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
@@ -208,50 +206,75 @@ public final class MapOverlays {
         }
     }
 
-    private static final int QUARTERMASTER_RGB = 0xE0A030;
-    private static final int TUTORIAL_RGB = PjmGuiUtils.ACCENT & 0xFFFFFF;
+    // ── тактические метки команды (иконки NATO-стиля, видны только своей команде) ──
 
-    /** Кладовщики фракции: постоянный слой карты, к обучению не привязан. */
-    public static void drawQuartermasters(GuiGraphics gg, Font font, double camX, double camZ,
-                                          double scale, int width, int height, String dim) {
-        for (QuartermasterSyncPacket.Entry e : ClientQuartermasterState.entries()) {
-            if (!e.dim().equals(dim)) continue;
-            int sx = (int) MapRenderer.worldToScreenX(e.x() + 0.5, camX, scale, width);
-            int sy = (int) MapRenderer.worldToScreenY(e.z() + 0.5, camZ, scale, height);
-            if (sx < -24 || sx > width + 24 || sy < -32 || sy > height + 24) continue;
-            drawDisc(gg, sx, sy, 5.5, 0xD00A0A12);
-            drawDisc(gg, sx, sy, 4.0, 0xFF000000 | QUARTERMASTER_RGB);
-            String label = e.label().isBlank()
-                    ? Component.translatable("gui.pjmbasemod.map.quartermaster").getString()
-                    : e.label();
-            drawLabelPill(gg, font, sx, sy + 8, label, QUARTERMASTER_RGB);
+    private static final ResourceLocation MATE_ICON =
+            ResourceLocation.fromNamespaceAndPath("pjmbasemod", "textures/gui/map/player.png");
+    private static final int MATE_TW = 196, MATE_TH = 301;
+    private static final int SQUAD_RGB = PjmGuiUtils.ACCENT & 0xFFFFFF;
+    private static final int MATE_FALLBACK_RGB = 0x7FB2FF;
+
+    /**
+     * Живые тиммейты: иконка игрока, повёрнутая по взгляду. Свой отряд — акцентным цветом и
+     * с ником, остальная фракция — цветом команды и без ника (иначе на 40 игроках карта
+     * превращается в кашу; ник остальных проявляется на зуме).
+     */
+    public static void drawTeammates(GuiGraphics gg, Font font, double camX, double camZ,
+                                     double scale, int width, int height, String dim) {
+        Minecraft mc = Minecraft.getInstance();
+        String self = mc.player == null ? "" : mc.player.getGameProfile().getName();
+        int mySquad = ru.liko.pjmbasemod.client.squad.ClientSquadState.mySquadId();
+        int teamRgb = ownTeamRgb();
+        for (MapTrackSyncPacket.Mate m : ClientMapTrackState.mates()) {
+            if (!m.dimension().equals(dim) || m.name().equals(self)) continue;
+            double[] pos = ClientMapTrackState.matePos(m);
+            float sx = (float) MapRenderer.worldToScreenX(pos[0], camX, scale, width);
+            float sy = (float) MapRenderer.worldToScreenY(pos[1], camZ, scale, height);
+            if (sx < -20 || sx > width + 20 || sy < -24 || sy > height + 24) continue;
+
+            boolean sameSquad = mySquad >= 0 && m.squadId() == mySquad;
+            int rgb = sameSquad ? SQUAD_RGB : teamRgb;
+            int iw = 9, ih = 14;
+            gg.pose().pushPose();
+            gg.pose().translate(sx, sy, 0);
+            gg.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(m.yaw()));
+            gg.setColor(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1f);
+            gg.blit(MATE_ICON, -iw / 2, -ih / 2, iw, ih, 0f, 0f, MATE_TW, MATE_TH, MATE_TW, MATE_TH);
+            gg.setColor(1f, 1f, 1f, 1f);
+            gg.pose().popPose();
+
+            if (sameSquad || scale >= 2.0) {
+                drawLabelPill(gg, font, (int) sx, (int) sy + 9, m.name(), rgb);
+            }
         }
     }
 
-    /**
-     * Цель текущего шага обучения: пульсирующий пинг с подписью. Ровно один маркер и только
-     * у того, кто обучение проходит.
-     */
-    public static void drawTutorialTarget(GuiGraphics gg, Font font, double camX, double camZ,
-                                          double scale, int width, int height, String dim) {
-        if (!ClientTutorialState.active() || !ClientTutorialState.hasTarget()) return;
-        if (!ClientTutorialState.targetDim().equals(dim)) return;
-        TutorialStep step = ClientTutorialState.step();
-        if (step == null) return;
-
-        int sx = (int) MapRenderer.worldToScreenX(ClientTutorialState.targetX() + 0.5, camX, scale, width);
-        int sy = (int) MapRenderer.worldToScreenY(ClientTutorialState.targetZ() + 0.5, camZ, scale, height);
-        if (sx < -24 || sx > width + 24 || sy < -32 || sy > height + 24) return;
-
-        float t = (Util.getMillis() % 1600L) / 1600f;
-        blitSprite(gg, PING, sx, sy, 14 + t * 22, PING_TW, PING_TH, TUTORIAL_RGB, (1f - t) * 0.8f);
-        drawDisc(gg, sx, sy, 6.0, 0xD00A0A12);
-        drawDisc(gg, sx, sy, 4.5, 0xFF000000 | TUTORIAL_RGB);
-        drawLabelPill(gg, font, sx, sy + 9,
-                Component.translatable(step.titleKey()).getString(), TUTORIAL_RGB);
+    /** Техника своей фракции: иконка тактической метки «техника», подпись — на зуме. */
+    public static void drawVehicles(GuiGraphics gg, Font font, double camX, double camZ,
+                                    double scale, int width, int height, String dim) {
+        int rgb = ownTeamRgb();
+        int size = 14, half = size / 2;
+        for (MapTrackSyncPacket.Vehicle v : ClientMapTrackState.vehicles()) {
+            if (!v.dimension().equals(dim)) continue;
+            double[] pos = ClientMapTrackState.vehiclePos(v);
+            int sx = (int) MapRenderer.worldToScreenX(pos[0], camX, scale, width);
+            int sy = (int) MapRenderer.worldToScreenY(pos[1], camZ, scale, height);
+            if (sx < -size || sx > width + size || sy < -size || sy > height + size) continue;
+            blitSprite(gg, MARKER_ICONS.get("vehicle"), sx, sy, size, MARKER_TEX, MARKER_TEX, rgb, 1f);
+            if (scale >= 2.0) {
+                drawLabelPill(gg, font, sx, sy + half + 2, v.name(), rgb);
+            }
+        }
     }
 
-    // ── тактические метки команды (иконки NATO-стиля, видны только своей команде) ──
+    /** Цвет своей scoreboard-команды у локального игрока ({@link #MATE_FALLBACK_RGB} — вне команды). */
+    private static int ownTeamRgb() {
+        var player = Minecraft.getInstance().player;
+        var team = player == null ? null : player.getTeam();
+        Integer color = team instanceof net.minecraft.world.scores.PlayerTeam pt
+                ? pt.getColor().getColor() : null;
+        return color == null ? MATE_FALLBACK_RGB : color & 0xFFFFFF;
+    }
 
     private static final int MARKER_SIZE = 18, MARKER_TEX = 64;
     private static final Map<String, ResourceLocation> MARKER_ICONS = Map.of(

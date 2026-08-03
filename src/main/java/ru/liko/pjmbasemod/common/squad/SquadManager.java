@@ -12,8 +12,6 @@ import ru.liko.pjmbasemod.common.faction.FactionDeputySavedData;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.SquadSyncPacket;
 import ru.liko.pjmbasemod.common.teams.Teams;
-import ru.liko.pjmbasemod.common.tutorial.TutorialManager;
-import ru.liko.pjmbasemod.common.tutorial.TutorialStep;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -110,7 +108,6 @@ public final class SquadManager {
         Squad squad = data.create(team, callsign, player.getUUID(), true);
         info(player, "created", squad.displayName());
         syncTeam(player.getServer(), team);
-        TutorialManager.complete(player, TutorialStep.SQUAD);
     }
 
     public static void join(ServerPlayer player, int squadId) {
@@ -143,7 +140,6 @@ public final class SquadManager {
         data.setDirty();
         announce(player.getServer(), squad, "joined", player.getName().getString());
         syncTeam(player.getServer(), team);
-        TutorialManager.complete(player, TutorialStep.SQUAD);
     }
 
     public static void leave(ServerPlayer player) {

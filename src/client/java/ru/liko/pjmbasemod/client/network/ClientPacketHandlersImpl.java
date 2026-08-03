@@ -18,7 +18,6 @@ import ru.liko.pjmbasemod.common.network.packet.OpenReportsPacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenWelcomeGuidePacket;
 import ru.liko.pjmbasemod.common.network.packet.PlayerReportThreadPacket;
 import ru.liko.pjmbasemod.common.network.packet.ReportSyncPacket;
-import ru.liko.pjmbasemod.client.gui.screen.WarehouseScreen;
 import ru.liko.pjmbasemod.client.gui.screen.WelcomeGuideScreen;
 import ru.liko.pjmbasemod.client.config.ClientHudConfig;
 import ru.liko.pjmbasemod.client.customization.ClientSkinState;
@@ -36,9 +35,7 @@ import ru.liko.pjmbasemod.common.network.packet.OpenFactionManagementPacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenFactionInvitePacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenFactionSelectionPacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenGaragePacket;
-import ru.liko.pjmbasemod.common.network.packet.OpenWarehousePacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenModerationPacket;
-import ru.liko.pjmbasemod.common.network.packet.WarehouseSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.ModerationSyncPacket;
 import ru.liko.pjmbasemod.client.gui.overlay.NotificationOverlay;
 import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
@@ -113,18 +110,6 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     public void openSpawnPointOptions(ru.liko.pjmbasemod.common.network.packet.SpawnPointOptionsPacket payload) {
         if (Minecraft.getInstance().screen instanceof GarageScreen screen) {
             screen.showSpawnOptions(payload.instanceId(), payload.points());
-        }
-    }
-
-    @Override
-    public void openWarehouse(OpenWarehousePacket payload) {
-        WarehouseScreen.open(payload.snapshot());
-    }
-
-    @Override
-    public void warehouseSync(WarehouseSyncPacket payload) {
-        if (Minecraft.getInstance().screen instanceof WarehouseScreen screen) {
-            screen.updateSnapshot(payload.snapshot());
         }
     }
 
@@ -263,6 +248,11 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     }
 
     @Override
+    public void mapTrackSync(ru.liko.pjmbasemod.common.network.packet.MapTrackSyncPacket payload) {
+        ru.liko.pjmbasemod.client.maptrack.ClientMapTrackState.update(payload);
+    }
+
+    @Override
     public void mapMarkerSync(ru.liko.pjmbasemod.common.network.packet.MapMarkerSyncPacket payload) {
         ru.liko.pjmbasemod.client.mapmarker.ClientMapMarkerState.update(payload);
     }
@@ -296,16 +286,6 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     @Override
     public void staminaSync(ru.liko.pjmbasemod.common.network.packet.StaminaSyncPacket payload) {
         ru.liko.pjmbasemod.client.stamina.ClientStaminaState.update(payload);
-    }
-
-    @Override
-    public void tutorialSync(ru.liko.pjmbasemod.common.network.packet.TutorialSyncPacket payload) {
-        ru.liko.pjmbasemod.client.tutorial.ClientTutorialState.update(payload);
-    }
-
-    @Override
-    public void quartermasterSync(ru.liko.pjmbasemod.common.network.packet.QuartermasterSyncPacket payload) {
-        ru.liko.pjmbasemod.client.tutorial.ClientQuartermasterState.update(payload);
     }
 
     @Override

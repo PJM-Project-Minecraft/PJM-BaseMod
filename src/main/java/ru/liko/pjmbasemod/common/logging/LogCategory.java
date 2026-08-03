@@ -10,7 +10,6 @@ public enum LogCategory {
     VEHICLE("VEHICLE"),
     JOIN("JOIN"),
     LEFT("LEFT"),
-    WAREHOUSE("WAREHOUSE"),
     GARAGE("GARAGE"),
     FRONTLINE("FRONTLINE"),
     BASEZONE("BASEZONE"),

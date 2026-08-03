@@ -20,8 +20,6 @@ import ru.liko.pjmbasemod.common.role.RoleLimitRegistry;
 import ru.liko.pjmbasemod.common.role.RolePermissions;
 import ru.liko.pjmbasemod.common.role.RoleSavedData;
 import ru.liko.pjmbasemod.common.role.RoleService;
-import ru.liko.pjmbasemod.common.tutorial.TutorialManager;
-import ru.liko.pjmbasemod.common.tutorial.TutorialStep;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -177,7 +175,6 @@ public final class FactionMenuService {
                 Teams.displayName(server, team), Component.translatable(role.translationKey())), true);
         LobbyService.returnToOverworld(player);
         FactionJoinActions.run(player, team);
-        TutorialManager.complete(player, TutorialStep.FACTION);
     }
 
     public static boolean openManagement(ServerPlayer actor) {

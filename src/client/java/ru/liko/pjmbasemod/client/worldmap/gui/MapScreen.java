@@ -201,9 +201,9 @@ public final class MapScreen extends Screen {
             String skip = editorOn() ? CapturePointEditor.get().selectedId() : null;
             MapOverlays.render(gg, font, cameraX, cameraZ, scale, width, height, dimStr(), skip);
             MapOverlays.drawRadioCarriers(gg, font, cameraX, cameraZ, scale, width, height);
-            MapOverlays.drawQuartermasters(gg, font, cameraX, cameraZ, scale, width, height, dimStr());
-            MapOverlays.drawTutorialTarget(gg, font, cameraX, cameraZ, scale, width, height, dimStr());
             MapOverlays.drawTacticalMarkers(gg, font, cameraX, cameraZ, scale, width, height, dimStr());
+            MapOverlays.drawVehicles(gg, font, cameraX, cameraZ, scale, width, height, dimStr());
+            MapOverlays.drawTeammates(gg, font, cameraX, cameraZ, scale, width, height, dimStr());
         }
         if (arrowStart != null) { // превью стрелки: от якоря к курсору
             double ax = MapRenderer.worldToScreenX(arrowStart.getX() + 0.5, cameraX, scale, width);
@@ -524,7 +524,7 @@ public final class MapScreen extends Screen {
                 continue;
             }
             String label = Component.translatable("gui.pjmbasemod.missile.menu.entry",
-                    name, entry.supplyCost(), (int) entry.radius()).getString();
+                    name, (int) entry.radius()).getString();
             String confirm = Component.translatable("gui.pjmbasemod.missile.confirm",
                     target.getX(), target.getZ()).getString();
             missiles.add(MapContextMenu.Entry.sub(label, List.of(

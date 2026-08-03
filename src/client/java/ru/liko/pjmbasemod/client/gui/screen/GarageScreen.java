@@ -22,7 +22,6 @@ import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.common.garage.GarageSnapshot;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.CraftVehiclePacket;
-import ru.liko.pjmbasemod.common.network.packet.GarageInstantRepairPacket;
 import ru.liko.pjmbasemod.common.network.packet.RecycleVehiclePacket;
 import ru.liko.pjmbasemod.common.network.packet.SpawnVehiclePacket;
 import ru.liko.pjmbasemod.common.network.packet.StoreVehiclePacket;
@@ -245,12 +244,6 @@ public class GarageScreen extends PjmBaseScreen {
         return Math.max(1, (queueRect().h() - 14) / QUEUE_ENTRY_HEIGHT);
     }
 
-    /** Кнопка «починить за N оч.» на строке ремонта (entryY — верх записи). */
-    private Rect queueRepairButtonRect(int entryY) {
-        Rect q = queueRect();
-        return new Rect(q.x() + q.w() - 42, entryY + 13, 40, 11);
-    }
-
     private int rowActionY(int rowY) {
         return rowY + (ROW_HEIGHT - 4 - ROW_ACTION_HEIGHT) / 2;
     }
@@ -351,11 +344,6 @@ public class GarageScreen extends PjmBaseScreen {
         if (tabRect(1).contains(mouseX, mouseY)) {
             PjmUiSounds.playClick();
             switchTab(1);
-            return true;
-        }
-
-        // Кнопки мгновенного ремонта в плашке очереди
-        if (handleQueueClick(mouseX, mouseY)) {
             return true;
         }
 
@@ -537,18 +525,7 @@ public class GarageScreen extends PjmBaseScreen {
                     repair ? 0xFF6FD3D8 : PjmGuiUtils.TEXT_PRIMARY, false);
 
             String info = entry.requesterName() + " · " + formatSeconds(remainingSeconds(entry));
-            int infoWidth = repair && entry.instantCost() > 0 ? q.w() - 50 : q.w() - 8;
-            graphics.drawString(font, ellipsize(info, infoWidth), q.x() + 4, y + 13, PjmGuiUtils.TEXT_DIM, false);
-
-            if (repair && entry.instantCost() > 0 && snapshot.canCraft()) {
-                Rect btn = queueRepairButtonRect(y);
-                boolean hovered = btn.contains(mouseX, mouseY);
-                graphics.fill(btn.x(), btn.y(), btn.x() + btn.w(), btn.y() + btn.h(),
-                        hovered ? PjmGuiUtils.BTN_AMBER_HOVER : PjmGuiUtils.BTN_AMBER);
-                graphics.drawCenteredString(font, Component.translatable(
-                                "gui.pjmbasemod.garage.repair_now", entry.instantCost()).getString(),
-                        btn.x() + btn.w() / 2, btn.y() + 2, PjmGuiUtils.TEXT_PRIMARY);
-            }
+            graphics.drawString(font, ellipsize(info, q.w() - 8), q.x() + 4, y + 13, PjmGuiUtils.TEXT_DIM, false);
             y += QUEUE_ENTRY_HEIGHT;
         }
         if (queue.size() > visible) {
@@ -557,24 +534,6 @@ public class GarageScreen extends PjmBaseScreen {
         }
     }
 
-    /** Клик по кнопке мгновенного ремонта в плашке очереди. */
-    private boolean handleQueueClick(double mouseX, double mouseY) {
-        var queue = snapshot.queue();
-        if (queue.isEmpty() || !snapshot.canCraft()) return false;
-        int visible = queueVisibleEntries();
-        int y = queueRect().y() + 14;
-        for (int i = 0; i < queue.size() && i < visible; i++) {
-            GarageSnapshot.QueueEntry entry = queue.get(i);
-            if (entry.repair() && entry.instantCost() > 0
-                    && queueRepairButtonRect(y).contains(mouseX, mouseY)) {
-                PjmUiSounds.playClick();
-                PjmNetworking.sendToServer(new GarageInstantRepairPacket(entry.id()));
-                return true;
-            }
-            y += QUEUE_ENTRY_HEIGHT;
-        }
-        return false;
-    }
 
     // ----------------------------------------------------- меню выбора точки спавна
 
@@ -799,13 +758,6 @@ public class GarageScreen extends PjmBaseScreen {
                 int countColor = c.enough() ? PjmGuiUtils.TEXT_DIM : 0xFFFF5555;
                 graphics.drawString(font, countText, costX + 14, costY, countColor, true);
                 costX += 14 + font.width(countText) + 8;
-            }
-            // Цена в очках SUPPLY склада фракции.
-            if (def.supplyCost() > 0) {
-                String supplyText = Component.translatable("gui.pjmbasemod.garage.supply_cost",
-                        def.supplyCost()).getString();
-                graphics.drawString(font, supplyText, costX, costY,
-                        def.supplyEnough() ? PjmGuiUtils.TEXT_GOLD : 0xFFFF5555, true);
             }
         }
         

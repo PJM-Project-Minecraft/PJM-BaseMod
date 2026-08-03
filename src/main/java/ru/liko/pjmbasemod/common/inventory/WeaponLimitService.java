@@ -6,7 +6,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.common.compat.TaczWarehouseCompat;
-import ru.liko.pjmbasemod.common.tutorial.TutorialHints;
 
 import javax.annotation.Nullable;
 import java.util.EnumMap;
@@ -105,7 +104,6 @@ public final class WeaponLimitService {
 
         LAST_LIMIT_MESSAGE_TICK.put(player.getUUID(), gameTime);
         player.sendSystemMessage(limitMessage(type));
-        TutorialHints.show(player, TutorialHints.Hint.WEAPON_LIMIT);
     }
 
     /** Освобождает временное состояние при выходе игрока. */

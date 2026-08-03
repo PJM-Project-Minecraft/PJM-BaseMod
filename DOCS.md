@@ -2,7 +2,7 @@
 
 Этот документ — единая точка входа в документацию мода **WRB-BaseMod / PJM BaseMod** (`pjmbasemod`), NeoForge 1.21.1, Java 21. Военный тактический PvP в духе Squad / Arma Reforger / Battlefield.
 
-> Сопутствующие документы: [MOD_OVERVIEW.md](MOD_OVERVIEW.md) — карта систем, [CLASSES.md](CLASSES.md) — классы/пермишены, [COMMANDS.md](COMMANDS.md) — Brigadier-дерево команд, [MAP_SETUP.md](MAP_SETUP.md) — авторинг карт, [FACTION_COMMANDER.md](docs/FACTION_COMMANDER.md) — роль КМД фракции, [ROLES.md](docs/ROLES.md) — боевые роли склада и техники. UI и фронтенд — см. [frontend-export/](frontend-export/).
+> Сопутствующие документы: [MOD_OVERVIEW.md](MOD_OVERVIEW.md) — карта систем, [CLASSES.md](CLASSES.md) — классы/пермишены, [COMMANDS.md](COMMANDS.md) — Brigadier-дерево команд, [MAP_SETUP.md](MAP_SETUP.md) — авторинг карт, [FACTION_COMMANDER.md](docs/FACTION_COMMANDER.md) — роль КМД фракции, [ROLES.md](docs/ROLES.md) — боевые роли и техника. UI и фронтенд — см. [frontend-export/](frontend-export/).
 
 ---
 
@@ -84,12 +84,10 @@ Optional<PjmPlayerData> opt = PjmPlayerDataProvider.get(player);
 | `dimensions/<name>.json` | `DimensionConfig` | type (void/flat/normal), правила, PvP, мобы, граница |
 | `dynamic_dimensions.json` | `DynamicDimensionManager` | список измерений для preload |
 | `stats_api.json` | `PjmApiConfig` | url, apiKey, флаги, timeout |
-| `warehouse/items.json` | `WarehouseItemRegistry` | предметы, доступные у кладовщика склада |
 | `roles/limits.json` | `RoleLimitRegistry` | лимиты ролей по фракциям из `teams.definitions` |
 
 Основной NeoForge-конфиг лежит в `config/pjmbasemod-common.toml`. Остальные JSON-конфиги, если используются конкретной подсистемой, лежат рядом с runtime-конфигами сервера.
 
-Формат склада описан отдельно: [docs/WAREHOUSE_CONFIG.md](docs/WAREHOUSE_CONFIG.md).
 
 ---
 

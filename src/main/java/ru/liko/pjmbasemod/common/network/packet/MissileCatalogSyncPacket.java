@@ -14,14 +14,12 @@ public record MissileCatalogSyncPacket(
         boolean authorized,
         boolean sbwAvailable,
         boolean activeStrike,
-        String warehouseId,
-        int supplyPoints,
         List<Entry> entries
 ) implements CustomPacketPayload {
 
     /** {@code remainingCooldown} — остаток перезарядки ИМЕННО этой ракеты для команды игрока, сек. */
     public record Entry(String id, String displayName, String translationKey,
-                        int supplyCost, int cooldownSeconds, long remainingCooldown,
+                        int cooldownSeconds, long remainingCooldown,
                         int flightSeconds, float radius, boolean ballistic) {}
 
     public static final Type<MissileCatalogSyncPacket> TYPE = new Type<>(
@@ -34,14 +32,11 @@ public record MissileCatalogSyncPacket(
         buf.writeBoolean(packet.authorized);
         buf.writeBoolean(packet.sbwAvailable);
         buf.writeBoolean(packet.activeStrike);
-        buf.writeUtf(packet.warehouseId, 128);
-        buf.writeVarInt(Math.max(0, packet.supplyPoints));
         buf.writeVarInt(packet.entries.size());
         for (Entry entry : packet.entries) {
             buf.writeUtf(entry.id, 64);
             buf.writeUtf(entry.displayName, 128);
             buf.writeUtf(entry.translationKey, 160);
-            buf.writeVarInt(entry.supplyCost);
             buf.writeVarInt(entry.cooldownSeconds);
             buf.writeVarLong(entry.remainingCooldown);
             buf.writeVarInt(entry.flightSeconds);
@@ -54,18 +49,15 @@ public record MissileCatalogSyncPacket(
         boolean authorized = buf.readBoolean();
         boolean sbw = buf.readBoolean();
         boolean active = buf.readBoolean();
-        String warehouse = buf.readUtf(128);
-        int supply = buf.readVarInt();
         int count = buf.readVarInt();
         if (count < 0 || count > 256) throw new IllegalArgumentException("Invalid missile catalog size: " + count);
         List<Entry> entries = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             entries.add(new Entry(buf.readUtf(64), buf.readUtf(128), buf.readUtf(160),
-                    buf.readVarInt(), buf.readVarInt(), buf.readVarLong(),
+                    buf.readVarInt(), buf.readVarLong(),
                     buf.readVarInt(), buf.readFloat(), buf.readBoolean()));
         }
-        return new MissileCatalogSyncPacket(authorized, sbw, active,
-                warehouse, supply, List.copyOf(entries));
+        return new MissileCatalogSyncPacket(authorized, sbw, active, List.copyOf(entries));
     }
 
     @Override

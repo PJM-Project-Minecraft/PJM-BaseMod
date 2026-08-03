@@ -20,7 +20,7 @@ import java.util.Map;
 
 /**
  * Экран выбора фракции и боевой роли при первом заходе. Дизайн выдержан в едином стиле с остальными
- * меню мода (Warehouse / TacticalMainMenu): ванильный блюр-фон, карточки с hover-анимацией и левой
+ * меню мода (Garage / TacticalMainMenu): ванильный блюр-фон, карточки с hover-анимацией и левой
  * акцент-линией, сглаженные иконки, оверлей-замок для недоступных ролей.
  */
 public class FactionSelectionScreen extends PjmBaseScreen {

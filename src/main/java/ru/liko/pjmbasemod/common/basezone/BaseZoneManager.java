@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.common.basezone;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -17,15 +18,16 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.item.ItemStack;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.alliance.Alliances;
 import ru.liko.pjmbasemod.common.teams.Teams;
-import ru.liko.pjmbasemod.common.tutorial.TutorialHints;
 
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.BaseZoneMapSyncPacket;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -81,7 +83,6 @@ public final class BaseZoneManager {
         if (prev == null || remaining % 20 == 0) {
             int secondsLeft = (remaining + 19) / 20; // ceil до целых секунд
             sendWarning(player, secondsLeft);
-            TutorialHints.show(player, TutorialHints.Hint.ENEMY_BASE);
         }
     }
 
@@ -199,6 +200,39 @@ public final class BaseZoneManager {
         if (server == null) return false;
         String dimension = vehicle.level().dimension().location().toString();
         return BaseZoneSavedData.get(server).findZoneAt(dimension, vehicle.blockPosition()) != null;
+    }
+
+    /**
+     * Запрет развёртывания и метательной взрывчатки внутри зоны базы
+     * (см. {@code baseZone.blockedItems}).
+     *
+     * <p>Зона делает защитников и технику неуязвимыми, поэтому миномёт, дрон или мина, поставленные
+     * внутри, стреляют по карте из-под щита — команда зоны здесь не проверяется, запрет действует
+     * и на владельцев. Исключение только для OP и creative/spectator, как и у остального
+     * enforcement'а зоны.</p>
+     *
+     * <p>Проверяются <b>обе</b> позиции — игрока и целевого блока: иначе запрет обходится
+     * постановкой с края зоны наружу или снаружи внутрь.</p>
+     *
+     * @param target позиция клика по блоку либо {@code null}, если предмет применён «в воздух»
+     * @return {@code true}, если применение нужно отменить (игрок уже уведомлён)
+     */
+    public static boolean shouldCancelUse(ServerPlayer player, ItemStack stack, @Nullable BlockPos target) {
+        if (!Config.isBaseZoneEnabled() || player == null || stack.isEmpty()) return false;
+        if (player.hasPermissions(2) || player.isCreative() || player.isSpectator()) return false;
+        if (!Config.isBaseZoneBlockedItem(BuiltInRegistries.ITEM.getKey(stack.getItem()))) return false;
+
+        MinecraftServer server = player.getServer();
+        if (server == null) return false;
+        String dimension = player.serverLevel().dimension().location().toString();
+        BaseZoneSavedData zones = BaseZoneSavedData.get(server);
+        boolean inZone = zones.findZoneAt(dimension, player.blockPosition()) != null
+                || (target != null && zones.findZoneAt(dimension, target) != null);
+        if (!inZone) return false;
+
+        player.displayClientMessage(
+                Component.translatable("gui.pjmbasemod.basezone.item_blocked").withStyle(ChatFormatting.RED), true);
+        return true;
     }
 
     /**

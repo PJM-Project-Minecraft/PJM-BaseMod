@@ -2,6 +2,7 @@ package ru.liko.pjmbasemod;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.loading.FMLPaths;
 
 import javax.annotation.Nullable;
@@ -110,7 +111,6 @@ public final class Config {
     public static List<? extends String> getDeathKeepItems() { return data().deathKeep.items; }
     public static int getGarageAssemblySlots() { return Math.max(1, Math.min(8, data().garage.assemblySlots)); }
     public static int getGarageRepairSecondsPerFullHealth() { return Math.max(0, data().garage.repairSecondsPerFullHealth); }
-    public static int getGarageRepairInstantCostFull() { return Math.max(0, data().garage.repairInstantCostFull); }
     public static boolean isFleetEnabled()                 { return data().fleet.enabled; }
     public static int getFleetMaxActivePerTeam()           { return data().fleet.maxActivePerTeam; }
     public static int getFleetMaxActivePerPlayer()         { return data().fleet.maxActivePerPlayer; }
@@ -157,6 +157,13 @@ public final class Config {
     public static int     getBaseZoneCountdownSeconds() { return data().baseZone.countdownSeconds; }
     public static boolean isBaseZoneBlockExplosions()   { return data().baseZone.blockExplosions; }
 
+    /** Запрещён ли предмет внутри зоны базы (см. {@link BaseZone#blockedItems}). */
+    public static boolean isBaseZoneBlockedItem(@Nullable ResourceLocation itemId) {
+        if (itemId == null) return false;
+        List<String> blocked = data().baseZone.blockedItems;
+        return blocked.contains(itemId.toString()) || blocked.contains(itemId.getNamespace());
+    }
+
     public static boolean isRemkaEnabled()              { return data().remka.enabled; }
     public static double  getRemkaRadius()              { return data().remka.radius; }
     public static int     getRemkaIntervalTicks()       { return data().remka.intervalTicks; }
@@ -174,11 +181,6 @@ public final class Config {
     public static double  getStaminaExhaustedRecoverPercent() { return data().stamina.exhaustedRecoverPercent; }
     public static int     getStaminaExhaustedSlowness()       { return data().stamina.exhaustedSlowness; }
     public static boolean isStaminaBlockJumpWhenExhausted()   { return data().stamina.blockJumpWhenExhausted; }
-
-    public static boolean isTutorialEnabled()             { return data().tutorial.enabled; }
-    public static int     getTutorialStepXp()             { return data().tutorial.stepXp; }
-    public static boolean isTutorialHintsEnabled()        { return data().tutorial.hintsEnabled; }
-    public static boolean isTutorialQuartermastersOnMap() { return data().tutorial.quartermastersOnMap; }
 
     public static boolean isNightDarknessEnabled()      { return data().nightDarkness.enabled; }
     public static double  getNightDarknessIntensity()   { return data().nightDarkness.intensity; }
@@ -221,10 +223,6 @@ public final class Config {
     public static int     getCapturePointAutoEnableMinPlayers() { return data().capturePoints.autoEnableMinPlayers; }
     /** Фракция, которую порог онлайна не учитывает (пусто — учитываются все). */
     public static String  getCapturePointAutoEnableIgnoreTeam() { return data().capturePoints.autoEnableIgnoreTeam; }
-    public static boolean isCapturePointIncomeEnabled()        { return data().capturePoints.incomeEnabled; }
-    public static int     getCapturePointIncomePerPoint()      { return data().capturePoints.incomePerPoint; }
-    public static int     getCapturePointIncomeIntervalMinutes() { return data().capturePoints.incomeIntervalMinutes; }
-
     public static boolean isCampaignEnabled()             { return data().campaign.enabled; }
     public static int     getCampaignDurationDays()       { return data().campaign.durationDays; }
     public static int     getCampaignVpIntervalMinutes()  { return data().campaign.vpIntervalMinutes; }
@@ -234,24 +232,6 @@ public final class Config {
 
     public static synchronized void setCampaignEnabled(boolean enabled) {
         data().campaign.enabled = enabled;
-        persist();
-    }
-
-    /** Склад команды, куда капает доход с точек. Ключ — id команды. */
-    public static Map<String, String> getCapturePointWarehouseByTeam() {
-        Map<String, String> map = data().capturePoints.warehouseByTeam;
-        return map == null ? Map.of() : map;
-    }
-
-    /** Привязка склада-получателя дохода к команде; null/пустой склад — снять привязку. */
-    public static synchronized void setCapturePointWarehouseForTeam(String teamId, @Nullable String warehouseId) {
-        if (teamId == null || teamId.isBlank()) return;
-        String key = teamId.trim().toLowerCase(Locale.ROOT);
-        if (warehouseId == null || warehouseId.isBlank()) {
-            data().capturePoints.warehouseByTeam.remove(key);
-        } else {
-            data().capturePoints.warehouseByTeam.put(key, warehouseId.trim());
-        }
         persist();
     }
 
@@ -487,7 +467,6 @@ public final class Config {
         Commands commands = new Commands();
         DeathKeep deathKeep = new DeathKeep();
         Stamina stamina = new Stamina();
-        Tutorial tutorial = new Tutorial();
         Events events = new Events();
         CapturePoints capturePoints = new CapturePoints();
         Campaign campaign = new Campaign();
@@ -549,6 +528,7 @@ public final class Config {
             if (logging == null) logging = new Logging();
             if (baseZone == null) baseZone = new BaseZone();
             baseZone.countdownSeconds = clamp(baseZone.countdownSeconds, 1, 60);
+            baseZone.normalize();
             if (remka == null) remka = new Remka();
             remka.radius = Math.min(Math.max(remka.radius, 1.0), 64.0);
             remka.intervalTicks = clamp(remka.intervalTicks, 1, 12_000);
@@ -569,8 +549,6 @@ public final class Config {
             stamina.regenDelaySeconds = Math.min(Math.max(stamina.regenDelaySeconds, 0.0), 60.0);
             stamina.exhaustedRecoverPercent = Math.min(Math.max(stamina.exhaustedRecoverPercent, 0.0), 100.0);
             stamina.exhaustedSlowness = clamp(stamina.exhaustedSlowness, -1, 9);
-            if (tutorial == null) tutorial = new Tutorial();
-            tutorial.stepXp = clamp(tutorial.stepXp, 0, 100_000);
             if (events == null) events = new Events();
             events.minIntervalMinutes = clamp(events.minIntervalMinutes, 1, 10_080);
             events.maxIntervalMinutes = clamp(events.maxIntervalMinutes, events.minIntervalMinutes, 10_080);
@@ -652,8 +630,6 @@ public final class Config {
         int assemblySlots = 1;
         /** Секунд ремонта за полное здоровье (0→100%); 0 — сданная техника чинится мгновенно. */
         int repairSecondsPerFullHealth = 300;
-        /** Очков SUPPLY за мгновенный ремонт с 0 до 100%; 0 — кнопка «починить сейчас» отключена. */
-        int repairInstantCostFull = 30;
     }
 
     /**
@@ -790,6 +766,41 @@ public final class Config {
         int countdownSeconds = 5;
         /** Отключать урон от взрывов (SBW) и гранат (WarBorn) внутри зоны базы. */
         boolean blockExplosions = true;
+        /**
+         * Что нельзя применять внутри зоны базы — развёртывание (миномёт, дрон, мины, турели)
+         * и метательная взрывчатка. Зона неуязвима, поэтому без этого запрета из неё безнаказанно
+         * обстреливают карту; действует на всех, включая владельцев зоны.
+         *
+         * <p>Запись — либо id предмета ({@code superbwarfare:mortar_deployer}), либо один
+         * namespace ({@code warbornexplosives}) — тогда блокируется весь мод. Контейнер техники
+         * ({@code superbwarfare:container}) намеренно не в списке: гаражи стоят на базе.</p>
+         */
+        List<String> blockedItems = new ArrayList<>(List.of(
+                // развёртывание
+                "superbwarfare:mortar_deployer",
+                "superbwarfare:drone",
+                "superbwarfare:swarm_drone",
+                "superbwarfare:dps_generator_deployer",
+                "superbwarfare:target_deployer",
+                // мины и закладки
+                "superbwarfare:c4_bomb",
+                "superbwarfare:claymore_mine",
+                "superbwarfare:tm_62",
+                "superbwarfare:ptkm_1r",
+                "superbwarfare:blu_43_mine",
+                "superbwarfare:lunge_mine",
+                "superbwarfare:edd",
+                // метательная взрывчатка
+                "superbwarfare:hand_grenade",
+                "superbwarfare:rgo_grenade",
+                "superbwarfare:m18_smoke_grenade",
+                "warbornexplosives"));
+
+        void normalize() {
+            if (blockedItems == null) blockedItems = new ArrayList<>();
+            blockedItems.replaceAll(id -> id == null ? "" : id.trim().toLowerCase(Locale.ROOT));
+            blockedItems.removeIf(String::isBlank);
+        }
     }
 
     /**
@@ -859,18 +870,6 @@ public final class Config {
         boolean blockJumpWhenExhausted = true;
     }
 
-    /** Обучение новичков: цепочка заданий, контекстные подсказки, слой кладовщиков на карте. */
-    static final class Tutorial {
-        /** Цепочка обучающих заданий целиком. */
-        boolean enabled = true;
-        /** XP за честно выполненный шаг; 0 — источник выключен. */
-        int stepXp = 50;
-        /** Одноразовые контекстные подсказки (работают и без цепочки). */
-        boolean hintsEnabled = true;
-        /** Слой кладовщиков на карте мира — полезен и без обучения, поэтому отдельный флаг. */
-        boolean quartermastersOnMap = true;
-    }
-
     static final class Weapons {
         /**
          * Типы TACZ, считающиеся вторичным оружием — их можно носить вдобавок к основному.
@@ -936,14 +935,6 @@ public final class Config {
          */
         Boolean scheduleLastState;
         List<ScheduleWindowData> scheduleWindows = new ArrayList<>();
-        /** Начисление дохода команде за удерживаемые точки (капает и вне окон захвата — пока точки удерживаются). */
-        boolean incomeEnabled = true;
-        /** Очков пула SUPPLY за одну удерживаемую точку за интервал. */
-        int incomePerPoint = 10;
-        /** Интервал начисления дохода, минуты реального времени. */
-        int incomeIntervalMinutes = 10;
-        /** Склад-получатель дохода по командам: id команды → id склада. */
-        Map<String, String> warehouseByTeam = new LinkedHashMap<>();
 
         void normalize() {
             captureTimeSeconds = clamp(captureTimeSeconds, 5, 3600);
@@ -953,18 +944,6 @@ public final class Config {
             autoEnableMinPlayers = clamp(autoEnableMinPlayers, 0, 1000);
             autoEnableIgnoreTeam = autoEnableIgnoreTeam == null
                     ? "" : autoEnableIgnoreTeam.trim().toLowerCase(java.util.Locale.ROOT);
-            incomePerPoint = clamp(incomePerPoint, 0, 10000);
-            incomeIntervalMinutes = clamp(incomeIntervalMinutes, 1, 1440);
-            // ownerTeamId точки всегда нормализован (Teams.normalize), а ключи из config.json — нет.
-            // Без этого "Team1" в карте не совпадал с "team1" у точки и доход молча не начислялся.
-            Map<String, String> teams = new LinkedHashMap<>();
-            if (warehouseByTeam != null) {
-                warehouseByTeam.forEach((team, warehouse) -> {
-                    if (team == null || warehouse == null || team.isBlank() || warehouse.isBlank()) return;
-                    teams.put(team.trim().toLowerCase(java.util.Locale.ROOT), warehouse.trim());
-                });
-            }
-            warehouseByTeam = teams;
             journeymapFillAlpha = clamp(journeymapFillAlpha, 0, 255);
             journeymapBorderAlpha = clamp(journeymapBorderAlpha, 0, 255);
             journeymapNeutralColorRgb = clamp(journeymapNeutralColorRgb, 0, 0xFFFFFF);

@@ -15,8 +15,6 @@ import ru.liko.pjmbasemod.common.network.packet.CapturePointEditorActionPacket;
 import ru.liko.pjmbasemod.common.network.packet.NotificationPacket;
 import ru.liko.pjmbasemod.common.rank.RankService;
 import ru.liko.pjmbasemod.common.teams.Teams;
-import ru.liko.pjmbasemod.common.warehouse.WarehousePoolCategory;
-import ru.liko.pjmbasemod.common.warehouse.WarehouseSavedData;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -38,7 +36,6 @@ public final class CapturePointManager {
     private static final int MINUTE_TICKS = 20 * 60;
 
     private static int tickCounter;
-    private static int incomeTickCounter;
     private static volatile long mapSyncRevision;
     private static volatile long lastMapSyncAtMs;
     private static volatile String lastMapSyncReason = "startup";
@@ -48,9 +45,6 @@ public final class CapturePointManager {
     public static void onServerTick(MinecraftServer server) {
         if (server == null) return;
         evaluateSchedule(server);
-        // Доход капает и вне окон захвата: окно решает, можно ли отнять точку,
-        // а не идёт ли снабжение с удерживаемой территории (см. кампанию).
-        tickIncome(server);
         if (!Config.isCapturePointsEnabled()) return;
         int interval = Math.max(1, Config.getCapturePointTickIntervalTicks());
         tickCounter++;
@@ -105,37 +99,6 @@ public final class CapturePointManager {
         if (anyChanged) {
             data.setDirty();
             broadcastMapSync(server, data, "capturepoint_data_changed");
-        }
-    }
-
-    /**
-     * Пассивный доход складов с удерживаемых точек: раз в {@code incomeIntervalMinutes}
-     * каждая команда получает {@code incomePerPoint} очков пула {@code SUPPLY} за каждую
-     * свою точку. Склад команды берётся из карты {@code capturePoints.warehouseByTeam}
-     * (teamId → warehouseId, {@code /pjm capturepoint warehouse}); команда без записи
-     * в карте дохода не получает.
-     */
-    private static void tickIncome(MinecraftServer server) {
-        if (!Config.isCapturePointIncomeEnabled()) return;
-        int perPoint = Config.getCapturePointIncomePerPoint();
-        if (perPoint <= 0) return;
-        Map<String, String> warehouseByTeam = Config.getCapturePointWarehouseByTeam();
-        if (warehouseByTeam.isEmpty()) return;
-        if (++incomeTickCounter < MINUTE_TICKS * Math.max(1, Config.getCapturePointIncomeIntervalMinutes())) return;
-        incomeTickCounter = 0;
-
-        Map<String, Integer> pointsOwned = new LinkedHashMap<>();
-        for (CapturePointSavedData.Entry entry : CapturePointSavedData.get(server).entries()) {
-            if (!entry.ownerTeamId.isEmpty()) pointsOwned.merge(entry.ownerTeamId, 1, Integer::sum);
-        }
-        if (pointsOwned.isEmpty()) return;
-
-        WarehouseSavedData stock = WarehouseSavedData.get(server);
-        for (Map.Entry<String, Integer> owned : pointsOwned.entrySet()) {
-            String warehouseId = warehouseByTeam.get(owned.getKey());
-            if (warehouseId == null || warehouseId.isBlank()) continue;
-            // addPoints создаёт склад, если его ещё нет — как и приёмка ящиков (WarehouseManager.depositCrate).
-            stock.addPoints(warehouseId, WarehousePoolCategory.SUPPLY, owned.getValue() * perPoint);
         }
     }
 

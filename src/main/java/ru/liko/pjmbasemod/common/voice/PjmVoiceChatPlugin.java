@@ -22,8 +22,6 @@ import ru.liko.pjmbasemod.common.squad.SquadManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.RadioEventPacket;
-import ru.liko.pjmbasemod.common.tutorial.TutorialManager;
-import ru.liko.pjmbasemod.common.tutorial.TutorialStep;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -209,9 +207,6 @@ public class PjmVoiceChatPlugin implements VoicechatPlugin {
 
         if (broadcasting.put(player.getUUID(), channel) == null) {
             notifyListeners(player, channel, true);
-            if (channel == RadioChannel.FACTION) {
-                TutorialManager.complete(player, TutorialStep.RADIO);
-            }
         }
     }
 

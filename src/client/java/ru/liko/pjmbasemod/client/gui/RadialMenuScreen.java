@@ -29,7 +29,6 @@ import ru.liko.pjmbasemod.client.faction.FactionRankIcons;
 import ru.liko.pjmbasemod.client.radio.RadioVolume;
 import ru.liko.pjmbasemod.client.role.ClientRoleState;
 import ru.liko.pjmbasemod.client.squad.ClientSquadState;
-import ru.liko.pjmbasemod.client.tutorial.ClientTutorialState;
 import ru.liko.pjmbasemod.common.chat.ChatMode;
 import ru.liko.pjmbasemod.common.compat.SbwVehicleClassifier;
 import ru.liko.pjmbasemod.common.compat.SbwVehicleSeats;
@@ -144,19 +143,6 @@ public class RadialMenuScreen extends Screen {
                     null,
                     true,
                     p -> ru.liko.pjmbasemod.client.gui.screen.SquadScreen.open()));
-        }
-
-        // Пункт виден только тем, кто обучение ещё проходит: остальным он бесполезен.
-        if (ClientTutorialState.active()) {
-            actions.add(new RadialAction(
-                    Component.translatable("gui.pjmbasemod.radial.tutorial_skip"),
-                    0xFFE0A030,
-                    new ItemStack(Items.PAPER),
-                    null,
-                    null,
-                    null,
-                    true,
-                    p -> ClientTutorialState.sendAction(true)));
         }
 
         if (RadioVolume.available()) {
@@ -788,6 +774,7 @@ public class RadialMenuScreen extends Screen {
             case ASSAULT -> new ItemStack(Items.IRON_SWORD);
             case MACHINE_GUNNER -> new ItemStack(Items.CROSSBOW);
             case SNIPER -> new ItemStack(Items.SPYGLASS);
+            case MEDIC -> new ItemStack(Items.GOLDEN_APPLE);
             case PILOT -> new ItemStack(Items.ELYTRA);
             case CREW -> new ItemStack(Items.MINECART);
         };

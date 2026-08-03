@@ -22,8 +22,6 @@ import ru.liko.pjmbasemod.common.network.packet.MissileCatalogSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileStrikeActionPacket;
 import ru.liko.pjmbasemod.common.network.packet.NotificationPacket;
 import ru.liko.pjmbasemod.common.teams.Teams;
-import ru.liko.pjmbasemod.common.warehouse.WarehousePoolCategory;
-import ru.liko.pjmbasemod.common.warehouse.WarehouseSavedData;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -72,10 +70,6 @@ public final class MissileStrikeManager {
         String teamId = authorizedTeam(player);
         boolean authorized = teamId != null;
         boolean admin = isAdmin(player);
-        String warehouseId = authorized ? warehouseForTeam(teamId) : "";
-        WarehouseSavedData stock = WarehouseSavedData.get(server);
-        int supply = !warehouseId.isBlank() && stock.exists(warehouseId)
-                ? stock.getPoints(warehouseId, WarehousePoolCategory.SUPPLY) : 0;
         boolean active = authorized && hasActiveStrike(server, teamId);
         MissileStrikeSavedData cooldowns = MissileStrikeSavedData.get(server);
         long now = System.currentTimeMillis();
@@ -89,13 +83,12 @@ public final class MissileStrikeManager {
                     ? cooldowns.remainingSeconds(teamId, definition.id(), now) : 0L;
             entries.add(new MissileCatalogSyncPacket.Entry(
                     definition.id(), definition.displayName(), definition.translationKey(),
-                    definition.supplyCost(), definition.cooldownSeconds(), remaining,
+                    definition.cooldownSeconds(), remaining,
                     definition.flightSeconds(), definition.radius(),
                     definition.trajectoryType() == MissileDefinition.Trajectory.BALLISTIC));
         }
         PjmNetworking.sendToPlayer(player, new MissileCatalogSyncPacket(
-                authorized, SbwMissileCompat.available(), active,
-                warehouseId, supply, List.copyOf(entries)));
+                authorized, SbwMissileCompat.available(), active, List.copyOf(entries)));
     }
 
     private static void launch(ServerPlayer player, String missileId, int x, int z) {
@@ -160,27 +153,8 @@ public final class MissileStrikeManager {
             return;
         }
 
-        WarehouseSavedData stock = WarehouseSavedData.get(server);
-        String warehouseId = warehouseForTeam(teamId);
-        int cost = definition.supplyCost();
-        boolean charged = false;
-        if (!admin && cost > 0) {
-            if (warehouseId.isBlank() || !stock.exists(warehouseId)) {
-                reject(player, "gui.pjmbasemod.missile.error.warehouse");
-                return;
-            }
-            if (!stock.trySpend(warehouseId, WarehousePoolCategory.SUPPLY, cost)) {
-                player.displayClientMessage(Component.translatable(
-                        "gui.pjmbasemod.missile.error.supply", cost), true);
-                sendCatalog(player);
-                return;
-            }
-            charged = true;
-        }
-
         StrategicMissileEntity missile = PjmEntities.STRATEGIC_MISSILE.get().create(level);
         if (missile == null) {
-            refund(stock, warehouseId, cost, charged);
             reject(player, "gui.pjmbasemod.missile.error.spawn");
             return;
         }
@@ -190,7 +164,6 @@ public final class MissileStrikeManager {
         level.getChunk(BlockPos.containing(start));
         missile.configure(definition, teamId, player.getUUID(), start, target);
         if (!level.addFreshEntity(missile)) {
-            refund(stock, warehouseId, cost, charged);
             reject(player, "gui.pjmbasemod.missile.error.spawn");
             return;
         }
@@ -299,16 +272,6 @@ public final class MissileStrikeManager {
     /** Персональный запрет из {@code faction.missileDeniedPlayers} — сильнее опки и роли командира. */
     private static boolean denied(ServerPlayer player) {
         return Config.isMissileLaunchDenied(player.getScoreboardName());
-    }
-
-    private static String warehouseForTeam(String teamId) {
-        if (teamId == null) return "";
-        return Config.getCapturePointWarehouseByTeam()
-                .getOrDefault(teamId.toLowerCase(Locale.ROOT), "");
-    }
-
-    private static void refund(WarehouseSavedData stock, String warehouseId, int cost, boolean charged) {
-        if (charged) stock.addPoints(warehouseId, WarehousePoolCategory.SUPPLY, cost);
     }
 
     private static void reject(ServerPlayer player, String translationKey) {

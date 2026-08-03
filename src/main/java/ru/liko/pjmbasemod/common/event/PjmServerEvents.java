@@ -49,16 +49,12 @@ import ru.liko.pjmbasemod.common.faction.SupplyApprovalManager;
 import ru.liko.pjmbasemod.common.garage.GarageManager;
 import ru.liko.pjmbasemod.common.garage.VehicleDefinition;
 import ru.liko.pjmbasemod.common.garage.VehicleRegistry;
-import ru.liko.pjmbasemod.common.inventory.EquipmentLockService;
 import ru.liko.pjmbasemod.common.inventory.InventoryLimitRegistry;
 import ru.liko.pjmbasemod.common.inventory.InventoryLimitService;
 import ru.liko.pjmbasemod.common.inventory.WeaponLimitService;
 import ru.liko.pjmbasemod.common.logging.PjmActionLogger;
 import ru.liko.pjmbasemod.common.moderation.ModerationService;
 import ru.liko.pjmbasemod.common.init.PjmItems;
-import ru.liko.pjmbasemod.common.warehouse.CrateRegistry;
-import ru.liko.pjmbasemod.common.warehouse.WarehouseItemRegistry;
-import ru.liko.pjmbasemod.common.warehouse.WarehouseManager;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.handler.ServerPacketHandlers;
 import ru.liko.pjmbasemod.common.network.packet.SyncPjmDataPacket;
@@ -100,7 +96,6 @@ public final class PjmServerEvents {
         SkinService.onPlayerLogin(sp);
         ServerEventManager.sendInitialSync(sp);
         ru.liko.pjmbasemod.common.vanish.VanishService.onPlayerLogin(sp);
-        ru.liko.pjmbasemod.common.tutorial.TutorialManager.onPlayerLogin(sp);
         if (Config.isWelcomeGuideEnabled()) {
             // Показываем гайд один раз на игрока: флаг в персистентных данных (переживает смерть и рестарт).
             CompoundTag persisted = sp.getPersistentData().getCompound(ServerPlayer.PERSISTED_NBT_TAG);
@@ -201,25 +196,18 @@ public final class PjmServerEvents {
                 player.getGameProfile().getName() + ": /" + raw);
     }
 
-    /** Глиф админского бейджа (красный фон, белая «A») из bitmap-шрифта {@code pjmbasemod:rank_icons}. */
-    private static final String ADMIN_GLYPH = "";
-    private static final ResourceLocation RANK_ICONS_FONT =
-            ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "rank_icons");
-
     @SubscribeEvent
     public static void onTabListName(PlayerEvent.TabListNameFormat event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         Component displayName = FactionCommanderService.tabListName(player);
-        boolean admin = player.hasPermissions(2);
+        // Бейдж администрации — общий для всех мест, где ник показывается с рангом (чат, TAB).
+        Component adminBadge = RankService.adminBadge(player);
         boolean vanished = ru.liko.pjmbasemod.common.vanish.VanishService.isVanished(player);
-        if (!admin && !vanished && displayName == null) return;
+        if (adminBadge == null && !vanished && displayName == null) return;
 
         net.minecraft.network.chat.MutableComponent name = Component.empty();
-        if (admin) {
-            name.append(Component.literal(ADMIN_GLYPH)
-                    .withStyle(style -> style.withFont(RANK_ICONS_FONT)
-                            .withColor(net.minecraft.network.chat.TextColor.fromRgb(0xFFFFFF))));
-            name.append(Component.literal(" "));
+        if (adminBadge != null) {
+            name.append(adminBadge);
         }
         // [V] видят только те, у кого строка ванишнутого вообще осталась, т.е. другие админы.
         if (vanished) {
@@ -249,15 +237,15 @@ public final class PjmServerEvents {
         if (event.getEntity() instanceof ServerPlayer sp) {
             PjmActionLogger.instance().logSession(sp, false);
             ServerPacketHandlers.onPlayerLogout(sp);
-            ru.liko.pjmbasemod.common.inventory.EquipmentLockService.onPlayerLogout(sp.getUUID());
             WeaponLimitService.onPlayerLogout(sp.getUUID());
-            ru.liko.pjmbasemod.common.warehouse.RestrictedCarryService.onPlayerLogout(sp.getUUID());
             BaseZoneManager.onPlayerLogout(sp);
             ru.liko.pjmbasemod.common.garage.GarageManager.onPlayerLogout(sp.getUUID());
             ru.liko.pjmbasemod.common.vanish.VanishService.onPlayerLogout(sp);
             ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerLogout(sp.getUUID());
             SupplyApprovalManager.onPlayerLogout(sp.getUUID());
-            ru.liko.pjmbasemod.common.tutorial.TutorialManager.onPlayerLogout(sp);
+            // Метки вышедшего игрока убираем: команда не должна ориентироваться на
+            // разметку того, кого уже нет в игре.
+            ru.liko.pjmbasemod.common.mapmarker.MapMarkerManager.removeByOwner(sp.server, sp.getScoreboardName());
         }
     }
 
@@ -278,7 +266,6 @@ public final class PjmServerEvents {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         FactionCommanderService.onPlayerTick(player);
         RoleService.onPlayerTick(player);
-        EquipmentLockService.enforceHeld(player);
         SkinService.onPlayerTick(player);
         LobbyService.onPlayerTick(player);
         FactionMenuService.onPlayerTick(player);
@@ -287,9 +274,6 @@ public final class PjmServerEvents {
         SignalHuntService.onPlayerTick(player);
         ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerTick(player);
         WeaponLimitService.enforce(player);
-        if (player.tickCount % ru.liko.pjmbasemod.common.warehouse.RestrictedCarryService.ENFORCE_EVERY_TICKS == 0) {
-            ru.liko.pjmbasemod.common.warehouse.RestrictedCarryService.enforce(player);
-        }
         if (player.tickCount % Math.max(1, InventoryLimitRegistry.get().config().enforceEveryTicks()) == 0) {
             InventoryLimitService.enforce(player);
         }
@@ -307,11 +291,6 @@ public final class PjmServerEvents {
             event.setCanPickup(TriState.FALSE);
             WeaponLimitService.notifyLimit(player, type);
             return;
-        }
-        // Закрытые донатом/Доступом предметы склада нельзя даже подобрать без права.
-        if (!ru.liko.pjmbasemod.common.warehouse.RestrictedCarryService.canCarry(player, stack)) {
-            event.setCanPickup(TriState.FALSE);
-            ru.liko.pjmbasemod.common.warehouse.RestrictedCarryService.notifyDenied(player);
         }
     }
 
@@ -370,11 +349,6 @@ public final class PjmServerEvents {
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
 
-        if (EquipmentLockService.shouldCancelUse(player, player.getMainHandItem())) {
-            event.setCanceled(true);
-            return;
-        }
-
         ru.liko.pjmbasemod.common.garage.GarageType garageType;
         if (player.getMainHandItem().is(PjmItems.NOTEBOOK.get())) {
             garageType = ru.liko.pjmbasemod.common.garage.GarageType.GROUND;
@@ -393,10 +367,11 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
         if (event.getLevel().isClientSide()) return;
-        if (event.getHand() != InteractionHand.MAIN_HAND) return;
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (EquipmentLockService.shouldCancelUse(player, event.getItemStack())) {
+        // Зона базы проверяется до отсечения по руке: гранату можно метнуть и из off-hand.
+        if (BaseZoneManager.shouldCancelUse(player, event.getItemStack(), null)) {
             event.setCanceled(true);
+            return;
         }
     }
 
@@ -411,9 +386,9 @@ public final class PjmServerEvents {
                 event.getItemStack().isEmpty())) {
             event.setUseBlock(TriState.FALSE);
         }
-        if (event.getHand() != InteractionHand.MAIN_HAND) return;
-        if (EquipmentLockService.shouldCancelUse(player, event.getItemStack())) {
+        if (BaseZoneManager.shouldCancelUse(player, event.getItemStack(), event.getPos())) {
             event.setCanceled(true);
+            return;
         }
     }
 
@@ -437,10 +412,6 @@ public final class PjmServerEvents {
     public static void onAttackEntity(AttackEntityEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         if (player.level().isClientSide()) return;
-        if (EquipmentLockService.shouldCancelUse(player, player.getMainHandItem())) {
-            event.setCanceled(true);
-            return;
-        }
         ru.liko.pjmbasemod.common.stamina.StaminaService.onMeleeAttack(player);
     }
 
@@ -451,8 +422,6 @@ public final class PjmServerEvents {
         PjmActionLogger.instance().stop();
     }
 
-    private static int warehouseScanCounter = 0;
-
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         FactionOrderManager.onServerTick(event.getServer());
@@ -460,6 +429,7 @@ public final class PjmServerEvents {
         BrigService.onServerTick(event.getServer());
         ModerationService.tick(event.getServer());
         ru.liko.pjmbasemod.common.fleet.VehicleFleetManager.onServerTick(event.getServer());
+        ru.liko.pjmbasemod.common.maptrack.MapTrackService.onServerTick(event.getServer());
         ServerEventManager.onServerTick(event.getServer());
         CapturePointManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.basezone.BaseZoneManager.broadcastIfChanged(event.getServer());
@@ -467,17 +437,7 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.alliance.Alliances.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.garage.GarageManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.missile.MissileStrikeManager.onServerTick(event.getServer());
-        ru.liko.pjmbasemod.common.tutorial.TutorialManager.onServerTick(event.getServer());
-        ru.liko.pjmbasemod.common.tutorial.TutorialManager.tickQuartermasters(event.getServer());
         tickDayCycle(event.getServer());
-
-        if (++warehouseScanCounter >= 20) {
-            warehouseScanCounter = 0;
-            for (net.minecraft.server.level.ServerLevel level : event.getServer().getAllLevels()) {
-                WarehouseManager.scanReceptionZones(level);
-                WarehouseManager.renderReceptionZones(level);
-            }
-        }
     }
 
     /** Ванильный тик времени выключен — время двигаем сами, растягивая сутки на настроенное число реальных часов. */
@@ -509,9 +469,6 @@ public final class PjmServerEvents {
         }
         ru.liko.pjmbasemod.common.compat.SbwVehicleClassifier.reload(event.getServer());
         VehicleRegistry.get().reload();
-        WarehouseItemRegistry.get().reload();
-        ru.liko.pjmbasemod.common.inventory.EquipmentRoleIndex.get().rebuild();
-        CrateRegistry.get().reload();
         RoleLimitRegistry.get().reload();
         InventoryLimitRegistry.get().reload();
         SkinRegistry.get().reload();

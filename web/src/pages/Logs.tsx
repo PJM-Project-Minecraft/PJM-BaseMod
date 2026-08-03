@@ -5,7 +5,7 @@ interface LogsResponse { total: number; lines: string[] }
 
 const CATEGORIES = [
   'KILL', 'VEHICLE', 'CHAT', 'COMMAND', 'FACTION', 'CAPTURE',
-  'JOIN', 'LEFT', 'WAREHOUSE', 'GARAGE', 'BASEZONE', 'REPORT', 'MOD',
+  'JOIN', 'LEFT', 'GARAGE', 'BASEZONE', 'REPORT', 'MOD',
 ] as const
 
 const TAG_COLORS: Record<string, string> = {
@@ -17,7 +17,6 @@ const TAG_COLORS: Record<string, string> = {
   CAPTURE: 'var(--warn)',
   JOIN: 'var(--ok)',
   LEFT: 'var(--muted)',
-  WAREHOUSE: 'var(--info)',
   GARAGE: 'var(--info)',
   BASEZONE: 'var(--warn)',
   REPORT: 'var(--danger)',

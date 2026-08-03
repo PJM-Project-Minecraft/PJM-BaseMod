@@ -32,7 +32,10 @@ public final class VehicleDefinition {
     private String category;
     /** Время сборки в секундах. */
     private int assemblyTime;
-    /** Стоимость сборки в очках SUPPLY фракционного склада; 0 — только предметы. */
+    /**
+     * Условная цена позиции. Очками не оплачивается (склада в моде нет) — по ней срабатывает
+     * порог заявки на снабжение {@code faction.approvalCostThreshold}. 0 — санкция не нужна.
+     */
     private int supplyCost;
     /** Требует санкции командира независимо от порога цены; отсутствие ключа в JSON = false. */
     private boolean requiresApproval;
@@ -89,7 +92,7 @@ public final class VehicleDefinition {
     
     public int assemblyTime() { return assemblyTime; }
 
-    /** Стоимость сборки в очках SUPPLY фракционного склада; 0 — только предметы. */
+    /** Условная цена позиции для порога заявки на снабжение; очками не оплачивается. */
     public int supplyCost() { return Math.max(0, supplyCost); }
 
     public boolean requiresApproval() { return requiresApproval; }
