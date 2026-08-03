@@ -36,16 +36,14 @@ public final class KitAdminService {
         }
 
         String roleId = packet.roleId().isBlank() ? CombatRole.DEFAULT.id() : packet.roleId();
-        String selected = mutates(packet.action()) ? apply(player, packet, roleId) : packet.weaponId();
+        // OPEN/SELECT_ROLE/SELECT_WEAPON конфиг не правят и выбор задают явно (у первых двух
+        // weaponId пуст — выбор упадёт на последнюю запись пула).
+        String selected = switch (packet.action()) {
+            case OPEN, SELECT_ROLE, SELECT_WEAPON -> packet.weaponId();
+            default -> apply(player, packet, roleId);
+        };
         PjmNetworking.sendToPlayer(player,
                 new KitAdminSyncPacket(buildSnapshot(roleId, packet.slot(), selected)));
-    }
-
-    /** Действия, которые ничего не правят в конфиге, — им нужен только свежий снимок. */
-    private static boolean mutates(KitAdminActionPacket.Action action) {
-        return action != KitAdminActionPacket.Action.OPEN
-                && action != KitAdminActionPacket.Action.SELECT_ROLE
-                && action != KitAdminActionPacket.Action.SELECT_WEAPON;
     }
 
     /** Применяет действие и возвращает id записи, которая должна остаться выбранной. */
@@ -56,7 +54,9 @@ public final class KitAdminService {
 
         List<KitWeapon> pool = new ArrayList<>(kit.pool(packet.slot()));
         int index = indexOf(pool, packet.weaponId());
-        String selected = packet.weaponId();
+        // Цель действия (weaponId) и текущий выбор админа (selectedId) — разные записи:
+        // кнопки ↑/↓/✕ действуют на свою строку списка, а выбранной остаётся прежняя.
+        String selected = packet.selectedId();
 
         switch (packet.action()) {
             case ADD_WEAPON -> {
@@ -66,7 +66,15 @@ public final class KitAdminService {
                 selected = added.id();
             }
             case REMOVE_WEAPON -> {
-                if (index >= 0) pool.remove(index);
+                if (index >= 0) {
+                    boolean removingSelected = pool.get(index).id().equals(selected);
+                    pool.remove(index);
+                    // Удалили саму выбранную запись — выбор переезжает на соседнюю (следующую,
+                    // а для последней — предыдущую), чтобы взгляд остался на том же месте списка.
+                    if (removingSelected) {
+                        selected = pool.isEmpty() ? "" : pool.get(Math.min(index, pool.size() - 1)).id();
+                    }
+                }
             }
             case MOVE_WEAPON -> {
                 int target = index + packet.amount();
@@ -86,7 +94,8 @@ public final class KitAdminService {
                                     Component.translatable("gui.pjmbasemod.kit.admin.bad_id"), true);
                             return selected;
                         }
-                        selected = desired;
+                        // Переименование двигает выбор, только если переименовали выбранную запись.
+                        if (selected.equals(pool.get(index).id())) selected = desired;
                     }
                     pool.set(index, withField(pool.get(index), packet.field(), packet.value()));
                 }

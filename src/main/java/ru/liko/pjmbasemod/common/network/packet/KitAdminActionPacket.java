@@ -9,9 +9,15 @@ import ru.liko.pjmbasemod.Pjmbasemod;
 /**
  * C→S: одно действие редактора китов. Сервер применяет его, пишет {@code kits.json}
  * и отвечает свежим снапшотом — поэтому кнопки «Сохранить» в редакторе нет.
+ *
+ * <p>{@code weaponId} — <b>цель</b> действия, {@code selectedId} — <b>текущий выбор</b> админа.
+ * Для кнопок {@code ↑}/{@code ↓}/{@code ✕} это разные записи: они действуют на свою строку
+ * списка, а выбранной должна остаться прежняя. Выбор проставляет клиент одним местом
+ * ({@code withSelection}), фабрики его не требуют.</p>
  */
 public record KitAdminActionPacket(Action action, String roleId, String slot,
-                                   String weaponId, String field, String value, int amount)
+                                   String weaponId, String field, String value, int amount,
+                                   String selectedId)
         implements CustomPacketPayload {
 
     public enum Action {
@@ -41,58 +47,65 @@ public record KitAdminActionPacket(Action action, String roleId, String slot,
         buf.writeUtf(packet.field, 64);
         buf.writeUtf(packet.value, 256);
         buf.writeVarInt(packet.amount);
+        buf.writeUtf(packet.selectedId, 64);
     }
 
     private static KitAdminActionPacket read(RegistryFriendlyByteBuf buf) {
         return new KitAdminActionPacket(buf.readEnum(Action.class), buf.readUtf(64), buf.readUtf(32),
-                buf.readUtf(64), buf.readUtf(64), buf.readUtf(256), buf.readVarInt());
+                buf.readUtf(64), buf.readUtf(64), buf.readUtf(256), buf.readVarInt(), buf.readUtf(64));
+    }
+
+    /** Копия с текущим выбором админа: клиент штампует его в каждый исходящий пакет. */
+    public KitAdminActionPacket withSelection(String selected) {
+        return new KitAdminActionPacket(action, roleId, slot, weaponId, field, value, amount,
+                selected == null ? "" : selected);
     }
 
     public static KitAdminActionPacket open() {
-        return new KitAdminActionPacket(Action.OPEN, "", "", "", "", "", 0);
+        return new KitAdminActionPacket(Action.OPEN, "", "", "", "", "", 0, "");
     }
 
     public static KitAdminActionPacket selectRole(String roleId, String slot) {
-        return new KitAdminActionPacket(Action.SELECT_ROLE, roleId, slot, "", "", "", 0);
+        return new KitAdminActionPacket(Action.SELECT_ROLE, roleId, slot, "", "", "", 0, "");
     }
 
     /** Смена слота и/или выбранной записи: конфиг не правит, но снимок нужен новый —
      *  кандидаты обвесов сервер шлёт только для выбранной строки. */
     public static KitAdminActionPacket selectWeapon(String roleId, String slot, String weaponId) {
-        return new KitAdminActionPacket(Action.SELECT_WEAPON, roleId, slot, weaponId, "", "", 0);
+        return new KitAdminActionPacket(Action.SELECT_WEAPON, roleId, slot, weaponId, "", "", 0, "");
     }
 
     public static KitAdminActionPacket addWeapon(String roleId, String slot) {
-        return new KitAdminActionPacket(Action.ADD_WEAPON, roleId, slot, "", "", "", 0);
+        return new KitAdminActionPacket(Action.ADD_WEAPON, roleId, slot, "", "", "", 0, "");
     }
 
     public static KitAdminActionPacket removeWeapon(String roleId, String slot, String weaponId) {
-        return new KitAdminActionPacket(Action.REMOVE_WEAPON, roleId, slot, weaponId, "", "", 0);
+        return new KitAdminActionPacket(Action.REMOVE_WEAPON, roleId, slot, weaponId, "", "", 0, "");
     }
 
     public static KitAdminActionPacket moveWeapon(String roleId, String slot, String weaponId, int delta) {
-        return new KitAdminActionPacket(Action.MOVE_WEAPON, roleId, slot, weaponId, "", "", delta);
+        return new KitAdminActionPacket(Action.MOVE_WEAPON, roleId, slot, weaponId, "", "", delta, "");
     }
 
     public static KitAdminActionPacket setField(String roleId, String slot, String weaponId,
                                                 String field, String value) {
-        return new KitAdminActionPacket(Action.SET_FIELD, roleId, slot, weaponId, field, value, 0);
+        return new KitAdminActionPacket(Action.SET_FIELD, roleId, slot, weaponId, field, value, 0, "");
     }
 
     public static KitAdminActionPacket captureFromHand(String roleId, String slot, String weaponId) {
-        return new KitAdminActionPacket(Action.CAPTURE_FROM_HAND, roleId, slot, weaponId, "", "", 0);
+        return new KitAdminActionPacket(Action.CAPTURE_FROM_HAND, roleId, slot, weaponId, "", "", 0, "");
     }
 
     public static KitAdminActionPacket toggleAttachment(String roleId, String slot, String weaponId,
                                                         String attachSlot, String attachmentId) {
         return new KitAdminActionPacket(Action.TOGGLE_ATTACHMENT, roleId, slot, weaponId,
-                attachSlot, attachmentId, 0);
+                attachSlot, attachmentId, 0, "");
     }
 
     public static KitAdminActionPacket setAttachmentRank(String roleId, String slot, String weaponId,
                                                          String attachmentId, String rankId) {
         return new KitAdminActionPacket(Action.SET_ATTACHMENT_RANK, roleId, slot, weaponId,
-                attachmentId, rankId, 0);
+                attachmentId, rankId, 0, "");
     }
 
     @Override

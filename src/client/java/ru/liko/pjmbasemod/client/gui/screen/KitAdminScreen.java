@@ -152,7 +152,16 @@ public final class KitAdminScreen extends PjmBaseScreen {
 
     private void send(KitAdminActionPacket packet) {
         PjmUiSounds.playClick();
-        PjmNetworking.sendToServer(packet);
+        post(packet);
+    }
+
+    /**
+     * Единственная точка отправки: здесь в пакет штампуется текущий выбор админа. Кнопки
+     * {@code ↑}/{@code ↓}/{@code ✕} нацелены на свою строку списка, и без отдельного поля
+     * сервер принял бы цель действия за новый выбор.
+     */
+    private void post(KitAdminActionPacket packet) {
+        PjmNetworking.sendToServer(packet.withSelection(state.selectedId()));
     }
 
     // -------------------------------------------------------------------------
@@ -783,12 +792,12 @@ public final class KitAdminScreen extends PjmBaseScreen {
         if (row != null) {
             String name = nameBox.getValue().trim();
             if (!name.equals(row.displayName())) {
-                PjmNetworking.sendToServer(KitAdminActionPacket.setField(
+                post(KitAdminActionPacket.setField(
                         state.roleId(), slotName(), row.id(), "displayName", name));
             }
             String id = idBox.getValue().trim().toLowerCase(Locale.ROOT);
             if (!id.isBlank() && !id.equals(row.id())) {
-                PjmNetworking.sendToServer(KitAdminActionPacket.setField(
+                post(KitAdminActionPacket.setField(
                         state.roleId(), slotName(), row.id(), "id", id));
             }
         }
