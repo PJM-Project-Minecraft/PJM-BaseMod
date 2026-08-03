@@ -7,10 +7,10 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneManager;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
+import ru.liko.pjmbasemod.common.death.DeathKeepService;
 import ru.liko.pjmbasemod.common.faction.BrigService;
 import ru.liko.pjmbasemod.common.inventory.InventoryLimitRegistry;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
@@ -95,13 +95,23 @@ public final class KitManager {
      * Выдаёт кит: чистит инвентарь (кроме предметов из пула {@code deathKeep}) и раскладывает
      * стволы, магазины и фиксированное снаряжение. Молча ничего не делает, если у игрока нет
      * роли — вне фракции кита не существует.
+     *
+     * <p>Все ранние выходы стоят <b>до</b> очистки инвентаря: очистка без выдачи — это вайп
+     * инвентаря на каждом респавне, и особенно больно при {@code keepInventory=true}.</p>
      */
     public static void issue(ServerPlayer player, Reason reason) {
         if (player == null) return;
+        // Без TACZ ни один ствол не соберётся (createGun вернёт EMPTY), а подсистема обязана
+        // работать на сервере без мода — значит, ничего не выдаём и ничего не трогаем.
+        if (!TaczCompat.isLoaded()) return;
         CombatRole role = RoleService.currentRole(player);
         if (role == null) return;
 
         KitDefinition kit = KitRegistry.get().kit(role);
+        // Ненастроенный кит: свежая установка пишет kits.json из KitConfig.defaults() — шесть
+        // пустых китов. До первой настройки админом выдавать нечего, чистить тоже нечего.
+        if (kit.primary().isEmpty() && kit.sidearm().isEmpty() && kit.fixed().isEmpty()) return;
+
         Loadout loadout = currentLoadout(player);
 
         clearInventoryKeepingDeathPool(player);
@@ -220,26 +230,12 @@ public final class KitManager {
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
             if (stack.isEmpty()) continue;
-            if (isDeathKeepItem(stack)) continue;
+            // Правило пула живёт ровно в одном месте — в самой подсистеме смерти. Своя копия
+            // сравнения разъезжалась бы на записях без namespace ("bread" против "minecraft:bread")
+            // и стирала бы то, что DeathKeepService только что вернул на Clone.
+            if (DeathKeepService.isInPool(stack)) continue;
             inventory.setItem(slot, ItemStack.EMPTY);
         }
-    }
-
-    /** Входит ли предмет в пул {@code deathKeep} (id или тег с префиксом '#'). */
-    private static boolean isDeathKeepItem(ItemStack stack) {
-        if (!Config.isDeathKeepEnabled()) return false;
-        ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
-        if (id == null) return false;
-        for (String entry : Config.getDeathKeepItems()) {
-            if (entry == null || entry.isBlank()) continue;
-            if (entry.startsWith("#")) {
-                ResourceLocation tag = ResourceLocation.tryParse(entry.substring(1));
-                if (tag != null && stack.is(net.minecraft.tags.ItemTags.create(tag))) return true;
-            } else if (entry.equalsIgnoreCase(id.toString())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     // ---------------------------------------------------------------- хук респавна
@@ -250,8 +246,12 @@ public final class KitManager {
      * {@code BrigService.onRespawn} — оба сами подписаны на это событие и телепортируют игрока
      * (на носителя рации либо в камеру гауптвахты), а кит должен выдаваться уже на месте.
      * Арестанту кит выдаётся: иначе освободившийся выходит из камеры голым.
+     *
+     * <p>Возврат из Энда через портал шлёт то же событие, но это не смерть: инвентарь
+     * ванильно сохраняется, и выдача кита стёрла бы его. Отличает только {@code isEndConquered}.</p>
      */
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.isEndConquered()) return;
         if (event.getEntity() instanceof ServerPlayer player) {
             issue(player, Reason.RESPAWN);
         }
@@ -308,7 +308,14 @@ public final class KitManager {
 
     /** Обработчик {@code KitApplyPacket}: ревалидация, сохранение, выдача, ответ снапшотом. */
     public static void handleApply(ServerPlayer player, Loadout requested) {
-        if (menuDenialReason(player) != null) return;
+        // Гейт мог отвалиться между открытием меню и нажатием «Экипировать» (гауптвахта, выход
+        // из зоны базы, выгрузка TACZ). Экран уже закрыт клиентом — молчание выглядело бы как
+        // успешное переодевание, поэтому причину показываем так же, как в handleOpenRequest.
+        Component denial = menuDenialReason(player);
+        if (denial != null) {
+            player.displayClientMessage(denial, true);
+            return;
+        }
         CombatRole role = RoleService.currentRole(player);
         if (role == null) return;
 

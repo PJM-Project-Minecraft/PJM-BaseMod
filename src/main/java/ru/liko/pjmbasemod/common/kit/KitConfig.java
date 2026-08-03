@@ -2,9 +2,9 @@ package ru.liko.pjmbasemod.common.kit;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import ru.liko.pjmbasemod.common.role.CombatRole;
 
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -52,11 +52,16 @@ public final class KitConfig {
         return new KitConfig(Math.max(1, schemaVersion), result);
     }
 
-    /** Пустой кит на каждую боевую роль — чтобы файл сразу показывал структуру. */
+    /**
+     * Пустой кит на каждую боевую роль — чтобы файл сразу показывал структуру.
+     * Список ролей берётся у {@link CombatRole}, а не дублируется здесь: новая роль иначе
+     * молча не попала бы в дефолтный файл. {@code CombatRole} сам от Minecraft не зависит,
+     * так что MC-free этого класса не нарушается.
+     */
     public static KitConfig defaults() {
         Map<String, KitDefinition> kits = new LinkedHashMap<>();
-        for (String roleId : List.of("assault", "machine_gunner", "sniper", "medic", "pilot", "crew")) {
-            kits.put(roleId, KitDefinition.empty(roleId));
+        for (CombatRole role : CombatRole.values()) {
+            kits.put(role.id(), KitDefinition.empty(role.id()));
         }
         return new KitConfig(1, kits);
     }

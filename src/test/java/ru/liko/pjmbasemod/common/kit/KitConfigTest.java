@@ -1,9 +1,12 @@
 package ru.liko.pjmbasemod.common.kit;
 
 import org.junit.jupiter.api.Test;
+import ru.liko.pjmbasemod.common.role.CombatRole;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -141,10 +144,12 @@ class KitConfigTest {
 
     @Test
     void defaultsCoverEveryRoleId() {
-        KitConfig defaults = KitConfig.defaults().normalized();
-        assertEquals(Map.of().getClass().isInstance(defaults.kits()), defaults.kits() != null);
-        assertTrue(defaults.kits().containsKey("assault"));
-        assertTrue(defaults.kits().containsKey("sniper"));
+        // Ключи дефолтного конфига обязаны совпадать с CombatRole ровно: новая боевая роль
+        // без кита в kits.json — это класс, который на респавне не получает ничего.
+        Set<String> expected = new LinkedHashSet<>();
+        for (CombatRole role : CombatRole.values()) expected.add(role.id());
+
+        assertEquals(expected, KitConfig.defaults().normalized().kits().keySet());
     }
 
     @Test

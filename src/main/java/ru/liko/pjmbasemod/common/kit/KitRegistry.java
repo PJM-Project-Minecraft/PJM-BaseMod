@@ -51,7 +51,6 @@ public final class KitRegistry {
 
     /** Перечитывает каталог и лоадауты. Возвращает число китов с хотя бы одной записью оружия. */
     public synchronized int reload() {
-        loaded = true;
         Path file = kitsFile();
         try {
             Files.createDirectories(directory());
@@ -78,6 +77,9 @@ public final class KitRegistry {
             if (!kit.primary().isEmpty() || !kit.sidearm().isEmpty()) filled++;
         }
         Pjmbasemod.LOGGER.info("Киты: загружено {} настроенных классов", filled);
+        // Флаг ставится последним: до этого момента config ещё не заполнен, и параллельный
+        // get() отдал бы наполовину загруженный реестр вместо того, чтобы дождаться reload().
+        loaded = true;
         return filled;
     }
 
@@ -128,13 +130,19 @@ public final class KitRegistry {
         }
     }
 
-    /** Оставляет только обвесы, которые ганпак считает совместимыми с этим стволом. */
+    /**
+     * Оставляет только обвесы, которые ганпак считает совместимыми с этим стволом
+     * <b>и</b> которые ставятся именно в тот слот, под которым записаны: {@code attachmentFits}
+     * слота не знает, поэтому правка файла руками могла положить глушитель в {@code scope}
+     * и он уходил бы игроку в NBT ствола (редактор такое уже не предлагает).
+     */
     private static KitWeapon filterAttachments(String roleId, String slot, KitWeapon weapon) {
         Map<String, List<KitAttachment>> slots = new LinkedHashMap<>();
         weapon.attachments().forEach((attachSlot, list) -> {
             List<KitAttachment> valid = new ArrayList<>();
             for (KitAttachment attachment : list) {
-                if (TaczCompat.attachmentFits(weapon.gunId(), attachment.id())) {
+                if (TaczCompat.attachmentFits(weapon.gunId(), attachment.id())
+                        && attachSlot.equalsIgnoreCase(TaczCompat.attachmentType(attachment.id()))) {
                     valid.add(attachment);
                 } else {
                     Pjmbasemod.LOGGER.warn("Киты: {}/{}/{} — обвес '{}' не подходит к '{}', пропущен",

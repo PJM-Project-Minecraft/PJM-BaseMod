@@ -93,6 +93,15 @@ public final class TaczCompat {
         return isLoaded() ? TaczIntegration.attachmentSlots(gunId) : List.of();
     }
 
+    /**
+     * Слот, в который ставится сам обвес (scope/muzzle/stock/grip/laser/extended_mag).
+     * Пусто — обвес неизвестен ганпаку или TACZ не установлен. Нужен потому, что
+     * {@link #attachmentFits} слота не знает — это совместимость уровня «ствол↔обвес».
+     */
+    public static String attachmentType(String attachmentId) {
+        return isLoaded() ? TaczIntegration.attachmentType(attachmentId) : "";
+    }
+
     /** Совместим ли обвес с этим стволом по тегам ганпака. */
     public static boolean attachmentFits(String gunId, String attachmentId) {
         return isLoaded() && TaczIntegration.attachmentFits(gunId, attachmentId);

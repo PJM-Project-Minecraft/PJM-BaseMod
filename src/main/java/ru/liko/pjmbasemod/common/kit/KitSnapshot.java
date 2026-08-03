@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.common.kit;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import ru.liko.pjmbasemod.Pjmbasemod;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -16,6 +17,17 @@ import java.util.Map;
 public record KitSnapshot(String roleId, Loadout current,
                           List<WeaponView> primary, List<WeaponView> sidearm,
                           boolean canEdit) {
+
+    /**
+     * Пределы кодека. Запись и чтение обязаны брать их отсюда: если писать без границы,
+     * а читать с ней, слишком большой {@code kits.json} проходит запись и роняет декодирование
+     * на клиенте — то есть дисконнект без единой строки в серверном логе. Поэтому запись
+     * усекает список с варнингом, и админ видит причину.
+     */
+    static final int MAX_POOL = 128;
+    static final int MAX_ATTACHMENT_SLOTS = 16;
+    static final int MAX_ATTACHMENTS_PER_SLOT = 128;
+    static final int MAX_LOADOUT_ATTACHMENTS = 32;
 
     /**
      * {@code lockReason} — ключ локализации либо пустая строка. {@code requiredRank} —
@@ -69,17 +81,32 @@ public record KitSnapshot(String roleId, Loadout current,
         return new Loadout(primaryId, sidearmId, primaryAttachments, sidearmAttachments);
     }
 
+    /**
+     * Обрезает список до предела кодека. Общий помощник для обоих снимков подсистемы:
+     * усечение с варнингом деградирует некорректный конфиг в неполный список вместо кика клиента.
+     */
+    static <T> List<T> clamp(List<T> values, int max, String what) {
+        if (values.size() <= max) return values;
+        Pjmbasemod.LOGGER.warn("Киты: {} — {} записей при пределе пакета {}, список усечён;"
+                + " уменьши каталог в kits.json, иначе игрок не увидит остаток", what, values.size(), max);
+        return values.subList(0, max);
+    }
+
     private static void writeStringMap(RegistryFriendlyByteBuf buf, Map<String, String> map) {
-        buf.writeVarInt(map.size());
-        map.forEach((key, value) -> {
-            buf.writeUtf(key, 32);
-            buf.writeUtf(value, 128);
-        });
+        List<Map.Entry<String, String>> entries =
+                clamp(List.copyOf(map.entrySet()), MAX_LOADOUT_ATTACHMENTS, "обвесы лоадаута");
+        buf.writeVarInt(entries.size());
+        for (Map.Entry<String, String> entry : entries) {
+            buf.writeUtf(entry.getKey(), 32);
+            buf.writeUtf(entry.getValue(), 128);
+        }
     }
 
     private static Map<String, String> readStringMap(RegistryFriendlyByteBuf buf) {
         int size = buf.readVarInt();
-        if (size < 0 || size > 32) throw new IllegalArgumentException("Некорректный размер карты обвесов: " + size);
+        if (size < 0 || size > MAX_LOADOUT_ATTACHMENTS) {
+            throw new IllegalArgumentException("Некорректный размер карты обвесов: " + size);
+        }
         Map<String, String> map = new LinkedHashMap<>();
         for (int i = 0; i < size; i++) {
             map.put(buf.readUtf(32), buf.readUtf(128));
@@ -88,8 +115,9 @@ public record KitSnapshot(String roleId, Loadout current,
     }
 
     private static void writePool(RegistryFriendlyByteBuf buf, List<WeaponView> pool) {
-        buf.writeVarInt(pool.size());
-        for (WeaponView view : pool) {
+        List<WeaponView> clamped = clamp(pool, MAX_POOL, "пул оружия");
+        buf.writeVarInt(clamped.size());
+        for (WeaponView view : clamped) {
             buf.writeUtf(view.id(), 64);
             buf.writeUtf(view.gunId(), 128);
             buf.writeUtf(view.displayName(), 128);
@@ -97,9 +125,13 @@ public record KitSnapshot(String roleId, Loadout current,
             buf.writeBoolean(view.locked());
             buf.writeUtf(view.lockReason(), 128);
             buf.writeUtf(view.requiredRank(), 64);
-            buf.writeVarInt(view.attachments().size());
-            view.attachments().forEach((slot, list) -> {
-                buf.writeUtf(slot, 32);
+            List<Map.Entry<String, List<AttachmentView>>> slots = clamp(
+                    List.copyOf(view.attachments().entrySet()), MAX_ATTACHMENT_SLOTS, "слоты обвесов");
+            buf.writeVarInt(slots.size());
+            for (Map.Entry<String, List<AttachmentView>> entry : slots) {
+                buf.writeUtf(entry.getKey(), 32);
+                List<AttachmentView> list =
+                        clamp(entry.getValue(), MAX_ATTACHMENTS_PER_SLOT, "обвесы слота");
                 buf.writeVarInt(list.size());
                 for (AttachmentView attachment : list) {
                     buf.writeUtf(attachment.id(), 128);
@@ -108,13 +140,13 @@ public record KitSnapshot(String roleId, Loadout current,
                     buf.writeUtf(attachment.lockReason(), 128);
                     buf.writeUtf(attachment.requiredRank(), 64);
                 }
-            });
+            }
         }
     }
 
     private static List<WeaponView> readPool(RegistryFriendlyByteBuf buf) {
         int count = buf.readVarInt();
-        if (count < 0 || count > 128) throw new IllegalArgumentException("Некорректный размер пула: " + count);
+        if (count < 0 || count > MAX_POOL) throw new IllegalArgumentException("Некорректный размер пула: " + count);
         List<WeaponView> pool = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             String id = buf.readUtf(64);
@@ -125,12 +157,14 @@ public record KitSnapshot(String roleId, Loadout current,
             String lockReason = buf.readUtf(128);
             String requiredRank = buf.readUtf(64);
             int slotCount = buf.readVarInt();
-            if (slotCount < 0 || slotCount > 16) throw new IllegalArgumentException("Слотов обвесов: " + slotCount);
+            if (slotCount < 0 || slotCount > MAX_ATTACHMENT_SLOTS) {
+                throw new IllegalArgumentException("Слотов обвесов: " + slotCount);
+            }
             Map<String, List<AttachmentView>> attachments = new LinkedHashMap<>();
             for (int s = 0; s < slotCount; s++) {
                 String slot = buf.readUtf(32);
                 int attachmentCount = buf.readVarInt();
-                if (attachmentCount < 0 || attachmentCount > 128) {
+                if (attachmentCount < 0 || attachmentCount > MAX_ATTACHMENTS_PER_SLOT) {
                     throw new IllegalArgumentException("Обвесов в слоте: " + attachmentCount);
                 }
                 List<AttachmentView> list = new ArrayList<>(attachmentCount);

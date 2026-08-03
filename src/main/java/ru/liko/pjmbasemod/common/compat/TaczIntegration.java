@@ -277,6 +277,21 @@ final class TaczIntegration {
         }).orElse(List.of());
     }
 
+    /**
+     * Слот, в который ставится сам обвес (нижний регистр имени {@link AttachmentType} — та же
+     * запись, что у {@link #attachmentSlots}); пусто — обвес ганпаку неизвестен.
+     */
+    static String attachmentType(String attachmentIdStr) {
+        ResourceLocation attachmentId = ResourceLocation.tryParse(attachmentIdStr);
+        if (attachmentId == null) return "";
+        return TimelessAPI.getCommonAttachmentIndex(attachmentId)
+                .map(index -> {
+                    AttachmentType type = index.getType();
+                    return type == null || type == AttachmentType.NONE
+                            ? "" : type.name().toLowerCase(Locale.ROOT);
+                }).orElse("");
+    }
+
     static boolean attachmentFits(String gunIdStr, String attachmentIdStr) {
         ResourceLocation gunId = ResourceLocation.tryParse(gunIdStr);
         ResourceLocation attachmentId = ResourceLocation.tryParse(attachmentIdStr);

@@ -21,6 +21,15 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
                                List<String> allTeamIds) {
 
     /**
+     * Пределы кодека — общие для записи и чтения (см. {@link KitSnapshot#clamp}): писать без
+     * границы, а читать с ней означало бы дисконнект клиента на большом каталоге и пустой лог.
+     */
+    static final int MAX_ROWS = 256;
+    static final int MAX_STRINGS = 4096;
+    static final int MAX_SLOTS = 16;
+    static final int MAX_CANDIDATES = 512;
+
+    /**
      * {@code attachments} — слот TACZ → список кандидатов; выбранные помечены {@code allowed}.
      * Карта заполнена только у записи {@link KitAdminSnapshot#selectedId()} — только её обвесы
      * рисует редактор, а полный перебор ганпака на каждую запись пула раздувал бы пакет.
@@ -60,21 +69,23 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
     }
 
     private static void writeStrings(RegistryFriendlyByteBuf buf, List<String> values) {
-        buf.writeVarInt(values.size());
-        for (String value : values) buf.writeUtf(value, 128);
+        List<String> clamped = KitSnapshot.clamp(values, MAX_STRINGS, "справочник редактора");
+        buf.writeVarInt(clamped.size());
+        for (String value : clamped) buf.writeUtf(value, 128);
     }
 
     private static List<String> readStrings(RegistryFriendlyByteBuf buf) {
         int size = buf.readVarInt();
-        if (size < 0 || size > 4096) throw new IllegalArgumentException("Список редактора: " + size);
+        if (size < 0 || size > MAX_STRINGS) throw new IllegalArgumentException("Список редактора: " + size);
         List<String> values = new ArrayList<>(size);
         for (int i = 0; i < size; i++) values.add(buf.readUtf(128));
         return values;
     }
 
     private static void writeRows(RegistryFriendlyByteBuf buf, List<WeaponRow> rows) {
-        buf.writeVarInt(rows.size());
-        for (WeaponRow row : rows) {
+        List<WeaponRow> clamped = KitSnapshot.clamp(rows, MAX_ROWS, "записи редактора");
+        buf.writeVarInt(clamped.size());
+        for (WeaponRow row : clamped) {
             buf.writeUtf(row.id(), 64);
             buf.writeUtf(row.gunId(), 128);
             buf.writeUtf(row.displayName(), 128);
@@ -82,22 +93,26 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
             buf.writeUtf(row.fireMode(), 32);
             buf.writeVarInt(row.magazines());
             writeStrings(buf, row.allowedTeams());
-            buf.writeVarInt(row.attachments().size());
-            row.attachments().forEach((slot, list) -> {
-                buf.writeUtf(slot, 32);
+            List<Map.Entry<String, List<AttachmentRow>>> slots = KitSnapshot.clamp(
+                    List.copyOf(row.attachments().entrySet()), MAX_SLOTS, "слоты обвесов редактора");
+            buf.writeVarInt(slots.size());
+            for (Map.Entry<String, List<AttachmentRow>> entry : slots) {
+                buf.writeUtf(entry.getKey(), 32);
+                List<AttachmentRow> list =
+                        KitSnapshot.clamp(entry.getValue(), MAX_CANDIDATES, "кандидаты обвесов");
                 buf.writeVarInt(list.size());
                 for (AttachmentRow attachment : list) {
                     buf.writeUtf(attachment.id(), 128);
                     buf.writeBoolean(attachment.allowed());
                     buf.writeUtf(attachment.minRank(), 64);
                 }
-            });
+            }
         }
     }
 
     private static List<WeaponRow> readRows(RegistryFriendlyByteBuf buf) {
         int count = buf.readVarInt();
-        if (count < 0 || count > 256) throw new IllegalArgumentException("Записей редактора: " + count);
+        if (count < 0 || count > MAX_ROWS) throw new IllegalArgumentException("Записей редактора: " + count);
         List<WeaponRow> rows = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             String id = buf.readUtf(64);
@@ -108,12 +123,12 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
             int magazines = buf.readVarInt();
             List<String> teams = readStrings(buf);
             int slots = buf.readVarInt();
-            if (slots < 0 || slots > 16) throw new IllegalArgumentException("Слотов обвесов: " + slots);
+            if (slots < 0 || slots > MAX_SLOTS) throw new IllegalArgumentException("Слотов обвесов: " + slots);
             Map<String, List<AttachmentRow>> attachments = new LinkedHashMap<>();
             for (int s = 0; s < slots; s++) {
                 String slot = buf.readUtf(32);
                 int size = buf.readVarInt();
-                if (size < 0 || size > 512) throw new IllegalArgumentException("Кандидатов: " + size);
+                if (size < 0 || size > MAX_CANDIDATES) throw new IllegalArgumentException("Кандидатов: " + size);
                 List<AttachmentRow> list = new ArrayList<>(size);
                 for (int a = 0; a < size; a++) {
                     list.add(new AttachmentRow(buf.readUtf(128), buf.readBoolean(), buf.readUtf(64)));

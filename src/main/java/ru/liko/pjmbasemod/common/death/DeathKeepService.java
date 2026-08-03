@@ -108,6 +108,21 @@ public final class DeathKeepService {
         }
     }
 
+    /**
+     * Входит ли предмет в пул {@code deathKeep} — единственная реализация правила.
+     * Кроме самой подсистемы смерти этим пользуется {@code KitManager}: очистка инвентаря
+     * при выдаче кита обязана щадить ровно те же предметы, что вернул {@code onClone},
+     * иначе кит стёр бы их сразу после возврата.
+     */
+    public static boolean isInPool(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        if (!Config.isDeathKeepEnabled()) return false;
+        Set<ResourceLocation> ids = new HashSet<>();
+        List<TagKey<Item>> tags = new ArrayList<>();
+        resolvePool(ids, tags);
+        return matches(stack, ids, tags);
+    }
+
     private static void resolvePool(Set<ResourceLocation> ids, List<TagKey<Item>> tags) {
         for (String raw : Config.getDeathKeepItems()) {
             if (raw == null) continue;

@@ -286,6 +286,10 @@ public final class KitAdminService {
         for (String slot : TaczCompat.attachmentSlots(weapon.gunId())) {
             List<KitAdminSnapshot.AttachmentRow> candidates = new ArrayList<>();
             for (String attachmentId : TaczCompat.allAttachmentIds()) {
+                // attachmentFits — совместимость «ствол↔обвес», слота она не знает. Без сверки
+                // типа самого обвеса каждая строка получала бы один и тот же полный список,
+                // и глушитель можно было бы отметить в строке прицела.
+                if (!slot.equalsIgnoreCase(TaczCompat.attachmentType(attachmentId))) continue;
                 if (!TaczCompat.attachmentFits(weapon.gunId(), attachmentId)) continue;
                 KitAttachment allowed = weapon.attachment(slot, attachmentId);
                 candidates.add(new KitAdminSnapshot.AttachmentRow(attachmentId,
