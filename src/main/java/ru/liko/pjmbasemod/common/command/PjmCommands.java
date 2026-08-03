@@ -283,7 +283,7 @@ public final class PjmCommands {
     // ---------------------------------------------------------------- config (централизованная перезагрузка)
 
     /** Секции, которые умеет перезагружать {@code /pjm config reload <section>}. */
-    private static final String[] CONFIG_SECTIONS = {"all", "general", "vehicles", "ranks", "roles", "inventory", "skins", "events", "missiles"};
+    private static final String[] CONFIG_SECTIONS = {"all", "general", "vehicles", "kits", "ranks", "roles", "inventory", "skins", "events", "missiles"};
 
     private static LiteralArgumentBuilder<CommandSourceStack> configCommand() {
         return Commands.literal("config")
@@ -298,7 +298,7 @@ public final class PjmCommands {
 
     /**
      * Централизованная перезагрузка JSON-реестров мода. {@code section} = all или конкретная
-     * подсистема (vehicles/ranks/roles/inventory). Зеркалит логику {@code onServerStarted}.
+     * подсистема (vehicles/kits/ranks/roles/inventory). Зеркалит логику {@code onServerStarted}.
      */
     private static int reloadConfig(CommandSourceStack source, String section) {
         boolean all = section.equalsIgnoreCase("all");
@@ -316,6 +316,11 @@ public final class PjmCommands {
             ru.liko.pjmbasemod.common.compat.SbwVehicleClassifier.reload(server);
             int count = VehicleRegistry.get().reload();
             report.append("техника ").append(count).append("; ");
+            sections++;
+        }
+        if (all || section.equalsIgnoreCase("kits")) {
+            int count = ru.liko.pjmbasemod.common.kit.KitRegistry.get().reload();
+            report.append("киты: настроенных классов ").append(count).append("; ");
             sections++;
         }
         if (all || section.equalsIgnoreCase("ranks")) {
@@ -359,7 +364,7 @@ public final class PjmCommands {
 
         if (sections == 0) {
             source.sendFailure(Component.literal("Неизвестная секция '" + section
-                    + "'. Используй all, general, vehicles, ranks, roles, inventory, skins, events или missiles."));
+                    + "'. Используй all, general, vehicles, kits, ranks, roles, inventory, skins, events или missiles."));
             return 0;
         }
 

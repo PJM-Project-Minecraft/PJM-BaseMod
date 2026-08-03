@@ -469,6 +469,7 @@ public final class PjmServerEvents {
         }
         ru.liko.pjmbasemod.common.compat.SbwVehicleClassifier.reload(event.getServer());
         VehicleRegistry.get().reload();
+        ru.liko.pjmbasemod.common.kit.KitRegistry.get().reload();
         RoleLimitRegistry.get().reload();
         InventoryLimitRegistry.get().reload();
         SkinRegistry.get().reload();
