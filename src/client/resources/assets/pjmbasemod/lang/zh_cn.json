@@ -264,6 +264,7 @@
   "pjmbasemod.antigrief.place_denied": "此处无法放置方块",
   "key.pjmbasemod.moderation": "审核菜单",
   "key.pjmbasemod.world_map": "打开世界地图",
+  "key.pjmbasemod.kit": "装备",
   "gui.pjmbasemod.map": "世界地图",
   "gui.pjmbasemod.moderation.title": "审核",
   "gui.pjmbasemod.moderation.hint": "左键 — 选择玩家",
@@ -629,5 +630,7 @@
   "gui.pjmbasemod.kit.denied.no_faction": "§c请先选择阵营。",
   "gui.pjmbasemod.kit.denied.not_in_base": "§c只能在己方基地区域内更换装备。",
   "gui.pjmbasemod.kit.equipped": "装备已发放",
-  "gui.pjmbasemod.kit.overflow": "§e部分装备未能放入背包，已掉落在脚下"
+  "gui.pjmbasemod.kit.overflow": "§e部分装备未能放入背包，已掉落在脚下",
+  "gui.pjmbasemod.kit.lock.rank": "需要军衔：%s",
+  "gui.pjmbasemod.kit.lock.team": "你的阵营无法使用"
 }

@@ -13,6 +13,9 @@ import ru.liko.pjmbasemod.common.basezone.BaseZoneManager;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.faction.BrigService;
 import ru.liko.pjmbasemod.common.inventory.InventoryLimitRegistry;
+import ru.liko.pjmbasemod.common.network.PjmNetworking;
+import ru.liko.pjmbasemod.common.network.packet.KitSyncPacket;
+import ru.liko.pjmbasemod.common.network.packet.OpenKitPacket;
 import ru.liko.pjmbasemod.common.rank.RankService;
 import ru.liko.pjmbasemod.common.role.CombatRole;
 import ru.liko.pjmbasemod.common.role.RoleService;
@@ -21,6 +24,7 @@ import ru.liko.pjmbasemod.common.teams.Teams;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -122,7 +126,9 @@ public final class KitManager {
             // все свободные слоты к моменту перевыдачи. Предмет не теряется — падает под ноги.
             Pjmbasemod.LOGGER.warn("Киты: кит роли '{}' не поместился в инвентарь, {} предмет(ов) уронено под ноги",
                     role.id(), dropped);
-            player.displayClientMessage(Component.translatable("gui.pjmbasemod.kit.overflow"), true);
+            // При выдаче из меню actionbar в этом же тике займёт «Снаряжение выдано» и затрёт
+            // это сообщение — уводим предупреждение в обычный чат, чтобы игрок увидел оба факта.
+            player.displayClientMessage(Component.translatable("gui.pjmbasemod.kit.overflow"), reason != Reason.MENU);
         }
 
         if (reason == Reason.MENU) {
@@ -249,5 +255,67 @@ public final class KitManager {
         if (event.getEntity() instanceof ServerPlayer player) {
             issue(player, Reason.RESPAWN);
         }
+    }
+
+    // ---------------------------------------------------------------- снапшот и обработчики
+
+    /** Снимок кита текущей роли игрока: блокировки посчитаны сервером. */
+    public static KitSnapshot buildSnapshot(ServerPlayer player) {
+        CombatRole role = RoleService.currentRole(player);
+        if (role == null) return KitSnapshot.empty();
+        KitDefinition kit = KitRegistry.get().kit(role);
+        KitAccess access = accessFor(player);
+        return new KitSnapshot(role.id(), currentLoadout(player),
+                buildPool(kit.primary(), access),
+                buildPool(kit.sidearm(), access),
+                KitPermissions.can(player, KitPermissions.ADMIN));
+    }
+
+    private static List<KitSnapshot.WeaponView> buildPool(List<KitWeapon> pool, KitAccess access) {
+        List<KitSnapshot.WeaponView> views = new ArrayList<>();
+        for (KitWeapon weapon : pool) {
+            boolean rank = access.rankOk(weapon.minRank());
+            boolean team = access.teamOk(weapon);
+            String reason = rank ? (team ? "" : "gui.pjmbasemod.kit.lock.team") : "gui.pjmbasemod.kit.lock.rank";
+            Map<String, List<KitSnapshot.AttachmentView>> attachments = new LinkedHashMap<>();
+            weapon.attachments().forEach((slot, list) -> {
+                List<KitSnapshot.AttachmentView> views2 = new ArrayList<>();
+                for (KitAttachment attachment : list) {
+                    boolean ok = access.rankOk(attachment.minRank());
+                    views2.add(new KitSnapshot.AttachmentView(attachment.id(), attachment.displayName(),
+                            !ok, ok ? "" : "gui.pjmbasemod.kit.lock.rank"));
+                }
+                attachments.put(slot, views2);
+            });
+            views.add(new KitSnapshot.WeaponView(weapon.id(), weapon.gunId(), weapon.displayName(),
+                    weapon.magazines(), !(rank && team), reason, attachments));
+        }
+        return views;
+    }
+
+    /** Обработчик {@code RequestKitPacket}: гейты и открытие экрана. */
+    public static void handleOpenRequest(ServerPlayer player) {
+        Component denial = menuDenialReason(player);
+        if (denial != null) {
+            player.displayClientMessage(denial, true);
+            return;
+        }
+        PjmNetworking.sendToPlayer(player, new OpenKitPacket(buildSnapshot(player)));
+    }
+
+    /** Обработчик {@code KitApplyPacket}: ревалидация, сохранение, выдача, ответ снапшотом. */
+    public static void handleApply(ServerPlayer player, Loadout requested) {
+        if (menuDenialReason(player) != null) return;
+        CombatRole role = RoleService.currentRole(player);
+        if (role == null) return;
+
+        KitDefinition kit = KitRegistry.get().kit(role);
+        Loadout valid = LoadoutValidator.validate(kit, requested, accessFor(player));
+
+        KitRegistry.get().loadouts().put(player.getUUID(), player.getGameProfile().getName(), role.id(), valid);
+        KitRegistry.get().loadouts().saveIfDirty();
+
+        issue(player, Reason.MENU);
+        PjmNetworking.sendToPlayer(player, new KitSyncPacket(buildSnapshot(player)));
     }
 }

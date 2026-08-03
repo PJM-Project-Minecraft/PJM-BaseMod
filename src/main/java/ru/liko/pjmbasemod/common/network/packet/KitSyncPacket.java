@@ -1,0 +1,22 @@
+package ru.liko.pjmbasemod.common.network.packet;
+
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import ru.liko.pjmbasemod.Pjmbasemod;
+import ru.liko.pjmbasemod.common.kit.KitSnapshot;
+
+/** S→C: обновить уже открытый экран снаряжения. */
+public record KitSyncPacket(KitSnapshot snapshot) implements CustomPacketPayload {
+
+    public static final Type<KitSyncPacket> TYPE = new Type<>(
+            ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "kit_sync"));
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, KitSyncPacket> STREAM_CODEC =
+            StreamCodec.of((buf, packet) -> KitSnapshot.write(buf, packet.snapshot),
+                           buf -> new KitSyncPacket(KitSnapshot.read(buf)));
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+}

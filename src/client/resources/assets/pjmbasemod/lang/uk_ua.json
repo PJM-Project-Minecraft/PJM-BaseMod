@@ -264,6 +264,7 @@
   "pjmbasemod.antigrief.place_denied": "Тут не можна ставити блоки",
   "key.pjmbasemod.moderation": "Меню модерації",
   "key.pjmbasemod.world_map": "Відкрити карту",
+  "key.pjmbasemod.kit": "Спорядження",
   "gui.pjmbasemod.map": "Карта",
   "gui.pjmbasemod.moderation.title": "Модерація",
   "gui.pjmbasemod.moderation.hint": "ЛКМ — вибір гравця",
@@ -629,5 +630,7 @@
   "gui.pjmbasemod.kit.denied.no_faction": "§cСпочатку обери фракцію.",
   "gui.pjmbasemod.kit.denied.not_in_base": "§cПереодягнутися можна лише в зоні своєї бази.",
   "gui.pjmbasemod.kit.equipped": "Спорядження видано",
-  "gui.pjmbasemod.kit.overflow": "§eЧастина спорядження не вмістилася і впала під ноги"
+  "gui.pjmbasemod.kit.overflow": "§eЧастина спорядження не вмістилася і впала під ноги",
+  "gui.pjmbasemod.kit.lock.rank": "Потрібне звання: %s",
+  "gui.pjmbasemod.kit.lock.team": "Недоступно вашій фракції"
 }

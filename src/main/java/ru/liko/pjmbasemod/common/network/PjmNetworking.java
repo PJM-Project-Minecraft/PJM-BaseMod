@@ -15,9 +15,9 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    // 67 — власть командира (заявки на снабжение, гауптвахта).
-    public static final String VERSION = "71";
+    public static final String VERSION = "72";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -65,6 +65,8 @@ public final class PjmNetworking {
         r.playToServer(RequestMyReportPacket.TYPE,     RequestMyReportPacket.STREAM_CODEC,     (p, ctx) -> ctx.enqueueWork(() -> ReportManager.openMyReport((ServerPlayer) ctx.player())));
         r.playToServer(MapMarkerActionPacket.TYPE,     MapMarkerActionPacket.STREAM_CODEC,     (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.mapmarker.MapMarkerManager.handleAction((ServerPlayer) ctx.player(), p)));
         r.playToServer(MissileStrikeActionPacket.TYPE, MissileStrikeActionPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.missile.MissileStrikeManager.handleAction((ServerPlayer) ctx.player(), p)));
+        r.playToServer(RequestKitPacket.TYPE, RequestKitPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitManager.handleOpenRequest((ServerPlayer) ctx.player())));
+        r.playToServer(KitApplyPacket.TYPE,   KitApplyPacket.STREAM_CODEC,   (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitManager.handleApply((ServerPlayer) ctx.player(), p.loadout())));
 
         // ===== Server → Client =====
         r.playToClient(SyncPjmDataPacket.TYPE,  SyncPjmDataPacket.STREAM_CODEC,  (p, ctx) -> ctx.enqueueWork(() -> CLIENT.syncPlayerData(p)));
@@ -112,8 +114,10 @@ public final class PjmNetworking {
         r.playToClient(MissileTrackPacket.TYPE, MissileTrackPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.missileTrack(p)));
         r.playToClient(StaminaSyncPacket.TYPE, StaminaSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.staminaSync(p)));
         r.playToServer(RadioSpawnSelectPacket.TYPE, RadioSpawnSelectPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager.selectSpawn((ServerPlayer) ctx.player(), p.radioId())));
+        r.playToClient(OpenKitPacket.TYPE, OpenKitPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openKit(p)));
+        r.playToClient(KitSyncPacket.TYPE, KitSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.kitSync(p)));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 78);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 82);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

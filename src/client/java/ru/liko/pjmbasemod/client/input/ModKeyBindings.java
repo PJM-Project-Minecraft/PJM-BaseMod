@@ -34,6 +34,9 @@ public final class ModKeyBindings {
     public static final KeyMapping OPEN_WORLD_MAP = new KeyMapping(
             "key.pjmbasemod.world_map", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_M, CATEGORY);
 
+    public static final KeyMapping OPEN_KIT = new KeyMapping(
+            "key.pjmbasemod.kit", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, CATEGORY);
+
     private ModKeyBindings() {}
 
     @SubscribeEvent
@@ -44,5 +47,6 @@ public final class ModKeyBindings {
         event.register(FACTION_RADIO);
         event.register(OPEN_MODERATION);
         event.register(OPEN_WORLD_MAP);
+        event.register(OPEN_KIT);
     }
 }

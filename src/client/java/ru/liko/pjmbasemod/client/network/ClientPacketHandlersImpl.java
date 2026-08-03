@@ -338,4 +338,15 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     public void radioSpawnList(RadioSpawnListPacket payload) {
         PjmDeathScreen.setRadioOptions(payload.entries());
     }
+
+    @Override
+    public void openKit(ru.liko.pjmbasemod.common.network.packet.OpenKitPacket payload) {
+        ru.liko.pjmbasemod.client.kit.ClientKitState.update(payload.snapshot());
+        // Экран появится в задаче 9 (KitScreen ещё не существует).
+    }
+
+    @Override
+    public void kitSync(ru.liko.pjmbasemod.common.network.packet.KitSyncPacket payload) {
+        ru.liko.pjmbasemod.client.kit.ClientKitState.update(payload.snapshot());
+    }
 }

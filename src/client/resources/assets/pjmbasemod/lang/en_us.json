@@ -264,6 +264,7 @@
   "pjmbasemod.antigrief.place_denied": "You cannot place blocks here",
   "key.pjmbasemod.moderation": "Moderation Menu",
   "key.pjmbasemod.world_map": "Open World Map",
+  "key.pjmbasemod.kit": "Gear",
   "gui.pjmbasemod.map": "World Map",
   "gui.pjmbasemod.moderation.title": "Moderation",
   "gui.pjmbasemod.moderation.hint": "LMB — select player",
@@ -629,5 +630,7 @@
   "gui.pjmbasemod.kit.denied.no_faction": "§cChoose a faction first.",
   "gui.pjmbasemod.kit.denied.not_in_base": "§cYou can only re-equip inside your own base zone.",
   "gui.pjmbasemod.kit.equipped": "Gear equipped",
-  "gui.pjmbasemod.kit.overflow": "§eSome gear didn't fit and dropped at your feet"
+  "gui.pjmbasemod.kit.overflow": "§eSome gear didn't fit and dropped at your feet",
+  "gui.pjmbasemod.kit.lock.rank": "Requires rank: %s",
+  "gui.pjmbasemod.kit.lock.team": "Not available to your faction"
 }

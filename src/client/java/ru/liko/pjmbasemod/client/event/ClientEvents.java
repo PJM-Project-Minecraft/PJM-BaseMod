@@ -97,6 +97,7 @@ public final class ClientEvents {
         ru.liko.pjmbasemod.client.missile.DistantMissileRenderer.reset();
         ru.liko.pjmbasemod.client.stamina.ClientStaminaState.reset();
         ru.liko.pjmbasemod.client.gui.overlay.StaminaHudOverlay.reset();
+        ru.liko.pjmbasemod.client.kit.ClientKitState.reset();
     }
 
     @SubscribeEvent
@@ -144,6 +145,10 @@ public final class ClientEvents {
         }
         while (ModKeyBindings.OPEN_WORLD_MAP.consumeClick()) {
             mc.setScreen(new ru.liko.pjmbasemod.client.worldmap.gui.MapScreen());
+        }
+        while (ModKeyBindings.OPEN_KIT.consumeClick()) {
+            // Экран открывает сервер после проверки зоны базы — клиент только просит.
+            PjmNetworking.sendToServer(ru.liko.pjmbasemod.common.network.packet.RequestKitPacket.INSTANCE);
         }
     }
 

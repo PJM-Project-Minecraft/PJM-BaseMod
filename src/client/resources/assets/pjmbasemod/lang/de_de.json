@@ -264,6 +264,7 @@
   "pjmbasemod.antigrief.place_denied": "Du kannst hier keine Blöcke platzieren",
   "key.pjmbasemod.moderation": "Moderationsmenü",
   "key.pjmbasemod.world_map": "Weltkarte öffnen",
+  "key.pjmbasemod.kit": "Ausrüstung",
   "gui.pjmbasemod.map": "Weltkarte",
   "gui.pjmbasemod.moderation.title": "Moderation",
   "gui.pjmbasemod.moderation.hint": "LMT — Spieler auswählen",
@@ -629,5 +630,7 @@
   "gui.pjmbasemod.kit.denied.no_faction": "§cWähle zuerst eine Fraktion.",
   "gui.pjmbasemod.kit.denied.not_in_base": "§cUmrüsten ist nur in der eigenen Basiszone möglich.",
   "gui.pjmbasemod.kit.equipped": "Ausrüstung ausgegeben",
-  "gui.pjmbasemod.kit.overflow": "§eEin Teil der Ausrüstung passte nicht und liegt zu deinen Füßen"
+  "gui.pjmbasemod.kit.overflow": "§eEin Teil der Ausrüstung passte nicht und liegt zu deinen Füßen",
+  "gui.pjmbasemod.kit.lock.rank": "Erfordert Rang: %s",
+  "gui.pjmbasemod.kit.lock.team": "Für deine Fraktion nicht verfügbar"
 }

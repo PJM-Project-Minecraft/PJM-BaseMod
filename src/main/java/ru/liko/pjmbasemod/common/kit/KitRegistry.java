@@ -68,6 +68,9 @@ public final class KitRegistry {
             Pjmbasemod.LOGGER.error("Киты: не удалось загрузить {} — оставлен предыдущий каталог", file, e);
         }
 
+        // Несохранённые правки лоадаутов (put() без последующего saveIfDirty) иначе молча
+        // потерялись бы — load() ниже стирает всю карту players в памяти.
+        loadouts.saveIfDirty();
         loadouts.load();
 
         int filled = 0;
