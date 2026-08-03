@@ -1,22 +1,15 @@
 package ru.liko.pjmbasemod.client.gui.screen;
 
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.Util;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.phys.AABB;
 import ru.liko.pjmbasemod.Pjmbasemod;
+import ru.liko.pjmbasemod.client.gui.EntityPreview;
 import ru.liko.pjmbasemod.client.gui.GuiItemIcons;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.common.garage.GarageSnapshot;
@@ -54,10 +47,6 @@ public class GarageScreen extends PjmBaseScreen {
     private long snapshotAtMs;
     private int tab; // 0 — сборка, 1 — гараж
     private int scroll;
-    @Nullable
-    private String cachedPreviewKey;
-    @Nullable
-    private Entity cachedPreviewEntity;
 
     // Меню выбора техники для возврата в гараж (оверлей поверх экрана).
     @Nullable
@@ -912,128 +901,14 @@ public class GarageScreen extends PjmBaseScreen {
         PjmGuiUtils.drawBorder(graphics, x, y, w, h, PjmGuiUtils.SCREEN_BORDER);
         graphics.drawCenteredString(font, ellipsize(target.displayName(), w - 8), x + w / 2, y + 6, PjmGuiUtils.ACCENT);
 
-        Entity entity = previewEntityFor(target);
+        Entity entity = EntityPreview.byType(target.entityType(), target.entityNbt(), target.key());
         if (entity == null) {
             graphics.drawCenteredString(font, "Нет превью", x + w / 2, y + h / 2, 0xFFAAAAAA);
             return;
         }
 
-        renderPreviewEntity(graphics, entity, x + 4, y + 18, x + w - 4, y + h - 4, partialTick);
-    }
-
-    @Nullable
-    private Entity previewEntityFor(PreviewTarget target) {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null) {
-            return null;
-        }
-        if (target.key().equals(cachedPreviewKey)) {
-            // null здесь = превью уже не удалось построить, не пробуем каждый кадр заново.
-            return cachedPreviewEntity;
-        }
-
-        cachedPreviewKey = target.key();
-        cachedPreviewEntity = null;
-
-        ResourceLocation typeId = ResourceLocation.tryParse(target.entityType());
-        if (typeId == null) {
-            return null;
-        }
-        EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(typeId).orElse(null);
-        if (type == null) {
-            return null;
-        }
-
-        Entity entity;
-        try {
-            entity = type.create(minecraft.level);
-        } catch (Throwable t) {
-            // Чужие сущности (напр. SBW VehicleEntity) могут падать в конструкторе вне мира — превью просто нет.
-            Pjmbasemod.LOGGER.debug("Не удалось создать превью {}: {}", typeId, t.toString());
-            return null;
-        }
-        if (entity == null) {
-            return null;
-        }
-
-        try {
-            if (!target.entityNbt().isEmpty()) {
-                CompoundTag tag = target.entityNbt().copy();
-                tag.remove("UUID");
-                entity.load(tag);
-            }
-            entity.moveTo(0.0D, 0.0D, 0.0D, 35.0F, 0.0F);
-        } catch (Throwable t) {
-            // Если чужая техника не смогла прочитать NBT на клиенте, показываем дефолтную модель.
-            Pjmbasemod.LOGGER.debug("Не удалось подготовить превью {}: {}", typeId, t.toString());
-        }
-        cachedPreviewEntity = entity;
-        return entity;
-    }
-
-    private void renderPreviewEntity(GuiGraphics graphics, Entity entity, int x1, int y1, int x2, int y2, float partialTick) {
-        Minecraft minecraft = Minecraft.getInstance();
-        EntityRenderDispatcher dispatcher = minecraft.getEntityRenderDispatcher();
-        if (dispatcher.getRenderer(entity) == null) {
-            graphics.drawCenteredString(font, "Нет рендера", (x1 + x2) / 2, (y1 + y2) / 2, 0xFFAAAAAA);
-            return;
-        }
-
-        AABB box = entity.getBoundingBox();
-        float entityWidth = (float) Math.max(box.getXsize(), box.getZsize());
-        float entityHeight = Math.max(entity.getBbHeight(), (float) box.getYsize());
-        float maxSize = Math.max(0.35F, Math.max(entityWidth, entityHeight));
-
-        // Отдаляем модель
-        float targetPixels = Math.min(x2 - x1, y2 - y1) * 0.38F;
-        float scale = Mth.clamp(targetPixels / maxSize, 3.0F, 16.0F);
-
-        float centerX = (x1 + x2) / 2.0F;
-        // Фиксированный центр по вертикали — не зависит от размера хитбокса
-        float centerY = (y1 + y2) / 2.0F;
         float spin = (Util.getMillis() % 10000L) / 10000.0F * 360.0F;
-
-        graphics.enableScissor(x1, y1, x2, y2);
-        graphics.pose().pushPose();
-        boolean rendered = false;
-        try {
-            graphics.pose().translate(centerX, centerY, 90.0F);
-            graphics.pose().scale(scale, scale, -scale);
-
-            // Переворачиваем модель (стандартный флип для GUI-рендера)
-            graphics.pose().mulPose(Axis.ZP.rotationDegrees(180.0F));
-
-            // Вид сверху: после ZP-флипа ось Y инвертирована, поэтому отрицательный угол = вид сверху
-            graphics.pose().mulPose(Axis.XP.rotationDegrees(-25.0F));
-
-            // Вращение модели вокруг оси Y
-            graphics.pose().mulPose(Axis.YP.rotationDegrees(spin));
-
-            Lighting.setupForEntityInInventory();
-            dispatcher.setRenderShadow(false);
-            RenderSystem.runAsFancy(() -> dispatcher.render(entity, 0.0D, 0.0D, 0.0D,
-                    0.0F, partialTick, graphics.pose(), graphics.bufferSource(), 15728880));
-            graphics.flush();
-            rendered = true;
-        } catch (RuntimeException ignored) {
-            // Не даём проблемному рендеру техники уронить весь экран гаража.
-        } finally {
-            dispatcher.setRenderShadow(true);
-            graphics.pose().popPose();
-            graphics.disableScissor();
-            Lighting.setupFor3DItems();
-        }
-
-        if (!rendered) {
-            graphics.drawCenteredString(font, "Нет превью", (x1 + x2) / 2, (y1 + y2) / 2, 0xFFAAAAAA);
-        }
-    }
-
-    @Override
-    public void removed() {
-        cachedPreviewKey = null;
-        cachedPreviewEntity = null;
-        super.removed();
+        EntityPreview.render(graphics, font, entity, x + 4, y + 18, x + w - 4, y + h - 4, partialTick, spin);
     }
 
     @Override
