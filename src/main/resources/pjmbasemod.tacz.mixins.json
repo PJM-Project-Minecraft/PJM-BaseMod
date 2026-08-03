@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "ru.liko.pjmbasemod.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "TaczAttachmentRefitMixin",
+    "TaczAttachmentUnloadMixin",
+    "TaczRefitPacketAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
