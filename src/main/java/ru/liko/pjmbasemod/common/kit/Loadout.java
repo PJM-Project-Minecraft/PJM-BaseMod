@@ -51,9 +51,13 @@ public record Loadout(String primaryId, String sidearmId,
     }
 
     public Loadout withAttachment(String slot, String attachmentSlot, String attachmentId) {
+        // Не можем установить/удалить обвес в null-слоте — слота не существует
+        if (attachmentSlot == null || attachmentSlot.isBlank()) {
+            return this;
+        }
         Map<String, String> updated = new LinkedHashMap<>(attachments(slot));
         if (attachmentId == null || attachmentId.isBlank()) {
-            updated.remove(attachmentSlot == null ? "" : attachmentSlot.toLowerCase(Locale.ROOT));
+            updated.remove(attachmentSlot.toLowerCase(Locale.ROOT));
         } else {
             updated.put(attachmentSlot.toLowerCase(Locale.ROOT), attachmentId);
         }

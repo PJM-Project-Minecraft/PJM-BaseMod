@@ -146,4 +146,22 @@ class KitConfigTest {
         assertTrue(defaults.kits().containsKey("assault"));
         assertTrue(defaults.kits().containsKey("sniper"));
     }
+
+    @Test
+    void withAttachmentIgnoresNullSlot() {
+        Loadout loadout = new Loadout("ak", "pm", Map.of("scope", "tacz:pso1"), Map.of());
+
+        // Попытка установить обвес в null-слот — возвращает неизменённый loadout
+        Loadout result = loadout.withAttachment("primary", null, "tacz:pso1");
+        assertEquals("ak", result.primaryId());
+        assertEquals(Map.of("scope", "tacz:pso1"), result.primaryAttachments());
+
+        // Попытка удалить обвес из null-слота — возвращает неизменённый loadout
+        result = loadout.withAttachment("primary", null, null);
+        assertEquals(Map.of("scope", "tacz:pso1"), result.primaryAttachments());
+
+        // Попытка с пустым слотом тоже игнорируется
+        result = loadout.withAttachment("primary", "  ", "tacz:pso1");
+        assertEquals(Map.of("scope", "tacz:pso1"), result.primaryAttachments());
+    }
 }
