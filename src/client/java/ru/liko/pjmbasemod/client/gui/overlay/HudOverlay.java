@@ -41,6 +41,11 @@ public class HudOverlay {
         return Math.min(COMPASS_WIDTH, guiWidth - 40);
     }
 
+    /** Y верхней кромки компаса (до масштабирования) — над ней встаёт шкала выносливости. */
+    public static int compassTop(int guiHeight) {
+        return guiHeight - COMPASS_BOTTOM_MARGIN - COMPASS_HEIGHT;
+    }
+
     /**
      * Масштаб компаса: общий HUD-множитель, но клампится так, чтобы компас не вылез за
      * края даже на узком экране. Голосовой оверлей берёт тот же множитель, чтобы вставать
