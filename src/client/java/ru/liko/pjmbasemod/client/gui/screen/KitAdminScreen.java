@@ -85,12 +85,10 @@ public final class KitAdminScreen extends PjmBaseScreen {
     /** Зона крестика: по ней правка полей отбрасывается, а не отправляется. */
     @Nullable private Hit closeHit;
 
-    /** Индекс активного слота в {@link #SLOTS}. */
-    private int activeSlot;
-    /** id выбранной записи; если её нет в пуле — выбирается последняя. */
-    private String selectedWeaponId = "";
     private int weaponScroll;
     private int attachScroll;
+    /** Выбор прошлого кадра — по нему сбрасывается прокрутка обвесов при смене записи. */
+    private String renderedSelection = "";
 
     @Nullable private DropKind dropKind;
     @Nullable private String dropAttachmentId;
@@ -131,8 +129,9 @@ public final class KitAdminScreen extends PjmBaseScreen {
     // Состояние
     // -------------------------------------------------------------------------
 
+    /** Открытый слот берётся у сервера: от него зависит, для какой записи присланы кандидаты. */
     private String slotName() {
-        return SLOTS[Mth.clamp(activeSlot, 0, SLOTS.length - 1)];
+        return state.slot().isBlank() ? SLOTS[0] : state.slot();
     }
 
     private List<KitAdminSnapshot.WeaponRow> pool() {
@@ -140,16 +139,15 @@ public final class KitAdminScreen extends PjmBaseScreen {
     }
 
     /**
-     * Выбранная запись. Если id не нашёлся — последняя в пуле: после {@code ADD_WEAPON}
-     * клиент не знает id, который сервер выдал новой записи, а она всегда добавляется в конец.
+     * Выбранная запись. Своего правила выбора у клиента нет — id приходит в снимке, потому что
+     * именно для этой записи сервер собрал кандидатов обвесов.
      */
     @Nullable
     private KitAdminSnapshot.WeaponRow selectedRow() {
-        List<KitAdminSnapshot.WeaponRow> pool = pool();
-        for (KitAdminSnapshot.WeaponRow row : pool) {
-            if (row.id().equals(selectedWeaponId)) return row;
+        for (KitAdminSnapshot.WeaponRow row : pool()) {
+            if (row.id().equals(state.selectedId())) return row;
         }
-        return pool.isEmpty() ? null : pool.get(pool.size() - 1);
+        return null;
     }
 
     private void send(KitAdminActionPacket packet) {
@@ -185,6 +183,12 @@ public final class KitAdminScreen extends PjmBaseScreen {
         hits.clear();
         overlayHits.clear();
         wheels.clear();
+
+        // Сервер сменил выбранную запись — список её обвесов другой, старая прокрутка бессмысленна.
+        if (!renderedSelection.equals(state.selectedId())) {
+            renderedSelection = state.selectedId();
+            attachScroll = 0;
+        }
 
         int left = guiLeft();
         int top = guiTop();
@@ -238,9 +242,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
             hit(x, y, w, ROLE_ROW_H, () -> {
                 if (target.equals(state.roleId())) return;
                 weaponScroll = 0;
-                attachScroll = 0;
-                selectedWeaponId = "";
-                send(KitAdminActionPacket.selectRole(target));
+                send(KitAdminActionPacket.selectRole(target, slotName()));
             });
             y += ROLE_ROW_H + 4;
         }
@@ -259,20 +261,19 @@ public final class KitAdminScreen extends PjmBaseScreen {
         int tabW = (w - 4) / 2;
         for (int i = 0; i < SLOTS.length; i++) {
             int tx = x + i * (tabW + 4);
-            boolean active = i == activeSlot;
+            String slot = SLOTS[i];
+            boolean active = slot.equals(slotName());
             boolean hovered = inRect(mouseX, mouseY, tx, y, tabW, FIELD_H);
             g.fill(tx, y, tx + tabW, y + FIELD_H, active ? PjmGuiUtils.SCREEN_SELECT
                     : (hovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW));
             g.drawCenteredString(font,
-                    Component.translatable("gui.pjmbasemod.kit.slot." + SLOTS[i]).getString(),
+                    Component.translatable("gui.pjmbasemod.kit.slot." + slot).getString(),
                     tx + tabW / 2, y + 3, active ? PjmGuiUtils.TEXT_PRIMARY : PjmGuiUtils.TEXT_DIM);
-            int index = i;
+            // Смена слота — запрос к серверу: кандидаты обвесов приходят только для выбранной записи.
             hit(tx, y, tabW, FIELD_H, () -> {
-                PjmUiSounds.playClick();
-                activeSlot = index;
+                if (active) return;
                 weaponScroll = 0;
-                attachScroll = 0;
-                selectedWeaponId = "";
+                send(KitAdminActionPacket.selectWeapon(state.roleId(), slot, ""));
             });
         }
         y += FIELD_H + 6;
@@ -306,11 +307,8 @@ public final class KitAdminScreen extends PjmBaseScreen {
                     PjmGuiUtils.TEXT_PRIMARY, false);
 
             String rowId = row.id();
-            hit(x, ry, w - 48, ROW_H, () -> {
-                PjmUiSounds.playClick();
-                selectedWeaponId = rowId;
-                attachScroll = 0;
-            });
+            hit(x, ry, w - 48, ROW_H,
+                    () -> send(KitAdminActionPacket.selectWeapon(state.roleId(), slotName(), rowId)));
             iconButton(g, x + w - 48, ry + 1, "↑", mouseX, mouseY,
                     () -> send(KitAdminActionPacket.moveWeapon(state.roleId(), slotName(), rowId, -1)));
             iconButton(g, x + w - 32, ry + 1, "↓", mouseX, mouseY,
@@ -334,10 +332,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
         g.fill(x, y, x + w, y + FIELD_H, addHovered ? PjmGuiUtils.BTN_GREEN_HOVER : PjmGuiUtils.BTN_GREEN);
         g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.admin.add").getString(),
                 x + w / 2, y + 3, PjmGuiUtils.TEXT_PRIMARY);
-        hit(x, y, w, FIELD_H, () -> {
-            selectedWeaponId = "";
-            send(KitAdminActionPacket.addWeapon(state.roleId(), slotName()));
-        });
+        hit(x, y, w, FIELD_H, () -> send(KitAdminActionPacket.addWeapon(state.roleId(), slotName())));
         return y + FIELD_H + 8;
     }
 
@@ -780,6 +775,8 @@ public final class KitAdminScreen extends PjmBaseScreen {
      * Отправляет правки полей ввода и снимает фокус. Шлёт только то, что отличается от
      * серверного значения: незанятое поле зеркалит запись, поэтому лишних пакетов не будет.
      * Название уходит раньше id — переименование меняет ключ, по которому сервер ищет запись.
+     * Выбор после переименования не двигаем: занятый id сервер отклонит, а при успехе новый
+     * {@code selectedId} придёт в ответном снимке.
      */
     private void commitBoxes() {
         KitAdminSnapshot.WeaponRow row = selectedRow();
@@ -793,7 +790,6 @@ public final class KitAdminScreen extends PjmBaseScreen {
             if (!id.isBlank() && !id.equals(row.id())) {
                 PjmNetworking.sendToServer(KitAdminActionPacket.setField(
                         state.roleId(), slotName(), row.id(), "id", id));
-                selectedWeaponId = id;
             }
         }
         setFocused(null);

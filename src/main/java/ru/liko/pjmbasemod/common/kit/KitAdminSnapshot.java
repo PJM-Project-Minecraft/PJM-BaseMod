@@ -8,15 +8,23 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Снимок состояния редактора китов: редактируемая роль, её записи и справочники
- * (все стволы ганпака, все звания, все фракции) для выпадашек.
+ * Снимок состояния редактора китов: редактируемая роль, открытый слот, выбранная запись,
+ * её записи и справочники (все стволы ганпака, все звания, все фракции) для выпадашек.
+ *
+ * <p>Выбор ({@code slot} + {@code selectedId}) считает сервер, а не клиент: от него зависит,
+ * для какой строки собраны кандидаты обвесов, и две независимые реализации одного правила
+ * разъезжались бы молча.</p>
  */
-public record KitAdminSnapshot(String roleId, List<String> roles,
+public record KitAdminSnapshot(String roleId, String slot, String selectedId, List<String> roles,
                                List<WeaponRow> primary, List<WeaponRow> sidearm,
                                List<String> allGunIds, List<String> allRankIds,
                                List<String> allTeamIds) {
 
-    /** {@code attachments} — слот TACZ → список кандидатов; выбранные помечены {@code allowed}. */
+    /**
+     * {@code attachments} — слот TACZ → список кандидатов; выбранные помечены {@code allowed}.
+     * Карта заполнена только у записи {@link KitAdminSnapshot#selectedId()} — только её обвесы
+     * рисует редактор, а полный перебор ганпака на каждую запись пула раздувал бы пакет.
+     */
     public record WeaponRow(String id, String gunId, String displayName, String minRank,
                             String fireMode, int magazines, List<String> allowedTeams,
                             Map<String, List<AttachmentRow>> attachments) {}
@@ -24,7 +32,8 @@ public record KitAdminSnapshot(String roleId, List<String> roles,
     public record AttachmentRow(String id, boolean allowed, String minRank) {}
 
     public static KitAdminSnapshot empty() {
-        return new KitAdminSnapshot("", List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        return new KitAdminSnapshot("", "primary", "", List.of(), List.of(), List.of(),
+                List.of(), List.of(), List.of());
     }
 
     /** Пул слота по имени: {@code "primary"} или {@code "sidearm"}. */
@@ -34,6 +43,8 @@ public record KitAdminSnapshot(String roleId, List<String> roles,
 
     public static void write(RegistryFriendlyByteBuf buf, KitAdminSnapshot snapshot) {
         buf.writeUtf(snapshot.roleId, 64);
+        buf.writeUtf(snapshot.slot, 32);
+        buf.writeUtf(snapshot.selectedId, 64);
         writeStrings(buf, snapshot.roles);
         writeRows(buf, snapshot.primary);
         writeRows(buf, snapshot.sidearm);
@@ -43,7 +54,8 @@ public record KitAdminSnapshot(String roleId, List<String> roles,
     }
 
     public static KitAdminSnapshot read(RegistryFriendlyByteBuf buf) {
-        return new KitAdminSnapshot(buf.readUtf(64), readStrings(buf), readRows(buf), readRows(buf),
+        return new KitAdminSnapshot(buf.readUtf(64), buf.readUtf(32), buf.readUtf(64),
+                readStrings(buf), readRows(buf), readRows(buf),
                 readStrings(buf), readStrings(buf), readStrings(buf));
     }
 

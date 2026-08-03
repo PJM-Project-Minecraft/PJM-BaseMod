@@ -36,24 +36,35 @@ public final class KitAdminService {
         }
 
         String roleId = packet.roleId().isBlank() ? CombatRole.DEFAULT.id() : packet.roleId();
-        if (packet.action() != KitAdminActionPacket.Action.OPEN
-                && packet.action() != KitAdminActionPacket.Action.SELECT_ROLE) {
-            apply(player, packet, roleId);
-        }
-        PjmNetworking.sendToPlayer(player, new KitAdminSyncPacket(buildSnapshot(player, roleId)));
+        String selected = mutates(packet.action()) ? apply(player, packet, roleId) : packet.weaponId();
+        PjmNetworking.sendToPlayer(player,
+                new KitAdminSyncPacket(buildSnapshot(roleId, packet.slot(), selected)));
     }
 
-    private static void apply(ServerPlayer player, KitAdminActionPacket packet, String roleId) {
+    /** Действия, которые ничего не правят в конфиге, — им нужен только свежий снимок. */
+    private static boolean mutates(KitAdminActionPacket.Action action) {
+        return action != KitAdminActionPacket.Action.OPEN
+                && action != KitAdminActionPacket.Action.SELECT_ROLE
+                && action != KitAdminActionPacket.Action.SELECT_WEAPON;
+    }
+
+    /** Применяет действие и возвращает id записи, которая должна остаться выбранной. */
+    private static String apply(ServerPlayer player, KitAdminActionPacket packet, String roleId) {
         KitConfig config = KitRegistry.get().config();
         Map<String, KitDefinition> kits = new LinkedHashMap<>(config.kits());
         KitDefinition kit = kits.getOrDefault(roleId, KitDefinition.empty(roleId));
 
         List<KitWeapon> pool = new ArrayList<>(kit.pool(packet.slot()));
         int index = indexOf(pool, packet.weaponId());
+        String selected = packet.weaponId();
 
         switch (packet.action()) {
-            case ADD_WEAPON -> pool.add(new KitWeapon(nextFreeId(pool), defaultGunId(), "", "", "",
-                    2, List.of(), Map.of()));
+            case ADD_WEAPON -> {
+                KitWeapon added = new KitWeapon(nextFreeId(pool), defaultGunId(), "", "", "",
+                        2, List.of(), Map.of());
+                pool.add(added);
+                selected = added.id();
+            }
             case REMOVE_WEAPON -> {
                 if (index >= 0) pool.remove(index);
             }
@@ -64,7 +75,21 @@ public final class KitAdminService {
                 }
             }
             case SET_FIELD -> {
-                if (index >= 0) pool.set(index, withField(pool.get(index), packet.field(), packet.value()));
+                if (index >= 0) {
+                    if ("id".equals(packet.field())) {
+                        String desired = packet.value().trim().toLowerCase(Locale.ROOT);
+                        // Пустой id выбросит KitWeapon.isValid, занятый — dedupe в KitDefinition,
+                        // и оба молча. Отказываем заранее, чтобы админ не потерял запись незаметно.
+                        if (desired.isBlank()
+                                || (!desired.equals(pool.get(index).id()) && indexOf(pool, desired) >= 0)) {
+                            player.displayClientMessage(
+                                    Component.translatable("gui.pjmbasemod.kit.admin.bad_id"), true);
+                            return selected;
+                        }
+                        selected = desired;
+                    }
+                    pool.set(index, withField(pool.get(index), packet.field(), packet.value()));
+                }
             }
             case CAPTURE_FROM_HAND -> {
                 if (index >= 0) {
@@ -72,7 +97,7 @@ public final class KitAdminService {
                     if (captured == null) {
                         player.displayClientMessage(
                                 Component.translatable("gui.pjmbasemod.kit.admin.no_gun_in_hand"), true);
-                        return;
+                        return selected;
                     }
                     pool.set(index, captured);
                 }
@@ -83,7 +108,7 @@ public final class KitAdminService {
             case SET_ATTACHMENT_RANK -> {
                 if (index >= 0) pool.set(index, setAttachmentRank(pool.get(index), packet.field(), packet.value()));
             }
-            default -> { return; }
+            default -> { return selected; }
         }
 
         boolean sidearm = "sidearm".equalsIgnoreCase(packet.slot());
@@ -92,6 +117,7 @@ public final class KitAdminService {
                 sidearm ? pool : kit.sidearm(),
                 kit.fixed()));
         KitRegistry.get().applyAndSave(new KitConfig(config.schemaVersion(), kits));
+        return selected;
     }
 
     private static int indexOf(List<KitWeapon> pool, String weaponId) {
@@ -199,8 +225,10 @@ public final class KitAdminService {
     }
 
     /** Снимок редактора: записи роли плюс справочники для выпадашек. */
-    public static KitAdminSnapshot buildSnapshot(ServerPlayer player, String roleId) {
+    public static KitAdminSnapshot buildSnapshot(String roleId, String slot, String weaponId) {
         KitDefinition kit = KitRegistry.get().kit(roleId);
+        boolean sidearm = "sidearm".equalsIgnoreCase(slot);
+        String selectedId = resolveSelected(sidearm ? kit.sidearm() : kit.primary(), weaponId);
 
         List<String> roles = new ArrayList<>();
         for (CombatRole role : CombatRole.values()) roles.add(role.id());
@@ -211,30 +239,51 @@ public final class KitAdminService {
         List<String> teams = new ArrayList<>();
         for (Config.ConfiguredTeam team : Teams.all()) teams.add(team.id());
 
-        return new KitAdminSnapshot(roleId, roles,
-                rows(kit.primary()), rows(kit.sidearm()),
+        return new KitAdminSnapshot(roleId, sidearm ? "sidearm" : "primary", selectedId, roles,
+                rows(kit.primary(), sidearm ? "" : selectedId),
+                rows(kit.sidearm(), sidearm ? selectedId : ""),
                 TaczCompat.allGunIds(), ranks, teams);
     }
 
-    private static List<KitAdminSnapshot.WeaponRow> rows(List<KitWeapon> pool) {
+    /**
+     * Выбранная запись: по id, иначе последняя в пуле (клиент после добавления и удаления
+     * не знает id новой записи). Правило живёт только здесь — клиент читает готовый
+     * {@code selectedId} из снимка и своего варианта не считает.
+     */
+    private static String resolveSelected(List<KitWeapon> pool, String weaponId) {
+        if (pool.isEmpty()) return "";
+        int index = indexOf(pool, weaponId);
+        return index >= 0 ? pool.get(index).id() : pool.get(pool.size() - 1).id();
+    }
+
+    /**
+     * Строки пула. Кандидаты обвесов собираются только для {@code expandId}: редактор рисует
+     * обвесы одной выбранной записи, а перебор всего ганпака на каждую запись пула раздувал бы
+     * пакет до мегабайтов на каждый клик.
+     */
+    private static List<KitAdminSnapshot.WeaponRow> rows(List<KitWeapon> pool, String expandId) {
         List<KitAdminSnapshot.WeaponRow> rows = new ArrayList<>();
         for (KitWeapon weapon : pool) {
-            Map<String, List<KitAdminSnapshot.AttachmentRow>> attachments = new LinkedHashMap<>();
-            // Кандидаты берутся у TACZ: админ отмечает галочками, а не вбивает id руками.
-            for (String slot : TaczCompat.attachmentSlots(weapon.gunId())) {
-                List<KitAdminSnapshot.AttachmentRow> candidates = new ArrayList<>();
-                for (String attachmentId : TaczCompat.allAttachmentIds()) {
-                    if (!TaczCompat.attachmentFits(weapon.gunId(), attachmentId)) continue;
-                    KitAttachment allowed = weapon.attachment(slot, attachmentId);
-                    candidates.add(new KitAdminSnapshot.AttachmentRow(attachmentId,
-                            allowed != null, allowed == null ? "" : allowed.minRank()));
-                }
-                if (!candidates.isEmpty()) attachments.put(slot, candidates);
-            }
             rows.add(new KitAdminSnapshot.WeaponRow(weapon.id(), weapon.gunId(), weapon.displayName(),
-                    weapon.minRank(), weapon.fireMode(), weapon.magazines(),
-                    weapon.allowedTeams(), attachments));
+                    weapon.minRank(), weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(),
+                    weapon.id().equals(expandId) ? candidates(weapon) : Map.of()));
         }
         return rows;
+    }
+
+    /** Совместимые с этим стволом обвесы по слотам: админ отмечает галочками, а не вбивает id. */
+    private static Map<String, List<KitAdminSnapshot.AttachmentRow>> candidates(KitWeapon weapon) {
+        Map<String, List<KitAdminSnapshot.AttachmentRow>> attachments = new LinkedHashMap<>();
+        for (String slot : TaczCompat.attachmentSlots(weapon.gunId())) {
+            List<KitAdminSnapshot.AttachmentRow> candidates = new ArrayList<>();
+            for (String attachmentId : TaczCompat.allAttachmentIds()) {
+                if (!TaczCompat.attachmentFits(weapon.gunId(), attachmentId)) continue;
+                KitAttachment allowed = weapon.attachment(slot, attachmentId);
+                candidates.add(new KitAdminSnapshot.AttachmentRow(attachmentId,
+                        allowed != null, allowed == null ? "" : allowed.minRank()));
+            }
+            if (!candidates.isEmpty()) attachments.put(slot, candidates);
+        }
+        return attachments;
     }
 }

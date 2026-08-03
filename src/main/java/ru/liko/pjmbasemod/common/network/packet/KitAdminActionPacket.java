@@ -17,6 +17,7 @@ public record KitAdminActionPacket(Action action, String roleId, String slot,
     public enum Action {
         /** Открыть редактор. */                    OPEN,
         /** Переключить редактируемую роль. */      SELECT_ROLE,
+        /** Переключить слот и/или выбранную запись. */ SELECT_WEAPON,
         /** Добавить пустую запись в слот. */       ADD_WEAPON,
         /** Удалить запись. */                      REMOVE_WEAPON,
         /** Сдвинуть запись в списке на amount. */  MOVE_WEAPON,
@@ -51,8 +52,14 @@ public record KitAdminActionPacket(Action action, String roleId, String slot,
         return new KitAdminActionPacket(Action.OPEN, "", "", "", "", "", 0);
     }
 
-    public static KitAdminActionPacket selectRole(String roleId) {
-        return new KitAdminActionPacket(Action.SELECT_ROLE, roleId, "", "", "", "", 0);
+    public static KitAdminActionPacket selectRole(String roleId, String slot) {
+        return new KitAdminActionPacket(Action.SELECT_ROLE, roleId, slot, "", "", "", 0);
+    }
+
+    /** Смена слота и/или выбранной записи: конфиг не правит, но снимок нужен новый —
+     *  кандидаты обвесов сервер шлёт только для выбранной строки. */
+    public static KitAdminActionPacket selectWeapon(String roleId, String slot, String weaponId) {
+        return new KitAdminActionPacket(Action.SELECT_WEAPON, roleId, slot, weaponId, "", "", 0);
     }
 
     public static KitAdminActionPacket addWeapon(String roleId, String slot) {
