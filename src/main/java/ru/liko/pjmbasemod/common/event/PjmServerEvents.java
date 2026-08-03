@@ -108,6 +108,17 @@ public final class PjmServerEvents {
         BrigService.onLogin(sp);
     }
 
+    /**
+     * Автовыдача кита на респавне. Приоритет {@code LOWEST}: {@code RadioSpawnManager.onRespawn}
+     * и {@code BrigService.onRespawn} подписаны на это же событие самостоятельно (в своих классах)
+     * с обычным приоритетом и телепортируют игрока (на носителя рации либо в камеру гауптвахты) —
+     * кит должен выдаваться уже после телепорта, а не до него.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        ru.liko.pjmbasemod.common.kit.KitManager.onRespawn(event);
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onLivingDeath(LivingDeathEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer victim)) return;

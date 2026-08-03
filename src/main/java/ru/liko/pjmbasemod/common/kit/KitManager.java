@@ -1,0 +1,242 @@
+package ru.liko.pjmbasemod.common.kit;
+
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import ru.liko.pjmbasemod.Config;
+import ru.liko.pjmbasemod.Pjmbasemod;
+import ru.liko.pjmbasemod.common.basezone.BaseZoneManager;
+import ru.liko.pjmbasemod.common.compat.TaczCompat;
+import ru.liko.pjmbasemod.common.faction.BrigService;
+import ru.liko.pjmbasemod.common.inventory.InventoryLimitRegistry;
+import ru.liko.pjmbasemod.common.rank.RankService;
+import ru.liko.pjmbasemod.common.role.CombatRole;
+import ru.liko.pjmbasemod.common.role.RoleService;
+import ru.liko.pjmbasemod.common.teams.Teams;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Выдача кита — единственная точка, через которую снаряжение попадает игроку в руки.
+ * Оба пути (респавн и меню на базе) идут сюда, чтобы правила не разъезжались.
+ */
+public final class KitManager {
+
+    /** Зачем выдаём: влияет только на сообщение игроку, набор предметов одинаков. */
+    public enum Reason { RESPAWN, MENU }
+
+    private KitManager() {}
+
+    // ---------------------------------------------------------------- доступ
+
+    /** Проверки доступа этого игрока для {@link LoadoutValidator}. */
+    public static KitAccess accessFor(ServerPlayer player) {
+        String team = Teams.resolvePlayerTeamId(player);
+        return new KitAccess() {
+            @Override public boolean rankOk(String minRank) {
+                return RankService.meetsMinRank(player, minRank);
+            }
+            @Override public boolean teamOk(KitWeapon weapon) {
+                return weapon.allowsTeam(team);
+            }
+            @Override public boolean attachmentFits(String gunId, String attachmentId) {
+                return TaczCompat.attachmentFits(gunId, attachmentId);
+            }
+        };
+    }
+
+    /** Актуальный лоадаут игрока: сохранённый, приведённый к текущему киту и правам. */
+    public static Loadout currentLoadout(ServerPlayer player) {
+        CombatRole role = RoleService.currentRole(player);
+        if (role == null) return Loadout.empty();
+        KitDefinition kit = KitRegistry.get().kit(role);
+        Loadout saved = KitRegistry.get().loadouts().get(player.getUUID(), role.id());
+        return LoadoutValidator.validate(kit, saved, accessFor(player));
+    }
+
+    // ---------------------------------------------------------------- гейты меню
+
+    /** Можно ли открыть меню кита прямо сейчас. */
+    public static boolean canOpenMenu(ServerPlayer player) {
+        return menuDenialReason(player) == null;
+    }
+
+    /** Причина отказа в открытии меню; {@code null} — можно открывать. */
+    @Nullable
+    public static Component menuDenialReason(ServerPlayer player) {
+        if (player == null) return Component.translatable("gui.pjmbasemod.kit.denied.generic");
+        if (!TaczCompat.isLoaded()) return Component.translatable("gui.pjmbasemod.kit.denied.no_tacz");
+        if (RoleService.currentRole(player) == null) {
+            return Component.translatable("gui.pjmbasemod.kit.denied.no_faction");
+        }
+        if (BrigService.isJailed(player)) return Component.translatable("gui.pjmbasemod.brig.blocked");
+        if (!BaseZoneManager.isInsideOwnZone(player)) {
+            return Component.translatable("gui.pjmbasemod.kit.denied.not_in_base");
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------- выдача
+
+    /**
+     * Выдаёт кит: чистит инвентарь (кроме предметов из пула {@code deathKeep}) и раскладывает
+     * стволы, магазины и фиксированное снаряжение. Молча ничего не делает, если у игрока нет
+     * роли — вне фракции кита не существует.
+     */
+    public static void issue(ServerPlayer player, Reason reason) {
+        if (player == null) return;
+        CombatRole role = RoleService.currentRole(player);
+        if (role == null) return;
+
+        KitDefinition kit = KitRegistry.get().kit(role);
+        Loadout loadout = currentLoadout(player);
+
+        clearInventoryKeepingDeathPool(player);
+
+        Inventory inventory = player.getInventory();
+        Set<Integer> locked = new HashSet<>(InventoryLimitRegistry.get().config().lockedSlots());
+
+        List<ItemStack> extras = new ArrayList<>();
+        placeWeapon(player, inventory, locked, kit, loadout, "primary", 0, extras);
+        placeWeapon(player, inventory, locked, kit, loadout, "sidearm", 1, extras);
+
+        for (KitFixedItem item : kit.fixed()) {
+            ItemStack stack = resolveFixed(item);
+            if (stack.isEmpty()) continue;
+            if (equipAsArmor(player, stack)) continue;
+            extras.add(stack);
+        }
+
+        int dropped = distribute(inventory, locked, extras);
+        if (dropped > 0) {
+            // Кит, не влезающий в инвентарь, — ошибка конфига, а не игровая ситуация.
+            Pjmbasemod.LOGGER.warn("Киты: кит роли '{}' не поместился в инвентарь, {} предмет(ов) отброшено",
+                    role.id(), dropped);
+        }
+
+        if (reason == Reason.MENU) {
+            player.displayClientMessage(Component.translatable("gui.pjmbasemod.kit.equipped"), true);
+        }
+    }
+
+    /** Ставит ствол слота в фиксированный слот хотбара; магазины уходят в общий список. */
+    private static void placeWeapon(ServerPlayer player, Inventory inventory, Set<Integer> locked,
+                                    KitDefinition kit, Loadout loadout, String slot,
+                                    int hotbarSlot, List<ItemStack> extras) {
+        KitWeapon weapon = kit.weapon(slot, loadout.weaponId(slot));
+        if (weapon == null) return;
+
+        Map<String, String> attachments = loadout.attachments(slot);
+        int magazineSize = TaczCompat.magazineSize(weapon.gunId());
+        ItemStack gun = TaczCompat.createGun(player.registryAccess(), weapon.gunId(), magazineSize,
+                weapon.fireMode().isBlank() ? null : weapon.fireMode(), null, attachments, 1);
+        if (gun.isEmpty()) return;
+
+        if (locked.contains(hotbarSlot)) {
+            extras.add(gun);
+        } else {
+            inventory.setItem(hotbarSlot, gun);
+        }
+
+        // Запасные магазины: патрон и его количество берутся у ствола, а не из конфига.
+        String ammoId = TaczCompat.ammoId(weapon.gunId());
+        if (ammoId.isBlank() || magazineSize <= 0) return;
+        ResourceLocation ammo = ResourceLocation.tryParse(ammoId);
+        if (ammo == null) return;
+        for (int i = 0; i < weapon.magazines(); i++) {
+            ItemStack stack = TaczCompat.createStack(ammo, magazineSize);
+            if (!stack.isEmpty()) extras.add(stack);
+        }
+    }
+
+    /** Собирает фиксированный предмет по registry-id; TACZ-id тоже поддерживается. */
+    private static ItemStack resolveFixed(KitFixedItem item) {
+        ResourceLocation id = ResourceLocation.tryParse(item.itemId());
+        if (id == null) return ItemStack.EMPTY;
+        ItemStack tacz = TaczCompat.createStack(id, item.count());
+        if (!tacz.isEmpty()) return tacz;
+        var vanilla = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+        return vanilla == null ? ItemStack.EMPTY : new ItemStack(vanilla, item.count());
+    }
+
+    /** Надевает броню в её слот. true — предмет пристроен и в инвентарь не идёт. */
+    private static boolean equipAsArmor(ServerPlayer player, ItemStack stack) {
+        EquipmentSlot slot = player.getEquipmentSlotForItem(stack);
+        if (slot == null || !slot.isArmor()) return false;
+        if (!player.getItemBySlot(slot).isEmpty()) return false;
+        player.setItemSlot(slot, stack);
+        return true;
+    }
+
+    /** Раскладывает предметы по свободным незаблокированным слотам. Возвращает число непоместившихся. */
+    private static int distribute(Inventory inventory, Set<Integer> locked, List<ItemStack> stacks) {
+        int dropped = 0;
+        for (ItemStack stack : stacks) {
+            boolean placed = false;
+            for (int slot = 0; slot < inventory.items.size(); slot++) {
+                if (locked.contains(slot)) continue;
+                if (!inventory.getItem(slot).isEmpty()) continue;
+                inventory.setItem(slot, stack);
+                placed = true;
+                break;
+            }
+            if (!placed) dropped++;
+        }
+        return dropped;
+    }
+
+    /**
+     * Чистит инвентарь, сохраняя предметы из пула {@code deathKeep}: полная очистка стёрла бы
+     * их и обнулила подсистему сохранения предметов при смерти.
+     */
+    private static void clearInventoryKeepingDeathPool(ServerPlayer player) {
+        Inventory inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (stack.isEmpty()) continue;
+            if (isDeathKeepItem(stack)) continue;
+            inventory.setItem(slot, ItemStack.EMPTY);
+        }
+    }
+
+    /** Входит ли предмет в пул {@code deathKeep} (id или тег с префиксом '#'). */
+    private static boolean isDeathKeepItem(ItemStack stack) {
+        if (!Config.isDeathKeepEnabled()) return false;
+        ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id == null) return false;
+        for (String entry : Config.getDeathKeepItems()) {
+            if (entry == null || entry.isBlank()) continue;
+            if (entry.startsWith("#")) {
+                ResourceLocation tag = ResourceLocation.tryParse(entry.substring(1));
+                if (tag != null && stack.is(net.minecraft.tags.ItemTags.create(tag))) return true;
+            } else if (entry.equalsIgnoreCase(id.toString())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------------- хук респавна
+
+    /**
+     * Автовыдача на любом респавне, включая спавн на рации. Регистрируется в {@code PjmServerEvents}
+     * с приоритетом {@code LOWEST}, чтобы отработать после {@code RadioSpawnManager.onRespawn} и
+     * {@code BrigService.onRespawn} — оба сами подписаны на это событие и телепортируют игрока
+     * (на носителя рации либо в камеру гауптвахты), а кит должен выдаваться уже на месте.
+     * Арестанту кит выдаётся: иначе освободившийся выходит из камеры голым.
+     */
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            issue(player, Reason.RESPAWN);
+        }
+    }
+}

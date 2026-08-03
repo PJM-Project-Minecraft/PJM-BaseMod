@@ -623,5 +623,10 @@
   "commands.pjmbasemod.brig.fail.bad_target": "Невідповідна ціль",
   "commands.pjmbasemod.brig.fail.bad_duration": "Недопустимий термін",
   "commands.pjmbasemod.brig.fail.no_reason": "Потрібна причина",
-  "commands.pjmbasemod.brig.fail.already_jailed": "Вже на гауптвахті"
+  "commands.pjmbasemod.brig.fail.already_jailed": "Вже на гауптвахті",
+  "gui.pjmbasemod.kit.denied.generic": "§cСпорядження зараз недоступне.",
+  "gui.pjmbasemod.kit.denied.no_tacz": "§cСистема спорядження вимагає встановленого TACZ.",
+  "gui.pjmbasemod.kit.denied.no_faction": "§cСпочатку обери фракцію.",
+  "gui.pjmbasemod.kit.denied.not_in_base": "§cПереодягнутися можна лише в зоні своєї бази.",
+  "gui.pjmbasemod.kit.equipped": "Спорядження видано"
 }

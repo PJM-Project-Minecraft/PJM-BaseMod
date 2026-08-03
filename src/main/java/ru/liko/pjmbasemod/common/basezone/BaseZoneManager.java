@@ -90,6 +90,23 @@ public final class BaseZoneManager {
         COUNTDOWN.remove(player.getUUID());
     }
 
+    /**
+     * Находится ли игрок внутри зоны базы своей фракции (или союзной).
+     *
+     * <p>Проверка вхождения нужна не только защите зоны: на ней держится гейт меню кита.
+     * Спектейтор и creative считаются внутри, если координаты внутри — экран им не запрещаем.</p>
+     */
+    public static boolean isInsideOwnZone(ServerPlayer player) {
+        if (player == null) return false;
+        MinecraftServer server = player.getServer();
+        if (server == null) return false;
+        String dimension = player.serverLevel().dimension().location().toString();
+        BaseZone zone = BaseZoneSavedData.get(server).findZoneAt(dimension, player.blockPosition());
+        if (zone == null) return false;
+        String team = Teams.resolvePlayerTeamId(player);
+        return Alliances.friendly(server, zone.owner(), team);
+    }
+
     // --- Синхронизация зон на карту (S→C) ---
 
     private static int broadcastCheckCounter = 0;

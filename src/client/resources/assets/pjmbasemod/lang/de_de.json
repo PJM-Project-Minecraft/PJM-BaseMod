@@ -623,5 +623,10 @@
   "commands.pjmbasemod.brig.fail.bad_target": "Ungültiges Ziel",
   "commands.pjmbasemod.brig.fail.bad_duration": "Ungültige Dauer",
   "commands.pjmbasemod.brig.fail.no_reason": "Ein Grund ist erforderlich",
-  "commands.pjmbasemod.brig.fail.already_jailed": "Bereits im Arrest"
+  "commands.pjmbasemod.brig.fail.already_jailed": "Bereits im Arrest",
+  "gui.pjmbasemod.kit.denied.generic": "§cAusrüstung ist derzeit nicht verfügbar.",
+  "gui.pjmbasemod.kit.denied.no_tacz": "§cDas Ausrüstungssystem erfordert installiertes TACZ.",
+  "gui.pjmbasemod.kit.denied.no_faction": "§cWähle zuerst eine Fraktion.",
+  "gui.pjmbasemod.kit.denied.not_in_base": "§cUmrüsten ist nur in der eigenen Basiszone möglich.",
+  "gui.pjmbasemod.kit.equipped": "Ausrüstung ausgegeben"
 }

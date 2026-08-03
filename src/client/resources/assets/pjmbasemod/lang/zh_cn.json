@@ -623,5 +623,10 @@
   "commands.pjmbasemod.brig.fail.bad_target": "目标无效",
   "commands.pjmbasemod.brig.fail.bad_duration": "时长无效",
   "commands.pjmbasemod.brig.fail.no_reason": "需要填写原因",
-  "commands.pjmbasemod.brig.fail.already_jailed": "已在禁闭室中"
+  "commands.pjmbasemod.brig.fail.already_jailed": "已在禁闭室中",
+  "gui.pjmbasemod.kit.denied.generic": "§c装备系统当前不可用。",
+  "gui.pjmbasemod.kit.denied.no_tacz": "§c装备系统需要安装 TACZ 模组。",
+  "gui.pjmbasemod.kit.denied.no_faction": "§c请先选择阵营。",
+  "gui.pjmbasemod.kit.denied.not_in_base": "§c只能在己方基地区域内更换装备。",
+  "gui.pjmbasemod.kit.equipped": "装备已发放"
 }

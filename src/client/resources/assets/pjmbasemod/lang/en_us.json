@@ -623,5 +623,10 @@
   "commands.pjmbasemod.brig.fail.bad_target": "Invalid target",
   "commands.pjmbasemod.brig.fail.bad_duration": "Invalid duration",
   "commands.pjmbasemod.brig.fail.no_reason": "A reason is required",
-  "commands.pjmbasemod.brig.fail.already_jailed": "Already in the brig"
+  "commands.pjmbasemod.brig.fail.already_jailed": "Already in the brig",
+  "gui.pjmbasemod.kit.denied.generic": "§cGear is unavailable right now.",
+  "gui.pjmbasemod.kit.denied.no_tacz": "§cThe gear system requires TACZ to be installed.",
+  "gui.pjmbasemod.kit.denied.no_faction": "§cChoose a faction first.",
+  "gui.pjmbasemod.kit.denied.not_in_base": "§cYou can only re-equip inside your own base zone.",
+  "gui.pjmbasemod.kit.equipped": "Gear equipped"
 }
