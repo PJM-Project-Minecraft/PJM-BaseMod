@@ -1,0 +1,163 @@
+package ru.liko.pjmbasemod.common.kit;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class LoadoutValidationTest {
+
+    /** Доступ, у которого разрешено всё, кроме перечисленных званий и фракций. */
+    private static KitAccess access(Set<String> deniedRanks, Set<String> deniedTeams) {
+        return new KitAccess() {
+            @Override public boolean rankOk(String minRank) {
+                return minRank == null || minRank.isBlank() || !deniedRanks.contains(minRank);
+            }
+            @Override public boolean teamOk(KitWeapon weapon) {
+                return weapon.allowedTeams().stream().noneMatch(deniedTeams::contains);
+            }
+            @Override public boolean attachmentFits(String gunId, String attachmentId) {
+                return true;
+            }
+        };
+    }
+
+    private static KitAccess allowAll() {
+        return access(Set.of(), Set.of());
+    }
+
+    private static KitWeapon weapon(String id, String minRank) {
+        return new KitWeapon(id, "tacz:" + id, "", minRank, "", 2, List.of(), Map.of());
+    }
+
+    private static KitDefinition kit(List<KitWeapon> primary, List<KitWeapon> sidearm) {
+        return new KitDefinition("sniper", primary, sidearm, List.of());
+    }
+
+    @Test
+    void keepsValidSavedChoice() {
+        KitDefinition definition = kit(List.of(weapon("svd", ""), weapon("m24", "")),
+                                       List.of(weapon("pm", "")));
+        Loadout saved = new Loadout("m24", "pm", Map.of(), Map.of());
+
+        Loadout result = LoadoutValidator.validate(definition, saved, allowAll());
+
+        assertEquals("m24", result.primaryId());
+        assertEquals("pm", result.sidearmId());
+    }
+
+    @Test
+    void fallsBackWhenSavedWeaponRemovedFromPool() {
+        KitDefinition definition = kit(List.of(weapon("svd", "")), List.of(weapon("pm", "")));
+        Loadout saved = new Loadout("deleted_gun", "pm", Map.of(), Map.of());
+
+        Loadout result = LoadoutValidator.validate(definition, saved, allowAll());
+
+        assertEquals("svd", result.primaryId());
+    }
+
+    @Test
+    void fallsBackWhenSavedWeaponIsRankLocked() {
+        KitDefinition definition = kit(List.of(weapon("svd", ""), weapon("m24", "lieutenant")),
+                                       List.of(weapon("pm", "")));
+        Loadout saved = new Loadout("m24", "pm", Map.of(), Map.of());
+
+        Loadout result = LoadoutValidator.validate(definition, saved, access(Set.of("lieutenant"), Set.of()));
+
+        assertEquals("svd", result.primaryId());
+    }
+
+    @Test
+    void fallbackSkipsRankLockedAndTeamLockedEntries() {
+        KitWeapon locked = weapon("m24", "major");
+        KitWeapon foreign = new KitWeapon("mk18", "tacz:mk18", "", "", "", 2, List.of("team2"), Map.of());
+        KitWeapon ok = weapon("svd", "");
+        KitDefinition definition = kit(List.of(locked, foreign, ok), List.of());
+
+        Loadout result = LoadoutValidator.validate(definition, Loadout.empty(),
+                access(Set.of("major"), Set.of("team2")));
+
+        assertEquals("svd", result.primaryId());
+    }
+
+    @Test
+    void emptyIdWhenNothingAvailable() {
+        KitDefinition definition = kit(List.of(weapon("m24", "major")), List.of());
+
+        Loadout result = LoadoutValidator.validate(definition, Loadout.empty(),
+                access(Set.of("major"), Set.of()));
+
+        assertTrue(result.primaryId().isEmpty());
+        assertTrue(result.sidearmId().isEmpty());
+    }
+
+    @Test
+    void dropsAttachmentNotInWhitelist() {
+        KitWeapon svd = new KitWeapon("svd", "tacz:svd", "", "", "", 2, List.of(),
+                Map.of("scope", List.of(new KitAttachment("tacz:pso1", "", ""))));
+        Loadout saved = new Loadout("svd", "", Map.of("scope", "tacz:thermal"), Map.of());
+
+        Loadout result = LoadoutValidator.validate(kit(List.of(svd), List.of()), saved, allowAll());
+
+        assertEquals("svd", result.primaryId());
+        assertNull(result.primaryAttachments().get("scope"));
+    }
+
+    @Test
+    void dropsRankLockedAttachment() {
+        KitWeapon svd = new KitWeapon("svd", "tacz:svd", "", "", "", 2, List.of(),
+                Map.of("scope", List.of(new KitAttachment("tacz:thermal", "", "lieutenant"))));
+        Loadout saved = new Loadout("svd", "", Map.of("scope", "tacz:thermal"), Map.of());
+
+        Loadout result = LoadoutValidator.validate(kit(List.of(svd), List.of()), saved,
+                access(Set.of("lieutenant"), Set.of()));
+
+        assertNull(result.primaryAttachments().get("scope"));
+    }
+
+    @Test
+    void keepsAllowedAttachment() {
+        KitWeapon svd = new KitWeapon("svd", "tacz:svd", "", "", "", 2, List.of(),
+                Map.of("scope", List.of(new KitAttachment("tacz:pso1", "", ""))));
+        Loadout saved = new Loadout("svd", "", Map.of("scope", "tacz:pso1"), Map.of());
+
+        Loadout result = LoadoutValidator.validate(kit(List.of(svd), List.of()), saved, allowAll());
+
+        assertEquals("tacz:pso1", result.primaryAttachments().get("scope"));
+    }
+
+    @Test
+    void dropsAttachmentRejectedByTacz() {
+        KitWeapon svd = new KitWeapon("svd", "tacz:svd", "", "", "", 2, List.of(),
+                Map.of("scope", List.of(new KitAttachment("tacz:pso1", "", ""))));
+        Loadout saved = new Loadout("svd", "", Map.of("scope", "tacz:pso1"), Map.of());
+
+        KitAccess taczRejects = new KitAccess() {
+            @Override public boolean rankOk(String minRank) { return true; }
+            @Override public boolean teamOk(KitWeapon weapon) { return true; }
+            @Override public boolean attachmentFits(String gunId, String attachmentId) { return false; }
+        };
+
+        Loadout result = LoadoutValidator.validate(kit(List.of(svd), List.of()), saved, taczRejects);
+
+        assertNull(result.primaryAttachments().get("scope"));
+    }
+
+    @Test
+    void attachmentsOfReplacedWeaponAreDropped() {
+        KitWeapon svd = new KitWeapon("svd", "tacz:svd", "", "", "", 2, List.of(),
+                Map.of("scope", List.of(new KitAttachment("tacz:pso1", "", ""))));
+        // Сохранён удалённый ствол вместе с его прицелом — прицел не должен переехать на СВД.
+        Loadout saved = new Loadout("deleted", "", Map.of("scope", "tacz:pso1"), Map.of());
+
+        Loadout result = LoadoutValidator.validate(kit(List.of(svd), List.of()), saved, allowAll());
+
+        assertEquals("svd", result.primaryId());
+        assertTrue(result.primaryAttachments().isEmpty());
+    }
+}
