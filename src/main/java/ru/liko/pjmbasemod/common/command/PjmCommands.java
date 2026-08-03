@@ -85,6 +85,7 @@ public final class PjmCommands {
                 .then(roleCommand())
                 .then(rankCommand())
                 .then(garageCommand())
+                .then(kitCommand())
                 .then(SquadCommands.build())
                 // --- админ / управление миром ---
                 .then(webCommand())
@@ -1811,6 +1812,39 @@ public final class PjmCommands {
 
     private static String dimensionId(ServerPlayer player) {
         return player.serverLevel().dimension().location().toString();
+    }
+
+    // --------------------------------------------------------------- kit (снаряжение ролей)
+
+    /** Команды системы снаряжения. Всё дерево — только для OP 2 (редактор и отладочная выдача). */
+    private static LiteralArgumentBuilder<CommandSourceStack> kitCommand() {
+        return Commands.literal("kit")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("edit")
+                        .executes(ctx -> {
+                            ServerPlayer player = requirePlayer(ctx.getSource());
+                            if (player == null) return 0;
+                            ru.liko.pjmbasemod.common.kit.KitAdminService.handle(player,
+                                    ru.liko.pjmbasemod.common.network.packet.KitAdminActionPacket.open());
+                            return 1;
+                        }))
+                .then(Commands.literal("reload")
+                        .executes(ctx -> {
+                            int count = ru.liko.pjmbasemod.common.kit.KitRegistry.get().reload();
+                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                    "Киты перезагружены: настроенных классов " + count), true);
+                            return count;
+                        }))
+                .then(Commands.literal("give")
+                        .then(Commands.argument("target", EntityArgument.player())
+                                .executes(ctx -> {
+                                    ServerPlayer target = EntityArgument.getPlayer(ctx, "target");
+                                    ru.liko.pjmbasemod.common.kit.KitManager.issue(target,
+                                            ru.liko.pjmbasemod.common.kit.KitManager.Reason.MENU);
+                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                            "Снаряжение выдано игроку " + target.getName().getString()), true);
+                                    return 1;
+                                })));
     }
 
     // --------------------------------------------------------------- capturepoint (точки захвата на полигонах)

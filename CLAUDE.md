@@ -40,7 +40,7 @@
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 71) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 72) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
 - **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
@@ -124,6 +124,23 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 `InventoryLimitService`, `InventoryLimitRegistry`, `InventoryLimitConfig` — блокировка слотов инвентаря.
 `SlotMixin` — инжект в `Slot.mayPickup` / `Slot.mayPlace`, запрещает взаимодействие с заблокированными слотами.
 Синхронизируется `LockedSlotsPacket` (S→C). Клиентское зеркало: `client/inventory/LockedSlotsClientState`.
+
+### kit
+`KitRegistry`, `KitConfig`, `KitDefinition`, `KitWeapon`, `KitAttachment`, `KitFixedItem` — киты ролей
+из `config/pjmbasemod/kits/kits.json`. Кит = снаряжение `CombatRole`, отдельной системы классов нет.
+Слоты v1: основное оружие + пистолет (выбираются игроком), остальное — фиксированный список роли.
+`Loadout` + `KitLoadoutStore` — выбор игрока в `config/pjmbasemod/kits/loadouts.json` (**JSON, не SavedData**),
+свой лоадаут на каждую роль. `LoadoutValidator` + `KitAccess` — ревалидация против пула, звания и фракции:
+недоступная запись не отказывает в выдаче, а падает на первую доступную.
+`KitManager.issue` — единственная точка выдачи (`RESPAWN` | `MENU`): чистит инвентарь кроме пула
+`deathKeep`, надевает броню в слоты брони, пропускает заблокированные `InventoryLimitRegistry` слоты,
+патроны выводит из данных ствола. Меню (`KitScreen`, бинд `K`) открывает **сервер** после проверки
+`BaseZoneManager.isInsideOwnZone` — переодеться можно только в своей (или союзной) зоне базы; на респавне кит
+выдаётся автоматически везде, включая спавн на рации. Редактор — `KitAdminScreen` + `KitAdminService`
+(`/pjm kit edit`, нода `pjmbasemod.kit.admin`): пул по ролям, захват ствола из руки, белый список
+обвесов с кандидатами от TACZ и гейтом по званию. Слоты обвесов, совместимость, патрон, ёмкость
+магазина и режимы огня берутся у TACZ (`TaczCompat`), а не описываются в конфиге —
+[`docs/KITS.md`](./docs/KITS.md).
 
 ### teams
 `Teams` (пакет `common/teams/`) — резолв боевых команд (фракций) через ванильный **scoreboard**:
@@ -312,6 +329,7 @@ Brigadier-дерево: `common/command/PjmCommands` (корень `/pjm`).
 | Файл | О чём |
 |------|-------|
 | [`docs/ROLES.md`](./docs/ROLES.md) | Система боевых ролей: назначение через radial menu, лимиты. |
+| [`docs/KITS.md`](./docs/KITS.md) | Система китов: кит как снаряжение роли, `kits.json` и `loadouts.json`, выдача и ревалидация, экран игрока и редактор, интеграция с TACZ. |
 | [`docs/FACTION_COMMANDER.md`](./docs/FACTION_COMMANDER.md) | Роль командира фракции (`КМД`), отдельная от XP-званий. |
 | [`docs/FACTION_MANAGEMENT.md`](./docs/FACTION_MANAGEMENT.md) | Экран управления фракцией: командир/зам, права заместителей (`DeputyPermission`), приказ фракции с TTL, заявки на снабжение, гауптвахта, конфиг `faction`. |
 | [`docs/SQUADS.md`](./docs/SQUADS.md) | Отряды внутри фракции, приглашения, каналы рации (отряд/командный), страницы радиального меню. |
