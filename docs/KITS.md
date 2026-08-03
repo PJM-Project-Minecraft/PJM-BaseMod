@@ -247,7 +247,10 @@
 | `/pjm kit reload` | перечитать `kits.json` и `loadouts.json` с диска |
 | `/pjm kit give <игрок>` | принудительно выдать текущий (ревалидированный) кит цели — отладка |
 
-Своей секции в `/pjm config reload` у китов нет — используй `/pjm kit reload`.
+`kits` — одна из секций, которые уже понимает общая команда `/pjm config reload`
+(`PjmCommands.CONFIG_SECTIONS`): и `/pjm config reload kits`, и `/pjm config reload all`
+тоже вызывают `KitRegistry.get().reload()`. `/pjm kit reload` — просто выделенный
+ярлык на то же самое, без необходимости помнить название секции.
 
 ## Отказы и деградация
 

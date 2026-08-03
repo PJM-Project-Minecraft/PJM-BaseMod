@@ -297,7 +297,7 @@ GUI — кастомные `Screen` **без `AbstractContainerMenu`**.
 ## Конфигурируемые JSON-регистры
 
 Загружаются из `config/pjmbasemod/<subsystem>/` (НЕ из ресурсов мода), читаются через Gson:
-`VehicleRegistry`, `RoleLimitRegistry`, `RankRegistry`.
+`VehicleRegistry`, `KitRegistry`, `RoleLimitRegistry`, `RankRegistry`.
 Перезагружаются на `ServerStartedEvent` и через `/pjm ... reload`.
 
 ## Команды
