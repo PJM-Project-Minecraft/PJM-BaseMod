@@ -6,32 +6,33 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
+import java.util.List;
 import java.util.Map;
 
-/** Safe optional TACZ bridge for warehouse entries that point to TACZ virtual gunpack ids. */
-public final class TaczWarehouseCompat {
+/** Безопасный опциональный мост к TACZ: сборка и опознание стволов, индекс ганпака. */
+public final class TaczCompat {
 
-    private TaczWarehouseCompat() {}
+    private TaczCompat() {}
 
     public static boolean isLoaded() {
         return ModList.get().isLoaded("tacz");
     }
 
     public static boolean canResolve(ResourceLocation configuredId) {
-        return isLoaded() && TaczWarehouseIntegration.canResolve(configuredId);
+        return isLoaded() && TaczIntegration.canResolve(configuredId);
     }
 
     public static ItemStack createStack(ResourceLocation configuredId, int count) {
-        return isLoaded() ? TaczWarehouseIntegration.createStack(configuredId, count) : ItemStack.EMPTY;
+        return isLoaded() ? TaczIntegration.createStack(configuredId, count) : ItemStack.EMPTY;
     }
 
     public static boolean matches(ItemStack stack, ResourceLocation configuredId) {
-        return isLoaded() && TaczWarehouseIntegration.matches(stack, configuredId);
+        return isLoaded() && TaczIntegration.matches(stack, configuredId);
     }
 
     /** true, если TACZ загружен и предмет — TACZ-ствол (IGun). */
     public static boolean isGun(ItemStack stack) {
-        return isLoaded() && TaczWarehouseIntegration.isGun(stack);
+        return isLoaded() && TaczIntegration.isGun(stack);
     }
 
     /**
@@ -41,7 +42,7 @@ public final class TaczWarehouseCompat {
      */
     @Nullable
     public static String gunType(ItemStack stack) {
-        return isLoaded() ? TaczWarehouseIntegration.gunType(stack) : null;
+        return isLoaded() ? TaczIntegration.gunType(stack) : null;
     }
 
     /**
@@ -51,7 +52,7 @@ public final class TaczWarehouseCompat {
      */
     @Nullable
     public static String captureSimpleTaczId(ItemStack stack) {
-        return isLoaded() ? TaczWarehouseIntegration.captureSimpleTaczId(stack) : null;
+        return isLoaded() ? TaczIntegration.captureSimpleTaczId(stack) : null;
     }
 
     /**
@@ -66,14 +67,59 @@ public final class TaczWarehouseCompat {
      * Возвращает {@code null}, если TACZ не загружен или стек — не ствол.
      */
     public static CapturedGun captureGun(ItemStack stack) {
-        return isLoaded() ? TaczWarehouseIntegration.captureGun(stack) : null;
+        return isLoaded() ? TaczIntegration.captureGun(stack) : null;
     }
 
     /** Собирает декларативно описанный TACZ-ствол (id, патроны, режим огня, обвесы по слотам). */
     public static ItemStack createGun(HolderLookup.Provider lookup, String gunId, int ammo, String fireMode,
                                       Boolean ammoInBarrel, Map<String, String> attachments, int count) {
         return isLoaded()
-                ? TaczWarehouseIntegration.createGun(lookup, gunId, ammo, fireMode, ammoInBarrel, attachments, count)
+                ? TaczIntegration.createGun(lookup, gunId, ammo, fireMode, ammoInBarrel, attachments, count)
                 : ItemStack.EMPTY;
+    }
+
+    /** Все id стволов ганпака, отсортированные. Пусто, если TACZ не установлен. */
+    public static List<String> allGunIds() {
+        return isLoaded() ? TaczIntegration.allGunIds() : List.of();
+    }
+
+    /** Все id обвесов ганпака, отсортированные. Пусто, если TACZ не установлен. */
+    public static List<String> allAttachmentIds() {
+        return isLoaded() ? TaczIntegration.allAttachmentIds() : List.of();
+    }
+
+    /** Слоты обвесов, которые принимает ствол (scope/muzzle/stock/grip/laser/extended_mag). */
+    public static List<String> attachmentSlots(String gunId) {
+        return isLoaded() ? TaczIntegration.attachmentSlots(gunId) : List.of();
+    }
+
+    /** Совместим ли обвес с этим стволом по тегам ганпака. */
+    public static boolean attachmentFits(String gunId, String attachmentId) {
+        return isLoaded() && TaczIntegration.attachmentFits(gunId, attachmentId);
+    }
+
+    /** Ёмкость магазина ствола; 0 — ствол неизвестен или TACZ не установлен. */
+    public static int magazineSize(String gunId) {
+        return isLoaded() ? TaczIntegration.magazineSize(gunId) : 0;
+    }
+
+    /** TACZ-id патрона ствола; пусто — ствол неизвестен или TACZ не установлен. */
+    public static String ammoId(String gunId) {
+        return isLoaded() ? TaczIntegration.ammoId(gunId) : "";
+    }
+
+    /** Режимы огня ствола (AUTO/SEMI/BURST). */
+    public static List<String> fireModes(String gunId) {
+        return isLoaded() ? TaczIntegration.fireModes(gunId) : List.of();
+    }
+
+    /** Тип ствола из ганпака (rifle/pistol/...); пусто — неизвестен. */
+    public static String gunTypeById(String gunId) {
+        return isLoaded() ? TaczIntegration.gunTypeById(gunId) : "";
+    }
+
+    /** Известен ли ганпаку такой ствол. */
+    public static boolean gunExists(String gunId) {
+        return isLoaded() && !TaczIntegration.ammoId(gunId).isEmpty();
     }
 }

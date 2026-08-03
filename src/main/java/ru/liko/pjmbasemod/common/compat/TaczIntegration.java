@@ -11,6 +11,8 @@ import com.tacz.guns.api.item.builder.AttachmentItemBuilder;
 import com.tacz.guns.api.item.builder.GunItemBuilder;
 import com.tacz.guns.api.item.gun.FireMode;
 import com.tacz.guns.init.ModItems;
+import com.tacz.guns.resource.index.CommonGunIndex;
+import com.tacz.guns.util.AllowAttachmentTagMatcher;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
@@ -26,14 +28,14 @@ import java.util.Locale;
 import java.util.Map;
 
 /** Actual TACZ calls. Only touch this class after confirming the TACZ mod is loaded. */
-final class TaczWarehouseIntegration {
+final class TaczIntegration {
 
     private static final Map<ResourceLocation, ResourceLocation> LEGACY_GUN_ALIASES = Map.of(
             ResourceLocation.fromNamespaceAndPath("superbwarfare", "ak_47"),
             ResourceLocation.fromNamespaceAndPath("tacz", "ak47")
     );
 
-    private TaczWarehouseIntegration() {}
+    private TaczIntegration() {}
 
     static boolean canResolve(ResourceLocation configuredId) {
         return resolveTaczId(configuredId) != null;
@@ -112,7 +114,7 @@ final class TaczWarehouseIntegration {
      * Зеркально {@link #createGun}: читает gunId, патроны, режим огня, патрон в стволе и обвесы по слотам.
      */
     @Nullable
-    static TaczWarehouseCompat.CapturedGun captureGun(ItemStack stack) {
+    static TaczCompat.CapturedGun captureGun(ItemStack stack) {
         if (stack.isEmpty() || !(stack.getItem() instanceof IGun iGun)) return null;
         ResourceLocation gunId = iGun.getGunId(stack);
         if (gunId == null || gunId.equals(DefaultAssets.EMPTY_GUN_ID) || gunId.getPath().isBlank()) {
@@ -132,7 +134,7 @@ final class TaczWarehouseIntegration {
             attachments.put(type.name().toLowerCase(Locale.ROOT), attId.toString());
         }
 
-        return new TaczWarehouseCompat.CapturedGun(gunId.toString(), ammo, fireMode, ammoInBarrel, attachments);
+        return new TaczCompat.CapturedGun(gunId.toString(), ammo, fireMode, ammoInBarrel, attachments);
     }
 
     @Nullable
@@ -239,5 +241,88 @@ final class TaczWarehouseIntegration {
         return alias == null
                 ? List.of(configuredId, taczWithoutUnderscores)
                 : List.of(configuredId, alias, taczWithoutUnderscores);
+    }
+
+    static List<String> allGunIds() {
+        List<String> result = new ArrayList<>();
+        for (Map.Entry<ResourceLocation, CommonGunIndex> entry : TimelessAPI.getAllCommonGunIndex()) {
+            result.add(entry.getKey().toString());
+        }
+        result.sort(String::compareTo);
+        return result;
+    }
+
+    static List<String> allAttachmentIds() {
+        List<String> result = new ArrayList<>();
+        for (var entry : TimelessAPI.getAllCommonAttachmentIndex()) {
+            result.add(entry.getKey().toString());
+        }
+        result.sort(String::compareTo);
+        return result;
+    }
+
+    /** Слоты обвесов, которые ствол вообще принимает (нижний регистр имён {@link AttachmentType}). */
+    static List<String> attachmentSlots(String gunIdStr) {
+        ResourceLocation gunId = ResourceLocation.tryParse(gunIdStr);
+        if (gunId == null) return List.of();
+        return TimelessAPI.getCommonGunIndex(gunId).map(index -> {
+            List<AttachmentType> allowed = index.getGunData().getAllowAttachments();
+            if (allowed == null) return List.<String>of();
+            List<String> slots = new ArrayList<>();
+            for (AttachmentType type : allowed) {
+                if (type == AttachmentType.NONE) continue;
+                slots.add(type.name().toLowerCase(Locale.ROOT));
+            }
+            return slots;
+        }).orElse(List.of());
+    }
+
+    static boolean attachmentFits(String gunIdStr, String attachmentIdStr) {
+        ResourceLocation gunId = ResourceLocation.tryParse(gunIdStr);
+        ResourceLocation attachmentId = ResourceLocation.tryParse(attachmentIdStr);
+        if (gunId == null || attachmentId == null) return false;
+        return AllowAttachmentTagMatcher.match(gunId, attachmentId);
+    }
+
+    /** Ёмкость магазина ствола; 0 — ствол неизвестен. */
+    static int magazineSize(String gunIdStr) {
+        ResourceLocation gunId = ResourceLocation.tryParse(gunIdStr);
+        if (gunId == null) return 0;
+        return TimelessAPI.getCommonGunIndex(gunId)
+                .map(index -> index.getGunData().getAmmoAmount()).orElse(0);
+    }
+
+    /** TACZ-id патрона этого ствола; пусто — ствол неизвестен. */
+    static String ammoId(String gunIdStr) {
+        ResourceLocation gunId = ResourceLocation.tryParse(gunIdStr);
+        if (gunId == null) return "";
+        return TimelessAPI.getCommonGunIndex(gunId)
+                .map(index -> {
+                    ResourceLocation ammo = index.getGunData().getAmmoId();
+                    return ammo == null ? "" : ammo.toString();
+                }).orElse("");
+    }
+
+    /** Режимы огня ствола в верхнем регистре (AUTO/SEMI/BURST). */
+    static List<String> fireModes(String gunIdStr) {
+        ResourceLocation gunId = ResourceLocation.tryParse(gunIdStr);
+        if (gunId == null) return List.of();
+        return TimelessAPI.getCommonGunIndex(gunId).map(index -> {
+            List<String> modes = new ArrayList<>();
+            for (FireMode mode : index.getGunData().getFireModeSet()) {
+                if (mode == null || mode == FireMode.UNKNOWN) continue;
+                modes.add(mode.name());
+            }
+            return modes;
+        }).orElse(List.of());
+    }
+
+    /** Тип ствола из ганпака (rifle/pistol/smg/...); пусто — неизвестен. */
+    static String gunTypeById(String gunIdStr) {
+        ResourceLocation gunId = ResourceLocation.tryParse(gunIdStr);
+        if (gunId == null) return "";
+        return TimelessAPI.getCommonGunIndex(gunId)
+                .map(index -> index.getType() == null ? "" : index.getType().toLowerCase(Locale.ROOT))
+                .orElse("");
     }
 }

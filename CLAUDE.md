@@ -237,7 +237,7 @@ Slowness, клиент (`ClientStaminaState.enforce` в тике `ClientEvents`)
 
 ### compat
 `SbwVehicleClassifier` — SuperBWarfare определение типа техники.
-`TaczWarehouseCompat`, `TaczWarehouseIntegration` — мост к TACZ (сборка стволов, опознание, тип). Обвесы,
+`TaczCompat`, `TaczIntegration` — мост к TACZ (сборка стволов, опознание, тип, индекс ганпака). Обвесы,
 поставленные модом при выдаче ствола, несъёмны: слоты пишутся в `CUSTOM_DATA`
 (`common/inventory/AttachmentLockService`), запрет — миксинами в обработчики пакетов TACZ
 (`TaczAttachmentUnloadMixin`, `TaczAttachmentRefitMixin`, конфиг `pjmbasemod.tacz.mixins.json`,

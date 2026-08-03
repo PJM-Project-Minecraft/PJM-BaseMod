@@ -5,7 +5,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import ru.liko.pjmbasemod.Config;
-import ru.liko.pjmbasemod.common.compat.TaczWarehouseCompat;
+import ru.liko.pjmbasemod.common.compat.TaczCompat;
 
 import javax.annotation.Nullable;
 import java.util.EnumMap;
@@ -34,10 +34,10 @@ public final class WeaponLimitService {
     @Nullable
     public static WeaponType weaponType(ItemStack stack) {
         if (stack.isEmpty()) return null;
-        if (TaczWarehouseCompat.isGun(stack)) {
+        if (TaczCompat.isGun(stack)) {
             // gunType == null (ганпак не отдал индекс) — считаем основным: строгий вариант,
             // иначе неопознанный ствол ездил бы в слоте вторички без ограничения.
-            return Config.isSecondaryGunType(TaczWarehouseCompat.gunType(stack))
+            return Config.isSecondaryGunType(TaczCompat.gunType(stack))
                     ? WeaponType.TACZ_SECONDARY
                     : WeaponType.TACZ_PRIMARY;
         }

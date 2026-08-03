@@ -151,7 +151,7 @@ public final class PjmServerEvents {
     private static ItemStack killWeaponIcon(ServerPlayer victim, DamageSource source) {
         String gunId = ru.liko.pjmbasemod.common.compat.TaczKillWeaponCompat.resolveGunId(source);
         if (gunId != null) {
-            ItemStack gun = ru.liko.pjmbasemod.common.compat.TaczWarehouseCompat.createGun(
+            ItemStack gun = ru.liko.pjmbasemod.common.compat.TaczCompat.createGun(
                     victim.registryAccess(), gunId, 0, null, null, java.util.Map.of(), 1);
             if (!gun.isEmpty()) return gun;
         }

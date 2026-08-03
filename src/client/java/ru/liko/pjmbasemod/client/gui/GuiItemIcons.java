@@ -5,7 +5,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import ru.liko.pjmbasemod.common.compat.TaczWarehouseCompat;
+import ru.liko.pjmbasemod.common.compat.TaczCompat;
 
 /** Утилита для получения {@link ItemStack}-иконки по строковому id предмета. */
 public final class GuiItemIcons {
@@ -16,7 +16,7 @@ public final class GuiItemIcons {
         ResourceLocation id = ResourceLocation.tryParse(itemId);
         Item item = id == null ? null : BuiltInRegistries.ITEM.get(id);
         if (item == null || item == Items.AIR) {
-            ItemStack taczStack = id == null ? ItemStack.EMPTY : TaczWarehouseCompat.createStack(id, 1);
+            ItemStack taczStack = id == null ? ItemStack.EMPTY : TaczCompat.createStack(id, 1);
             return taczStack.isEmpty() ? new ItemStack(Items.MINECART) : taczStack;
         }
         return new ItemStack(item);
