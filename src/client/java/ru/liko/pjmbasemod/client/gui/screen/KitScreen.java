@@ -128,10 +128,15 @@ public final class KitScreen extends PjmBaseScreen {
 
         // Кнопка «Редактор» появится здесь в задаче 10 — вместе с экраном, который она открывает.
 
-        boolean closeHovered = mouseX >= left + GUI_WIDTH - 28 && mouseX <= left + GUI_WIDTH
-                && mouseY >= top && mouseY <= top + HEADER_H;
+        boolean closeHovered = headerCloseHit(left, top, mouseX, mouseY);
         g.drawString(font, "X", left + GUI_WIDTH - 18, top + 12,
                 closeHovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM, false);
+    }
+
+    /** Общий источник зоны крестика закрытия в хедере — рисуется в {@link #drawHeader},
+     *  проверяется в {@link #mouseClickedScaled}. */
+    private boolean headerCloseHit(int left, int top, int mouseX, int mouseY) {
+        return inRect(mouseX, mouseY, left + GUI_WIDTH - 28, top, 28, HEADER_H);
     }
 
     private int slotCardY(int top, int index) {
@@ -171,9 +176,10 @@ public final class KitScreen extends PjmBaseScreen {
     }
 
     private void drawFooter(GuiGraphics g, int left, int top, int mouseX, int mouseY) {
-        int y = top + GUI_HEIGHT - FOOTER_H + 7;
+        int y = footerY(top);
+        int applyX = applyButtonX(left);
+        int closeX = closeButtonX(left);
 
-        int applyX = left + GUI_WIDTH - 106;
         boolean canApply = canApply();
         boolean applyHovered = canApply && inRect(mouseX, mouseY, applyX, y, 96, 20);
         g.fill(applyX, y, applyX + 96, y + 20, canApply
@@ -182,13 +188,20 @@ public final class KitScreen extends PjmBaseScreen {
         g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.equip").getString(),
                 applyX + 48, y + 6, PjmGuiUtils.TEXT_PRIMARY);
 
-        int closeX = applyX - 102;
         boolean closeHovered = inRect(mouseX, mouseY, closeX, y, 96, 20);
         g.fill(closeX, y, closeX + 96, y + 20,
                 closeHovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW);
         g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.close").getString(),
                 closeX + 48, y + 6, PjmGuiUtils.TEXT_DIM);
     }
+
+    // Общий источник координат футера — {@link #drawFooter} и хит-тест в {@link #mouseClickedScaled}
+    // обязаны бить по одному и тому же прямоугольнику (кнопки 96×20).
+    private int footerY(int top) { return top + GUI_HEIGHT - FOOTER_H + 7; }
+
+    private int applyButtonX(int left) { return left + GUI_WIDTH - 106; }
+
+    private int closeButtonX(int left) { return applyButtonX(left) - 102; }
 
     /** Есть ли хоть один выбранный ствол — кнопка «Экипировать» иначе неактивна (и рисуется, и кликается). */
     private boolean canApply() {
@@ -418,7 +431,7 @@ public final class KitScreen extends PjmBaseScreen {
             g.drawString(font, ellipsize(weaponName(view), w - 80), x + 6, rowY + 5, color, false);
 
             if (view.locked() && !view.lockReason().isBlank()) {
-                String reason = Component.translatable(view.lockReason(), "").getString();
+                String reason = Component.translatable(view.lockReason(), view.requiredRank()).getString();
                 g.drawString(font, reason, x + w - 6 - font.width(reason), rowY + 5,
                         PjmGuiUtils.TEXT_MUTED, false);
             }
@@ -467,7 +480,7 @@ public final class KitScreen extends PjmBaseScreen {
             boolean showReason = attachment.locked() && !attachment.lockReason().isBlank();
             g.drawString(font, ellipsize(name, showReason ? w - 76 : w - 12), x + 6, rowY + 5, color, false);
             if (showReason) {
-                String reason = Component.translatable(attachment.lockReason(), "").getString();
+                String reason = Component.translatable(attachment.lockReason(), attachment.requiredRank()).getString();
                 g.drawString(font, reason, x + w - 6 - font.width(reason), rowY + 5,
                         PjmGuiUtils.TEXT_MUTED, false);
             }
@@ -494,7 +507,7 @@ public final class KitScreen extends PjmBaseScreen {
             return true;
         }
 
-        if (inRect(mouseX, mouseY, left + GUI_WIDTH - 28, top, 28, HEADER_H)) {
+        if (headerCloseHit(left, top, mouseX, mouseY)) {
             onClose();
             return true;
         }
@@ -516,15 +529,14 @@ public final class KitScreen extends PjmBaseScreen {
 
         if (handleAttachmentRowClick(left, top, mouseX, mouseY)) return true;
 
-        int footerY = top + GUI_HEIGHT - FOOTER_H + 7;
-        int applyX = left + GUI_WIDTH - 106;
-        if (canApply() && inRect(mouseX, mouseY, applyX, footerY, 96, 20)) {
+        int footerRowY = footerY(top);
+        if (canApply() && inRect(mouseX, mouseY, applyButtonX(left), footerRowY, 96, 20)) {
             PjmUiSounds.playClick();
             PjmNetworking.sendToServer(new KitApplyPacket(draft()));
             onClose();
             return true;
         }
-        if (inRect(mouseX, mouseY, applyX - 102, footerY, 96, 20)) {
+        if (inRect(mouseX, mouseY, closeButtonX(left), footerRowY, 96, 20)) {
             onClose();
             return true;
         }

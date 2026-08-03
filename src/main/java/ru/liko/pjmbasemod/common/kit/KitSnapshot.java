@@ -17,12 +17,17 @@ public record KitSnapshot(String roleId, Loadout current,
                           List<WeaponView> primary, List<WeaponView> sidearm,
                           boolean canEdit) {
 
-    /** {@code lockReason} — ключ локализации либо пустая строка. */
+    /**
+     * {@code lockReason} — ключ локализации либо пустая строка. {@code requiredRank} —
+     * отображаемое имя звания для подстановки в {@code %s} ключа {@code lockReason}
+     * (пусто, если блокировка не по рангу либо блокировки нет вовсе).
+     */
     public record WeaponView(String id, String gunId, String displayName, int magazines,
-                             boolean locked, String lockReason,
+                             boolean locked, String lockReason, String requiredRank,
                              Map<String, List<AttachmentView>> attachments) {}
 
-    public record AttachmentView(String id, String displayName, boolean locked, String lockReason) {}
+    public record AttachmentView(String id, String displayName, boolean locked, String lockReason,
+                                 String requiredRank) {}
 
     public static KitSnapshot empty() {
         return new KitSnapshot("", Loadout.empty(), List.of(), List.of(), false);
@@ -91,6 +96,7 @@ public record KitSnapshot(String roleId, Loadout current,
             buf.writeVarInt(view.magazines());
             buf.writeBoolean(view.locked());
             buf.writeUtf(view.lockReason(), 128);
+            buf.writeUtf(view.requiredRank(), 64);
             buf.writeVarInt(view.attachments().size());
             view.attachments().forEach((slot, list) -> {
                 buf.writeUtf(slot, 32);
@@ -100,6 +106,7 @@ public record KitSnapshot(String roleId, Loadout current,
                     buf.writeUtf(attachment.displayName(), 128);
                     buf.writeBoolean(attachment.locked());
                     buf.writeUtf(attachment.lockReason(), 128);
+                    buf.writeUtf(attachment.requiredRank(), 64);
                 }
             });
         }
@@ -116,6 +123,7 @@ public record KitSnapshot(String roleId, Loadout current,
             int magazines = buf.readVarInt();
             boolean locked = buf.readBoolean();
             String lockReason = buf.readUtf(128);
+            String requiredRank = buf.readUtf(64);
             int slotCount = buf.readVarInt();
             if (slotCount < 0 || slotCount > 16) throw new IllegalArgumentException("Слотов обвесов: " + slotCount);
             Map<String, List<AttachmentView>> attachments = new LinkedHashMap<>();
@@ -128,11 +136,11 @@ public record KitSnapshot(String roleId, Loadout current,
                 List<AttachmentView> list = new ArrayList<>(attachmentCount);
                 for (int a = 0; a < attachmentCount; a++) {
                     list.add(new AttachmentView(buf.readUtf(128), buf.readUtf(128),
-                            buf.readBoolean(), buf.readUtf(128)));
+                            buf.readBoolean(), buf.readUtf(128), buf.readUtf(64)));
                 }
                 attachments.put(slot, list);
             }
-            pool.add(new WeaponView(id, gunId, displayName, magazines, locked, lockReason, attachments));
+            pool.add(new WeaponView(id, gunId, displayName, magazines, locked, lockReason, requiredRank, attachments));
         }
         return pool;
     }

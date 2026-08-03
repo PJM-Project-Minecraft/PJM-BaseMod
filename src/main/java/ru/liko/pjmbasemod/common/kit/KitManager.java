@@ -277,18 +277,21 @@ public final class KitManager {
             boolean rank = access.rankOk(weapon.minRank());
             boolean team = access.teamOk(weapon);
             String reason = rank ? (team ? "" : "gui.pjmbasemod.kit.lock.team") : "gui.pjmbasemod.kit.lock.rank";
+            // Имя звания нужно только для подстановки в lock.rank — иначе %s остаётся пустым.
+            String requiredRank = rank ? "" : RankService.rankDisplayName(weapon.minRank());
             Map<String, List<KitSnapshot.AttachmentView>> attachments = new LinkedHashMap<>();
             weapon.attachments().forEach((slot, list) -> {
                 List<KitSnapshot.AttachmentView> views2 = new ArrayList<>();
                 for (KitAttachment attachment : list) {
                     boolean ok = access.rankOk(attachment.minRank());
                     views2.add(new KitSnapshot.AttachmentView(attachment.id(), attachment.displayName(),
-                            !ok, ok ? "" : "gui.pjmbasemod.kit.lock.rank"));
+                            !ok, ok ? "" : "gui.pjmbasemod.kit.lock.rank",
+                            ok ? "" : RankService.rankDisplayName(attachment.minRank())));
                 }
                 attachments.put(slot, views2);
             });
             views.add(new KitSnapshot.WeaponView(weapon.id(), weapon.gunId(), weapon.displayName(),
-                    weapon.magazines(), !(rank && team), reason, attachments));
+                    weapon.magazines(), !(rank && team), reason, requiredRank, attachments));
         }
         return views;
     }
