@@ -14,10 +14,18 @@ public enum CombatRole {
             "machinegunner", "mg", "pulemetchik", "пулеметчик", "пулемётчик"),
     SNIPER("sniper", "Снайпер", 0x4C7FD8,
             "снайпер"),
+    MEDIC("medic", "Медик", 0x4CD86A,
+            "медик", "врач", "санитар", "doc", "corpsman"),
     PILOT("pilot", "Пилот", 0x4CB8D8,
             "пилот", "летчик", "лётчик", "aviator"),
     CREW("crew", "Экипаж", 0xD8C34C,
             "vehicle_crew", "экипаж");
+
+    /**
+     * Роль по умолчанию: состояния «игрок во фракции без роли» не существует — все, кому
+     * роль явно не выдана, считаются штурмовиками (см. {@code RoleService.currentRole}).
+     */
+    public static final CombatRole DEFAULT = ASSAULT;
 
     private final String id;
     private final String displayName;

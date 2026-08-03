@@ -23,14 +23,22 @@ public final class RoleService {
     private RoleService() {
     }
 
+    /**
+     * Боевая роль игрока. Роль привязана к фракции, поэтому вне фракции её нет ({@code null});
+     * внутри фракции состояния «без роли» не существует — отсутствующая или устаревшая запись
+     * даёт {@link CombatRole#DEFAULT} (штурмовик). Дефолт виртуальный: в {@link RoleSavedData} он
+     * не пишется, лимиты ролей и кулдаун смены его не касаются — иначе новичок сразу упёрся бы
+     * в лимит штурмовиков или в кулдаун при первой же выдаче настоящей роли.
+     */
     @Nullable
     public static CombatRole currentRole(ServerPlayer player) {
         if (player == null || player.getServer() == null) return null;
-        RoleSavedData.RoleEntry entry = RoleSavedData.get(player.getServer()).entry(player.getUUID());
-        if (entry == null) return null;
         String currentTeam = Teams.resolvePlayerTeamId(player);
-        if (!entry.teamId().equals(currentTeam)) return null;
-        return CombatRole.byIdOrAlias(entry.roleId());
+        if (currentTeam == null || currentTeam.isBlank()) return null;
+        RoleSavedData.RoleEntry entry = RoleSavedData.get(player.getServer()).entry(player.getUUID());
+        if (entry == null || !entry.teamId().equals(currentTeam)) return CombatRole.DEFAULT;
+        CombatRole role = CombatRole.byIdOrAlias(entry.roleId());
+        return role == null ? CombatRole.DEFAULT : role;
     }
 
     public static String currentRoleId(ServerPlayer player) {
@@ -158,13 +166,18 @@ public final class RoleService {
                 targetName, Component.translatable(role.translationKey())));
     }
 
-    /** Роль по сохранённой записи — для оффлайн-игрока, у которого не спросить живую команду. */
+    /**
+     * Роль по сохранённой записи — для оффлайн-игрока, у которого не спросить живую команду.
+     * Как и {@link #currentRole}, внутри фракции отдаёт {@link CombatRole#DEFAULT} вместо пустоты.
+     */
     public static String storedRoleId(MinecraftServer server, UUID playerId, String teamId) {
         if (server == null || playerId == null) return "";
+        String team = Teams.normalize(teamId);
+        if (team.isBlank()) return "";
         RoleSavedData.RoleEntry entry = RoleSavedData.get(server).entry(playerId);
-        if (entry == null || !Teams.normalize(teamId).equals(entry.teamId())) return "";
+        if (entry == null || !team.equals(entry.teamId())) return CombatRole.DEFAULT.id();
         CombatRole role = CombatRole.byIdOrAlias(entry.roleId());
-        return role == null ? "" : role.id();
+        return role == null ? CombatRole.DEFAULT.id() : role.id();
     }
 
     public static AssignmentResult assignRoleById(ServerPlayer actor, UUID targetId, String roleId) {
