@@ -13,6 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import ru.liko.pjmbasemod.Pjmbasemod;
 
@@ -29,6 +30,9 @@ public final class EntityPreview {
     private static String cachedKey;
     @Nullable
     private static Entity cachedEntity;
+    /** Мир, для которого построена {@code cachedEntity} — при реконнекте меняется, кеш протухает. */
+    @Nullable
+    private static Level cachedLevel;
 
     private EntityPreview() {}
 
@@ -42,13 +46,14 @@ public final class EntityPreview {
         if (minecraft.level == null) {
             return null;
         }
-        if (cacheKey.equals(cachedKey)) {
+        if (cacheKey.equals(cachedKey) && minecraft.level == cachedLevel) {
             // null здесь = превью уже не удалось построить, не пробуем каждый кадр заново.
             return cachedEntity;
         }
 
         cachedKey = cacheKey;
         cachedEntity = null;
+        cachedLevel = minecraft.level;
 
         ResourceLocation typeId = ResourceLocation.tryParse(entityTypeId);
         if (typeId == null) {
@@ -92,7 +97,7 @@ public final class EntityPreview {
      * @param spinDegrees поворот вокруг оси Y; 0 — неподвижно (кукла), иначе крутится (техника)
      */
     public static void render(GuiGraphics graphics, Font font, Entity entity,
-                               int x1, int y1, int x2, int y2, float partialTick, float spinDegrees) {
+                              int x1, int y1, int x2, int y2, float partialTick, float spinDegrees) {
         Minecraft minecraft = Minecraft.getInstance();
         EntityRenderDispatcher dispatcher = minecraft.getEntityRenderDispatcher();
         if (dispatcher.getRenderer(entity) == null) {
