@@ -1,0 +1,149 @@
+package ru.liko.pjmbasemod.common.kit;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class KitConfigTest {
+
+    @Test
+    void parsesMinimalKit() {
+        String json = """
+                { "schemaVersion": 1,
+                  "kits": {
+                    "sniper": {
+                      "primary": [ { "id": "svd", "gunId": "tacz:svd", "magazines": 4 } ],
+                      "sidearm": [ { "id": "pm", "gunId": "tacz:pm" } ],
+                      "fixed":   [ { "itemId": "minecraft:bread", "count": 2 } ] } } }
+                """;
+
+        KitConfig config = KitConfig.fromJson(json).normalized();
+        KitDefinition sniper = config.kits().get("sniper");
+
+        assertNotNull(sniper);
+        assertEquals("sniper", sniper.roleId());
+        assertEquals(1, sniper.primary().size());
+        assertEquals("svd", sniper.primary().getFirst().id());
+        assertEquals("tacz:svd", sniper.primary().getFirst().gunId());
+        assertEquals(4, sniper.primary().getFirst().magazines());
+        assertEquals("pm", sniper.sidearm().getFirst().id());
+        assertEquals(2, sniper.fixed().getFirst().count());
+    }
+
+    @Test
+    void normalizeDropsEntriesWithBlankIdOrGun() {
+        String json = """
+                { "kits": { "assault": { "primary": [
+                    { "id": "", "gunId": "tacz:ak47" },
+                    { "id": "ak", "gunId": "" },
+                    { "id": "  ", "gunId": "  " },
+                    { "id": "good", "gunId": "tacz:ak47" } ] } } }
+                """;
+
+        KitDefinition assault = KitConfig.fromJson(json).normalized().kits().get("assault");
+
+        assertEquals(1, assault.primary().size());
+        assertEquals("good", assault.primary().getFirst().id());
+    }
+
+    @Test
+    void normalizeDropsDuplicateIdsKeepingFirst() {
+        String json = """
+                { "kits": { "assault": { "primary": [
+                    { "id": "ak", "gunId": "tacz:ak47", "displayName": "первый" },
+                    { "id": "ak", "gunId": "tacz:ak74", "displayName": "второй" } ] } } }
+                """;
+
+        KitDefinition assault = KitConfig.fromJson(json).normalized().kits().get("assault");
+
+        assertEquals(1, assault.primary().size());
+        assertEquals("первый", assault.primary().getFirst().displayName());
+    }
+
+    @Test
+    void normalizeClampsMagazinesAndTrimsIds() {
+        String json = """
+                { "kits": { "medic": { "primary": [
+                    { "id": "  AKS  ", "gunId": "  tacz:aks74u  ", "magazines": 99 },
+                    { "id": "pp", "gunId": "tacz:pp19", "magazines": -5 } ] } } }
+                """;
+
+        KitDefinition medic = KitConfig.fromJson(json).normalized().kits().get("medic");
+
+        assertEquals("aks", medic.primary().getFirst().id());
+        assertEquals("tacz:aks74u", medic.primary().getFirst().gunId());
+        assertEquals(16, medic.primary().getFirst().magazines());
+        assertEquals(0, medic.primary().get(1).magazines());
+    }
+
+    @Test
+    void normalizeReplacesNullCollectionsWithEmpty() {
+        String json = """
+                { "kits": { "crew": { "primary": [ { "id": "a", "gunId": "tacz:x" } ] } } }
+                """;
+
+        KitDefinition crew = KitConfig.fromJson(json).normalized().kits().get("crew");
+
+        assertNotNull(crew.sidearm());
+        assertTrue(crew.sidearm().isEmpty());
+        assertNotNull(crew.fixed());
+        assertTrue(crew.fixed().isEmpty());
+        assertNotNull(crew.primary().getFirst().attachments());
+        assertNotNull(crew.primary().getFirst().allowedTeams());
+    }
+
+    @Test
+    void normalizeKeepsAttachmentsAndLowercasesSlots() {
+        String json = """
+                { "kits": { "sniper": { "primary": [ { "id": "svd", "gunId": "tacz:svd",
+                    "attachments": {
+                      "SCOPE": [ { "id": "tacz:pso1" },
+                                 { "id": "tacz:thermal", "minRank": "lieutenant" } ] } } ] } } }
+                """;
+
+        KitWeapon svd = KitConfig.fromJson(json).normalized().kits().get("sniper").primary().getFirst();
+
+        List<KitAttachment> scope = svd.attachments().get("scope");
+        assertNotNull(scope);
+        assertEquals(2, scope.size());
+        assertEquals("tacz:pso1", scope.getFirst().id());
+        assertEquals("lieutenant", scope.get(1).minRank());
+    }
+
+    @Test
+    void roundTripsThroughJson() {
+        KitConfig original = KitConfig.fromJson("""
+                { "kits": { "assault": { "primary": [ { "id": "ak", "gunId": "tacz:ak47",
+                    "magazines": 3, "allowedTeams": ["team1"],
+                    "attachments": { "muzzle": [ { "id": "tacz:silencer", "minRank": "sergeant" } ] } } ] } } }
+                """).normalized();
+
+        KitConfig reparsed = KitConfig.fromJson(original.toJson()).normalized();
+
+        KitWeapon ak = reparsed.kits().get("assault").primary().getFirst();
+        assertEquals("tacz:ak47", ak.gunId());
+        assertEquals(3, ak.magazines());
+        assertEquals(List.of("team1"), ak.allowedTeams());
+        assertEquals("tacz:silencer", ak.attachments().get("muzzle").getFirst().id());
+    }
+
+    @Test
+    void fromJsonOnGarbageReturnsEmptyConfig() {
+        KitConfig config = KitConfig.fromJson("{ not json at all").normalized();
+        assertNotNull(config.kits());
+        assertTrue(config.kits().isEmpty());
+    }
+
+    @Test
+    void defaultsCoverEveryRoleId() {
+        KitConfig defaults = KitConfig.defaults().normalized();
+        assertEquals(Map.of().getClass().isInstance(defaults.kits()), defaults.kits() != null);
+        assertTrue(defaults.kits().containsKey("assault"));
+        assertTrue(defaults.kits().containsKey("sniper"));
+    }
+}
