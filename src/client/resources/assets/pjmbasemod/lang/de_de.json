@@ -628,5 +628,6 @@
   "gui.pjmbasemod.kit.denied.no_tacz": "§cDas Ausrüstungssystem erfordert installiertes TACZ.",
   "gui.pjmbasemod.kit.denied.no_faction": "§cWähle zuerst eine Fraktion.",
   "gui.pjmbasemod.kit.denied.not_in_base": "§cUmrüsten ist nur in der eigenen Basiszone möglich.",
-  "gui.pjmbasemod.kit.equipped": "Ausrüstung ausgegeben"
+  "gui.pjmbasemod.kit.equipped": "Ausrüstung ausgegeben",
+  "gui.pjmbasemod.kit.overflow": "§eEin Teil der Ausrüstung passte nicht und liegt zu deinen Füßen"
 }

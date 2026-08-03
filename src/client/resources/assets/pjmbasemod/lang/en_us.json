@@ -628,5 +628,6 @@
   "gui.pjmbasemod.kit.denied.no_tacz": "§cThe gear system requires TACZ to be installed.",
   "gui.pjmbasemod.kit.denied.no_faction": "§cChoose a faction first.",
   "gui.pjmbasemod.kit.denied.not_in_base": "§cYou can only re-equip inside your own base zone.",
-  "gui.pjmbasemod.kit.equipped": "Gear equipped"
+  "gui.pjmbasemod.kit.equipped": "Gear equipped",
+  "gui.pjmbasemod.kit.overflow": "§eSome gear didn't fit and dropped at your feet"
 }

@@ -628,5 +628,6 @@
   "gui.pjmbasemod.kit.denied.no_tacz": "§c装备系统需要安装 TACZ 模组。",
   "gui.pjmbasemod.kit.denied.no_faction": "§c请先选择阵营。",
   "gui.pjmbasemod.kit.denied.not_in_base": "§c只能在己方基地区域内更换装备。",
-  "gui.pjmbasemod.kit.equipped": "装备已发放"
+  "gui.pjmbasemod.kit.equipped": "装备已发放",
+  "gui.pjmbasemod.kit.overflow": "§e部分装备未能放入背包，已掉落在脚下"
 }

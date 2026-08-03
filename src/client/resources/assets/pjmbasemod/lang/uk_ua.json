@@ -628,5 +628,6 @@
   "gui.pjmbasemod.kit.denied.no_tacz": "§cСистема спорядження вимагає встановленого TACZ.",
   "gui.pjmbasemod.kit.denied.no_faction": "§cСпочатку обери фракцію.",
   "gui.pjmbasemod.kit.denied.not_in_base": "§cПереодягнутися можна лише в зоні своєї бази.",
-  "gui.pjmbasemod.kit.equipped": "Спорядження видано"
+  "gui.pjmbasemod.kit.equipped": "Спорядження видано",
+  "gui.pjmbasemod.kit.overflow": "§eЧастина спорядження не вмістилася і впала під ноги"
 }

@@ -116,11 +116,13 @@ public final class KitManager {
             extras.add(stack);
         }
 
-        int dropped = distribute(inventory, locked, extras);
+        int dropped = distribute(player, inventory, locked, extras);
         if (dropped > 0) {
-            // Кит, не влезающий в инвентарь, — ошибка конфига, а не игровая ситуация.
-            Pjmbasemod.LOGGER.warn("Киты: кит роли '{}' не поместился в инвентарь, {} предмет(ов) отброшено",
+            // Переполнение — не только ошибка конфига: большой пул deathKeep мог сам занять
+            // все свободные слоты к моменту перевыдачи. Предмет не теряется — падает под ноги.
+            Pjmbasemod.LOGGER.warn("Киты: кит роли '{}' не поместился в инвентарь, {} предмет(ов) уронено под ноги",
                     role.id(), dropped);
+            player.displayClientMessage(Component.translatable("gui.pjmbasemod.kit.overflow"), true);
         }
 
         if (reason == Reason.MENU) {
@@ -141,7 +143,9 @@ public final class KitManager {
                 weapon.fireMode().isBlank() ? null : weapon.fireMode(), null, attachments, 1);
         if (gun.isEmpty()) return;
 
-        if (locked.contains(hotbarSlot)) {
+        // Слот может быть занят предметом из пула deathKeep (очистка намеренно его не трогает) —
+        // в этом случае ствол уходит в extras, как и при заблокированном слоте, а не затирает его.
+        if (locked.contains(hotbarSlot) || !inventory.getItem(hotbarSlot).isEmpty()) {
             extras.add(gun);
         } else {
             inventory.setItem(hotbarSlot, gun);
@@ -177,8 +181,12 @@ public final class KitManager {
         return true;
     }
 
-    /** Раскладывает предметы по свободным незаблокированным слотам. Возвращает число непоместившихся. */
-    private static int distribute(Inventory inventory, Set<Integer> locked, List<ItemStack> stacks) {
+    /**
+     * Раскладывает предметы по свободным незаблокированным слотам. Непоместившееся не теряется —
+     * падает под ноги игроку (как переполнение в {@code DeathKeepService.restore}), поскольку
+     * пул deathKeep мог сам забить все свободные слоты. Возвращает число уроненных предметов.
+     */
+    private static int distribute(ServerPlayer player, Inventory inventory, Set<Integer> locked, List<ItemStack> stacks) {
         int dropped = 0;
         for (ItemStack stack : stacks) {
             boolean placed = false;
@@ -189,7 +197,10 @@ public final class KitManager {
                 placed = true;
                 break;
             }
-            if (!placed) dropped++;
+            if (!placed) {
+                player.drop(stack, false);
+                dropped++;
+            }
         }
         return dropped;
     }
