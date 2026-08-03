@@ -650,5 +650,21 @@
   "gui.pjmbasemod.kit.attach.stock": "枪托",
   "gui.pjmbasemod.kit.attach.grip": "握把",
   "gui.pjmbasemod.kit.attach.laser": "激光指示器",
-  "gui.pjmbasemod.kit.attach.extended_mag": "弹匣"
+  "gui.pjmbasemod.kit.attach.extended_mag": "弹匣",
+  "gui.pjmbasemod.kit.admin.title": "装备编辑器",
+  "gui.pjmbasemod.kit.admin.add": "添加",
+  "gui.pjmbasemod.kit.admin.from_hand": "取自手中",
+  "gui.pjmbasemod.kit.admin.no_gun_in_hand": "§c请把 TACZ 枪械拿在主手。",
+  "gui.pjmbasemod.kit.admin.no_rank_limit": "无限制",
+  "gui.pjmbasemod.kit.admin.default": "默认",
+  "gui.pjmbasemod.kit.admin.filter": "筛选…",
+  "gui.pjmbasemod.kit.admin.empty_pool": "武器池为空",
+  "gui.pjmbasemod.kit.admin.teams_all": "留空即全部阵营",
+  "gui.pjmbasemod.kit.admin.field.id": "标识符",
+  "gui.pjmbasemod.kit.admin.field.gun": "枪械",
+  "gui.pjmbasemod.kit.admin.field.name": "名称",
+  "gui.pjmbasemod.kit.admin.field.rank": "军衔",
+  "gui.pjmbasemod.kit.admin.field.firemode": "射击模式",
+  "gui.pjmbasemod.kit.admin.field.magazines": "弹匣数",
+  "gui.pjmbasemod.kit.admin.field.teams": "阵营"
 }

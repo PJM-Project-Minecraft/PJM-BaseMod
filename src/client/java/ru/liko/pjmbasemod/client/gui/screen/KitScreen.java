@@ -126,7 +126,13 @@ public final class KitScreen extends PjmBaseScreen {
         String title = Component.translatable("gui.pjmbasemod.kit.title").getString();
         g.drawCenteredString(font, title, left + GUI_WIDTH / 2, top + 12, PjmGuiUtils.TEXT_PRIMARY);
 
-        // Кнопка «Редактор» появится здесь в задаче 10 — вместе с экраном, который она открывает.
+        if (snapshot().canEdit()) {
+            String edit = Component.translatable("gui.pjmbasemod.kit.editor").getString();
+            int x = editorButtonX(left, edit);
+            boolean hovered = inRect(mouseX, mouseY, x, top + 8, font.width(edit), 14);
+            g.drawString(font, edit, x, top + 12,
+                    hovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM, false);
+        }
 
         boolean closeHovered = headerCloseHit(left, top, mouseX, mouseY);
         g.drawString(font, "X", left + GUI_WIDTH - 18, top + 12,
@@ -137,6 +143,11 @@ public final class KitScreen extends PjmBaseScreen {
      *  проверяется в {@link #mouseClickedScaled}. */
     private boolean headerCloseHit(int left, int top, int mouseX, int mouseY) {
         return inRect(mouseX, mouseY, left + GUI_WIDTH - 28, top, 28, HEADER_H);
+    }
+
+    /** Общий источник X кнопки «Редактор» — она рисуется и кликается по одной координате. */
+    private int editorButtonX(int left, String label) {
+        return left + GUI_WIDTH - 30 - font.width(label);
     }
 
     private int slotCardY(int top, int index) {
@@ -512,7 +523,15 @@ public final class KitScreen extends PjmBaseScreen {
             return true;
         }
 
-        // Обработка кнопки «Редактор» добавляется в задаче 10.
+        if (snapshot().canEdit()) {
+            String edit = Component.translatable("gui.pjmbasemod.kit.editor").getString();
+            if (inRect(mouseX, mouseY, editorButtonX(left, edit), top + 8, font.width(edit), 14)) {
+                PjmUiSounds.playClick();
+                PjmNetworking.sendToServer(
+                        ru.liko.pjmbasemod.common.network.packet.KitAdminActionPacket.open());
+                return true;
+            }
+        }
 
         for (int i = 0; i < SLOTS.length; i++) {
             if (inRect(mouseX, mouseY, left + 6, slotCardY(top, i), RAIL_W - 12, SLOT_CARD_H)) {

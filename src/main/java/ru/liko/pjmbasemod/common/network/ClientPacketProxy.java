@@ -104,4 +104,7 @@ public interface ClientPacketProxy {
 
     /** Обновить уже открытый экран снаряжения. */
     default void kitSync(ru.liko.pjmbasemod.common.network.packet.KitSyncPacket payload) {}
+
+    /** Состояние редактора китов: открыть экран либо обновить уже открытый. */
+    default void kitAdminSync(ru.liko.pjmbasemod.common.network.packet.KitAdminSyncPacket payload) {}
 }

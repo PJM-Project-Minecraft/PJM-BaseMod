@@ -650,5 +650,21 @@
   "gui.pjmbasemod.kit.attach.stock": "Приклад",
   "gui.pjmbasemod.kit.attach.grip": "Рукоять",
   "gui.pjmbasemod.kit.attach.laser": "ЛЦУ",
-  "gui.pjmbasemod.kit.attach.extended_mag": "Магазин"
+  "gui.pjmbasemod.kit.attach.extended_mag": "Магазин",
+  "gui.pjmbasemod.kit.admin.title": "Редактор снаряжения",
+  "gui.pjmbasemod.kit.admin.add": "Добавить",
+  "gui.pjmbasemod.kit.admin.from_hand": "Из руки",
+  "gui.pjmbasemod.kit.admin.no_gun_in_hand": "§cВозьми ствол TACZ в основную руку.",
+  "gui.pjmbasemod.kit.admin.no_rank_limit": "без ограничения",
+  "gui.pjmbasemod.kit.admin.default": "по умолчанию",
+  "gui.pjmbasemod.kit.admin.filter": "фильтр…",
+  "gui.pjmbasemod.kit.admin.empty_pool": "Пул пуст",
+  "gui.pjmbasemod.kit.admin.teams_all": "пусто — всем",
+  "gui.pjmbasemod.kit.admin.field.id": "Идентификатор",
+  "gui.pjmbasemod.kit.admin.field.gun": "Ствол",
+  "gui.pjmbasemod.kit.admin.field.name": "Название",
+  "gui.pjmbasemod.kit.admin.field.rank": "Звание",
+  "gui.pjmbasemod.kit.admin.field.firemode": "Режим огня",
+  "gui.pjmbasemod.kit.admin.field.magazines": "Магазинов",
+  "gui.pjmbasemod.kit.admin.field.teams": "Фракции"
 }

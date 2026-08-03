@@ -349,4 +349,9 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     public void kitSync(ru.liko.pjmbasemod.common.network.packet.KitSyncPacket payload) {
         ru.liko.pjmbasemod.client.kit.ClientKitState.update(payload.snapshot());
     }
+
+    @Override
+    public void kitAdminSync(ru.liko.pjmbasemod.common.network.packet.KitAdminSyncPacket payload) {
+        ru.liko.pjmbasemod.client.gui.screen.KitAdminScreen.openOrUpdate(payload.snapshot());
+    }
 }

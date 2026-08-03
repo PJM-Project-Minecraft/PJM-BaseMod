@@ -1,0 +1,93 @@
+package ru.liko.pjmbasemod.common.network.packet;
+
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import ru.liko.pjmbasemod.Pjmbasemod;
+
+/**
+ * C→S: одно действие редактора китов. Сервер применяет его, пишет {@code kits.json}
+ * и отвечает свежим снапшотом — поэтому кнопки «Сохранить» в редакторе нет.
+ */
+public record KitAdminActionPacket(Action action, String roleId, String slot,
+                                   String weaponId, String field, String value, int amount)
+        implements CustomPacketPayload {
+
+    public enum Action {
+        /** Открыть редактор. */                    OPEN,
+        /** Переключить редактируемую роль. */      SELECT_ROLE,
+        /** Добавить пустую запись в слот. */       ADD_WEAPON,
+        /** Удалить запись. */                      REMOVE_WEAPON,
+        /** Сдвинуть запись в списке на amount. */  MOVE_WEAPON,
+        /** Записать поле записи. */                SET_FIELD,
+        /** Взять ствол из руки в запись. */        CAPTURE_FROM_HAND,
+        /** Включить/выключить обвес в белом списке. */ TOGGLE_ATTACHMENT,
+        /** Звание для обвеса. */                   SET_ATTACHMENT_RANK
+    }
+
+    public static final Type<KitAdminActionPacket> TYPE = new Type<>(
+            ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "kit_admin_action"));
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, KitAdminActionPacket> STREAM_CODEC =
+            StreamCodec.of(KitAdminActionPacket::write, KitAdminActionPacket::read);
+
+    private static void write(RegistryFriendlyByteBuf buf, KitAdminActionPacket packet) {
+        buf.writeEnum(packet.action);
+        buf.writeUtf(packet.roleId, 64);
+        buf.writeUtf(packet.slot, 32);
+        buf.writeUtf(packet.weaponId, 64);
+        buf.writeUtf(packet.field, 64);
+        buf.writeUtf(packet.value, 256);
+        buf.writeVarInt(packet.amount);
+    }
+
+    private static KitAdminActionPacket read(RegistryFriendlyByteBuf buf) {
+        return new KitAdminActionPacket(buf.readEnum(Action.class), buf.readUtf(64), buf.readUtf(32),
+                buf.readUtf(64), buf.readUtf(64), buf.readUtf(256), buf.readVarInt());
+    }
+
+    public static KitAdminActionPacket open() {
+        return new KitAdminActionPacket(Action.OPEN, "", "", "", "", "", 0);
+    }
+
+    public static KitAdminActionPacket selectRole(String roleId) {
+        return new KitAdminActionPacket(Action.SELECT_ROLE, roleId, "", "", "", "", 0);
+    }
+
+    public static KitAdminActionPacket addWeapon(String roleId, String slot) {
+        return new KitAdminActionPacket(Action.ADD_WEAPON, roleId, slot, "", "", "", 0);
+    }
+
+    public static KitAdminActionPacket removeWeapon(String roleId, String slot, String weaponId) {
+        return new KitAdminActionPacket(Action.REMOVE_WEAPON, roleId, slot, weaponId, "", "", 0);
+    }
+
+    public static KitAdminActionPacket moveWeapon(String roleId, String slot, String weaponId, int delta) {
+        return new KitAdminActionPacket(Action.MOVE_WEAPON, roleId, slot, weaponId, "", "", delta);
+    }
+
+    public static KitAdminActionPacket setField(String roleId, String slot, String weaponId,
+                                                String field, String value) {
+        return new KitAdminActionPacket(Action.SET_FIELD, roleId, slot, weaponId, field, value, 0);
+    }
+
+    public static KitAdminActionPacket captureFromHand(String roleId, String slot, String weaponId) {
+        return new KitAdminActionPacket(Action.CAPTURE_FROM_HAND, roleId, slot, weaponId, "", "", 0);
+    }
+
+    public static KitAdminActionPacket toggleAttachment(String roleId, String slot, String weaponId,
+                                                        String attachSlot, String attachmentId) {
+        return new KitAdminActionPacket(Action.TOGGLE_ATTACHMENT, roleId, slot, weaponId,
+                attachSlot, attachmentId, 0);
+    }
+
+    public static KitAdminActionPacket setAttachmentRank(String roleId, String slot, String weaponId,
+                                                         String attachmentId, String rankId) {
+        return new KitAdminActionPacket(Action.SET_ATTACHMENT_RANK, roleId, slot, weaponId,
+                attachmentId, rankId, 0);
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() { return TYPE; }
+}

@@ -650,5 +650,21 @@
   "gui.pjmbasemod.kit.attach.stock": "Schaft",
   "gui.pjmbasemod.kit.attach.grip": "Griff",
   "gui.pjmbasemod.kit.attach.laser": "Laser",
-  "gui.pjmbasemod.kit.attach.extended_mag": "Magazin"
+  "gui.pjmbasemod.kit.attach.extended_mag": "Magazin",
+  "gui.pjmbasemod.kit.admin.title": "Ausrüstungs-Editor",
+  "gui.pjmbasemod.kit.admin.add": "Hinzufügen",
+  "gui.pjmbasemod.kit.admin.from_hand": "Aus der Hand",
+  "gui.pjmbasemod.kit.admin.no_gun_in_hand": "§cNimm eine TACZ-Waffe in die Haupthand.",
+  "gui.pjmbasemod.kit.admin.no_rank_limit": "keine Beschränkung",
+  "gui.pjmbasemod.kit.admin.default": "Standard",
+  "gui.pjmbasemod.kit.admin.filter": "Filter…",
+  "gui.pjmbasemod.kit.admin.empty_pool": "Pool ist leer",
+  "gui.pjmbasemod.kit.admin.teams_all": "leer — für alle",
+  "gui.pjmbasemod.kit.admin.field.id": "Kennung",
+  "gui.pjmbasemod.kit.admin.field.gun": "Waffe",
+  "gui.pjmbasemod.kit.admin.field.name": "Name",
+  "gui.pjmbasemod.kit.admin.field.rank": "Rang",
+  "gui.pjmbasemod.kit.admin.field.firemode": "Feuermodus",
+  "gui.pjmbasemod.kit.admin.field.magazines": "Magazine",
+  "gui.pjmbasemod.kit.admin.field.teams": "Fraktionen"
 }
