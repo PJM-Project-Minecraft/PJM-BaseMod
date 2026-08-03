@@ -342,7 +342,7 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     @Override
     public void openKit(ru.liko.pjmbasemod.common.network.packet.OpenKitPacket payload) {
         ru.liko.pjmbasemod.client.kit.ClientKitState.update(payload.snapshot());
-        // Экран появится в задаче 9 (KitScreen ещё не существует).
+        Minecraft.getInstance().setScreen(new ru.liko.pjmbasemod.client.gui.screen.KitScreen());
     }
 
     @Override

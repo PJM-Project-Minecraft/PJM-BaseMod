@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import ru.liko.pjmbasemod.common.init.PjmSounds;
 
@@ -25,6 +26,13 @@ public final class PjmUiSounds {
     public static void playHover()       { playOnClient(PjmSounds.UI_MENU_SHARED); }
     public static void playClassChange() { playOnClient(PjmSounds.UI_CLASS_CHANGE); }
     public static void playPromoted()    { playOnClient(PjmSounds.MENU_PROMOTED); }
+
+    /** Звук отказа при клике по заблокированной строке (звание/фракция не подходит). */
+    public static void playDenied() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) return;
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.5f));
+    }
 
     private static void play(SoundManager sm, DeferredHolder<SoundEvent, SoundEvent> holder) {
         if (sm == null || holder == null || !holder.isBound()) return;
