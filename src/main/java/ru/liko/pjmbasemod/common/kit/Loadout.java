@@ -69,6 +69,14 @@ public record Loadout(String primaryId, String sidearmId,
                 : new Loadout(primaryId, sidearmId, updated, sidearmAttachments, gear);
     }
 
+    /** Полностью заменяет карту обвесов одного оружейного слота, не меняя остальной лоадаут. */
+    public Loadout withAttachments(String slot, Map<String, String> attachments) {
+        Map<String, String> replacement = attachments == null ? Map.of() : attachments;
+        return "sidearm".equalsIgnoreCase(slot)
+                ? new Loadout(primaryId, sidearmId, primaryAttachments, replacement, gear)
+                : new Loadout(primaryId, sidearmId, replacement, sidearmAttachments, gear);
+    }
+
     /** Id выбранной записи снаряжения слота; пусто — не выбрано (законное состояние). */
     public String gearId(String slot) {
         return gear.getOrDefault(slot == null ? "" : slot.trim().toLowerCase(Locale.ROOT), "");

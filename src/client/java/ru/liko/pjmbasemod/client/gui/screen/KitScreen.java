@@ -27,6 +27,7 @@ import ru.liko.pjmbasemod.client.compat.TaczClientCompat;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.client.kit.ClientKitState;
+import ru.liko.pjmbasemod.client.kit.ClientWeaponBuilds;
 import ru.liko.pjmbasemod.client.rank.ClientRankState;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.kit.KitManager;
@@ -83,6 +84,11 @@ public final class KitScreen extends Screen {
     private static final int ROW_H = 18;
     private static final int MAX_ROWS = 10;
     private static final int ATTACH_ROW_H = 16;
+    /** Компактные кнопки обмена сборкой между заголовком «Обвесы» и списком слотов. */
+    private static final int BUILD_BUTTON_H = 14;
+    private static final int BUILD_BUTTON_GAP = 4;
+    /** Линия, заголовок, кнопки обмена и отступ до первой строки обвеса. */
+    private static final int ATTACH_SECTION_H = 36;
     /** Выпадающие окна растут по содержимому, но не забирают половину экрана. */
     private static final int DROPDOWN_MIN_W = 112;
     private static final int DROPDOWN_MAX_W = 210;
@@ -884,14 +890,36 @@ public final class KitScreen extends Screen {
      * {@link #stats(KitSnapshot.WeaponView, String)},
      * которым блок и рисуется — разъехаться отрисовке и хит-тесту здесь физически негде.
      *
-     * <p>Хвост {@code +20}: 4 px до акцентной линии, сама линия и строка заголовка (8 px),
-     * 6 px до первой строки — ровно то, что рисует {@link #drawRightColumn}.</p>
+     * <p>Хвост {@link #ATTACH_SECTION_H}: акцентная линия, заголовок, компактные кнопки
+     * копирования и вставки сборки, затем 4 px до первой строки.</p>
      */
     private int attachRowsTop() {
         String slot = activeWeaponSlot();
         KitSnapshot.WeaponView view = slot == null ? null : selected(slot);
         int rows = view == null ? 0 : stats(view, slot).size();
-        return STATS_TOP + rows * STAT_ROW_H + 20;
+        return STATS_TOP + rows * STAT_ROW_H + ATTACH_SECTION_H;
+    }
+
+    private Rect copyBuildButton() {
+        Rect card = rightBottomCard();
+        int innerW = card.w() - 16;
+        int w = Math.max(1, (innerW - BUILD_BUTTON_GAP) / 2);
+        return new Rect(card.x() + 8, card.y() + attachRowsTop() - BUILD_BUTTON_H - 4,
+                w, BUILD_BUTTON_H);
+    }
+
+    private Rect pasteBuildButton() {
+        Rect copy = copyBuildButton();
+        return new Rect(copy.x2() + BUILD_BUTTON_GAP, copy.y(), copy.w(), copy.h());
+    }
+
+    /** На низкой высоте кнопки могут целиком уйти под scissor карточки — тогда не кликаем их. */
+    private boolean buildButtonsVisible() {
+        Rect card = rightBottomCard();
+        Rect copy = copyBuildButton();
+        Rect paste = pasteBuildButton();
+        return copy.y() >= card.y() && copy.y2() <= card.y2()
+                && paste.x() >= card.x() && paste.x2() <= card.x2();
     }
 
     private Rect attachRow(int index) {
@@ -1742,12 +1770,19 @@ public final class KitScreen extends Screen {
         for (int i = 0; i < stats.size(); i++) {
             drawStat(g, sx, card.y() + STATS_TOP + i * STAT_ROW_H, sw, stats.get(i));
         }
-        // Заголовок отсчитывается назад от attachRowsTop(), а не считается заново: иначе
-        // блок ТТХ и список обвесов разъехались бы при любой правке одного из двух мест.
+        // Вся секция отсчитывается назад от attachRowsTop(): блок ТТХ, кнопки и хит-тест
+        // не разъедутся при изменении количества строк характеристик.
         int rowsTop = card.y() + attachRowsTop();
-        PjmGuiUtils.drawAccentLine(g, sx, rowsTop - 18, sw);
+        PjmGuiUtils.drawAccentLine(g, sx, rowsTop - 34, sw);
         g.drawString(font, Component.translatable("gui.pjmbasemod.kit.attachments").getString()
-                .toUpperCase(Locale.ROOT), sx, rowsTop - 14, PjmGuiUtils.TEXT_LABEL, false);
+                .toUpperCase(Locale.ROOT), sx, rowsTop - 30, PjmGuiUtils.TEXT_LABEL, false);
+
+        if (buildButtonsVisible()) {
+            drawBuildButton(g, copyBuildButton(), mouseX, mouseY,
+                    "gui.pjmbasemod.kit.build.copy", "buildCopy");
+            drawBuildButton(g, pasteBuildButton(), mouseX, mouseY,
+                    "gui.pjmbasemod.kit.build.paste", "buildPaste");
+        }
 
         List<String> slots = attachSlots();
         for (int i = 0; i < visibleAttachRows(); i++) {
@@ -1770,6 +1805,17 @@ public final class KitScreen extends Screen {
                     opened || hovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM);
         }
         g.disableScissor();
+    }
+
+    private void drawBuildButton(GuiGraphics g, Rect button, int mouseX, int mouseY,
+                                 String translationKey, String hoverKey) {
+        boolean hovered = button.contains(mouseX, mouseY);
+        g.fill(button.x(), button.y(), button.x2(), button.y2(),
+                rowColor(hoverKey, hovered, PjmGuiUtils.SCREEN_ROW_LOCKED));
+        String label = Component.translatable(translationKey).getString();
+        g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, label, button.w() - 6),
+                button.x() + button.w() / 2, button.y() + (button.h() - LINE_H) / 2,
+                hovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM);
     }
 
     /**
@@ -1898,8 +1944,9 @@ public final class KitScreen extends Screen {
         List<String> modes = TaczCompat.fireModes(gunId);
         if (!modes.isEmpty()) list.add(new Stat("firemode", String.join("/", modes), -1f));
 
-        // Резерв под заголовок «Обвесы» (20 px, см. attachRowsTop) и все строки слотов.
-        int reserve = 20 + attachSlots().size() * ATTACH_ROW_H;
+        // Общий резерв секции (заголовок + кнопки) и всех строк слотов. Константа та же,
+        // что в attachRowsTop: на малой высоте ТТХ не могут вытеснить кликабельный слот.
+        int reserve = ATTACH_SECTION_H + attachSlots().size() * ATTACH_ROW_H;
         int fits = Math.max(0, (rightBottomCard().h() - STATS_TOP - reserve) / STAT_ROW_H);
         return fits >= list.size() ? list : list.subList(0, fits);
     }
@@ -2201,6 +2248,8 @@ public final class KitScreen extends Screen {
         if (listOpen && handleListClick(mouseX, mouseY)) return true;
         if (listOpen && dropdown().contains(mouseX, mouseY)) return true;
 
+        if (handleBuildButtonClick(mouseX, mouseY)) return true;
+
         // Вращение предпросмотра. Зона — тот же dollBox(), которым он и рисуется, а условие —
         // тот же itemFade, которым решается, рисовать ли предмет вообще: жест не может начаться
         // там, где крутить нечего. Проверка стоит перед закрытием списков намеренно: предмет
@@ -2339,8 +2388,7 @@ public final class KitScreen extends Screen {
             return true;
         }
         PjmUiSounds.playClick();
-        // Смена ствола сбрасывает обвесы слота: обвесы старого на новом бессмысленны.
-        ClientKitState.setDraft(draft().withWeapon(slot, view.id()));
+        ClientKitState.selectWeapon(slot, view);
         closeLists();
         return true;
     }
@@ -2383,7 +2431,7 @@ public final class KitScreen extends Screen {
             if (!attachDropdownRow(attachmentSlot, i).contains(mouseX, mouseY)) continue;
             if (index == 0) {
                 PjmUiSounds.playClick();
-                ClientKitState.setDraft(draft().withAttachment(weaponSlot, attachmentSlot, null));
+                ClientKitState.setAttachment(weaponSlot, view, attachmentSlot, null);
             } else {
                 KitSnapshot.AttachmentView attachment = list.get(index - 1);
                 if (attachment.locked()) {
@@ -2391,13 +2439,61 @@ public final class KitScreen extends Screen {
                     return true;
                 }
                 PjmUiSounds.playClick();
-                ClientKitState.setDraft(
-                        draft().withAttachment(weaponSlot, attachmentSlot, attachment.id()));
+                ClientKitState.setAttachment(
+                        weaponSlot, view, attachmentSlot, attachment.id());
             }
             closeAttachmentPanel(attachmentSlot);
             return true;
         }
         return false;
+    }
+
+    /** Копирование/вставка переносимого кода для выбранных сейчас класса и ствола. */
+    private boolean handleBuildButtonClick(double mouseX, double mouseY) {
+        if (!buildButtonsVisible()) return false;
+        String weaponSlot = activeWeaponSlot();
+        if (weaponSlot == null) return false;
+        KitSnapshot.WeaponView weapon = selected(weaponSlot);
+        if (weapon == null) return false;
+
+        if (copyBuildButton().contains(mouseX, mouseY)) {
+            String code = ClientKitState.exportWeaponBuild(weaponSlot, weapon);
+            if (code.isBlank()) {
+                PjmUiSounds.playDenied();
+                showBuildMessage("gui.pjmbasemod.kit.build.invalid");
+                return true;
+            }
+            minecraft.keyboardHandler.setClipboard(code);
+            PjmUiSounds.playClick();
+            showBuildMessage("gui.pjmbasemod.kit.build.copied");
+            return true;
+        }
+        if (!pasteBuildButton().contains(mouseX, mouseY)) return false;
+
+        ClientWeaponBuilds.ImportResult result = ClientKitState.importWeaponBuild(
+                weaponSlot, weapon, minecraft.keyboardHandler.getClipboard());
+        if (result.success()) {
+            PjmUiSounds.playClick();
+            if (minecraft.player != null) {
+                minecraft.player.displayClientMessage(Component.translatable(
+                        "gui.pjmbasemod.kit.build.imported", result.accepted(), result.total()), true);
+            }
+        } else {
+            PjmUiSounds.playDenied();
+            String key = switch (result.status()) {
+                case WRONG_CLASS -> "gui.pjmbasemod.kit.build.wrong_class";
+                case WRONG_WEAPON -> "gui.pjmbasemod.kit.build.wrong_weapon";
+                default -> "gui.pjmbasemod.kit.build.invalid";
+            };
+            showBuildMessage(key);
+        }
+        return true;
+    }
+
+    private void showBuildMessage(String translationKey) {
+        if (minecraft.player != null) {
+            minecraft.player.displayClientMessage(Component.translatable(translationKey), true);
+        }
     }
 
     /** Колесо меняет то окно, над которым стоит курсор; у каждого окна своя прокрутка. */

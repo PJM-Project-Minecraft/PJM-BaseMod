@@ -174,6 +174,22 @@ class LoadoutValidationTest {
     }
 
     @Test
+    void replacesAttachmentsOfOneSlotWithoutTouchingOtherLoadoutParts() {
+        Loadout source = new Loadout("ak47", "pm",
+                Map.of("scope", "tacz:okp7"), Map.of("muzzle", "tacz:pm_silencer"),
+                Map.of("helmet", "m1"));
+
+        Loadout result = source.withAttachments("primary",
+                Map.of("scope", "tacz:acog", "muzzle", "tacz:ak_silencer"));
+
+        assertEquals("ak47", result.primaryId());
+        assertEquals(Map.of("scope", "tacz:acog", "muzzle", "tacz:ak_silencer"),
+                result.primaryAttachments());
+        assertEquals(Map.of("muzzle", "tacz:pm_silencer"), result.sidearmAttachments());
+        assertEquals("m1", result.gearId("helmet"));
+    }
+
+    @Test
     void keepsValidGearChoice() {
         KitDefinition definition = kitWithGear(Map.of("helmet", List.of(gear("m1", ""))));
         Loadout saved = new Loadout("", "", Map.of(), Map.of(), Map.of("helmet", "m1"));
