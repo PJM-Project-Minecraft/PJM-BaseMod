@@ -71,6 +71,23 @@ public final class KitScreen extends Screen {
     private static final int BTN_W = 104;
     private static final int BTN_H = 22;
 
+    /** Минимум под куклу: силуэт в один блок плюс поля. Центр забирает его первым. */
+    private static final int MIN_CENTER_W = 96;
+    /** Абсолютный пол боковой колонки: иконка 32 + подпись рядом. */
+    private static final int MIN_COLUMN_W = 64;
+    /** Рост игрока в блоках — знаменатель ограничения масштаба куклы по высоте. */
+    private static final float DOLL_HEIGHT_BLOCKS = 1.8f;
+    /**
+     * Ширина силуэта в блоках. Игрок в виде три четверти с оружием в руках укладывается
+     * примерно в один блок — по этой стороне масштаб зажимается наравне с высотой, иначе
+     * на узком экране ванильный скиссор срезает плечи и руки.
+     */
+    private static final float DOLL_WIDTH_BLOCKS = 1.0f;
+    /** Доля области, которую занимает кукла (ваниль рисует игрока примерно так же). */
+    private static final float DOLL_FILL = 0.8f;
+    /** Префикс ключей наведения у строк выпадашек — только они гасятся при её открытии. */
+    private static final String ROW_KEY = "row:";
+
     // --- Анимации (миллисекунды) ---
     private static final float INTRO_MS = 150f;
     private static final float SLIDE_MS = 200f;
@@ -152,14 +169,23 @@ public final class KitScreen extends Screen {
     private void closeLists() {
         listOpen = false;
         attachmentListSlot = null;
-        // Прогресс наведения сбрасывается вместе со списком: иначе строка, на которой курсор
-        // стоял в момент закрытия, при следующем открытии на миг вспыхнет подсветкой.
-        hoverAnim.clear();
+        forgetRowHovers();
     }
 
     private void openList() {
         listOpenedAt = Util.getMillis();
-        hoverAnim.clear();
+        listScroll = 0;
+        forgetRowHovers();
+    }
+
+    /**
+     * Гасит прогресс наведения только у строк выпадашек: иначе строка, на которой курсор
+     * стоял в момент закрытия, при следующем открытии на миг вспыхивала бы подсветкой.
+     * Карточки и кнопки не трогаем — иначе подсветка под курсором мигала бы на каждом
+     * открытии списка.
+     */
+    private void forgetRowHovers() {
+        hoverAnim.keySet().removeIf(key -> key.startsWith(ROW_KEY));
     }
 
     // -------------------------------------------------------------------------
@@ -215,17 +241,45 @@ public final class KitScreen extends Screen {
     // Геометрия — единственный источник координат для отрисовки и хит-теста
     // -------------------------------------------------------------------------
 
-    private int railW() { return Mth.clamp((int) (width * 0.18f), 150, 230); }
+    /**
+     * Отступ от краёв. Фиксированные 24 px на узком экране съедали бы почти треть ширины
+     * (четыре отступа — 96 px из 320), поэтому на маленьком разрешении он ужимается.
+     */
+    private int pad() { return Mth.clamp(width / 40, 8, PAD); }
 
-    private int rightW() { return Mth.clamp((int) (width * 0.22f), 190, 300); }
+    private int desiredRailW() { return Mth.clamp(Math.round(width * 0.18f), 150, 230); }
 
-    private int railX() { return PAD; }
+    private int desiredRightW() { return Mth.clamp(Math.round(width * 0.22f), 190, 300); }
 
-    private int rightX() { return width - PAD - rightW(); }
+    /**
+     * Множитель ужатия боковых колонок. Полы клампов аддитивны: 150 + 190 + минимальный
+     * центр не влезают уже в эффективную ширину 480 (1920×1080 при GUI scale 4 — дефолт
+     * автоматического масштаба), из-за чего коробка куклы схлопывалась до 44 px и ванильный
+     * скиссор срезал игроку плечи с обеих сторон. Центр забирает {@link #MIN_CENTER_W}
+     * первым, колонки делят остаток пропорционально своим долям.
+     */
+    private float columnSqueeze() {
+        int desired = desiredRailW() + desiredRightW();
+        int budget = Math.max(0, width - 4 * pad() - MIN_CENTER_W);
+        return desired <= budget ? 1f : (float) budget / desired;
+    }
 
-    private int centerX1() { return railX() + railW() + PAD; }
+    /** Колонка после ужатия, но не уже абсолютного пола — иначе иконка и текст не влезут. */
+    private int column(int desired) {
+        return Math.max(MIN_COLUMN_W, Math.round(desired * columnSqueeze()));
+    }
 
-    private int centerX2() { return rightX() - PAD; }
+    private int railW() { return column(desiredRailW()); }
+
+    private int rightW() { return column(desiredRightW()); }
+
+    private int railX() { return pad(); }
+
+    private int rightX() { return width - pad() - rightW(); }
+
+    private int centerX1() { return railX() + railW() + pad(); }
+
+    private int centerX2() { return rightX() - pad(); }
 
     private int contentY1() { return TOP_BAR_H; }
 
@@ -233,7 +287,7 @@ public final class KitScreen extends Screen {
 
     /** Крестик закрытия в верхней полосе. */
     private Rect closeIcon() {
-        return new Rect(width - PAD - 20, (TOP_BAR_H - 20) / 2, 20, 20);
+        return new Rect(width - pad() - 20, (TOP_BAR_H - 20) / 2, 20, 20);
     }
 
     /** Кнопка «Редактор» — левее крестика; вызывать только при {@code canEdit()}. */
@@ -258,6 +312,17 @@ public final class KitScreen extends Screen {
         return new Rect(rightX() + rightSlide(1), y, rightW(), Math.max(40, contentY2() - y));
     }
 
+    /**
+     * Масштаб куклы в пикселях на блок. Зажимается по обеим сторонам области: ванильный
+     * хелпер режет сущность скиссором по переданному прямоугольнику, поэтому на узком
+     * центре ограничения только по высоте не хватает — силуэту срезает плечи.
+     */
+    private int dollScale(Rect box) {
+        float byHeight = box.h() * DOLL_FILL / DOLL_HEIGHT_BLOCKS;
+        float byWidth = box.w() * DOLL_FILL / DOLL_WIDTH_BLOCKS;
+        return Math.max(1, (int) Math.min(byHeight, byWidth));
+    }
+
     /** Область куклы: под неё же рисуется предмет во время кроссфейда. */
     private Rect dollBox() {
         int y = contentY1() + 10;
@@ -266,11 +331,11 @@ public final class KitScreen extends Screen {
     }
 
     private Rect applyButton() {
-        return new Rect(width - PAD - BTN_W, height - BOTTOM_BAR_H + (BOTTOM_BAR_H - BTN_H) / 2, BTN_W, BTN_H);
+        return new Rect(width - pad() - BTN_W, height - BOTTOM_BAR_H + (BOTTOM_BAR_H - BTN_H) / 2, BTN_W, BTN_H);
     }
 
     private Rect closeButton() {
-        return new Rect(PAD, height - BOTTOM_BAR_H + (BOTTOM_BAR_H - BTN_H) / 2, BTN_W, BTN_H);
+        return new Rect(pad(), height - BOTTOM_BAR_H + (BOTTOM_BAR_H - BTN_H) / 2, BTN_W, BTN_H);
     }
 
     /** Сколько записей в списке активной карточки. */
@@ -338,12 +403,16 @@ public final class KitScreen extends Screen {
         return Math.min(attachSlots().size(), fits);
     }
 
-    private int attachListRows() {
+    /** Всего строк в списке обвесов: +1 на «без обвеса» — снять надетый прицел иначе нечем. */
+    private int attachListSize() {
         KitSnapshot.WeaponView view = selected(activeSlotName());
         if (view == null || attachmentListSlot == null) return 0;
         List<KitSnapshot.AttachmentView> list = view.attachments().get(attachmentListSlot);
-        // +1 строка «без обвеса» — снять уже надетый прицел иначе нечем.
-        return list == null ? 0 : Mth.clamp(list.size() + 1, 0, MAX_ROWS);
+        return list == null ? 0 : list.size() + 1;
+    }
+
+    private int attachListRows() {
+        return Math.min(MAX_ROWS, attachListSize());
     }
 
     /** Окно выбора обвеса — слева от правой колонки, напротив своей строки. */
@@ -383,8 +452,9 @@ public final class KitScreen extends Screen {
         itemFade = target > itemFade ? Math.min(target, itemFade + step) : Math.max(target, itemFade - step);
 
         // Фон: затемнение от края до края, рамки окна нет — интерфейс «висит» поверх игры.
-        g.fill(0, 0, width, height,
-                PjmGuiUtils.withAlpha(PjmGuiUtils.SCREEN_SCRIM, Math.round(0xC0 * alpha)));
+        // Альфа берётся у самой константы, чтобы перекраска палитры не разошлась с экраном.
+        int scrimAlpha = Math.round((PjmGuiUtils.SCREEN_SCRIM >>> 24) * alpha);
+        g.fill(0, 0, width, height, PjmGuiUtils.withAlpha(PjmGuiUtils.SCREEN_SCRIM, scrimAlpha));
 
         g.setColor(1f, 1f, 1f, alpha);
         drawTopBar(g, mouseX, mouseY);
@@ -406,12 +476,12 @@ public final class KitScreen extends Screen {
         // Слева: плашка роли цветом класса + текущее звание.
         CombatRole role = CombatRole.byIdOrAlias(snapshot().roleId());
         int roleColor = role == null ? PjmGuiUtils.ACCENT : 0xFF000000 | role.color();
-        g.fill(PAD, 12, PAD + 3, 32, roleColor);
+        g.fill(pad(), 12, pad() + 3, 32, roleColor);
         String roleName = role == null
                 ? Component.translatable("gui.pjmbasemod.kit.slot.role").getString()
                 : Component.translatable(role.translationKey()).getString();
-        g.drawString(font, roleName.toUpperCase(Locale.ROOT), PAD + 9, 12, roleColor, false);
-        g.drawString(font, ClientRankState.state().displayName(), PAD + 9, 24,
+        g.drawString(font, roleName.toUpperCase(Locale.ROOT), pad() + 9, 12, roleColor, false);
+        g.drawString(font, ClientRankState.state().displayName(), pad() + 9, 24,
                 PjmGuiUtils.TEXT_MUTED, false);
 
         // По центру: крупный заголовок.
@@ -507,13 +577,11 @@ public final class KitScreen extends Screen {
         // Кукла гаснет по мере проявления предмета — оба состояния рисуются одновременно
         // только во время кроссфейда, поэтому наложение длится ~120 мс и не мешает.
         if (itemFade < 0.99f && minecraft != null && minecraft.player != null) {
-            // Рост игрока 1.8 блока; целимся в 80% высоты области. Хелпер ванильный:
-            // он привязывает середину роста к центру прямоугольника, крутит корпус за
-            // курсором и сам возвращает игроку углы после отрисовки.
-            int scale = Math.max(1, (int) (box.h() * 0.8f / 1.8f));
+            // Хелпер ванильный: он привязывает середину роста к центру прямоугольника,
+            // крутит корпус за курсором и сам возвращает игроку углы после отрисовки.
             g.setColor(1f, 1f, 1f, (1f - itemFade) * alpha);
             InventoryScreen.renderEntityInInventoryFollowsMouse(g, box.x(), box.y(), box.x2(), box.y2(),
-                    scale, 0.0f, mouseX, mouseY, minecraft.player);
+                    dollScale(box), 0.0f, mouseX, mouseY, minecraft.player);
             g.setColor(1f, 1f, 1f, alpha);
         }
 
@@ -526,7 +594,9 @@ public final class KitScreen extends Screen {
                 // Лёгкое покачивание, чтобы 3D-модель читалась объёмной, а не плоской картинкой.
                 float bob = Mth.sin((Util.getMillis() % 4000L) / 4000f * (float) Math.PI * 2f) * 2f;
                 pose.translate((box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f + bob, 0f);
-                pose.scale(6f, 6f, 6f);
+                // Предмет тоже вписывается в область — на узком центре 6× вылезал бы за края.
+                float itemScale = Mth.clamp(Math.min(box.w(), box.h()) / 24f, 2f, 6f);
+                pose.scale(itemScale, itemScale, itemScale);
                 g.renderItem(stack, -8, -8);
                 pose.popPose();
                 g.setColor(1f, 1f, 1f, alpha);
@@ -586,11 +656,24 @@ public final class KitScreen extends Screen {
     private void drawRightColumn(GuiGraphics g, int mouseX, int mouseY) {
         KitSnapshot.WeaponView view = selected(activeSlotName());
         Rect top = rightTopCard();
+        Rect card = rightBottomCard();
+
+        // Заголовок секции — симметрично рельсу, иначе полоса SECTION_HEADER_H над колонкой
+        // выглядит незамеченным сдвигом. Показывает, к какому слоту относится колонка.
+        g.drawString(font, Component.translatable("gui.pjmbasemod.kit.slot." + activeSlotName())
+                .getString().toUpperCase(Locale.ROOT), rightX(), contentY1() + 8,
+                PjmGuiUtils.TEXT_LABEL, false);
+
+        // Обе карточки рисуются всегда: без выбранного ствола пустая нижняя рамка читается
+        // как «здесь ничего нет», а её отсутствие — как дыра в вёрстке.
         g.fill(top.x(), top.y(), top.x2(), top.y2(), PjmGuiUtils.SCREEN_ROW);
+        g.fill(card.x(), card.y(), card.x2(), card.y2(), PjmGuiUtils.SCREEN_ROW);
 
         if (view == null) {
             g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.not_configured").getString(),
                     top.x() + top.w() / 2, top.y() + 30, PjmGuiUtils.TEXT_MUTED);
+            g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.empty_slot").getString(),
+                    card.x() + card.w() / 2, card.y() + 12, PjmGuiUtils.TEXT_MUTED);
             return;
         }
 
@@ -612,8 +695,6 @@ public final class KitScreen extends Screen {
                 cx, top.y() + 56, PjmGuiUtils.TEXT_MUTED);
 
         // Нижняя карточка: статы, затем обвесы с фиксированного отступа ATTACH_ROWS_TOP.
-        Rect card = rightBottomCard();
-        g.fill(card.x(), card.y(), card.x2(), card.y2(), PjmGuiUtils.SCREEN_ROW);
         int sx = card.x() + 8;
         int sw = card.w() - 16;
         drawStat(g, sx, card.y() + 8, sw, "gui.pjmbasemod.kit.stat.magazines",
@@ -711,7 +792,7 @@ public final class KitScreen extends Screen {
             int base = role.locked() ? PjmGuiUtils.SCREEN_ROW_LOCKED
                     : (current ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW);
             g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
-                    role.locked() ? base : rowColor("role" + role.roleId(), hovered, base));
+                    role.locked() ? base : rowColor(ROW_KEY + "role:" + role.roleId(), hovered, base));
 
             CombatRole enumRole = CombatRole.byIdOrAlias(role.roleId());
             int color = role.locked() ? PjmGuiUtils.TEXT_MUTED
@@ -744,7 +825,7 @@ public final class KitScreen extends Screen {
             int base = view.locked() ? PjmGuiUtils.SCREEN_ROW_LOCKED
                     : (view.id().equals(currentId) ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW);
             g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
-                    view.locked() ? base : rowColor("gun" + view.id(), hovered, base));
+                    view.locked() ? base : rowColor(ROW_KEY + "gun:" + view.id(), hovered, base));
 
             boolean showReason = view.locked() && !view.lockReason().isBlank();
             int color = view.locked() ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_PRIMARY;
@@ -772,21 +853,23 @@ public final class KitScreen extends Screen {
 
         String chosen = draft().attachments(activeSlotName()).get(attachmentListSlot);
         for (int i = 0; i < attachListRows(); i++) {
+            int index = listScroll + i;
+            if (index >= attachListSize()) break;
             Rect row = attachDropdownRow(i);
             boolean hovered = row.contains(mouseX, mouseY);
-            if (i == 0) {
+            if (index == 0) {
                 g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
-                        rowColor("attachRow0", hovered,
+                        rowColor(ROW_KEY + "att:none", hovered,
                                 chosen == null ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW));
                 g.drawString(font, Component.translatable("gui.pjmbasemod.kit.no_attachment").getString(),
                         row.x() + 6, row.y() + 5, PjmGuiUtils.TEXT_DIM, false);
                 continue;
             }
-            KitSnapshot.AttachmentView attachment = list.get(i - 1);
+            KitSnapshot.AttachmentView attachment = list.get(index - 1);
             int base = attachment.locked() ? PjmGuiUtils.SCREEN_ROW_LOCKED
                     : (attachment.id().equals(chosen) ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW);
             g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
-                    attachment.locked() ? base : rowColor("attachRow" + i, hovered, base));
+                    attachment.locked() ? base : rowColor(ROW_KEY + "att:" + attachment.id(), hovered, base));
 
             String name = attachment.displayName().isBlank()
                     ? shortId(attachment.id()) : attachment.displayName();
@@ -804,6 +887,11 @@ public final class KitScreen extends Screen {
             }
         }
         g.disableScissor();
+
+        if (attachListSize() > attachListRows()) {
+            PjmGuiUtils.drawScrollbar(g, d.x2() - 4, d.y(), d.h(),
+                    attachListSize(), attachListRows(), listScroll);
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -836,7 +924,6 @@ public final class KitScreen extends Screen {
             if (!slotCard(i).contains(mouseX, mouseY)) continue;
             PjmUiSounds.playClick();
             activeCard = i;
-            listScroll = 0;
             // Пустой пул выпадашку не открывает — иначе игрок получает пустую чёрную коробку.
             if (listSize() > 0) {
                 listOpen = true;
@@ -917,12 +1004,14 @@ public final class KitScreen extends Screen {
         if (!attachDropdown().contains(mouseX, mouseY)) return false;
 
         for (int i = 0; i < attachListRows(); i++) {
+            int index = listScroll + i;
+            if (index >= attachListSize()) break;
             if (!attachDropdownRow(i).contains(mouseX, mouseY)) continue;
-            if (i == 0) {
+            if (index == 0) {
                 PjmUiSounds.playClick();
                 ClientKitState.setDraft(draft().withAttachment(activeSlotName(), attachmentListSlot, null));
             } else {
-                KitSnapshot.AttachmentView attachment = list.get(i - 1);
+                KitSnapshot.AttachmentView attachment = list.get(index - 1);
                 if (attachment.locked()) {
                     PjmUiSounds.playDenied();
                     return true;
@@ -937,11 +1026,16 @@ public final class KitScreen extends Screen {
         return false;
     }
 
+    /**
+     * Прокрутка открытого списка. Открыт всегда ровно один из двух (строка обвеса кликается
+     * только когда выпадашка карточки закрыта), поэтому оба делят {@link #listScroll} —
+     * иначе хвост длинного списка обвесов был бы недостижим за десятой строкой.
+     */
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
-        if (!listOpen) return false;
-        int max = Math.max(0, listSize() - MAX_ROWS);
-        listScroll = Mth.clamp(listScroll - (int) Math.signum(deltaY), 0, max);
+        int size = listOpen ? listSize() : (attachmentListSlot != null ? attachListSize() : -1);
+        if (size < 0) return false;
+        listScroll = Mth.clamp(listScroll - (int) Math.signum(deltaY), 0, Math.max(0, size - MAX_ROWS));
         return true;
     }
 
