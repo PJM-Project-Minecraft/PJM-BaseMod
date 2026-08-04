@@ -127,6 +127,44 @@ public final class TaczCompat {
         return isLoaded() ? TaczIntegration.gunTypeById(gunId) : "";
     }
 
+    // -------------------------------------------------------------------------
+    // Боевые характеристики ствола. Без TACZ и на неизвестном стволе — нули:
+    // ни один путь не бросает, вызывающему достаточно проверить «> 0».
+    // -------------------------------------------------------------------------
+
+    /** Урон одной пули. */
+    public static float bulletDamage(String gunId) {
+        return isLoaded() ? TaczIntegration.bulletDamage(gunId) : 0f;
+    }
+
+    /** Пуль за выстрел: 1 у обычного ствола, больше — у дробовика. */
+    public static int pelletCount(String gunId) {
+        return isLoaded() ? TaczIntegration.pelletCount(gunId) : 0;
+    }
+
+    /** Выстрелов в минуту. */
+    public static int roundsPerMinute(String gunId) {
+        return isLoaded() ? TaczIntegration.roundsPerMinute(gunId) : 0;
+    }
+
+    /**
+     * Эффективная дальность в метрах — приблизительная оценка по кривой падения урона,
+     * точного поля у TACZ нет. Формула и её оговорки — в {@code TaczIntegration.effectiveRange}.
+     */
+    public static float effectiveRange(String gunId) {
+        return isLoaded() ? TaczIntegration.effectiveRange(gunId) : 0f;
+    }
+
+    /** Амплитуда отдачи по тангажу (пик по кадрам {@code recoil.pitch}). */
+    public static float recoil(String gunId) {
+        return isLoaded() ? TaczIntegration.recoil(gunId) : 0f;
+    }
+
+    /** Разброс при стрельбе от бедра стоя ({@code inaccuracy.stand}). */
+    public static float spread(String gunId) {
+        return isLoaded() ? TaczIntegration.spread(gunId) : 0f;
+    }
+
     /** Известен ли ганпаку такой ствол. */
     public static boolean gunExists(String gunId) {
         return isLoaded() && !TaczIntegration.ammoId(gunId).isEmpty();

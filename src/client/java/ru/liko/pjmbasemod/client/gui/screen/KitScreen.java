@@ -1,6 +1,8 @@
 package ru.liko.pjmbasemod.client.gui.screen;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import com.mojang.blaze3d.platform.Lighting;
 import net.minecraft.client.Minecraft;
@@ -79,12 +81,14 @@ public final class KitScreen extends Screen {
     private static final int ATTACH_ROW_H = 16;
     /** Высота верхней правой карточки при достатке места; фактическую даёт {@link #rightTopH()}. */
     private static final int RIGHT_TOP_H = 72;
+    /** Отступ первой строки блока ТТХ от верха нижней правой карточки. */
+    private static final int STATS_TOP = 8;
     /**
-     * Отступ первой строки обвесов от верха нижней правой карточки. Строка «Режимы огня»
-     * рисуется не у всех стволов, поэтому место под неё зарезервировано жёстко — иначе
-     * отрисовка и хит-тест обвесов разъезжались бы на стволах с одним режимом.
+     * Высота строки ТТХ: строка шрифта плюс по 2 px полей — шкала рисуется фоном самой строки,
+     * а не отдельной полосой под ней. Отдельная полоса стоила бы ещё 4 px на каждой из семи
+     * строк, а список обвесов ниже и так упирается в низ карточки на мелком разрешении.
      */
-    private static final int ATTACH_ROWS_TOP = 58;
+    private static final int STAT_ROW_H = 12;
     private static final int BTN_W = 104;
     private static final int BTN_H = 22;
     /** Высота строки шрифта — от неё считаются вертикальные минимумы. */
@@ -129,6 +133,21 @@ public final class KitScreen extends Screen {
      * из области.
      */
     private static final float DOLL_YAW = 25f;
+    /**
+     * Градусов поворота предпросмотра ствола на пиксель перетаскивания: полный оборот
+     * укладывается в 360 px — примерно треть ширины окна, жест не выматывает руку.
+     */
+    private static final float ROTATE_PER_PIXEL = 1f;
+    /** Предел наклона: дальше модель уходит «на спину» и перестаёт читаться. */
+    private static final float ROTATE_PITCH_LIMIT = 75f;
+    /**
+     * Глубина, на которой ванильный {@code GuiGraphics.renderItem} рисует предмет
+     * ({@code translate(x + 8, y + 8, 150)}). Нужна дважды: этой же величиной предпросмотр
+     * поднимается в экранных координатах, а сдвиг самого {@code renderItem} гасится
+     * обратным переносом уже внутри повёрнутой системы координат — иначе поворот развернул бы
+     * и его, и модель уехала бы из области на 150·масштаб пикселей.
+     */
+    private static final float ITEM_RENDER_Z = 150f;
     /** Префикс ключей наведения у строк выпадашек — только они гасятся при её открытии. */
     private static final String ROW_KEY = "row:";
     /**
@@ -159,8 +178,21 @@ public final class KitScreen extends Screen {
      */
     private record Card(CardKind kind, String slot) {}
 
-    /** Что показывается по центру вместо куклы: предмет и две подписи под ним. */
-    private record Preview(ItemStack stack, String name, String subtitle) {}
+    /**
+     * Что показывается по центру вместо куклы: предмет, две подписи под ним и ключ показанного
+     * ({@code gunId} у ствола, {@code itemId} у снаряжения). Ключ нужен ровно затем, чтобы
+     * накрученный ракурс сбрасывался при смене ствола, а не переезжал на следующий.
+     */
+    private record Preview(ItemStack stack, String name, String subtitle, String key) {}
+
+    /** Строка блока ТТХ: ключ подписи, число и доля шкалы (отрицательная — шкалы нет). */
+    private record Stat(String key, String value, float fill) {}
+
+    /**
+     * Максимумы ТТХ по всему ганпаку — знаменатели шкал. Хардкод разъехался бы с любым другим
+     * ганпаком, поэтому считается по {@link TaczCompat#allGunIds()}.
+     */
+    private record StatMax(float damage, float rpm, float range, float recoil, float spread) {}
 
     /**
      * Сохранённая на время одного вызова рендера экипировка живого игрока. Кукла — это сам
@@ -214,6 +246,23 @@ public final class KitScreen extends Screen {
      * экран продолжает работать с живой экипировкой игрока, как до предпросмотра.
      */
     private boolean previewEquipment = true;
+
+    /** Ракурс предпросмотра ствола в градусах: горизонталь свободна, вертикаль ограничена. */
+    private float previewYaw;
+    private float previewPitch;
+    /** Ключ предмета, для которого накручен ракурс, — по его смене ракурс и сбрасывается. */
+    private String previewKey = "";
+    /** Идёт вращение: жест начался левой кнопкой внутри {@link #dollBox()} на видимом предмете. */
+    private boolean rotating;
+
+    /**
+     * Максимумы ТТХ ганпака. Считаются один раз за сессию: внутри одного захода в мир состав
+     * ганпака не меняется, а перебор всех стволов ради шкалы каждый кадр — лишняя работа.
+     * Пустой ганпак не кешируется (мод мог ещё не прислать индекс) и даёт нули, на которых
+     * {@link #share} просто не рисует шкалу — деления на ноль нет ни на одном пути.
+     */
+    @Nullable private static StatMax statMax;
+    private static final StatMax NO_STAT_MAX = new StatMax(0f, 0f, 0f, 0f, 0f);
 
     public KitScreen() {
         super(Component.translatable("gui.pjmbasemod.kit.title"));
@@ -627,9 +676,25 @@ public final class KitScreen extends Screen {
         return slots;
     }
 
+    /**
+     * Отступ первой строки обвесов от верха нижней правой карточки: под блоком ТТХ, акцентной
+     * линией и заголовком «Обвесы». Число строк ТТХ плавает (у ствола с одним режимом огня
+     * строки режимов нет), поэтому считается оно тем же {@link #stats(KitSnapshot.WeaponView)},
+     * которым блок и рисуется — разъехаться отрисовке и хит-тесту здесь физически негде.
+     *
+     * <p>Хвост {@code +20}: 4 px до акцентной линии, сама линия и строка заголовка (8 px),
+     * 6 px до первой строки — ровно то, что рисует {@link #drawRightColumn}.</p>
+     */
+    private int attachRowsTop() {
+        String slot = activeWeaponSlot();
+        KitSnapshot.WeaponView view = slot == null ? null : selected(slot);
+        int rows = view == null ? 0 : stats(view).size();
+        return STATS_TOP + rows * STAT_ROW_H + 20;
+    }
+
     private Rect attachRow(int index) {
         Rect card = rightBottomCard();
-        return new Rect(card.x() + 8, card.y() + ATTACH_ROWS_TOP + index * ATTACH_ROW_H,
+        return new Rect(card.x() + 8, card.y() + attachRowsTop() + index * ATTACH_ROW_H,
                 card.w() - 16, ATTACH_ROW_H - 2);
     }
 
@@ -640,7 +705,7 @@ public final class KitScreen extends Screen {
      */
     private int visibleAttachRows() {
         Rect card = rightBottomCard();
-        int fits = Math.max(0, (card.y2() - card.y() - ATTACH_ROWS_TOP) / ATTACH_ROW_H);
+        int fits = Math.max(0, (card.y2() - card.y() - attachRowsTop()) / ATTACH_ROW_H);
         return Math.min(attachSlots().size(), fits);
     }
 
@@ -699,6 +764,14 @@ public final class KitScreen extends Screen {
         // Предмет считаем один раз за кадр: он же решает, гасить ли куклу. Без проверки на null
         // центр пустел бы на «Без предмета» и на пустом слоте — кукла уже погашена, показать нечего.
         Preview shown = preview(mouseX, mouseY);
+        // Показали другой предмет — накрученный ракурс сбрасывается: новый ствол должен
+        // встать в базовое положение, а не унаследовать угол предыдущего.
+        String key = shown == null ? "" : shown.key();
+        if (!key.equals(previewKey)) {
+            previewKey = key;
+            previewYaw = 0f;
+            previewPitch = 0f;
+        }
         float target = showingItem() && shown != null && !shown.stack().isEmpty() ? 1f : 0f;
         float step = frameDelta / CROSSFADE_MS;
         itemFade = target > itemFade ? Math.min(target, itemFade + step) : Math.max(target, itemFade - step);
@@ -928,16 +1001,7 @@ public final class KitScreen extends Screen {
 
         if (itemFade > 0.01f && shown != null && !shown.stack().isEmpty()) {
             g.setColor(1f, 1f, 1f, itemFade * alpha);
-            PoseStack pose = g.pose();
-            pose.pushPose();
-            // Лёгкое покачивание, чтобы 3D-модель читалась объёмной, а не плоской картинкой.
-            float bob = Mth.sin((Util.getMillis() % 4000L) / 4000f * (float) Math.PI * 2f) * 2f;
-            pose.translate((box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f + bob, 0f);
-            // Предмет тоже вписывается в область — на узком центре 6× вылезал бы за края.
-            float itemScale = Mth.clamp(Math.min(box.w(), box.h()) / 24f, 2f, 6f);
-            pose.scale(itemScale, itemScale, itemScale);
-            g.renderItem(shown.stack(), -8, -8);
-            pose.popPose();
+            drawItemPreview(g, box, shown.stack());
             g.setColor(1f, 1f, 1f, alpha);
         }
 
@@ -948,6 +1012,37 @@ public final class KitScreen extends Screen {
                 g.drawCenteredString(font, shown.subtitle(), cx, box.y2() + 20, PjmGuiUtils.TEXT_MUTED);
             }
         }
+    }
+
+    /**
+     * Предмет по центру области, повёрнутый накрученным ракурсом. Заменил прежнее «лёгкое
+     * покачивание»: два одновременных движения читались как дёрганье, а крутить модель
+     * заказчик просил руками.
+     *
+     * <p><b>Порядок преобразований важен.</b> {@code renderItem} сам делает
+     * {@code translate(x + 8, y + 8, 150)} — уже <i>после</i> нашего поворота, в повёрнутой
+     * системе координат. Оставь его как есть — и на 90° модель уехала бы вбок на
+     * {@code 150 · масштаб} пикселей. Поэтому глубина задаётся здесь, в экранных координатах,
+     * а сдвиг {@code renderItem} гасится обратным переносом уже за поворотом: сумма ровно ноль,
+     * модель остаётся в центре области на той же глубине 150, что и обычная иконка предмета.</p>
+     *
+     * <p>Z не масштабируется намеренно. Проекция GUI ортогональная, глубина на вид не влияет,
+     * зато общий множитель домножил бы и 150 — предпросмотр всплыл бы над всем экраном.
+     * Так же поступает и редактор ({@code KitAdminScreen.drawPreview}).</p>
+     */
+    private void drawItemPreview(GuiGraphics g, Rect box, ItemStack stack) {
+        PoseStack pose = g.pose();
+        pose.pushPose();
+        pose.translate((box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f, ITEM_RENDER_Z);
+        // Предмет вписывается в область — на узком центре 6× вылезал бы за края.
+        float itemScale = Mth.clamp(Math.min(box.w(), box.h()) / 24f, 2f, 6f);
+        pose.scale(itemScale, itemScale, 1f);
+        // Наклон снаружи поворота: получается обычный «поворотный стол», а не кувыркание.
+        pose.mulPose(Axis.XP.rotationDegrees(previewPitch));
+        pose.mulPose(Axis.YP.rotationDegrees(previewYaw));
+        pose.translate(0f, 0f, -ITEM_RENDER_Z);
+        g.renderItem(stack, -8, -8);
+        pose.popPose();
     }
 
     /**
@@ -1103,12 +1198,12 @@ public final class KitScreen extends Screen {
         if (view == null) view = selected(slot);
         if (view == null) return null;
         return new Preview(stackOf(view, slot), weaponName(view),
-                TaczCompat.gunTypeById(view.gunId()).toUpperCase(Locale.ROOT));
+                TaczCompat.gunTypeById(view.gunId()).toUpperCase(Locale.ROOT), view.gunId());
     }
 
     private static Preview gearPreview(KitSnapshot.GearView view) {
         return new Preview(gearStack(view), gearName(view),
-                gearSlotLabel(view.slotId()).toUpperCase(Locale.ROOT));
+                gearSlotLabel(view.slotId()).toUpperCase(Locale.ROOT), view.itemId());
     }
 
     /** Стек записи со всеми выбранными обвесами — то, что игрок увидит в руках. */
@@ -1186,25 +1281,29 @@ public final class KitScreen extends Screen {
         int cx = top.x() + top.w() / 2;
         g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, weaponName(view), top.w() - 12),
                 cx, top.y2() - 24, PjmGuiUtils.ACCENT);
-        String ammo = TaczCompat.ammoId(view.gunId());
-        g.drawCenteredString(font, shortId(ammo) + " · " + TaczCompat.magazineSize(view.gunId()),
+        // Было «308 · 20» — сырой хвост id патрона и голое число без единицы. Теперь имя
+        // патрона так, как его зовёт сам ганпак, и ёмкость магазина с подписью.
+        String ammoLine = ammoName(view.gunId()) + " · " + Component.translatable(
+                "gui.pjmbasemod.kit.stat.rounds", TaczCompat.magazineSize(view.gunId())).getString();
+        g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, ammoLine, top.w() - 12),
                 cx, top.y2() - 12, PjmGuiUtils.TEXT_MUTED);
 
         if (card.h() <= 0) return;
-        // Нижняя карточка: статы, затем обвесы с фиксированного отступа ATTACH_ROWS_TOP.
-        // Содержимое скиссорится по карточке — на низкой высоте статы иначе легли бы на полосу.
+        // Нижняя карточка: блок ТТХ, затем обвесы с отступа attachRowsTop(). Содержимое
+        // скиссорится по карточке — на низкой высоте ТТХ иначе легли бы на нижнюю полосу.
         g.enableScissor(card.x(), card.y(), card.x2(), card.y2());
         int sx = card.x() + 8;
         int sw = card.w() - 16;
-        drawStat(g, sx, card.y() + 8, sw, "gui.pjmbasemod.kit.stat.magazines",
-                String.valueOf(view.magazines()));
-        List<String> modes = TaczCompat.fireModes(view.gunId());
-        if (!modes.isEmpty()) {
-            drawStat(g, sx, card.y() + 22, sw, "gui.pjmbasemod.kit.stat.firemode", String.join("/", modes));
+        List<Stat> stats = stats(view);
+        for (int i = 0; i < stats.size(); i++) {
+            drawStat(g, sx, card.y() + STATS_TOP + i * STAT_ROW_H, sw, stats.get(i));
         }
-        PjmGuiUtils.drawAccentLine(g, sx, card.y() + 38, sw);
+        // Заголовок отсчитывается назад от attachRowsTop(), а не считается заново: иначе
+        // блок ТТХ и список обвесов разъехались бы при любой правке одного из двух мест.
+        int rowsTop = card.y() + attachRowsTop();
+        PjmGuiUtils.drawAccentLine(g, sx, rowsTop - 18, sw);
         g.drawString(font, Component.translatable("gui.pjmbasemod.kit.attachments").getString()
-                .toUpperCase(Locale.ROOT), sx, card.y() + 44, PjmGuiUtils.TEXT_LABEL, false);
+                .toUpperCase(Locale.ROOT), sx, rowsTop - 14, PjmGuiUtils.TEXT_LABEL, false);
 
         List<String> slots = attachSlots();
         for (int i = 0; i < visibleAttachRows(); i++) {
@@ -1265,9 +1364,126 @@ public final class KitScreen extends Screen {
         g.disableScissor();
     }
 
-    private void drawStat(GuiGraphics g, int x, int y, int w, String key, String value) {
-        g.drawString(font, Component.translatable(key).getString(), x, y, PjmGuiUtils.TEXT_LABEL, false);
+    /**
+     * Строка ТТХ: подпись слева, число справа, шкала — фоном строки. Абсолютное число игроку
+     * мало что говорит («отдача 0.66» — это много или мало?), поэтому рядом с ним всегда идёт
+     * доля от максимума по ганпаку. Подпись обрезается по месту, оставшемуся от числа: колонка
+     * ужимается до 64 px, и без этого «Скорострельность» налезла бы на «600».
+     */
+    private void drawStat(GuiGraphics g, int x, int y, int w, Stat stat) {
+        if (stat.fill() >= 0f) {
+            g.fill(x, y - 2, x + w, y + LINE_H + 2, PjmGuiUtils.SCREEN_ROW_LOCKED);
+            int filled = Math.round(w * stat.fill());
+            if (filled > 0) {
+                g.fill(x, y - 2, x + filled, y + LINE_H + 2,
+                        PjmGuiUtils.withAlpha(PjmGuiUtils.ACCENT, 0x44));
+            }
+        }
+        String value = stat.value();
+        String label = Component.translatable("gui.pjmbasemod.kit.stat." + stat.key()).getString();
+        g.drawString(font, PjmGuiUtils.ellipsize(font, label, w - font.width(value) - 6),
+                x, y, PjmGuiUtils.TEXT_LABEL, false);
         g.drawString(font, value, x + w - font.width(value), y, PjmGuiUtils.TEXT_PRIMARY, false);
+    }
+
+    /**
+     * Блок ТТХ ствола — единственный источник и для отрисовки, и для отступа списка обвесов
+     * ({@link #attachRowsTop()}). Порядок: сначала то, что решает выбор оружия (урон,
+     * скорострельность, дальность), затем цена этого выбора (отдача, разброс), затем
+     * хозяйственное (магазины, режимы огня).
+     *
+     * <p>Шкалы у первых пяти строк; у магазинов и режимов огня шкалы нет — сравнивать там
+     * нечего. Строка режимов пропускается, если ганпак их не объявил.</p>
+     *
+     * <p><b>Место под обвесы резервируется первым.</b> Блок ТТХ — справка, а строки обвесов —
+     * единственное, что в этой карточке кликается, и на эффективных 534×300 (1600×900 при
+     * GUI scale 3) полный блок из семи строк выдавил бы их за низ карточки целиком. Поэтому
+     * не влезающие строки ТТХ отбрасываются с хвоста — сначала уходят режимы огня и магазины,
+     * то есть наименее важное, — а список обвесов остаётся достижимым.</p>
+     */
+    private List<Stat> stats(KitSnapshot.WeaponView view) {
+        String gunId = view.gunId();
+        StatMax max = statMax();
+        List<Stat> list = new ArrayList<>(7);
+
+        float damage = TaczCompat.bulletDamage(gunId);
+        int pellets = Math.max(1, TaczCompat.pelletCount(gunId));
+        // Дробовику пишем «7 × 8». Отдельная строка «дробин» стоила бы 12 px, а само число
+        // вне связки с уроном не значит ничего; шкала при этом считается по залпу целиком.
+        list.add(new Stat("damage", pellets > 1 ? number(damage) + " × " + pellets : number(damage),
+                share(damage * pellets, max.damage())));
+
+        int rpm = TaczCompat.roundsPerMinute(gunId);
+        list.add(new Stat("rpm", String.valueOf(rpm), share(rpm, max.rpm())));
+
+        float range = TaczCompat.effectiveRange(gunId);
+        list.add(new Stat("range", Component.translatable("gui.pjmbasemod.kit.stat.meters",
+                Math.round(range)).getString(), share(range, max.range())));
+
+        float recoil = TaczCompat.recoil(gunId);
+        list.add(new Stat("recoil", number(recoil), share(recoil, max.recoil())));
+
+        float spread = TaczCompat.spread(gunId);
+        list.add(new Stat("spread", number(spread), share(spread, max.spread())));
+
+        list.add(new Stat("magazines", String.valueOf(view.magazines()), -1f));
+
+        List<String> modes = TaczCompat.fireModes(gunId);
+        if (!modes.isEmpty()) list.add(new Stat("firemode", String.join("/", modes), -1f));
+
+        // Резерв под заголовок «Обвесы» (20 px, см. attachRowsTop) и все строки слотов.
+        int reserve = 20 + attachSlots().size() * ATTACH_ROW_H;
+        int fits = Math.max(0, (rightBottomCard().h() - STATS_TOP - reserve) / STAT_ROW_H);
+        return fits >= list.size() ? list : list.subList(0, fits);
+    }
+
+    /** Доля шкалы; максимум не посчитан (нет TACZ, пустой ганпак) — шкалы нет вовсе. */
+    private static float share(float value, float max) {
+        return max <= 0f ? -1f : Mth.clamp(value / max, 0f, 1f);
+    }
+
+    /** Число без хвоста {@code .0}: урон 9 читается лучше, чем 9.0, а 7.5 округлять нельзя. */
+    private static String number(float value) {
+        return value == Math.round(value)
+                ? String.valueOf(Math.round(value))
+                : String.format(Locale.ROOT, "%.2f", value);
+    }
+
+    private static StatMax statMax() {
+        if (statMax != null) return statMax;
+        List<String> ids = TaczCompat.allGunIds();
+        // Ганпак мог ещё не приехать — нули не кешируем, иначе шкал не будет до перезахода.
+        if (ids.isEmpty()) return NO_STAT_MAX;
+        float damage = 0f, rpm = 0f, range = 0f, recoil = 0f, spread = 0f;
+        for (String gunId : ids) {
+            damage = Math.max(damage,
+                    TaczCompat.bulletDamage(gunId) * Math.max(1, TaczCompat.pelletCount(gunId)));
+            rpm = Math.max(rpm, TaczCompat.roundsPerMinute(gunId));
+            range = Math.max(range, TaczCompat.effectiveRange(gunId));
+            recoil = Math.max(recoil, TaczCompat.recoil(gunId));
+            spread = Math.max(spread, TaczCompat.spread(gunId));
+        }
+        statMax = new StatMax(damage, rpm, range, recoil, spread);
+        return statMax;
+    }
+
+    /**
+     * Человекочитаемое имя патрона ствола. Берётся тем же путём, что и имя ствола в
+     * {@link #weaponName}: ванильное имя предмета патрона TACZ — это ровно
+     * {@code Component.translatable(ClientAmmoIndex.getName())} ({@code AmmoItem.getName}),
+     * поэтому отдельный мост к клиентскому индексу здесь не нужен, а {@code common}-слой
+     * не тянет client-only класс.
+     *
+     * <p>Коды форматирования из ганпака снимаются: имена патронов там раскрашены (§b),
+     * а цвет строки задаёт палитра экрана, и обрезка по ширине могла бы разорвать код пополам.
+     * Ганпак патрона не знает — фоллбэк на короткий id, как было до правки.</p>
+     */
+    private static String ammoName(String gunId) {
+        String ammoId = TaczCompat.ammoId(gunId);
+        if (ammoId.isEmpty()) return "";
+        ItemStack stack = TaczCompat.createStack(ResourceLocation.tryParse(ammoId), 1);
+        String name = stack.isEmpty() ? null : ChatFormatting.stripFormatting(stack.getHoverName().getString());
+        return name == null || name.isBlank() ? shortId(ammoId) : name;
     }
 
     // -------------------------------------------------------------------------
@@ -1502,6 +1718,16 @@ public final class KitScreen extends Screen {
         // Открытый список перехватывает клик первым — он нарисован поверх всего.
         if (listOpen && handleListClick(mouseX, mouseY)) return true;
         if (attachmentListSlot != null && handleAttachListClick(mouseX, mouseY)) return true;
+
+        // Вращение предпросмотра. Зона — тот же dollBox(), которым он и рисуется, а условие —
+        // тот же itemFade, которым решается, рисовать ли предмет вообще: жест не может начаться
+        // там, где крутить нечего. Проверка стоит перед закрытием списков намеренно: предмет
+        // виден только при открытом списке, и без этого перетаскивание закрывало бы список.
+        if (itemFade > 0.01f && dollBox().contains(mouseX, mouseY)) {
+            rotating = true;
+            return true;
+        }
+
         if (listOpen || attachmentListSlot != null) {
             closeLists();
             return true;
@@ -1553,6 +1779,30 @@ public final class KitScreen extends Screen {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Вращение предпросмотра — прямое перетаскивание: ближняя к зрителю сторона модели идёт
+     * за курсором. Горизонталь свободна и заворачивается по кругу, вертикаль ограничена
+     * {@link #ROTATE_PITCH_LIMIT} — иначе модель переворачивается и читаться перестаёт.
+     *
+     * <p>Знаки выведены из системы координат GUI (X вправо, Y <b>вниз</b>, Z на зрителя):
+     * поворот вокруг {@code +Y} на положительный угол уводит ближнюю точку в {@code +x},
+     * поворот вокруг {@code +X} — в {@code -y}, то есть вверх по экрану.</p>
+     */
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (!rotating || button != 0) return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        previewYaw = (previewYaw + (float) dragX * ROTATE_PER_PIXEL) % 360f;
+        previewPitch = Mth.clamp(previewPitch - (float) dragY * ROTATE_PER_PIXEL,
+                -ROTATE_PITCH_LIMIT, ROTATE_PITCH_LIMIT);
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0) rotating = false;
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     private boolean handleListClick(double mouseX, double mouseY) {

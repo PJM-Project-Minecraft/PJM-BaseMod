@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.client.gui.screen;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -60,6 +61,16 @@ public final class KitAdminScreen extends PjmBaseScreen {
     private static final int ROLE_ROW_H = 18;
     /** Высота предпросмотра предмета в правой колонке. */
     private static final int PREVIEW_H = 64;
+    /** Градусов поворота предпросмотра на пиксель перетаскивания — как в меню игрока. */
+    private static final float ROTATE_PER_PIXEL = 1f;
+    /** Предел наклона: дальше модель уходит «на спину» и перестаёт читаться. */
+    private static final float ROTATE_PITCH_LIMIT = 75f;
+    /**
+     * Глубина, на которой ванильный {@code GuiGraphics.renderItem} рисует предмет
+     * ({@code translate(x + 8, y + 8, 150)}). Её же переносом гасим внутри повёрнутой системы
+     * координат — иначе поворот развернул бы и этот сдвиг, и модель уехала бы из рамки.
+     */
+    private static final float ITEM_RENDER_Z = 150f;
 
     /** Слоты оружия. Слоты снаряжения приходят в снимке — их состав зависит от сборки curios. */
     private static final List<String> WEAPON_SLOTS = List.of("primary", "sidearm");
@@ -99,8 +110,14 @@ public final class KitAdminScreen extends PjmBaseScreen {
 
     private int weaponScroll;
     private int attachScroll;
-    /** Выбор прошлого кадра — по нему сбрасывается прокрутка обвесов при смене записи. */
+    /** Выбор прошлого кадра — по нему сбрасываются прокрутка обвесов и ракурс при смене записи. */
     private String renderedSelection = "";
+
+    /** Ракурс предпросмотра в градусах: горизонталь свободна, вертикаль ограничена. */
+    private float previewYaw;
+    private float previewPitch;
+    /** Идёт вращение: жест начался левой кнопкой в рамке предпросмотра. */
+    private boolean rotating;
 
     @Nullable private DropKind dropKind;
     @Nullable private String dropAttachmentId;
@@ -237,10 +254,13 @@ public final class KitAdminScreen extends PjmBaseScreen {
         overlayHits.clear();
         wheels.clear();
 
-        // Сервер сменил выбранную запись — список её обвесов другой, старая прокрутка бессмысленна.
+        // Сервер сменил выбранную запись — список её обвесов другой, старая прокрутка
+        // бессмысленна, а накрученный ракурс принадлежал прошлому стволу.
         if (!renderedSelection.equals(state.selectedId())) {
             renderedSelection = state.selectedId();
             attachScroll = 0;
+            previewYaw = 0f;
+            previewPitch = 0f;
         }
 
         int left = guiLeft();
@@ -689,8 +709,10 @@ public final class KitAdminScreen extends PjmBaseScreen {
 
     /**
      * Крупный предпросмотр редактируемого предмета. Тем же путём, что и в меню игрока
-     * ({@code KitScreen.drawCenter}): {@code PoseStack} + {@code renderItem}, поэтому 3D-модель
-     * TACZ и плоская иконка ванильного предмета идут одним кодом. Возвращает Y под собой.
+     * ({@code KitScreen.drawItemPreview}): {@code PoseStack} + {@code renderItem}, поэтому
+     * 3D-модель TACZ и плоская иконка ванильного предмета идут одним кодом. Модель крутится
+     * перетаскиванием — зона вращения регистрируется прямо здесь, той же рамкой, которой
+     * предпросмотр и нарисован. Возвращает Y под собой.
      */
     private int drawPreview(GuiGraphics g, int x, int y, int w, ItemStack stack) {
         g.fill(x, y, x + w, y + PREVIEW_H, PjmGuiUtils.SCREEN_ROW_LOCKED);
@@ -700,15 +722,22 @@ public final class KitAdminScreen extends PjmBaseScreen {
                     x + w / 2, y + PREVIEW_H / 2 - 4, PjmGuiUtils.TEXT_MUTED);
             return y + PREVIEW_H + 6;
         }
+        hit(x, y, w, PREVIEW_H, () -> rotating = true);
         PoseStack pose = g.pose();
         pose.pushPose();
-        pose.translate(x + w / 2f, y + PREVIEW_H / 2f, 0f);
+        // Глубину задаём здесь, в экранных координатах: поворот ниже развернул бы и сдвиг,
+        // который renderItem делает сам, — модель уехала бы из рамки на 150·scale пикселей.
+        pose.translate(x + w / 2f, y + PREVIEW_H / 2f, ITEM_RENDER_Z);
         // Ванильный рендер предмета — 16×16; масштаб от меньшей стороны рамки, чтобы
         // объёмная модель ствола не вылезала за неё.
         float scale = Math.min(w, PREVIEW_H) / 24f;
         // Z не масштабируем: renderItem уводит предмет на z+150, и общий множитель домножил бы
         // эту глубину — предпросмотр оказался бы выше подъёма выпадашки (см. renderScaled).
         pose.scale(scale, scale, 1f);
+        // Наклон снаружи поворота: получается обычный «поворотный стол», а не кувыркание.
+        pose.mulPose(Axis.XP.rotationDegrees(previewPitch));
+        pose.mulPose(Axis.YP.rotationDegrees(previewYaw));
+        pose.translate(0f, 0f, -ITEM_RENDER_Z);
         g.renderItem(stack, -8, -8);
         pose.popPose();
         return y + PREVIEW_H + 6;
@@ -920,6 +949,29 @@ public final class KitAdminScreen extends PjmBaseScreen {
         // молча терял бы набранное.
         commitBoxes();
         return super.mouseClickedScaled(mouseX, mouseY, button);
+    }
+
+    /**
+     * Вращение предпросмотра — прямое перетаскивание: ближняя к зрителю сторона модели идёт
+     * за курсором. Знаки и ограничение те же, что в меню игрока ({@code KitScreen.mouseDragged}).
+     * Дельты приходят уже в виртуальных пикселях — {@link PjmBaseScreen} делит их на масштаб,
+     * поэтому на маленьком окне жест не становится резче.
+     */
+    @Override
+    protected boolean mouseDraggedScaled(int mouseX, int mouseY, int button, double dragX, double dragY) {
+        if (!rotating || button != 0) {
+            return super.mouseDraggedScaled(mouseX, mouseY, button, dragX, dragY);
+        }
+        previewYaw = (previewYaw + (float) dragX * ROTATE_PER_PIXEL) % 360f;
+        previewPitch = Mth.clamp(previewPitch - (float) dragY * ROTATE_PER_PIXEL,
+                -ROTATE_PITCH_LIMIT, ROTATE_PITCH_LIMIT);
+        return true;
+    }
+
+    @Override
+    protected boolean mouseReleasedScaled(int mouseX, int mouseY, int button) {
+        if (button == 0) rotating = false;
+        return super.mouseReleasedScaled(mouseX, mouseY, button);
     }
 
     @Override

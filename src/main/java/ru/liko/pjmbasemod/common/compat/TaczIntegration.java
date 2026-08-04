@@ -12,6 +12,12 @@ import com.tacz.guns.api.item.builder.GunItemBuilder;
 import com.tacz.guns.api.item.gun.FireMode;
 import com.tacz.guns.init.ModItems;
 import com.tacz.guns.resource.index.CommonGunIndex;
+import com.tacz.guns.resource.pojo.data.gun.BulletData;
+import com.tacz.guns.resource.pojo.data.gun.ExtraDamage;
+import com.tacz.guns.resource.pojo.data.gun.GunData;
+import com.tacz.guns.resource.pojo.data.gun.GunRecoil;
+import com.tacz.guns.resource.pojo.data.gun.GunRecoilKeyFrame;
+import com.tacz.guns.resource.pojo.data.gun.InaccuracyType;
 import com.tacz.guns.util.AllowAttachmentTagMatcher;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
@@ -330,6 +336,105 @@ final class TaczIntegration {
             }
             return modes;
         }).orElse(List.of());
+    }
+
+    // -------------------------------------------------------------------------
+    // Боевые характеристики ствола (для карточки ТТХ в меню снаряжения)
+    // -------------------------------------------------------------------------
+
+    /** Данные ствола из индекса ганпака; {@code null} — id битый или ствол неизвестен. */
+    @Nullable
+    private static GunData gunData(String gunIdStr) {
+        ResourceLocation gunId = ResourceLocation.tryParse(gunIdStr);
+        if (gunId == null) return null;
+        return TimelessAPI.getCommonGunIndex(gunId).map(CommonGunIndex::getGunData).orElse(null);
+    }
+
+    @Nullable
+    private static BulletData bulletData(String gunIdStr) {
+        GunData data = gunData(gunIdStr);
+        return data == null ? null : data.getBulletData();
+    }
+
+    /** Урон одной пули; 0 — ствол неизвестен. */
+    static float bulletDamage(String gunIdStr) {
+        BulletData bullet = bulletData(gunIdStr);
+        return bullet == null ? 0f : bullet.getDamageAmount();
+    }
+
+    /** Пуль за выстрел: 1 у обычного ствола, больше — у дробовика. */
+    static int pelletCount(String gunIdStr) {
+        BulletData bullet = bulletData(gunIdStr);
+        return bullet == null ? 0 : Math.max(1, bullet.getBulletAmount());
+    }
+
+    /** Выстрелов в минуту; 0 — ствол неизвестен. */
+    static int roundsPerMinute(String gunIdStr) {
+        GunData data = gunData(gunIdStr);
+        return data == null ? 0 : data.getRoundsPerMinute();
+    }
+
+    /**
+     * Эффективная дальность в метрах — <b>приблизительная</b> оценка: явного поля у TACZ нет.
+     *
+     * <p>Берётся самая дальняя <b>конечная</b> точка кривой падения урона
+     * ({@code bullet.extra_damage.damage_adjust}) — дистанция, за которой урон уже не меняется.
+     * Последняя запись кривой в ганпаках обычно {@code "distance": "infinite"}, а TACZ читает
+     * её как {@link Float#MAX_VALUE} ({@code DistanceDamagePairSerializer}), поэтому бесконечные
+     * точки пропускаются — иначе «дальность» у каждого ствола была бы одинаково бесконечной.</p>
+     *
+     * <p>Кривой нет вовсе — фоллбэк {@code speed × life}: путь, который пуля успевает пролететь
+     * до истечения времени жизни. Это верхняя граница, а не боевая дальность, и она заметно
+     * больше «плато урона» (у AK-47: 200 м против 60 м по кривой).</p>
+     */
+    static float effectiveRange(String gunIdStr) {
+        BulletData bullet = bulletData(gunIdStr);
+        if (bullet == null) return 0f;
+        ExtraDamage extra = bullet.getExtraDamage();
+        // getDamageAdjust() отдаёт null на пустом списке — это его контракт, не оплошность.
+        List<ExtraDamage.DistanceDamagePair> adjust = extra == null ? null : extra.getDamageAdjust();
+        float last = 0f;
+        if (adjust != null) {
+            for (ExtraDamage.DistanceDamagePair pair : adjust) {
+                if (pair == null) continue;
+                float distance = pair.getDistance();
+                if (Float.isFinite(distance) && distance < Float.MAX_VALUE) {
+                    last = Math.max(last, distance);
+                }
+            }
+        }
+        return last > 0f ? last : Math.max(0f, bullet.getSpeed() * bullet.getLifeSecond());
+    }
+
+    /**
+     * Амплитуда отдачи по тангажу. Одного числа у TACZ нет: отдача — набор keyframe'ов
+     * ({@code recoil.pitch}), у каждого пара значений — границы случайного разброса. Берём
+     * максимум по модулю среди всех кадров: это пиковый подброс ствола.
+     */
+    static float recoil(String gunIdStr) {
+        GunData data = gunData(gunIdStr);
+        GunRecoil recoil = data == null ? null : data.getRecoil();
+        GunRecoilKeyFrame[] frames = recoil == null ? null : recoil.getPitch();
+        if (frames == null) return 0f;
+        float max = 0f;
+        for (GunRecoilKeyFrame frame : frames) {
+            float[] values = frame == null ? null : frame.getValue();
+            if (values == null) continue;
+            for (float value : values) max = Math.max(max, Math.abs(value));
+        }
+        return max;
+    }
+
+    /**
+     * Разброс при стрельбе от бедра стоя ({@code inaccuracy.stand}). Читаем карту напрямую,
+     * а не через {@code GunData.getInaccuracy(type)}: тот делает {@code map.get(...).floatValue()}
+     * и падает с NPE, если ганпак не описал этот режим.
+     */
+    static float spread(String gunIdStr) {
+        GunData data = gunData(gunIdStr);
+        Map<InaccuracyType, Float> map = data == null ? null : data.getInaccuracy();
+        Float value = map == null ? null : map.get(InaccuracyType.STAND);
+        return value == null ? 0f : Math.max(0f, value);
     }
 
     /** Тип ствола из ганпака (rifle/pistol/smg/...); пусто — неизвестен. */
