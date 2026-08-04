@@ -213,17 +213,30 @@ public final class KitManager {
 
     /**
      * Надевает выбранное игроком снаряжение: броню — в слоты брони, curios — в свои слоты.
-     * Занятый слот не перезаписывается (там мог уцелеть предмет из пула {@code deathKeep}
-     * либо только что надетая броня из {@code fixed}) — предмет уходит в инвентарь вместе
-     * с остальным. Пустой слот в лоадауте — законное состояние, его просто нет в карте.
+     * Пустой выбор в слоте — законное состояние, тогда слот остаётся пустым.
+     *
+     * <p>Curios-слоты кита освобождаются перед выдачей, потому что {@code clearInventoryKeepingDeathPool}
+     * до них не достаёт: {@code Inventory} их не содержит. Без очистки в слоте оставался бы предмет,
+     * который кит же надел в прошлый раз, {@code equip} не нашёл бы свободной ячейки, и сменить
+     * curio через меню стало бы невозможно — новый экземпляр копился бы в рюкзаке при каждом
+     * переодевании. Правило пула {@code deathKeep} сохраняется тем же критерием, что и в инвентаре:
+     * уцелевшее по пулу остаётся на месте.</p>
+     *
+     * <p>Броню чистить не нужно — её слоты входят в {@code Inventory} и уже очищены; занятый
+     * слот брони здесь означает уцелевший предмет пула либо броню из {@code fixed}, и такой
+     * слот не перезаписывается: предмет уходит в инвентарь вместе с остальным.</p>
      */
     private static void placeGear(ServerPlayer player, KitDefinition kit, Loadout loadout,
                                   List<ItemStack> extras) {
-        loadout.gear().forEach((slotId, entryId) -> {
-            KitGearItem item = kit.gearItem(slotId, entryId);
-            if (item == null) return;
+        for (String slotId : kit.gear().keySet()) {
+            boolean curio = slotId.startsWith(CURIO_PREFIX);
+            String curioSlot = curio ? slotId.substring(CURIO_PREFIX.length()) : "";
+            if (curio) CuriosCompat.clear(player, curioSlot, DeathKeepService::isInPool);
+
+            KitGearItem item = kit.gearItem(slotId, loadout.gearId(slotId));
+            if (item == null) continue;
             ItemStack stack = resolveItem(item.itemId(), 1);
-            if (stack.isEmpty()) return;
+            if (stack.isEmpty()) continue;
 
             EquipmentSlot armor = ARMOR_SLOTS.get(slotId);
             if (armor != null) {
@@ -232,18 +245,14 @@ public final class KitManager {
                 } else {
                     extras.add(stack);
                 }
-                return;
+            } else if (curio) {
+                // Без мода equip() честно вернёт false, и предмет уйдёт в инвентарь.
+                if (!CuriosCompat.equip(player, curioSlot, stack)) extras.add(stack);
+            } else {
+                // Неизвестный слот (задел под гаджеты и гранаты) — предмет всё равно выдаём.
+                extras.add(stack);
             }
-            // Слот curios: без мода equip() честно вернёт false, и предмет уйдёт в инвентарь.
-            if (slotId.startsWith(CURIO_PREFIX)) {
-                if (!CuriosCompat.equip(player, slotId.substring(CURIO_PREFIX.length()), stack)) {
-                    extras.add(stack);
-                }
-                return;
-            }
-            // Неизвестный слот (задел под гаджеты и гранаты) — предмет всё равно выдаём.
-            extras.add(stack);
-        });
+        }
     }
 
     /** Собирает предмет по registry-id; TACZ-id тоже поддерживается. */
@@ -509,9 +518,21 @@ public final class KitManager {
         Loadout valid = LoadoutValidator.validate(kit, requested, accessFor(player));
 
         KitRegistry.get().loadouts().put(player.getUUID(), player.getGameProfile().getName(), applied.id(), valid);
-        KitRegistry.get().loadouts().saveIfDirty();
+        if (!KitRegistry.get().loadouts().saveIfDirty()) {
+            // Правка жива в памяти и будет дописана следующей удачной записью либо на остановке
+            // сервера, но игроку показывается «Снаряжение выдано» — след в логе экономит потом
+            // разбор «почему после краша выбор откатился».
+            Pjmbasemod.LOGGER.warn("Киты: лоадаут игрока {} (роль {}) не записан на диск —"
+                    + " хранится только в памяти", player.getGameProfile().getName(), applied.id());
+        }
 
         issue(player, Reason.MENU);
+        if (target != assigned) {
+            // assignRoleTo уже показал смену роли в actionbar, но issue() в этом же тике затёр
+            // её своим «Снаряжение выдано». Дублируем в чат, чтобы дошли оба факта.
+            player.sendSystemMessage(Component.translatable("gui.pjmbasemod.role.assigned_target",
+                    Component.translatable(applied.translationKey())));
+        }
         PjmNetworking.sendToPlayer(player, new KitSyncPacket(buildSnapshot(player)));
     }
 

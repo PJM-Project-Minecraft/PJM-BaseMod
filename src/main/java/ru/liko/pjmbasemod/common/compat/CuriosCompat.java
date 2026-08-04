@@ -4,10 +4,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
 import top.theillusivec4.curios.api.CuriosApi;
-import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
+import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 
+import javax.annotation.Nullable;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Predicate;
 
 /**
  * Безопасный опциональный мост к Curios: перечисление слотов игрока и надевание предметов.
@@ -27,7 +30,15 @@ public final class CuriosCompat {
         return ModList.get().isLoaded("curios");
     }
 
-    /** Id слотов curios этого игрока в порядке Curios; пусто — мода нет или слотов нет. */
+    /**
+     * Id слотов curios этого игрока в порядке Curios, приведённые к нижнему регистру;
+     * пусто — мода нет или слотов нет.
+     *
+     * <p>Регистр нормализуется, потому что ключи кита ({@code curio:<id>}) конфиг опускает
+     * в нижний принудительно: слот, зарегистрированный сборкой как {@code Back}, иначе молча
+     * не совпал бы с конфигом и исчез из меню. Обратно к настоящему регистру
+     * {@link #equip} и {@link #clear} приводят сами.</p>
+     */
     public static List<String> slotIds(ServerPlayer player) {
         return isLoaded() && player != null ? CuriosHolder.slotIds(player) : List.of();
     }
@@ -43,10 +54,15 @@ public final class CuriosCompat {
         return CuriosHolder.equip(player, slotId, stack);
     }
 
-    /** Опустошает все ячейки слота. Без мода и без такого слота — ничего не делает. */
-    public static void clear(ServerPlayer player, String slotId) {
+    /**
+     * Опустошает ячейки слота, кроме тех, чьё содержимое проходит по {@code keep}.
+     * Без мода и без такого слота — ничего не делает.
+     *
+     * @param keep предмет, который остаётся на месте ({@code null} — очищать всё)
+     */
+    public static void clear(ServerPlayer player, String slotId, @Nullable Predicate<ItemStack> keep) {
         if (!isLoaded() || player == null || slotId == null || slotId.isBlank()) return;
-        CuriosHolder.clear(player, slotId);
+        CuriosHolder.clear(player, slotId, keep == null ? stack -> false : keep);
     }
 
     /** Отдельный класс, чтобы classloader не трогал Curios API без установленного мода. */
@@ -54,34 +70,52 @@ public final class CuriosCompat {
 
         static List<String> slotIds(ServerPlayer player) {
             return CuriosApi.getCuriosInventory(player)
-                    .map(inv -> List.copyOf(inv.getCurios().keySet()))
+                    .map(inv -> inv.getCurios().keySet().stream()
+                            .map(id -> id.toLowerCase(Locale.ROOT))
+                            .toList())
                     .orElse(List.of());
         }
 
         static boolean equip(ServerPlayer player, String slotId, ItemStack stack) {
             return CuriosApi.getCuriosInventory(player).map(inv -> {
-                ICurioStacksHandler handler = inv.getStacksHandler(slotId).orElse(null);
-                if (handler == null) return false;
-                IDynamicStackHandler stacks = handler.getStacks();
+                String real = realSlot(inv, slotId);
+                if (real == null) return false;
+                IDynamicStackHandler stacks = inv.getStacksHandler(real).orElseThrow().getStacks();
                 for (int i = 0; i < stacks.getSlots(); i++) {
                     if (!stacks.getStackInSlot(i).isEmpty()) continue;
                     // setEquippedCurio, а не setStackInSlot: он же обновляет атрибуты и синк.
-                    inv.setEquippedCurio(slotId, i, stack);
+                    inv.setEquippedCurio(real, i, stack);
                     return true;
                 }
                 return false;
             }).orElse(false);
         }
 
-        static void clear(ServerPlayer player, String slotId) {
+        static void clear(ServerPlayer player, String slotId, Predicate<ItemStack> keep) {
             CuriosApi.getCuriosInventory(player).ifPresent(inv -> {
-                ICurioStacksHandler handler = inv.getStacksHandler(slotId).orElse(null);
-                if (handler == null) return;
-                int slots = handler.getStacks().getSlots();
-                for (int i = 0; i < slots; i++) {
-                    inv.setEquippedCurio(slotId, i, ItemStack.EMPTY);
+                String real = realSlot(inv, slotId);
+                if (real == null) return;
+                IDynamicStackHandler stacks = inv.getStacksHandler(real).orElseThrow().getStacks();
+                for (int i = 0; i < stacks.getSlots(); i++) {
+                    ItemStack stack = stacks.getStackInSlot(i);
+                    if (stack.isEmpty() || keep.test(stack)) continue;
+                    inv.setEquippedCurio(real, i, ItemStack.EMPTY);
                 }
             });
+        }
+
+        /**
+         * Настоящий id слота в регистре Curios; {@code null} — такого слота у игрока нет.
+         * Наружу id уходят в нижнем регистре ({@link #slotIds}), а API Curios различает
+         * регистр — поэтому обратный поиск нечувствителен к нему.
+         */
+        @Nullable
+        static String realSlot(ICuriosItemHandler inv, String slotId) {
+            if (inv.getStacksHandler(slotId).isPresent()) return slotId;
+            for (String key : inv.getCurios().keySet()) {
+                if (key.equalsIgnoreCase(slotId)) return key;
+            }
+            return null;
         }
     }
 }
