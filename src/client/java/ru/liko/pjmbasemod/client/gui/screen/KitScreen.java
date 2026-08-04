@@ -51,16 +51,17 @@ import java.util.Map;
 public final class KitScreen extends Screen {
 
     // --- Раскладка ---
-    private static final int TOP_BAR_H = 44;
-    private static final int BOTTOM_BAR_H = 44;
+    /** Высота полосы при достатке места; фактическую даёт {@link #barH()}. */
+    private static final int BAR_H = 44;
     private static final int PAD = 24;
     private static final int SECTION_HEADER_H = 22;
+    /** Высота карточки рельса при достатке места; фактическую даёт {@link #cardH()}. */
     private static final int CARD_H = 52;
     private static final int CARD_GAP = 6;
     private static final int ROW_H = 18;
     private static final int MAX_ROWS = 10;
     private static final int ATTACH_ROW_H = 16;
-    /** Высота верхней правой карточки: иконка 32 + имя + строка патрона. */
+    /** Высота верхней правой карточки при достатке места; фактическую даёт {@link #rightTopH()}. */
     private static final int RIGHT_TOP_H = 72;
     /**
      * Отступ первой строки обвесов от верха нижней правой карточки. Строка «Режимы огня»
@@ -70,11 +71,30 @@ public final class KitScreen extends Screen {
     private static final int ATTACH_ROWS_TOP = 58;
     private static final int BTN_W = 104;
     private static final int BTN_H = 22;
+    /** Высота строки шрифта — от неё считаются вертикальные минимумы. */
+    private static final int LINE_H = 8;
 
     /** Минимум под куклу: силуэт в один блок плюс поля. Центр забирает его первым. */
     private static final int MIN_CENTER_W = 96;
     /** Абсолютный пол боковой колонки: иконка 32 + подпись рядом. */
     private static final int MIN_COLUMN_W = 64;
+    /**
+     * Абсолютный пол полосы: две строки шрифта (роль и звание) по 8 px с зазором 2 = 18,
+     * по 3 px полей сверху и снизу = 24, плюс 2 px акцентной линии. Ниже текст полосы
+     * перестаёт помещаться.
+     */
+    private static final int MIN_BAR_H = 26;
+    /**
+     * Минимально приемлемая высота содержимого между полосами. Взята по самой требовательной
+     * колонке — обе дают одно и то же число: рельс — заголовок 22 + три карточки по
+     * {@link #MIN_CARD_H} с зазорами; правая колонка — заголовок 22 + {@link #MIN_RIGHT_TOP_H}
+     * + зазор + 40 под статы. Полосы уступают, пока содержимому не хватает этого минимума.
+     */
+    private static final int MIN_CONTENT_H = 112;
+    /** Пол карточки рельса: две строки текста 18 + 4 поля; иконка ужимается вместе с ней. */
+    private static final int MIN_CARD_H = 26;
+    /** Пол верхней правой карточки: две строки снизу (24) + место под ужатую иконку. */
+    private static final int MIN_RIGHT_TOP_H = 44;
     /** Рост игрока в блоках — знаменатель ограничения масштаба куклы по высоте. */
     private static final float DOLL_HEIGHT_BLOCKS = 1.8f;
     /**
@@ -281,35 +301,68 @@ public final class KitScreen extends Screen {
 
     private int centerX2() { return rightX() - pad(); }
 
-    private int contentY1() { return TOP_BAR_H; }
+    /**
+     * Фактическая высота верхней и нижней полос (они одинаковы). Фиксированные 44 + 44
+     * аддитивны так же, как были полы колонок: на эффективной высоте 180 (1280×720 при
+     * GUI scale 4) хром съедал половину экрана и коробка куклы схлопывалась до 46 px.
+     * Содержимое забирает {@link #MIN_CONTENT_H} первым, полосы делят остаток поровну
+     * и не ужимаются ниже {@link #MIN_BAR_H}.
+     */
+    private int barH() {
+        return Mth.clamp((height - MIN_CONTENT_H) / 2, MIN_BAR_H, BAR_H);
+    }
 
-    private int contentY2() { return height - BOTTOM_BAR_H; }
+    /** Вертикальный центр элемента высотой {@code h} в полосе — полоса переменная. */
+    private int barCenterY(int h) {
+        return Math.max(0, (barH() - h) / 2);
+    }
+
+    private int contentY1() { return barH(); }
+
+    private int contentY2() { return height - barH(); }
 
     /** Крестик закрытия в верхней полосе. */
     private Rect closeIcon() {
-        return new Rect(width - pad() - 20, (TOP_BAR_H - 20) / 2, 20, 20);
+        return new Rect(width - pad() - 20, barCenterY(20), 20, 20);
     }
 
     /** Кнопка «Редактор» — левее крестика; вызывать только при {@code canEdit()}. */
     private Rect editorButton() {
         String label = Component.translatable("gui.pjmbasemod.kit.editor").getString();
         int w = font.width(label) + 14;
-        return new Rect(closeIcon().x() - 8 - w, (TOP_BAR_H - 20) / 2, w, 20);
+        return new Rect(closeIcon().x() - 8 - w, barCenterY(20), w, 20);
+    }
+
+    /** Фактическая высота карточки рельса: три карточки обязаны влезть между полосами. */
+    private int cardH() {
+        int avail = contentY2() - contentY1() - SECTION_HEADER_H - CARD_GAP * (CARDS.length - 1);
+        return Mth.clamp(avail / CARDS.length, MIN_CARD_H, CARD_H);
+    }
+
+    /** Размер иконки карточки: ужимается вместе с карточкой, чтобы не вылезать за её края. */
+    private int cardIconSize() {
+        return Math.min(32, Math.max(8, cardH() - 8));
     }
 
     /** Карточка рельса вместе с текущим анимационным смещением. */
     private Rect slotCard(int index) {
-        int y = contentY1() + SECTION_HEADER_H + index * (CARD_H + CARD_GAP);
-        return new Rect(railX() + railSlide(index), y, railW(), CARD_H);
+        int y = contentY1() + SECTION_HEADER_H + index * (cardH() + CARD_GAP);
+        return new Rect(railX() + railSlide(index), y, railW(), cardH());
+    }
+
+    /** Фактическая высота верхней правой карточки: половина колонки, остальное — статам. */
+    private int rightTopH() {
+        int avail = contentY2() - contentY1() - SECTION_HEADER_H - CARD_GAP;
+        return Mth.clamp(avail / 2, MIN_RIGHT_TOP_H, RIGHT_TOP_H);
     }
 
     private Rect rightTopCard() {
-        return new Rect(rightX() + rightSlide(0), contentY1() + SECTION_HEADER_H, rightW(), RIGHT_TOP_H);
+        return new Rect(rightX() + rightSlide(0), contentY1() + SECTION_HEADER_H, rightW(), rightTopH());
     }
 
     private Rect rightBottomCard() {
-        int y = contentY1() + SECTION_HEADER_H + RIGHT_TOP_H + CARD_GAP;
-        return new Rect(rightX() + rightSlide(1), y, rightW(), Math.max(40, contentY2() - y));
+        int y = contentY1() + SECTION_HEADER_H + rightTopH() + CARD_GAP;
+        return new Rect(rightX() + rightSlide(1), y, rightW(), Math.max(0, contentY2() - y));
     }
 
     /**
@@ -330,12 +383,17 @@ public final class KitScreen extends Screen {
                 Math.max(40, contentY2() - y - 36));
     }
 
+    /** Высота кнопок нижней полосы: не выше самой полосы за вычетом полей. */
+    private int btnH() {
+        return Mth.clamp(barH() - 4, LINE_H + 4, BTN_H);
+    }
+
     private Rect applyButton() {
-        return new Rect(width - pad() - BTN_W, height - BOTTOM_BAR_H + (BOTTOM_BAR_H - BTN_H) / 2, BTN_W, BTN_H);
+        return new Rect(width - pad() - BTN_W, height - barH() + barCenterY(btnH()), BTN_W, btnH());
     }
 
     private Rect closeButton() {
-        return new Rect(pad(), height - BOTTOM_BAR_H + (BOTTOM_BAR_H - BTN_H) / 2, BTN_W, BTN_H);
+        return new Rect(pad(), height - barH() + barCenterY(btnH()), BTN_W, btnH());
     }
 
     /** Сколько записей в списке активной карточки. */
@@ -470,24 +528,28 @@ public final class KitScreen extends Screen {
     }
 
     private void drawTopBar(GuiGraphics g, int mouseX, int mouseY) {
-        g.fill(0, 0, width, TOP_BAR_H, PjmGuiUtils.SCREEN_HEADER);
-        PjmGuiUtils.drawAccentLine(g, 0, TOP_BAR_H - 2, width);
+        int bar = barH();
+        g.fill(0, 0, width, bar, PjmGuiUtils.SCREEN_HEADER);
+        PjmGuiUtils.drawAccentLine(g, 0, bar - 2, width);
 
-        // Слева: плашка роли цветом класса + текущее звание.
+        // Слева: плашка роли цветом класса + текущее звание. Блок из двух строк центрируется
+        // по фактической высоте полосы — при её сжатии литерал уехал бы на акцентную линию.
+        int block = LINE_H * 2 + 2;
+        int blockY = barCenterY(block);
         CombatRole role = CombatRole.byIdOrAlias(snapshot().roleId());
         int roleColor = role == null ? PjmGuiUtils.ACCENT : 0xFF000000 | role.color();
-        g.fill(pad(), 12, pad() + 3, 32, roleColor);
+        g.fill(pad(), blockY, pad() + 3, blockY + block, roleColor);
         String roleName = role == null
                 ? Component.translatable("gui.pjmbasemod.kit.slot.role").getString()
                 : Component.translatable(role.translationKey()).getString();
-        g.drawString(font, roleName.toUpperCase(Locale.ROOT), pad() + 9, 12, roleColor, false);
-        g.drawString(font, ClientRankState.state().displayName(), pad() + 9, 24,
+        g.drawString(font, roleName.toUpperCase(Locale.ROOT), pad() + 9, blockY, roleColor, false);
+        g.drawString(font, ClientRankState.state().displayName(), pad() + 9, blockY + LINE_H + 2,
                 PjmGuiUtils.TEXT_MUTED, false);
 
-        // По центру: крупный заголовок.
+        // По центру: крупный заголовок — после scale(1.5) он высотой 12 px.
         PoseStack pose = g.pose();
         pose.pushPose();
-        pose.translate(width / 2f, 15f, 0f);
+        pose.translate(width / 2f, barCenterY(Math.round(LINE_H * 1.5f)), 0f);
         pose.scale(1.5f, 1.5f, 1f);
         g.drawCenteredString(font, title.getString().toUpperCase(Locale.ROOT), 0, 0, PjmGuiUtils.TEXT_PRIMARY);
         pose.popPose();
@@ -497,12 +559,13 @@ public final class KitScreen extends Screen {
             boolean hovered = r.contains(mouseX, mouseY);
             g.fill(r.x(), r.y(), r.x2(), r.y2(), rowColor("editor", hovered, PjmGuiUtils.SCREEN_ROW));
             g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.editor").getString(),
-                    r.x() + r.w() / 2, r.y() + 6, hovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM);
+                    r.x() + r.w() / 2, r.y() + (r.h() - LINE_H) / 2,
+                    hovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM);
         }
 
         Rect close = closeIcon();
         boolean closeHovered = close.contains(mouseX, mouseY);
-        g.drawCenteredString(font, "✕", close.x() + close.w() / 2, close.y() + 6,
+        g.drawCenteredString(font, "✕", close.x() + close.w() / 2, close.y() + (close.h() - LINE_H) / 2,
                 closeHovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM);
     }
 
@@ -519,25 +582,30 @@ public final class KitScreen extends Screen {
             g.fill(r.x(), r.y(), r.x2(), r.y2(), bg);
             if (active) g.fill(r.x(), r.y(), r.x() + 2, r.y2(), PjmGuiUtils.ACCENT);
 
-            drawCardIcon(g, i, r.x() + 8, r.y() + 10);
+            // Иконка и обе строки центрируются по фактической высоте карточки: при её
+            // сжатии литералы +10/+12/+28 вылезли бы за нижний край.
+            int icon = cardIconSize();
+            drawCardIcon(g, i, r.x() + 8, r.y() + (r.h() - icon) / 2, icon);
 
             String label = Component.translatable("gui.pjmbasemod.kit.slot." + CARDS[i]).getString();
-            int textX = r.x() + 48;
-            int textW = r.w() - 54;
-            g.drawString(font, label.toUpperCase(Locale.ROOT), textX, r.y() + 12,
+            int textX = r.x() + icon + 16;
+            int textW = r.w() - (icon + 22);
+            int mid = r.y() + r.h() / 2;
+            g.drawString(font, label.toUpperCase(Locale.ROOT), textX, mid - LINE_H - 1,
                     PjmGuiUtils.TEXT_LABEL, false);
-            g.drawString(font, PjmGuiUtils.ellipsize(font, cardValue(i), textW), textX, r.y() + 28,
+            g.drawString(font, PjmGuiUtils.ellipsize(font, cardValue(i), textW), textX, mid + 1,
                     PjmGuiUtils.TEXT_PRIMARY, false);
         }
     }
 
-    /** Иконка карточки 32×32: у оружия — стек ствола, у класса — цветной квадрат роли. */
-    private void drawCardIcon(GuiGraphics g, int index, int x, int y) {
+    /** Иконка карточки: у оружия — стек ствола, у класса — цветной квадрат роли. */
+    private void drawCardIcon(GuiGraphics g, int index, int x, int y, int size) {
         if (index == CARD_ROLE) {
             CombatRole role = CombatRole.byIdOrAlias(snapshot().roleId());
             int color = role == null ? PjmGuiUtils.ACCENT : 0xFF000000 | role.color();
-            g.fill(x, y, x + 32, y + 32, PjmGuiUtils.withAlpha(color, 0x66));
-            g.fill(x + 10, y + 10, x + 22, y + 22, color);
+            g.fill(x, y, x + size, y + size, PjmGuiUtils.withAlpha(color, 0x66));
+            int inset = Math.max(1, size / 3);
+            g.fill(x + inset, y + inset, x + size - inset, y + size - inset, color);
             return;
         }
         KitSnapshot.WeaponView view = selected(CARDS[index]);
@@ -547,7 +615,7 @@ public final class KitScreen extends Screen {
         PoseStack pose = g.pose();
         pose.pushPose();
         pose.translate(x, y, 0f);
-        pose.scale(2f, 2f, 1f);
+        pose.scale(size / 16f, size / 16f, 1f); // ванильный рендер предмета — 16×16
         g.renderItem(icon, 0, 0);
         pose.popPose();
     }
@@ -667,34 +735,41 @@ public final class KitScreen extends Screen {
         // Обе карточки рисуются всегда: без выбранного ствола пустая нижняя рамка читается
         // как «здесь ничего нет», а её отсутствие — как дыра в вёрстке.
         g.fill(top.x(), top.y(), top.x2(), top.y2(), PjmGuiUtils.SCREEN_ROW);
-        g.fill(card.x(), card.y(), card.x2(), card.y2(), PjmGuiUtils.SCREEN_ROW);
+        if (card.h() > 0) g.fill(card.x(), card.y(), card.x2(), card.y2(), PjmGuiUtils.SCREEN_ROW);
 
         if (view == null) {
             g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.not_configured").getString(),
-                    top.x() + top.w() / 2, top.y() + 30, PjmGuiUtils.TEXT_MUTED);
-            g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.empty_slot").getString(),
-                    card.x() + card.w() / 2, card.y() + 12, PjmGuiUtils.TEXT_MUTED);
+                    top.x() + top.w() / 2, top.y() + (top.h() - LINE_H) / 2, PjmGuiUtils.TEXT_MUTED);
+            if (card.h() >= LINE_H + 8) {
+                g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.empty_slot").getString(),
+                        card.x() + card.w() / 2, card.y() + 12, PjmGuiUtils.TEXT_MUTED);
+            }
             return;
         }
 
-        // Верхняя карточка: иконка по центру, под ней имя и патрон с ёмкостью магазина.
+        // Верхняя карточка: имя и патрон прижаты к низу, иконка занимает всё, что осталось
+        // сверху — так блок переживает сжатие карточки без наползания строк друг на друга.
+        int iconSize = Math.min(32, Math.max(0, top.h() - 30));
         ItemStack icon = TaczCompat.createStack(ResourceLocation.tryParse(view.gunId()), 1);
-        if (!icon.isEmpty()) {
+        if (!icon.isEmpty() && iconSize > 0) {
             PoseStack pose = g.pose();
             pose.pushPose();
-            pose.translate(top.x() + top.w() / 2f - 16f, top.y() + 6f, 0f);
-            pose.scale(2f, 2f, 1f);
+            pose.translate(top.x() + top.w() / 2f - iconSize / 2f, top.y() + 4f, 0f);
+            pose.scale(iconSize / 16f, iconSize / 16f, 1f);
             g.renderItem(icon, 0, 0);
             pose.popPose();
         }
         int cx = top.x() + top.w() / 2;
         g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, weaponName(view), top.w() - 12),
-                cx, top.y() + 44, PjmGuiUtils.ACCENT);
+                cx, top.y2() - 24, PjmGuiUtils.ACCENT);
         String ammo = TaczCompat.ammoId(view.gunId());
         g.drawCenteredString(font, shortId(ammo) + " · " + TaczCompat.magazineSize(view.gunId()),
-                cx, top.y() + 56, PjmGuiUtils.TEXT_MUTED);
+                cx, top.y2() - 12, PjmGuiUtils.TEXT_MUTED);
 
+        if (card.h() <= 0) return;
         // Нижняя карточка: статы, затем обвесы с фиксированного отступа ATTACH_ROWS_TOP.
+        // Содержимое скиссорится по карточке — на низкой высоте статы иначе легли бы на полосу.
+        g.enableScissor(card.x(), card.y(), card.x2(), card.y2());
         int sx = card.x() + 8;
         int sw = card.w() - 16;
         drawStat(g, sx, card.y() + 8, sw, "gui.pjmbasemod.kit.stat.magazines",
@@ -721,6 +796,7 @@ public final class KitScreen extends Screen {
             g.drawString(font, PjmGuiUtils.ellipsize(font, value, row.w() / 2 - 6),
                     row.x() + row.w() / 2, row.y() + 3, PjmGuiUtils.TEXT_PRIMARY, false);
         }
+        g.disableScissor();
     }
 
     private void drawStat(GuiGraphics g, int x, int y, int w, String key, String value) {
@@ -733,15 +809,15 @@ public final class KitScreen extends Screen {
     // -------------------------------------------------------------------------
 
     private void drawBottomBar(GuiGraphics g, int mouseX, int mouseY) {
-        g.fill(0, height - BOTTOM_BAR_H, width, height, PjmGuiUtils.SCREEN_HEADER);
-        PjmGuiUtils.drawAccentLine(g, 0, height - BOTTOM_BAR_H, width);
+        g.fill(0, height - barH(), width, height, PjmGuiUtils.SCREEN_HEADER);
+        PjmGuiUtils.drawAccentLine(g, 0, height - barH(), width);
 
         Rect close = closeButton();
         boolean closeHovered = close.contains(mouseX, mouseY);
         g.fill(close.x(), close.y(), close.x2(), close.y2(),
                 rowColor("footerClose", closeHovered, PjmGuiUtils.SCREEN_ROW));
         g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.close").getString(),
-                close.x() + close.w() / 2, close.y() + 7, PjmGuiUtils.TEXT_DIM);
+                close.x() + close.w() / 2, close.y() + (close.h() - LINE_H) / 2, PjmGuiUtils.TEXT_DIM);
 
         Rect apply = applyButton();
         boolean enabled = canApply();
@@ -752,7 +828,7 @@ public final class KitScreen extends Screen {
         g.fill(apply.x(), apply.y(), apply.x2(), apply.y2(), bg);
         if (enabled) g.fill(apply.x(), apply.y(), apply.x() + 2, apply.y2(), PjmGuiUtils.ACCENT);
         g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.equip").getString(),
-                apply.x() + apply.w() / 2, apply.y() + 7,
+                apply.x() + apply.w() / 2, apply.y() + (apply.h() - LINE_H) / 2,
                 enabled ? PjmGuiUtils.TEXT_PRIMARY : PjmGuiUtils.TEXT_MUTED);
     }
 
