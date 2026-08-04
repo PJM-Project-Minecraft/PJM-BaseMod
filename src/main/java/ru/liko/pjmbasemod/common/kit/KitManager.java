@@ -58,8 +58,12 @@ public final class KitManager {
      */
     private static final List<String> ARMOR_ORDER = List.of("helmet", "chest", "legs", "boots");
 
-    /** Префикс id слота снаряжения, за которым идёт идентификатор curios-слота. */
-    private static final String CURIO_PREFIX = "curio:";
+    /**
+     * Префикс id слота снаряжения, за которым идёт идентификатор curios-слота. Публичный,
+     * потому что тот же разбор нужен экрану игрока для подписи слота — иначе строка протокола
+     * жила бы в двух местах и молча разъехалась бы.
+     */
+    public static final String CURIO_PREFIX = "curio:";
 
     private KitManager() {}
 
@@ -262,8 +266,12 @@ public final class KitManager {
         }
     }
 
-    /** Собирает предмет по registry-id; TACZ-id тоже поддерживается. */
-    private static ItemStack resolveItem(String itemId, int count) {
+    /**
+     * Собирает предмет по registry-id; TACZ-id тоже поддерживается. Публичный, потому что
+     * этим же путём экран игрока рисует иконку записи снаряжения: своя копия правила
+     * «сначала TACZ, потом ваниль» показывала бы в меню не тот предмет, что выдаст сервер.
+     */
+    public static ItemStack resolveItem(String itemId, int count) {
         ResourceLocation id = ResourceLocation.tryParse(itemId);
         if (id == null) return ItemStack.EMPTY;
         ItemStack tacz = TaczCompat.createStack(id, count);
