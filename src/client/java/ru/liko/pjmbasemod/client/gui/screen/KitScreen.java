@@ -12,6 +12,7 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -21,6 +22,8 @@ import net.minecraft.world.item.ItemStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import ru.liko.pjmbasemod.Pjmbasemod;
+import ru.liko.pjmbasemod.client.compat.CuriosPreviewCompat;
+import ru.liko.pjmbasemod.client.compat.TaczClientCompat;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.client.kit.ClientKitState;
@@ -183,7 +186,11 @@ public final class KitScreen extends Screen {
      * ({@code gunId} у ствола, {@code itemId} у снаряжения). Ключ нужен ровно затем, чтобы
      * накрученный ракурс сбрасывался при смене ствола, а не переезжал на следующий.
      */
-    private record Preview(ItemStack stack, String name, String subtitle, String key) {}
+    /** {@code gearSlot != null} — предмет имеет wearable-renderer и показывается на 3D-кукле. */
+    private record Preview(ItemStack stack, String name, String subtitle, String key,
+                           @Nullable String gearSlot) {
+        boolean equipment() { return gearSlot != null; }
+    }
 
     /** Строка блока ТТХ: ключ подписи, число и доля шкалы (отрицательная — шкалы нет). */
     private record Stat(String key, String value, float fill) {}
@@ -1001,16 +1008,19 @@ public final class KitScreen extends Screen {
     private void drawCenter(GuiGraphics g, @Nullable Preview shown) {
         Rect box = dollBox();
         float alpha = intro();
+        boolean equipment = shown != null && shown.equipment();
 
         // Кукла гаснет по мере проявления предмета — оба состояния рисуются одновременно
         // только во время кроссфейда, поэтому наложение длится ~120 мс и не мешает.
-        if (itemFade < 0.99f && minecraft != null && minecraft.player != null) {
-            g.setColor(1f, 1f, 1f, (1f - itemFade) * alpha);
-            drawDoll(g, box, minecraft.player);
+        // Снаряжение не подменяем item-иконкой: оно показывается на кукле, чтобы
+        // WarBorn/GeckoLib вызвал свой родной 3D armor renderer.
+        if ((itemFade < 0.99f || equipment) && minecraft != null && minecraft.player != null) {
+            g.setColor(1f, 1f, 1f, (equipment ? 1f : 1f - itemFade) * alpha);
+            drawDoll(g, box, minecraft.player, equipment ? shown : null);
             g.setColor(1f, 1f, 1f, alpha);
         }
 
-        if (itemFade > 0.01f && shown != null && !shown.stack().isEmpty()) {
+        if (!equipment && itemFade > 0.01f && shown != null && !shown.stack().isEmpty()) {
             g.setColor(1f, 1f, 1f, itemFade * alpha);
             drawItemPreview(g, box, shown.stack());
             g.setColor(1f, 1f, 1f, alpha);
@@ -1042,6 +1052,11 @@ public final class KitScreen extends Screen {
      * Так же поступает и редактор ({@code KitAdminScreen.drawPreview}).</p>
      */
     private void drawItemPreview(GuiGraphics g, Rect box, ItemStack stack) {
+        if (TaczClientCompat.renderGun(g, stack,
+                (box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f,
+                box.w(), box.h(), previewYaw, previewPitch)) {
+            return;
+        }
         PoseStack pose = g.pose();
         pose.pushPose();
         pose.translate((box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f, ITEM_RENDER_Z);
@@ -1074,7 +1089,7 @@ public final class KitScreen extends Screen {
      * <p>Углы игрока и подменённые стеки возвращаются в {@code finally} — иначе исключение
      * стороннего рендерера оставило бы живого игрока в чужой броне и с чужим стволом в руке.</p>
      */
-    private void drawDoll(GuiGraphics g, Rect box, LocalPlayer player) {
+    private void drawDoll(GuiGraphics g, Rect box, LocalPlayer player, @Nullable Preview override) {
         float bodyRot = player.yBodyRot;
         float yRot = player.getYRot();
         float xRot = player.getXRot();
@@ -1084,13 +1099,20 @@ public final class KitScreen extends Screen {
         // внутри — иначе исключение на середине подмены (сборка ствола уходит в чужой код TACZ)
         // оставило бы игрока в чужой броне: finally не вошёл бы вовсе.
         Equipment saved = previewEquipment ? snapshotEquipment(player) : null;
+        CuriosPreviewCompat.Scope curios = null;
         // Скиссор — как в ванильном хелпере: длинная модель ствола в руке не должна вылезать
         // на рельс и правую колонку.
         g.enableScissor(box.x(), box.y(), box.x2(), box.y2());
         try {
-            if (saved != null) equipPreview(player);
-            player.yBodyRot = 180f + DOLL_YAW;
-            player.setYRot(180f + DOLL_YAW);
+            if (saved != null) {
+                equipPreview(player, override);
+                curios = CuriosPreviewCompat.begin(player, previewCurios(override));
+            }
+            // На снаряжении drag вращает всю куклу; у ствола тот же угол
+            // применяется непосредственно к item-модели в drawItemPreview.
+            float previewBodyYaw = 180f + DOLL_YAW + (override == null ? 0f : previewYaw);
+            player.yBodyRot = previewBodyYaw;
+            player.setYRot(previewBodyYaw);
             player.setXRot(0f);
             player.yHeadRot = player.getYRot();
             player.yHeadRotO = player.getYRot();
@@ -1120,13 +1142,17 @@ public final class KitScreen extends Screen {
             Lighting.setupFor3DItems();
             Pjmbasemod.LOGGER.warn("Киты: предпросмотр снаряжения на кукле отключён — рендер бросил исключение", e);
         } finally {
-            if (saved != null) restoreEquipment(player, saved);
-            player.yBodyRot = bodyRot;
-            player.setYRot(yRot);
-            player.setXRot(xRot);
-            player.yHeadRot = headRot;
-            player.yHeadRotO = headRotO;
-            g.disableScissor();
+            try {
+                if (curios != null) curios.close();
+            } finally {
+                if (saved != null) restoreEquipment(player, saved);
+                player.yBodyRot = bodyRot;
+                player.setYRot(yRot);
+                player.setXRot(xRot);
+                player.yHeadRot = headRot;
+                player.yHeadRotO = headRotO;
+                g.disableScissor();
+            }
         }
     }
 
@@ -1148,7 +1174,7 @@ public final class KitScreen extends Screen {
                 inventory.items.get(hand), hand, inventory.offhand.get(0));
     }
 
-    private void equipPreview(LocalPlayer player) {
+    private void equipPreview(LocalPlayer player, @Nullable Preview override) {
         NonNullList<ItemStack> armor = player.getInventory().armor;
         NonNullList<ItemStack> items = player.getInventory().items;
         int hand = Mth.clamp(player.getInventory().selected, 0, items.size() - 1);
@@ -1156,13 +1182,29 @@ public final class KitScreen extends Screen {
         for (String slot : snapshot().gear().keySet()) {
             EquipmentSlot armorSlot = KitManager.armorSlot(slot);
             if (armorSlot == null) continue;   // curios ванильный рендер игрока и так не рисует
-            armor.set(armorSlot.getIndex(), gearStack(selectedGear(slot)));
+            ItemStack stack = override != null && slot.equals(override.gearSlot())
+                    ? override.stack() : gearStack(selectedGear(slot));
+            armor.set(armorSlot.getIndex(), stack);
         }
         KitSnapshot.WeaponView primary = selected("primary");
         items.set(hand, primary == null ? ItemStack.EMPTY : stackOf(primary, "primary"));
         // Левая рука чистится: иначе кукла показывала бы смесь выбранного и того, что игрок
         // держит сейчас, — а обещан предпросмотр именно выбранного.
         player.getInventory().offhand.set(0, ItemStack.EMPTY);
+    }
+
+    /** Черновик curios для родных render-layer'ов; наведённая строка временно заменяет выбор. */
+    private Map<String, ItemStack> previewCurios(@Nullable Preview override) {
+        Map<String, ItemStack> result = new HashMap<>();
+        for (String slot : snapshot().gear().keySet()) {
+            if (slot.startsWith(KitManager.CURIO_PREFIX)) {
+                result.put(slot, gearStack(selectedGear(slot)));
+            }
+        }
+        if (override != null && override.gearSlot().startsWith(KitManager.CURIO_PREFIX)) {
+            result.put(override.gearSlot(), override.stack());
+        }
+        return result;
     }
 
     private static void restoreEquipment(LocalPlayer player, Equipment saved) {
@@ -1211,12 +1253,21 @@ public final class KitScreen extends Screen {
         if (view == null) view = selected(slot);
         if (view == null) return null;
         return new Preview(stackOf(view, slot), weaponName(view),
-                TaczCompat.gunTypeById(view.gunId()).toUpperCase(Locale.ROOT), view.gunId());
+                TaczCompat.gunTypeById(view.gunId()).toUpperCase(Locale.ROOT), view.gunId(), null);
     }
 
     private static Preview gearPreview(KitSnapshot.GearView view) {
-        return new Preview(gearStack(view), gearName(view),
-                gearSlotLabel(view.slotId()).toUpperCase(Locale.ROOT), view.itemId());
+        ItemStack stack = gearStack(view);
+        String previewSlot = rendersOnDoll(view.slotId(), stack) ? view.slotId() : null;
+        return new Preview(stack, gearName(view),
+                gearSlotLabel(view.slotId()).toUpperCase(Locale.ROOT), view.itemId(), previewSlot);
+    }
+
+    /** Броня рисуется ванильным armor-layer; curios WarBorn — собственным player-layer мода. */
+    private static boolean rendersOnDoll(String slot, ItemStack stack) {
+        if (KitManager.armorSlot(slot) != null) return true;
+        return slot.startsWith(KitManager.CURIO_PREFIX) && !stack.isEmpty()
+                && "warbornrenewed".equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace());
     }
 
     /** Стек записи со всеми выбранными обвесами — то, что игрок увидит в руках. */
@@ -1332,7 +1383,7 @@ public final class KitScreen extends Screen {
             g.drawString(font, Component.translatable("gui.pjmbasemod.kit.attach." + attachSlot).getString(),
                     row.x() + 4, row.y() + 3, PjmGuiUtils.TEXT_DIM, false);
             String chosen = draft().attachments(slot).get(attachSlot);
-            String value = chosen == null ? "—" : shortId(chosen);
+            String value = chosen == null ? "—" : attachmentName(view, attachSlot, chosen);
             g.drawString(font, PjmGuiUtils.ellipsize(font, value, row.w() / 2 - 6),
                     row.x() + row.w() / 2, row.y() + 3, PjmGuiUtils.TEXT_PRIMARY, false);
         }
@@ -1379,6 +1430,19 @@ public final class KitScreen extends Screen {
                     card.x() + 8, card.y() + 22, PjmGuiUtils.TEXT_MUTED, false);
         }
         g.disableScissor();
+    }
+
+    /** Явное имя из kits.json имеет приоритет; пустое берётся из локализованного индекса TACZ. */
+    private static String attachmentName(KitSnapshot.WeaponView weapon, String slot, String id) {
+        List<KitSnapshot.AttachmentView> candidates = weapon.attachments().get(slot);
+        if (candidates != null) {
+            for (KitSnapshot.AttachmentView candidate : candidates) {
+                if (candidate.id().equals(id) && !candidate.displayName().isBlank()) {
+                    return candidate.displayName();
+                }
+            }
+        }
+        return TaczClientCompat.attachmentName(id);
     }
 
     /**
@@ -1703,7 +1767,7 @@ public final class KitScreen extends Screen {
                     attachment.locked() ? base : rowColor(ROW_KEY + "att:" + attachment.id(), hovered, base));
 
             String name = attachment.displayName().isBlank()
-                    ? shortId(attachment.id()) : attachment.displayName();
+                    ? TaczClientCompat.attachmentName(attachment.id()) : attachment.displayName();
             // Заблокированной строке нужно место под причину справа — как в списке стволов,
             // иначе игрок не поймёт, почему обвес недоступен.
             boolean showReason = attachment.locked() && !attachment.lockReason().isBlank();

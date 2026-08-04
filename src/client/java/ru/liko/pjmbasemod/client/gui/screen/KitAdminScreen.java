@@ -2,13 +2,25 @@ package ru.liko.pjmbasemod.client.gui.screen;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import com.mojang.blaze3d.platform.Lighting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import ru.liko.pjmbasemod.Pjmbasemod;
+import ru.liko.pjmbasemod.client.compat.CuriosPreviewCompat;
+import ru.liko.pjmbasemod.client.compat.TaczClientCompat;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
@@ -20,8 +32,10 @@ import ru.liko.pjmbasemod.common.network.packet.KitAdminActionPacket;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.IntConsumer;
 
 /**
@@ -686,7 +700,8 @@ public final class KitAdminScreen extends PjmBaseScreen {
 
         // Звание нужно только разрешённому обвесу — иначе колонка вводит в заблуждение.
         int rankW = attachment.allowed() ? 56 : 0;
-        g.drawString(font, PjmGuiUtils.ellipsize(font, shortId(attachment.id()), w - 16 - rankW),
+        g.drawString(font, PjmGuiUtils.ellipsize(font,
+                        TaczClientCompat.attachmentName(attachment.id()), w - 16 - rankW),
                 x + 14, y + 3, attachment.allowed() ? PjmGuiUtils.TEXT_PRIMARY : PjmGuiUtils.TEXT_MUTED, false);
 
         String weaponId = weapon.id();
@@ -723,6 +738,10 @@ public final class KitAdminScreen extends PjmBaseScreen {
             return y + PREVIEW_H + 6;
         }
         hit(x, y, w, PREVIEW_H, () -> rotating = true);
+        if (TaczClientCompat.renderGun(g, stack, x + w / 2f, y + PREVIEW_H / 2f,
+                w, PREVIEW_H, previewYaw, previewPitch)) {
+            return y + PREVIEW_H + 6;
+        }
         PoseStack pose = g.pose();
         pose.pushPose();
         // Глубину задаём здесь, в экранных координатах: поворот ниже развернул бы и сдвиг,
@@ -750,7 +769,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
     private void drawGearColumn(GuiGraphics g, int x, int y, int w) {
         KitAdminSnapshot.GearRow row = selectedGearRow();
         ItemStack stack = row == null ? ItemStack.EMPTY : KitManager.resolveItem(row.itemId(), 1);
-        y = drawPreview(g, x, y, w, stack);
+        y = drawEquipmentPreview(g, x, y, w, stack, slotName());
         if (row == null) return;
 
         String name = row.displayName().isBlank()
@@ -760,6 +779,89 @@ public final class KitAdminScreen extends PjmBaseScreen {
                 PjmGuiUtils.TEXT_PRIMARY);
         g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, row.itemId(), w), x + w / 2, y + 12,
                 stack.isEmpty() ? PjmGuiUtils.TEXT_GOLD : PjmGuiUtils.TEXT_MUTED);
+    }
+
+    /**
+     * Предпросмотр брони/curios на кукле. Это принципиально не item-иконка:
+     * WarBorn Renewed подключает GeckoLib-модель через {@code getHumanoidArmorModel}
+     * и свой player render-layer, поэтому только рендер сущности показывает реальную 3D-геометрию.
+     */
+    private int drawEquipmentPreview(GuiGraphics g, int x, int y, int w, ItemStack stack, String slot) {
+        boolean wearable = KitManager.armorSlot(slot) != null
+                || (slot.startsWith(KitManager.CURIO_PREFIX) && !stack.isEmpty()
+                    && "warbornrenewed".equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace()));
+        if (!wearable) return drawPreview(g, x, y, w, stack);
+        g.fill(x, y, x + w, y + PREVIEW_H, PjmGuiUtils.SCREEN_ROW_LOCKED);
+        PjmGuiUtils.drawBorder(g, x, y, w, PREVIEW_H, PjmGuiUtils.SCREEN_BORDER);
+        if (stack.isEmpty()) {
+            g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.empty_slot").getString(),
+                    x + w / 2, y + PREVIEW_H / 2 - 4, PjmGuiUtils.TEXT_MUTED);
+            return y + PREVIEW_H + 6;
+        }
+
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null) return drawPreview(g, x, y, w, stack);
+        hit(x, y, w, PREVIEW_H, () -> rotating = true);
+
+        Inventory inventory = player.getInventory();
+        ItemStack[] savedArmor = inventory.armor.toArray(new ItemStack[0]);
+        int hand = Mth.clamp(inventory.selected, 0, inventory.items.size() - 1);
+        ItemStack savedHand = inventory.items.get(hand);
+        ItemStack savedOffhand = inventory.offhand.get(0);
+        float bodyRot = player.yBodyRot;
+        float yRot = player.getYRot();
+        float xRot = player.getXRot();
+        float headRot = player.yHeadRot;
+        float headRotO = player.yHeadRotO;
+        CuriosPreviewCompat.Scope curios = null;
+        try {
+            for (int i = 0; i < inventory.armor.size(); i++) inventory.armor.set(i, ItemStack.EMPTY);
+            inventory.items.set(hand, ItemStack.EMPTY);
+            inventory.offhand.set(0, ItemStack.EMPTY);
+
+            EquipmentSlot armorSlot = KitManager.armorSlot(slot);
+            if (armorSlot != null) inventory.armor.set(armorSlot.getIndex(), stack);
+            Map<String, ItemStack> curiosGear = new HashMap<>();
+            for (String gearSlot : state.gearSlots()) {
+                if (gearSlot.startsWith(KitManager.CURIO_PREFIX)) {
+                    curiosGear.put(gearSlot, ItemStack.EMPTY);
+                }
+            }
+            if (slot.startsWith(KitManager.CURIO_PREFIX)) curiosGear.put(slot, stack);
+            curios = CuriosPreviewCompat.begin(player, curiosGear);
+
+            float yaw = 180f + 20f + previewYaw;
+            player.yBodyRot = yaw;
+            player.setYRot(yaw);
+            player.setXRot(0f);
+            player.yHeadRot = yaw;
+            player.yHeadRotO = yaw;
+            float scale = (PREVIEW_H - 10f) / 1.8f / player.getScale();
+            g.enableScissor(x, y, x + w, y + PREVIEW_H);
+            InventoryScreen.renderEntityInInventory(g, x + w / 2f, y + PREVIEW_H / 2f, scale,
+                    new Vector3f(0f, player.getBbHeight() / 2f, 0f),
+                    new Quaternionf().rotateZ((float) Math.PI), new Quaternionf(), player);
+        } catch (RuntimeException | LinkageError e) {
+            Minecraft.getInstance().getEntityRenderDispatcher().setRenderShadow(true);
+            Lighting.setupFor3DItems();
+            Pjmbasemod.LOGGER.warn("Киты: не удалось нарисовать 3D-предпросмотр снаряжения {}", slot, e);
+        } finally {
+            try {
+                if (curios != null) curios.close();
+            } finally {
+                g.disableScissor();
+                NonNullList<ItemStack> armor = inventory.armor;
+                for (int i = 0; i < armor.size() && i < savedArmor.length; i++) armor.set(i, savedArmor[i]);
+                inventory.items.set(hand, savedHand);
+                inventory.offhand.set(0, savedOffhand);
+                player.yBodyRot = bodyRot;
+                player.setYRot(yRot);
+                player.setXRot(xRot);
+                player.yHeadRot = headRot;
+                player.yHeadRotO = headRotO;
+            }
+        }
+        return y + PREVIEW_H + 6;
     }
 
     // -------------------------------------------------------------------------
