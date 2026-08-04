@@ -220,7 +220,9 @@ public final class KitManager {
      * который кит же надел в прошлый раз, {@code equip} не нашёл бы свободной ячейки, и сменить
      * curio через меню стало бы невозможно — новый экземпляр копился бы в рюкзаке при каждом
      * переодевании. Правило пула {@code deathKeep} сохраняется тем же критерием, что и в инвентаре:
-     * уцелевшее по пулу остаётся на месте.</p>
+     * уцелевшее по пулу остаётся на месте. Слот, где уже лежит ровно тот предмет, который мы
+     * собираемся надеть, не трогается ни очисткой, ни пересборкой — иначе «Экипировать» без
+     * единой правки снаряжения выбрасывало бы содержимое надетого рюкзака.</p>
      *
      * <p>Броню чистить не нужно — её слоты входят в {@code Inventory} и уже очищены; занятый
      * слот брони здесь означает уцелевший предмет пула либо броню из {@code fixed}, и такой
@@ -231,11 +233,16 @@ public final class KitManager {
         for (String slotId : kit.gear().keySet()) {
             boolean curio = slotId.startsWith(CURIO_PREFIX);
             String curioSlot = curio ? slotId.substring(CURIO_PREFIX.length()) : "";
-            if (curio) CuriosCompat.clear(player, curioSlot, DeathKeepService::isInPool);
 
             KitGearItem item = kit.gearItem(slotId, loadout.gearId(slotId));
-            if (item == null) continue;
-            ItemStack stack = resolveItem(item.itemId(), 1);
+            ItemStack stack = item == null ? ItemStack.EMPTY : resolveItem(item.itemId(), 1);
+
+            if (curio) {
+                // Тот же предмет уже надет — не трогаем слот вовсе. Пересборка выбросила бы NBT:
+                // в curio-слоте носят рюкзак, и в нём лежат вещи игрока.
+                if (!stack.isEmpty() && CuriosCompat.holds(player, curioSlot, stack)) continue;
+                CuriosCompat.clear(player, curioSlot, DeathKeepService::isInPool);
+            }
             if (stack.isEmpty()) continue;
 
             EquipmentSlot armor = ARMOR_SLOTS.get(slotId);

@@ -55,6 +55,18 @@ public final class CuriosCompat {
     }
 
     /**
+     * Лежит ли уже в слоте предмет того же типа, что {@code sample}.
+     *
+     * <p>Сравнение по самому предмету, а не по равенству стеков: у надетого экземпляра NBT
+     * успел измениться (в рюкзак сложили вещи), и полное сравнение всегда давало бы «не равны».</p>
+     */
+    public static boolean holds(ServerPlayer player, String slotId, ItemStack sample) {
+        if (!isLoaded() || player == null || slotId == null || slotId.isBlank()) return false;
+        if (sample == null || sample.isEmpty()) return false;
+        return CuriosHolder.holds(player, slotId, sample);
+    }
+
+    /**
      * Опустошает ячейки слота, кроме тех, чьё содержимое проходит по {@code keep}.
      * Без мода и без такого слота — ничего не делает.
      *
@@ -86,6 +98,18 @@ public final class CuriosCompat {
                     // setEquippedCurio, а не setStackInSlot: он же обновляет атрибуты и синк.
                     inv.setEquippedCurio(real, i, stack);
                     return true;
+                }
+                return false;
+            }).orElse(false);
+        }
+
+        static boolean holds(ServerPlayer player, String slotId, ItemStack sample) {
+            return CuriosApi.getCuriosInventory(player).map(inv -> {
+                String real = realSlot(inv, slotId);
+                if (real == null) return false;
+                IDynamicStackHandler stacks = inv.getStacksHandler(real).orElseThrow().getStacks();
+                for (int i = 0; i < stacks.getSlots(); i++) {
+                    if (stacks.getStackInSlot(i).is(sample.getItem())) return true;
                 }
                 return false;
             }).orElse(false);
