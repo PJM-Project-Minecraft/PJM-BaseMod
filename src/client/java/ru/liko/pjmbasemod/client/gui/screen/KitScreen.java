@@ -2,6 +2,7 @@ package ru.liko.pjmbasemod.client.gui.screen;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.Util;
+import com.mojang.blaze3d.platform.Lighting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -13,6 +14,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -166,7 +168,7 @@ public final class KitScreen extends Screen {
      * делается подменой стеков в клиентском инвентаре. Возврат обязателен и живёт в
      * {@code finally}: иначе исключение в рендере оставило бы игрока в чужой броне.
      */
-    private record Equipment(ItemStack[] armor, ItemStack mainHand, int handIndex) {}
+    private record Equipment(ItemStack[] armor, ItemStack mainHand, int handIndex, ItemStack offHand) {}
 
     /** Прямоугольник зоны — общий тип для всех геометрических методов. */
     private record Rect(int x, int y, int w, int h) {
@@ -972,11 +974,15 @@ public final class KitScreen extends Screen {
         float xRot = player.getXRot();
         float headRot = player.yHeadRot;
         float headRotO = player.yHeadRotO;
-        Equipment saved = previewEquipment ? equipPreview(player) : null;
+        // Снимок экипировки снимается ДО try и ничего не мутирует, а сама подмена идёт уже
+        // внутри — иначе исключение на середине подмены (сборка ствола уходит в чужой код TACZ)
+        // оставило бы игрока в чужой броне: finally не вошёл бы вовсе.
+        Equipment saved = previewEquipment ? snapshotEquipment(player) : null;
         // Скиссор — как в ванильном хелпере: длинная модель ствола в руке не должна вылезать
         // на рельс и правую колонку.
         g.enableScissor(box.x(), box.y(), box.x2(), box.y2());
         try {
+            if (saved != null) equipPreview(player);
             player.yBodyRot = 180f + DOLL_YAW;
             player.setYRot(180f + DOLL_YAW);
             player.setXRot(0f);
@@ -994,11 +1000,18 @@ public final class KitScreen extends Screen {
                     // курсоре на уровне центра куклы. null сюда пускать нельзя: тогда
                     // диспетчер оставит ориентацию мировой камеры.
                     new Quaternionf(), player);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             // Предпросмотр гасим один раз и продолжаем рисовать живую экипировку. Если и она
             // не рисуется — это уже не наша подмена, пусть падает штатно, а не молча каждый кадр.
+            // LinkageError ловим наравне с RuntimeException: у рендерера чужого мода типовой
+            // отказ — NoSuchMethodError/NoClassDefFoundError, а не исключение.
             if (!previewEquipment) throw e;
             previewEquipment = false;
+            // Ванильный хелпер выключает тени сущностей и настраивает свет без try/finally,
+            // поэтому после броска они остались бы выключенными для всего мира. Матрицу так
+            // не починить — испорченным окажется этот один кадр, дальше рисуем уже без подмены.
+            Minecraft.getInstance().getEntityRenderDispatcher().setRenderShadow(true);
+            Lighting.setupFor3DItems();
             Pjmbasemod.LOGGER.warn("Киты: предпросмотр снаряжения на кукле отключён — рендер бросил исключение", e);
         } finally {
             if (saved != null) restoreEquipment(player, saved);
@@ -1022,11 +1035,17 @@ public final class KitScreen extends Screen {
      * остаётся как есть — там снаряжение игроку выдаёт фиксированная часть кита, и очистка
      * показывала бы куклу раздетой там, где на деле будет броня.</p>
      */
-    private Equipment equipPreview(LocalPlayer player) {
+    private Equipment snapshotEquipment(LocalPlayer player) {
+        Inventory inventory = player.getInventory();
+        int hand = Mth.clamp(inventory.selected, 0, inventory.items.size() - 1);
+        return new Equipment(inventory.armor.toArray(new ItemStack[0]),
+                inventory.items.get(hand), hand, inventory.offhand.get(0));
+    }
+
+    private void equipPreview(LocalPlayer player) {
         NonNullList<ItemStack> armor = player.getInventory().armor;
         NonNullList<ItemStack> items = player.getInventory().items;
         int hand = Mth.clamp(player.getInventory().selected, 0, items.size() - 1);
-        Equipment saved = new Equipment(armor.toArray(new ItemStack[0]), items.get(hand), hand);
 
         for (String slot : snapshot().gear().keySet()) {
             EquipmentSlot armorSlot = KitManager.armorSlot(slot);
@@ -1035,7 +1054,9 @@ public final class KitScreen extends Screen {
         }
         KitSnapshot.WeaponView primary = selected("primary");
         items.set(hand, primary == null ? ItemStack.EMPTY : stackOf(primary, "primary"));
-        return saved;
+        // Левая рука чистится: иначе кукла показывала бы смесь выбранного и того, что игрок
+        // держит сейчас, — а обещан предпросмотр именно выбранного.
+        player.getInventory().offhand.set(0, ItemStack.EMPTY);
     }
 
     private static void restoreEquipment(LocalPlayer player, Equipment saved) {
@@ -1044,6 +1065,7 @@ public final class KitScreen extends Screen {
             armor.set(i, saved.armor()[i]);
         }
         player.getInventory().items.set(saved.handIndex(), saved.mainHand());
+        player.getInventory().offhand.set(0, saved.offHand());
     }
 
     /**
