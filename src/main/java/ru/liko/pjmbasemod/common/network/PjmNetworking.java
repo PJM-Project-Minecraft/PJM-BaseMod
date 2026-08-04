@@ -15,11 +15,12 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 75 — пулы снаряжения в снимке редактора (KitAdminSnapshot.gearSlots/gear).
     // 74 — снаряжение в снимке кита (KitSnapshot.gear) и роль в KitApplyPacket.
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "74";
+    public static final String VERSION = "75";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 

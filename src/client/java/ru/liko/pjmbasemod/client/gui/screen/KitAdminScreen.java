@@ -1,14 +1,18 @@
 package ru.liko.pjmbasemod.client.gui.screen;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.kit.KitAdminSnapshot;
+import ru.liko.pjmbasemod.common.kit.KitManager;
 import ru.liko.pjmbasemod.common.kit.KitWeapon;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.KitAdminActionPacket;
@@ -20,9 +24,14 @@ import java.util.Locale;
 import java.util.function.IntConsumer;
 
 /**
- * Редактор китов: слева роли, по центру пул слота и карточка выбранной записи,
- * справа белый список обвесов. Кнопки «Сохранить» нет — каждое действие уходит пакетом,
- * сервер пишет {@code kits.json} и присылает свежий снапшот.
+ * Редактор китов: слева роли, по центру переключатель слота, пул и карточка выбранной записи,
+ * справа предпросмотр редактируемого предмета и (у оружия) белый список обвесов.
+ * Кнопки «Сохранить» нет — каждое действие уходит пакетом, сервер пишет {@code kits.json}
+ * и присылает свежий снапшот.
+ *
+ * <p>Слоты бывают двух видов: оружие ({@code primary}/{@code sidearm}) и снаряжение
+ * (броня и curios-слоты из снимка). Вид слота решает, какой пул рисуется и какие поля
+ * есть у карточки; сервер разбирает тот же слот по тем же правилам.</p>
  *
  * <p><b>Единый источник координат.</b> Экран не считает геометрию дважды: интерактивные
  * зоны регистрируются прямо в момент отрисовки ({@link #hit}, {@link #wheel}), а обработчики
@@ -49,11 +58,14 @@ public final class KitAdminScreen extends PjmBaseScreen {
     private static final int DROP_MAX_ROWS = 8;
     private static final int ATTACH_ROW_H = 14;
     private static final int ROLE_ROW_H = 18;
+    /** Высота предпросмотра предмета в правой колонке. */
+    private static final int PREVIEW_H = 64;
 
-    private static final String[] SLOTS = { "primary", "sidearm" };
+    /** Слоты оружия. Слоты снаряжения приходят в снимке — их состав зависит от сборки curios. */
+    private static final List<String> WEAPON_SLOTS = List.of("primary", "sidearm");
 
     /** Что редактирует открытая выпадашка. */
-    private enum DropKind { GUN, RANK, FIREMODE, ATTACH_RANK }
+    private enum DropKind { SLOT, GUN, RANK, FIREMODE, ATTACH_RANK }
 
     /** Присланное сервером состояние. Статическое — снапшот приходит и до создания экрана. */
     private static KitAdminSnapshot state = KitAdminSnapshot.empty();
@@ -97,6 +109,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
 
     private EditBox idBox;
     private EditBox nameBox;
+    private EditBox itemBox;
     private EditBox filterBox;
 
     public KitAdminScreen() {
@@ -109,11 +122,13 @@ public final class KitAdminScreen extends PjmBaseScreen {
         String prevFilter = filterBox == null ? "" : filterBox.getValue();
         idBox = smallBox(120, 64);
         nameBox = smallBox(120, 64);
+        itemBox = smallBox(120, 128);
         filterBox = smallBox(160, 64);
         filterBox.setValue(prevFilter);
         filterBox.setVisible(dropKind == DropKind.GUN);
         addWidget(idBox);
         addWidget(nameBox);
+        addWidget(itemBox);
         addWidget(filterBox);
     }
 
@@ -129,9 +144,21 @@ public final class KitAdminScreen extends PjmBaseScreen {
     // Состояние
     // -------------------------------------------------------------------------
 
+    /** Состав переключателя: два слота оружия и слоты снаряжения, присланные сервером. */
+    private List<String> slots() {
+        List<String> slots = new ArrayList<>(WEAPON_SLOTS);
+        slots.addAll(state.gearSlots());
+        return slots;
+    }
+
     /** Открытый слот берётся у сервера: от него зависит, для какой записи присланы кандидаты. */
     private String slotName() {
-        return state.slot().isBlank() ? SLOTS[0] : state.slot();
+        return state.slot().isBlank() ? slots().get(0) : state.slot();
+    }
+
+    /** Редактируется слот снаряжения — у него нет ни обвесов, ни режима огня, ни магазинов. */
+    private boolean gearSlot() {
+        return state.isGearSlot(slotName());
     }
 
     private List<KitAdminSnapshot.WeaponRow> pool() {
@@ -139,8 +166,9 @@ public final class KitAdminScreen extends PjmBaseScreen {
     }
 
     /**
-     * Выбранная запись. Своего правила выбора у клиента нет — id приходит в снимке, потому что
-     * именно для этой записи сервер собрал кандидатов обвесов.
+     * Выбранная запись оружия. Своего правила выбора у клиента нет — id приходит в снимке,
+     * потому что именно для этой записи сервер собрал кандидатов обвесов. В слоте снаряжения
+     * пул оружия пуст по построению, поэтому здесь будет {@code null}.
      */
     @Nullable
     private KitAdminSnapshot.WeaponRow selectedRow() {
@@ -148,6 +176,22 @@ public final class KitAdminScreen extends PjmBaseScreen {
             if (row.id().equals(state.selectedId())) return row;
         }
         return null;
+    }
+
+    /** Выбранная запись снаряжения — тем же правилом, что и у оружия. */
+    @Nullable
+    private KitAdminSnapshot.GearRow selectedGearRow() {
+        for (KitAdminSnapshot.GearRow row : state.gearPool(slotName())) {
+            if (row.id().equals(state.selectedId())) return row;
+        }
+        return null;
+    }
+
+    /** Подпись слота: у оружия — ключ мода, у снаряжения — тот же, что в меню игрока. */
+    private static String slotTitle(String slot) {
+        return WEAPON_SLOTS.contains(slot)
+                ? Component.translatable("gui.pjmbasemod.kit.slot." + slot).getString()
+                : KitScreen.gearSlotLabel(slot);
     }
 
     private void send(KitAdminActionPacket packet) {
@@ -212,7 +256,13 @@ public final class KitAdminScreen extends PjmBaseScreen {
 
         if (dropKind != null) {
             drawingDropdown = true;
+            PoseStack pose = g.pose();
+            pose.pushPose();
+            // Предпросмотр предмета пишет глубину (renderItem уводит z на +150), поэтому
+            // выпадашку, которая может лечь поверх него, поднимаем над ним.
+            pose.translate(0f, 0f, 300f);
             drawDropdown(g, top, mouseX, mouseY);
+            pose.popPose();
             drawingDropdown = false;
         }
     }
@@ -266,52 +316,62 @@ public final class KitAdminScreen extends PjmBaseScreen {
         int w = GUI_WIDTH - RAIL_W - RIGHT_W - 12;
         int y = top + HEADER_H + 8;
 
-        // Переключатель «Основное / Пистолет».
-        int tabW = (w - 4) / 2;
-        for (int i = 0; i < SLOTS.length; i++) {
-            int tx = x + i * (tabW + 4);
-            String slot = SLOTS[i];
-            boolean active = slot.equals(slotName());
-            boolean hovered = inRect(mouseX, mouseY, tx, y, tabW, FIELD_H);
-            g.fill(tx, y, tx + tabW, y + FIELD_H, active ? PjmGuiUtils.SCREEN_SELECT
-                    : (hovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW));
-            g.drawCenteredString(font,
-                    Component.translatable("gui.pjmbasemod.kit.slot." + slot).getString(),
-                    tx + tabW / 2, y + 3, active ? PjmGuiUtils.TEXT_PRIMARY : PjmGuiUtils.TEXT_DIM);
-            // Смена слота — запрос к серверу: кандидаты обвесов приходят только для выбранной записи.
-            hit(tx, y, tabW, FIELD_H, () -> {
-                if (active) return;
-                weaponScroll = 0;
-                send(KitAdminActionPacket.selectWeapon(state.roleId(), slot, ""));
-            });
-        }
+        // Переключатель слотов — выпадашка: слотов снаряжения бывает десяток (броня плюс
+        // curios сборки), и строкой вкладок они в панель шириной 560 не влезают.
+        String slot = slotName();
+        label(g, x, y, "gui.pjmbasemod.kit.admin.field.slot");
+        dropdownButton(g, x + LABEL_W, y, w - LABEL_W, slotTitle(slot), mouseX, mouseY,
+                DropKind.SLOT, null);
         y += FIELD_H + 6;
 
+        // Поля ввода принадлежат карточке; невидимые виджеты кликов не ловят, поэтому
+        // гасим их здесь, а карточка показывает только свои.
+        idBox.setVisible(false);
+        nameBox.setVisible(false);
+        itemBox.setVisible(false);
+
         y = drawPool(g, x, y, w, mouseX, mouseY);
-        drawCard(g, x, y, w, mouseX, mouseY);
+        if (gearSlot()) drawGearCard(g, x, y, w, mouseX, mouseY);
+        else drawCard(g, x, y, w, mouseX, mouseY);
+    }
+
+    /** Строка пула: id записи и её предмет — одинаково для оружия и снаряжения. */
+    private record PoolLine(String id, String subtitle) {}
+
+    private List<PoolLine> poolLines() {
+        List<PoolLine> lines = new ArrayList<>();
+        if (gearSlot()) {
+            for (KitAdminSnapshot.GearRow row : state.gearPool(slotName())) {
+                lines.add(new PoolLine(row.id(), shortId(row.itemId())));
+            }
+        } else {
+            for (KitAdminSnapshot.WeaponRow row : pool()) {
+                lines.add(new PoolLine(row.id(), shortId(row.gunId())));
+            }
+        }
+        return lines;
     }
 
     /** Список записей пула с кнопками порядка и удаления. Возвращает Y под собой. */
     private int drawPool(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY) {
-        List<KitAdminSnapshot.WeaponRow> pool = pool();
+        List<PoolLine> pool = poolLines();
         int listH = WEAPON_ROWS * ROW_H;
         int maxScroll = Math.max(0, pool.size() - WEAPON_ROWS);
         weaponScroll = Mth.clamp(weaponScroll, 0, maxScroll);
 
         g.fill(x, y, x + w, y + listH, PjmGuiUtils.SCREEN_ROW_LOCKED);
-        KitAdminSnapshot.WeaponRow selected = selectedRow();
 
         for (int i = 0; i < WEAPON_ROWS; i++) {
             int index = weaponScroll + i;
             if (index >= pool.size()) break;
-            KitAdminSnapshot.WeaponRow row = pool.get(index);
+            PoolLine row = pool.get(index);
             int ry = y + i * ROW_H;
-            boolean active = selected != null && selected.id().equals(row.id());
+            boolean active = row.id().equals(state.selectedId());
             boolean hovered = inRect(mouseX, mouseY, x, ry, w, ROW_H);
             g.fill(x, ry, x + w, ry + ROW_H - 1, active ? PjmGuiUtils.SCREEN_SELECT
                     : (hovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW));
 
-            String label = row.id() + "  §7" + shortId(row.gunId());
+            String label = row.id() + "  §7" + row.subtitle();
             g.drawString(font, PjmGuiUtils.ellipsize(font, label, w - 52), x + 4, ry + 4,
                     PjmGuiUtils.TEXT_PRIMARY, false);
 
@@ -359,27 +419,13 @@ public final class KitAdminScreen extends PjmBaseScreen {
 
         KitAdminSnapshot.WeaponRow row = selectedRow();
         if (row == null) {
-            // Полей нет — виджеты ввода не должны ловить клики по своим прошлым координатам.
-            idBox.setVisible(false);
-            nameBox.setVisible(false);
             g.drawString(font, Component.translatable("gui.pjmbasemod.kit.not_configured").getString(),
                     x, y + 4, PjmGuiUtils.TEXT_MUTED, false);
             return;
         }
 
-        // Заголовок карточки: id записи слева, «Из руки» справа.
-        g.drawString(font, PjmGuiUtils.ellipsize(font, row.id(), w - 60), x, y + 3,
-                PjmGuiUtils.ACCENT, false);
-        String hand = Component.translatable("gui.pjmbasemod.kit.admin.from_hand").getString();
-        int handW = font.width(hand) + 10;
-        boolean handHovered = inRect(mouseX, mouseY, x + w - handW, y, handW, FIELD_H);
-        g.fill(x + w - handW, y, x + w, y + FIELD_H,
-                handHovered ? PjmGuiUtils.BTN_AMBER_HOVER : PjmGuiUtils.BTN_AMBER);
-        g.drawCenteredString(font, hand, x + w - handW / 2, y + 3, PjmGuiUtils.TEXT_PRIMARY);
         String rowId = row.id();
-        hit(x + w - handW, y, handW, FIELD_H,
-                () -> send(KitAdminActionPacket.captureFromHand(state.roleId(), slotName(), rowId)));
-        y += 20;
+        y = drawCardHeader(g, x, y, w, mouseX, mouseY, rowId);
 
         int cx = x + LABEL_W;
         int cw = w - LABEL_W;
@@ -413,10 +459,70 @@ public final class KitAdminScreen extends PjmBaseScreen {
         iconButton(g, cx + 46, y, "+", mouseX, mouseY, () -> setMagazines(rowId, magazines + 1));
         y += ROW_H + 4;
 
-        // Фракции — чекбоксы-чипы; пустой список означает «всем».
+        drawTeams(g, x, y, w, mouseX, mouseY, rowId, row.allowedTeams());
+    }
+
+    /**
+     * Карточка записи снаряжения: те же поля, что у оружия, минус ствол, режим огня и
+     * магазины. Предмет задаётся кнопкой «Из руки» либо вводом registry-id.
+     */
+    private void drawGearCard(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY) {
+        PjmGuiUtils.drawAccentLine(g, x, y, w);
+        y += 5;
+
+        KitAdminSnapshot.GearRow row = selectedGearRow();
+        if (row == null) {
+            g.drawString(font, Component.translatable("gui.pjmbasemod.kit.not_configured").getString(),
+                    x, y + 4, PjmGuiUtils.TEXT_MUTED, false);
+            return;
+        }
+
+        String rowId = row.id();
+        y = drawCardHeader(g, x, y, w, mouseX, mouseY, rowId);
+
+        int cx = x + LABEL_W;
+        int cw = w - LABEL_W;
+
+        label(g, x, y, "gui.pjmbasemod.kit.admin.field.id");
+        editBox(g, idBox, cx, y, cw, mouseX, mouseY, row.id());
+        y += ROW_H;
+
+        label(g, x, y, "gui.pjmbasemod.kit.admin.field.item");
+        editBox(g, itemBox, cx, y, cw, mouseX, mouseY, row.itemId());
+        y += ROW_H;
+
+        label(g, x, y, "gui.pjmbasemod.kit.admin.field.name");
+        editBox(g, nameBox, cx, y, cw, mouseX, mouseY, row.displayName());
+        y += ROW_H;
+
+        label(g, x, y, "gui.pjmbasemod.kit.admin.field.rank");
+        dropdownButton(g, cx, y, cw, rankLabel(row.minRank()), mouseX, mouseY, DropKind.RANK, null);
+        y += ROW_H + 4;
+
+        drawTeams(g, x, y, w, mouseX, mouseY, rowId, row.allowedTeams());
+    }
+
+    /** Шапка карточки: id записи слева, «Из руки» справа. Возвращает Y под собой. */
+    private int drawCardHeader(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY, String rowId) {
+        g.drawString(font, PjmGuiUtils.ellipsize(font, rowId, w - 60), x, y + 3,
+                PjmGuiUtils.ACCENT, false);
+        String hand = Component.translatable("gui.pjmbasemod.kit.admin.from_hand").getString();
+        int handW = font.width(hand) + 10;
+        boolean handHovered = inRect(mouseX, mouseY, x + w - handW, y, handW, FIELD_H);
+        g.fill(x + w - handW, y, x + w, y + FIELD_H,
+                handHovered ? PjmGuiUtils.BTN_AMBER_HOVER : PjmGuiUtils.BTN_AMBER);
+        g.drawCenteredString(font, hand, x + w - handW / 2, y + 3, PjmGuiUtils.TEXT_PRIMARY);
+        hit(x + w - handW, y, handW, FIELD_H,
+                () -> send(KitAdminActionPacket.captureFromHand(state.roleId(), slotName(), rowId)));
+        return y + 20;
+    }
+
+    /** Фракции — чекбоксы-чипы; пустой список означает «всем». */
+    private void drawTeams(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY,
+                           String rowId, List<String> allowed) {
         String teamsLabel = Component.translatable("gui.pjmbasemod.kit.admin.field.teams").getString();
         g.drawString(font, teamsLabel, x, y, PjmGuiUtils.TEXT_LABEL, false);
-        if (row.allowedTeams().isEmpty()) {
+        if (allowed.isEmpty()) {
             String all = Component.translatable("gui.pjmbasemod.kit.admin.teams_all").getString();
             g.drawString(font, all, x + font.width(teamsLabel) + 6, y, PjmGuiUtils.TEXT_MUTED, false);
         }
@@ -429,7 +535,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
                 chipX = x;
                 y += 14;
             }
-            boolean on = row.allowedTeams().contains(teamId);
+            boolean on = allowed.contains(teamId);
             boolean hovered = inRect(mouseX, mouseY, chipX, y, chipW, 12);
             g.fill(chipX, y, chipX + chipW, y + 12, on ? PjmGuiUtils.SCREEN_SELECT
                     : (hovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW));
@@ -495,11 +601,22 @@ public final class KitAdminScreen extends PjmBaseScreen {
         int w = RIGHT_W - 12;
         int y = top + HEADER_H + 8;
 
+        if (gearSlot()) {
+            drawGearColumn(g, x, y, w);
+            return;
+        }
+
+        KitAdminSnapshot.WeaponRow weapon = selectedRow();
+        // Предпросмотр — сам ствол по gunId, без обвесов: белый список это набор
+        // разрешённых вариантов, а не конфигурация ствола, и «надетый» обвес врал бы админу.
+        // Битый id (правка kits.json руками) даёт null — createStack его не переживёт.
+        ResourceLocation gunId = weapon == null ? null : ResourceLocation.tryParse(weapon.gunId());
+        y = drawPreview(g, x, y, w, gunId == null ? ItemStack.EMPTY : TaczCompat.createStack(gunId, 1));
+
         g.drawString(font, Component.translatable("gui.pjmbasemod.kit.attachments").getString(),
                 x, y, PjmGuiUtils.TEXT_LABEL, false);
         y += 12;
 
-        KitAdminSnapshot.WeaponRow weapon = selectedRow();
         List<AttachLine> lines = new ArrayList<>();
         if (weapon != null) {
             weapon.attachments().forEach((slot, candidates) -> {
@@ -570,6 +687,50 @@ public final class KitAdminScreen extends PjmBaseScreen {
         return text.equals(key) ? slot : text;
     }
 
+    /**
+     * Крупный предпросмотр редактируемого предмета. Тем же путём, что и в меню игрока
+     * ({@code KitScreen.drawCenter}): {@code PoseStack} + {@code renderItem}, поэтому 3D-модель
+     * TACZ и плоская иконка ванильного предмета идут одним кодом. Возвращает Y под собой.
+     */
+    private int drawPreview(GuiGraphics g, int x, int y, int w, ItemStack stack) {
+        g.fill(x, y, x + w, y + PREVIEW_H, PjmGuiUtils.SCREEN_ROW_LOCKED);
+        PjmGuiUtils.drawBorder(g, x, y, w, PREVIEW_H, PjmGuiUtils.SCREEN_BORDER);
+        if (stack.isEmpty()) {
+            g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.empty_slot").getString(),
+                    x + w / 2, y + PREVIEW_H / 2 - 4, PjmGuiUtils.TEXT_MUTED);
+            return y + PREVIEW_H + 6;
+        }
+        PoseStack pose = g.pose();
+        pose.pushPose();
+        pose.translate(x + w / 2f, y + PREVIEW_H / 2f, 0f);
+        // Ванильный рендер предмета — 16×16; масштаб от меньшей стороны рамки, чтобы
+        // объёмная модель ствола не вылезала за неё.
+        float scale = Math.min(w, PREVIEW_H) / 24f;
+        pose.scale(scale, scale, scale);
+        g.renderItem(stack, -8, -8);
+        pose.popPose();
+        return y + PREVIEW_H + 6;
+    }
+
+    /**
+     * Правая колонка слота снаряжения: предпросмотр предмета и его id. Кликабельных строк
+     * здесь нет вовсе — обвесов у снаряжения не бывает.
+     */
+    private void drawGearColumn(GuiGraphics g, int x, int y, int w) {
+        KitAdminSnapshot.GearRow row = selectedGearRow();
+        ItemStack stack = row == null ? ItemStack.EMPTY : KitManager.resolveItem(row.itemId(), 1);
+        y = drawPreview(g, x, y, w, stack);
+        if (row == null) return;
+
+        String name = row.displayName().isBlank()
+                ? (stack.isEmpty() ? row.itemId() : stack.getHoverName().getString())
+                : row.displayName();
+        g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, name, w), x + w / 2, y,
+                PjmGuiUtils.TEXT_PRIMARY);
+        g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, row.itemId(), w), x + w / 2, y + 12,
+                stack.isEmpty() ? PjmGuiUtils.TEXT_GOLD : PjmGuiUtils.TEXT_MUTED);
+    }
+
     // -------------------------------------------------------------------------
     // Выпадашка
     // -------------------------------------------------------------------------
@@ -597,6 +758,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
     private List<String> dropOptions() {
         KitAdminSnapshot.WeaponRow row = selectedRow();
         return switch (dropKind) {
+            case SLOT -> slots();
             case GUN -> {
                 String filter = filterBox.getValue().trim().toLowerCase(Locale.ROOT);
                 if (filter.isEmpty()) yield state.allGunIds();
@@ -635,6 +797,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
     }
 
     private String optionLabel(String option) {
+        if (dropKind == DropKind.SLOT) return slotTitle(option);
         if (dropKind == DropKind.GUN) return shortId(option);
         if (dropKind == DropKind.FIREMODE) return fireModeLabel(option);
         return rankLabel(option);
@@ -691,19 +854,33 @@ public final class KitAdminScreen extends PjmBaseScreen {
     }
 
     private void applyDropdown(String option) {
-        KitAdminSnapshot.WeaponRow row = selectedRow();
-        if (row == null || dropKind == null) {
+        // Смена слота выбранной записи не требует: пул может быть и пустым.
+        if (dropKind == DropKind.SLOT) {
+            closeDrop();
+            if (option.equals(slotName())) return;
+            weaponScroll = 0;
+            // Смена слота — запрос к серверу: и выбор записи, и кандидаты обвесов считает он.
+            send(KitAdminActionPacket.selectWeapon(state.roleId(), option, ""));
+            return;
+        }
+
+        // Цель — выбранная запись слота; какого она вида, знает сервер по самому слоту.
+        // Звание есть и у оружия, и у снаряжения; ствол, режим огня и обвесы — только у оружия.
+        String selected = state.selectedId();
+        boolean weapon = selectedRow() != null;
+        if (selected.isBlank() || dropKind == null) {
             closeDrop();
             return;
         }
         String roleId = state.roleId();
         String slot = slotName();
         switch (dropKind) {
-            case GUN -> send(KitAdminActionPacket.setField(roleId, slot, row.id(), "gunId", option));
-            case RANK -> send(KitAdminActionPacket.setField(roleId, slot, row.id(), "minRank", option));
-            case FIREMODE -> send(KitAdminActionPacket.setField(roleId, slot, row.id(), "fireMode", option));
-            case ATTACH_RANK -> send(KitAdminActionPacket.setAttachmentRank(roleId, slot, row.id(),
-                    dropAttachmentId == null ? "" : dropAttachmentId, option));
+            case SLOT -> { /* обработано выше */ }
+            case GUN -> { if (weapon) send(KitAdminActionPacket.setField(roleId, slot, selected, "gunId", option)); }
+            case RANK -> send(KitAdminActionPacket.setField(roleId, slot, selected, "minRank", option));
+            case FIREMODE -> { if (weapon) send(KitAdminActionPacket.setField(roleId, slot, selected, "fireMode", option)); }
+            case ATTACH_RANK -> { if (weapon) send(KitAdminActionPacket.setAttachmentRank(roleId, slot, selected,
+                    dropAttachmentId == null ? "" : dropAttachmentId, option)); }
         }
         closeDrop();
     }
@@ -760,7 +937,8 @@ public final class KitAdminScreen extends PjmBaseScreen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        boolean editing = idBox.isFocused() || nameBox.isFocused() || filterBox.isFocused();
+        boolean editing = idBox.isFocused() || nameBox.isFocused() || itemBox.isFocused()
+                || filterBox.isFocused();
         if (keyCode == 257 || keyCode == 335) { // Enter / NumpadEnter
             if (editing) {
                 commitBoxes();
@@ -788,17 +966,28 @@ public final class KitAdminScreen extends PjmBaseScreen {
      * {@code selectedId} придёт в ответном снимке.
      */
     private void commitBoxes() {
-        KitAdminSnapshot.WeaponRow row = selectedRow();
-        if (row != null) {
+        KitAdminSnapshot.WeaponRow weapon = selectedRow();
+        KitAdminSnapshot.GearRow gear = selectedGearRow();
+        String rowId = weapon != null ? weapon.id() : (gear != null ? gear.id() : null);
+        if (rowId != null) {
+            String currentName = weapon != null ? weapon.displayName() : gear.displayName();
             String name = nameBox.getValue().trim();
-            if (!name.equals(row.displayName())) {
+            if (!name.equals(currentName)) {
                 post(KitAdminActionPacket.setField(
-                        state.roleId(), slotName(), row.id(), "displayName", name));
+                        state.roleId(), slotName(), rowId, "displayName", name));
+            }
+            // Предмет есть только у снаряжения; у оружия ствол берётся из выпадашки.
+            if (gear != null) {
+                String itemId = itemBox.getValue().trim().toLowerCase(Locale.ROOT);
+                if (!itemId.isBlank() && !itemId.equals(gear.itemId())) {
+                    post(KitAdminActionPacket.setField(
+                            state.roleId(), slotName(), rowId, "itemId", itemId));
+                }
             }
             String id = idBox.getValue().trim().toLowerCase(Locale.ROOT);
-            if (!id.isBlank() && !id.equals(row.id())) {
+            if (!id.isBlank() && !id.equals(rowId)) {
                 post(KitAdminActionPacket.setField(
-                        state.roleId(), slotName(), row.id(), "id", id));
+                        state.roleId(), slotName(), rowId, "id", id));
             }
         }
         setFocused(null);

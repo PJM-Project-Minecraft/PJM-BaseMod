@@ -1,10 +1,13 @@
 package ru.liko.pjmbasemod.common.kit;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import ru.liko.pjmbasemod.Config;
+import ru.liko.pjmbasemod.common.compat.CuriosCompat;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.KitAdminActionPacket;
@@ -14,7 +17,9 @@ import ru.liko.pjmbasemod.common.rank.RankRegistry;
 import ru.liko.pjmbasemod.common.role.CombatRole;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -43,25 +48,56 @@ public final class KitAdminService {
             default -> apply(player, packet, roleId);
         };
         PjmNetworking.sendToPlayer(player,
-                new KitAdminSyncPacket(buildSnapshot(roleId, packet.slot(), selected)));
+                new KitAdminSyncPacket(buildSnapshot(player, roleId, packet.slot(), selected)));
     }
 
-    /** Применяет действие и возвращает id записи, которая должна остаться выбранной. */
+    /**
+     * Слоты снаряжения, которые редактор показывает этому админу: четыре слота брони
+     * ({@link KitManager#ARMOR_ORDER} — ровно те, что понимает выдача) плюс curios-слоты
+     * самого админа с префиксом {@code curio:}. Порядок стабильный (броня в анатомическом,
+     * curios по алфавиту): {@code Map.copyOf} внутри Curios порядка не гарантирует, и без
+     * сортировки переключатель слотов тасовался бы между запусками.
+     */
+    public static List<String> gearSlots(ServerPlayer admin) {
+        List<String> slots = new ArrayList<>(KitManager.ARMOR_ORDER);
+        List<String> curios = new ArrayList<>(CuriosCompat.slotIds(admin));
+        curios.sort(Comparator.naturalOrder());
+        for (String id : curios) slots.add(KitManager.CURIO_PREFIX + id);
+        return slots;
+    }
+
+    /**
+     * Применяет действие и возвращает id записи, которая должна остаться выбранной.
+     *
+     * <p>Вид слота разбирается явно. Прежняя развилка «всё, что не {@code sidearm} — это
+     * {@code primary}» с появлением слотов снаряжения означала бы, что действие в слоте
+     * {@code helmet} правит пул основного оружия, и админ молча испортил бы кит.</p>
+     */
     private static String apply(ServerPlayer player, KitAdminActionPacket packet, String roleId) {
+        String slot = packet.slot() == null ? "" : packet.slot().trim().toLowerCase(Locale.ROOT);
+        if (KitDefinition.isWeaponSlot(slot)) return applyWeapon(player, packet, roleId, slot);
+        if (gearSlots(player).contains(slot)) return applyGear(player, packet, roleId, slot);
+        player.displayClientMessage(
+                Component.translatable("gui.pjmbasemod.kit.admin.unknown_slot", slot), true);
+        return packet.selectedId();
+    }
+
+    private static String applyWeapon(ServerPlayer player, KitAdminActionPacket packet,
+                                      String roleId, String slot) {
         KitConfig config = KitRegistry.get().config();
         Map<String, KitDefinition> kits = new LinkedHashMap<>(config.kits());
         KitDefinition kit = kits.getOrDefault(roleId, KitDefinition.empty(roleId));
 
-        List<KitWeapon> pool = new ArrayList<>(kit.pool(packet.slot()));
-        int index = indexOf(pool, packet.weaponId());
+        List<KitWeapon> pool = new ArrayList<>(kit.pool(slot));
+        int index = indexOf(weaponIds(pool), packet.weaponId());
         // Цель действия (weaponId) и текущий выбор админа (selectedId) — разные записи:
         // кнопки ↑/↓/✕ действуют на свою строку списка, а выбранной остаётся прежняя.
         String selected = packet.selectedId();
 
         switch (packet.action()) {
             case ADD_WEAPON -> {
-                KitWeapon added = new KitWeapon(nextFreeId(pool), defaultGunId(), "", "", "",
-                        2, List.of(), Map.of());
+                KitWeapon added = new KitWeapon(nextFreeId(weaponIds(pool), "weapon"), defaultGunId(),
+                        "", "", "", 2, List.of(), Map.of());
                 pool.add(added);
                 selected = added.id();
             }
@@ -89,7 +125,8 @@ public final class KitAdminService {
                         // Пустой id выбросит KitWeapon.isValid, занятый — dedupe в KitDefinition,
                         // и оба молча. Отказываем заранее, чтобы админ не потерял запись незаметно.
                         if (desired.isBlank()
-                                || (!desired.equals(pool.get(index).id()) && indexOf(pool, desired) >= 0)) {
+                                || (!desired.equals(pool.get(index).id())
+                                    && indexOf(weaponIds(pool), desired) >= 0)) {
                             player.displayClientMessage(
                                     Component.translatable("gui.pjmbasemod.kit.admin.bad_id"), true);
                             return selected;
@@ -120,7 +157,7 @@ public final class KitAdminService {
             default -> { return selected; }
         }
 
-        boolean sidearm = "sidearm".equalsIgnoreCase(packet.slot());
+        boolean sidearm = "sidearm".equals(slot);
         kits.put(roleId, new KitDefinition(roleId,
                 sidearm ? kit.primary() : pool,
                 sidearm ? pool : kit.sidearm(),
@@ -130,20 +167,126 @@ public final class KitAdminService {
         return selected;
     }
 
-    private static int indexOf(List<KitWeapon> pool, String weaponId) {
-        for (int i = 0; i < pool.size(); i++) {
-            if (pool.get(i).id().equals(weaponId.toLowerCase(Locale.ROOT))) return i;
+    /**
+     * Те же действия для записи снаряжения. Правила выбора (удаление переводит выбор на
+     * соседнюю запись, переименование двигает выбор, пустой или занятый id — отказ) те же,
+     * что у оружия: расхождение здесь означало бы «в одном слоте запись теряется молча,
+     * в другом нет».
+     */
+    private static String applyGear(ServerPlayer player, KitAdminActionPacket packet,
+                                    String roleId, String slot) {
+        KitConfig config = KitRegistry.get().config();
+        Map<String, KitDefinition> kits = new LinkedHashMap<>(config.kits());
+        KitDefinition kit = kits.getOrDefault(roleId, KitDefinition.empty(roleId));
+
+        List<KitGearItem> pool = new ArrayList<>(kit.gearPool(slot));
+        int index = indexOf(gearIds(pool), packet.weaponId());
+        String selected = packet.selectedId();
+
+        switch (packet.action()) {
+            case ADD_WEAPON -> {
+                // У оружия заглушкой служит первый ствол ганпака; у снаряжения такой
+                // «первой позиции реестра» нет, а запись с пустым itemId выпала бы при
+                // следующей загрузке (KitGearItem.isValid) — правки админа исчезли бы молча.
+                String itemId = heldItemId(player);
+                if (itemId == null) return refuseEmptyHand(player, selected);
+                KitGearItem added = new KitGearItem(nextFreeId(gearIds(pool), "gear"),
+                        itemId, "", "", List.of());
+                pool.add(added);
+                selected = added.id();
+            }
+            case REMOVE_WEAPON -> {
+                if (index >= 0) {
+                    boolean removingSelected = pool.get(index).id().equals(selected);
+                    pool.remove(index);
+                    if (removingSelected) {
+                        selected = pool.isEmpty() ? "" : pool.get(Math.min(index, pool.size() - 1)).id();
+                    }
+                }
+            }
+            case MOVE_WEAPON -> {
+                int target = index + packet.amount();
+                if (index >= 0 && target >= 0 && target < pool.size()) {
+                    pool.add(target, pool.remove(index));
+                }
+            }
+            case SET_FIELD -> {
+                if (index >= 0) {
+                    if ("id".equals(packet.field())) {
+                        String desired = packet.value().trim().toLowerCase(Locale.ROOT);
+                        if (desired.isBlank()
+                                || (!desired.equals(pool.get(index).id())
+                                    && indexOf(gearIds(pool), desired) >= 0)) {
+                            player.displayClientMessage(
+                                    Component.translatable("gui.pjmbasemod.kit.admin.bad_id"), true);
+                            return selected;
+                        }
+                        if (selected.equals(pool.get(index).id())) selected = desired;
+                    }
+                    pool.set(index, withGearField(pool.get(index), packet.field(), packet.value()));
+                }
+            }
+            case CAPTURE_FROM_HAND -> {
+                if (index >= 0) {
+                    // Снаряжению годится любой предмет, а не только ствол TACZ.
+                    String itemId = heldItemId(player);
+                    if (itemId == null) return refuseEmptyHand(player, selected);
+                    KitGearItem item = pool.get(index);
+                    pool.set(index, new KitGearItem(item.id(), itemId, item.displayName(),
+                            item.minRank(), item.allowedTeams()));
+                }
+            }
+            // Обвесы, режим огня и магазины снаряжению не применимы — молча ничего не делаем,
+            // экран таких действий для слота снаряжения не рисует.
+            default -> { return selected; }
         }
-        return -1;
+
+        Map<String, List<KitGearItem>> gear = new LinkedHashMap<>(kit.gear());
+        // Пустой слот в карту не пишем: KitDefinition всё равно выбросит его при нормализации.
+        if (pool.isEmpty()) gear.remove(slot); else gear.put(slot, pool);
+        kits.put(roleId, new KitDefinition(roleId, kit.primary(), kit.sidearm(), gear, kit.fixed()));
+        KitRegistry.get().applyAndSave(new KitConfig(config.schemaVersion(), kits));
+        return selected;
     }
 
-    /** Свободный id вида {@code weapon1}: редактор не заставляет придумывать id вручную. */
-    private static String nextFreeId(List<KitWeapon> pool) {
+    private static String refuseEmptyHand(ServerPlayer player, String selected) {
+        player.displayClientMessage(
+                Component.translatable("gui.pjmbasemod.kit.admin.no_item_in_hand"), true);
+        return selected;
+    }
+
+    /** Registry-id предмета в основной руке; {@code null} — рука пуста. */
+    @Nullable
+    private static String heldItemId(ServerPlayer player) {
+        ItemStack held = player.getItemInHand(InteractionHand.MAIN_HAND);
+        if (held.isEmpty()) return null;
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(held.getItem());
+        return id == null ? null : id.toString();
+    }
+
+    private static List<String> weaponIds(List<KitWeapon> pool) {
+        List<String> ids = new ArrayList<>(pool.size());
+        for (KitWeapon weapon : pool) ids.add(weapon.id());
+        return ids;
+    }
+
+    private static List<String> gearIds(List<KitGearItem> pool) {
+        List<String> ids = new ArrayList<>(pool.size());
+        for (KitGearItem item : pool) ids.add(item.id());
+        return ids;
+    }
+
+    private static int indexOf(List<String> ids, String id) {
+        return ids.indexOf(id == null ? "" : id.toLowerCase(Locale.ROOT));
+    }
+
+    /** Свободный id вида {@code weapon1}/{@code gear1}: id вручную придумывать не нужно. */
+    private static String nextFreeId(List<String> taken, String prefix) {
         for (int i = 1; i < 1000; i++) {
-            String candidate = "weapon" + i;
-            if (indexOf(pool, candidate) < 0) return candidate;
+            String candidate = prefix + i;
+            if (indexOf(taken, candidate) < 0) return candidate;
         }
-        return "weapon";
+        return prefix;
     }
 
     /**
@@ -173,9 +316,26 @@ public final class KitAdminService {
                     weapon.minRank(), weapon.fireMode(), parseInt(value), weapon.allowedTeams(),
                     weapon.attachments());
             case "teams" -> new KitWeapon(weapon.id(), weapon.gunId(), weapon.displayName(),
-                    weapon.minRank(), weapon.fireMode(), weapon.magazines(), toggleTeam(weapon, value),
-                    weapon.attachments());
+                    weapon.minRank(), weapon.fireMode(), weapon.magazines(),
+                    toggleTeam(weapon.allowedTeams(), value), weapon.attachments());
             default -> weapon;
+        };
+    }
+
+    /** Поля записи снаряжения. Режима огня, магазинов и обвесов у неё нет. */
+    private static KitGearItem withGearField(KitGearItem item, String field, String value) {
+        return switch (field) {
+            case "id" -> new KitGearItem(value, item.itemId(), item.displayName(), item.minRank(),
+                    item.allowedTeams());
+            case "itemId" -> new KitGearItem(item.id(), value, item.displayName(), item.minRank(),
+                    item.allowedTeams());
+            case "displayName" -> new KitGearItem(item.id(), item.itemId(), value, item.minRank(),
+                    item.allowedTeams());
+            case "minRank" -> new KitGearItem(item.id(), item.itemId(), item.displayName(), value,
+                    item.allowedTeams());
+            case "teams" -> new KitGearItem(item.id(), item.itemId(), item.displayName(),
+                    item.minRank(), toggleTeam(item.allowedTeams(), value));
+            default -> item;
         };
     }
 
@@ -187,8 +347,8 @@ public final class KitAdminService {
         }
     }
 
-    private static List<String> toggleTeam(KitWeapon weapon, String teamId) {
-        List<String> teams = new ArrayList<>(weapon.allowedTeams());
+    private static List<String> toggleTeam(List<String> allowedTeams, String teamId) {
+        List<String> teams = new ArrayList<>(allowedTeams);
         String key = teamId.toLowerCase(Locale.ROOT);
         if (!teams.remove(key)) teams.add(key);
         return teams;
@@ -235,10 +395,20 @@ public final class KitAdminService {
     }
 
     /** Снимок редактора: записи роли плюс справочники для выпадашек. */
-    public static KitAdminSnapshot buildSnapshot(String roleId, String slot, String weaponId) {
+    public static KitAdminSnapshot buildSnapshot(ServerPlayer admin, String roleId, String slot,
+                                                 String weaponId) {
         KitDefinition kit = KitRegistry.get().kit(roleId);
-        boolean sidearm = "sidearm".equalsIgnoreCase(slot);
-        String selectedId = resolveSelected(sidearm ? kit.sidearm() : kit.primary(), weaponId);
+        List<String> gearSlots = gearSlots(admin);
+        // Открытый слот нормализуется здесь же: неизвестный (в том числе пустой на OPEN)
+        // падает на primary — то же поведение, что у slotName() на клиенте.
+        String open = slot == null ? "" : slot.trim().toLowerCase(Locale.ROOT);
+        if (!KitDefinition.isWeaponSlot(open) && !gearSlots.contains(open)) open = "primary";
+        boolean gearSlot = !KitDefinition.isWeaponSlot(open);
+        boolean sidearm = "sidearm".equals(open);
+
+        String selectedId = gearSlot
+                ? resolveSelected(gearIds(kit.gearPool(open)), weaponId)
+                : resolveSelected(weaponIds(kit.pool(open)), weaponId);
 
         List<String> roles = new ArrayList<>();
         for (CombatRole role : CombatRole.values()) roles.add(role.id());
@@ -249,9 +419,13 @@ public final class KitAdminService {
         List<String> teams = new ArrayList<>();
         for (Config.ConfiguredTeam team : Teams.all()) teams.add(team.id());
 
-        return new KitAdminSnapshot(roleId, sidearm ? "sidearm" : "primary", selectedId, roles,
-                rows(kit.primary(), sidearm ? "" : selectedId),
+        Map<String, List<KitAdminSnapshot.GearRow>> gear = new LinkedHashMap<>();
+        for (String gearSlotId : gearSlots) gear.put(gearSlotId, gearRows(kit.gearPool(gearSlotId)));
+
+        return new KitAdminSnapshot(roleId, open, selectedId, roles,
+                rows(kit.primary(), !gearSlot && !sidearm ? selectedId : ""),
                 rows(kit.sidearm(), sidearm ? selectedId : ""),
+                gearSlots, gear,
                 TaczCompat.allGunIds(), ranks, teams);
     }
 
@@ -260,10 +434,19 @@ public final class KitAdminService {
      * не знает id новой записи). Правило живёт только здесь — клиент читает готовый
      * {@code selectedId} из снимка и своего варианта не считает.
      */
-    private static String resolveSelected(List<KitWeapon> pool, String weaponId) {
-        if (pool.isEmpty()) return "";
-        int index = indexOf(pool, weaponId);
-        return index >= 0 ? pool.get(index).id() : pool.get(pool.size() - 1).id();
+    private static String resolveSelected(List<String> ids, String weaponId) {
+        if (ids.isEmpty()) return "";
+        int index = indexOf(ids, weaponId);
+        return index >= 0 ? ids.get(index) : ids.get(ids.size() - 1);
+    }
+
+    private static List<KitAdminSnapshot.GearRow> gearRows(List<KitGearItem> pool) {
+        List<KitAdminSnapshot.GearRow> rows = new ArrayList<>();
+        for (KitGearItem item : pool) {
+            rows.add(new KitAdminSnapshot.GearRow(item.id(), item.itemId(), item.displayName(),
+                    item.minRank(), item.allowedTeams()));
+        }
+        return rows;
     }
 
     /**

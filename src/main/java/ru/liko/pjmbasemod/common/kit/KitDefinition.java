@@ -73,9 +73,20 @@ public record KitDefinition(String roleId, List<KitWeapon> primary, List<KitWeap
         return Map.copyOf(result);
     }
 
-    /** Пул слота по имени: {@code "primary"} или {@code "sidearm"}. */
+    /** Слот оружия — только {@code primary} и {@code sidearm}; слот снаряжения им не является. */
+    public static boolean isWeaponSlot(String slot) {
+        return "primary".equalsIgnoreCase(slot) || "sidearm".equalsIgnoreCase(slot);
+    }
+
+    /**
+     * Пул слота по имени: {@code "primary"} или {@code "sidearm"}. Любой другой слот (слот
+     * снаряжения, опечатка) — пустой список, а <b>не</b> {@code primary}: прежняя развилка
+     * «всё, что не sidearm — primary» с появлением слотов снаряжения означала бы, что действие
+     * в слоте {@code helmet} правит пул основного оружия.
+     */
     public List<KitWeapon> pool(String slot) {
-        return "sidearm".equalsIgnoreCase(slot) ? sidearm : primary;
+        if ("sidearm".equalsIgnoreCase(slot)) return sidearm;
+        return "primary".equalsIgnoreCase(slot) ? primary : List.of();
     }
 
     /** Запись пула по id; {@code null} — нет такой. */

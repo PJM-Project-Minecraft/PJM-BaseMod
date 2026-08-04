@@ -17,6 +17,7 @@ import java.util.Map;
  */
 public record KitAdminSnapshot(String roleId, String slot, String selectedId, List<String> roles,
                                List<WeaponRow> primary, List<WeaponRow> sidearm,
+                               List<String> gearSlots, Map<String, List<GearRow>> gear,
                                List<String> allGunIds, List<String> allRankIds,
                                List<String> allTeamIds) {
 
@@ -28,6 +29,8 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
     static final int MAX_STRINGS = 4096;
     static final int MAX_SLOTS = 16;
     static final int MAX_CANDIDATES = 512;
+    /** Слоты снаряжения: четыре слота брони плюс curios-слоты сборки. */
+    static final int MAX_GEAR_SLOTS = 64;
 
     /**
      * {@code attachments} — слот TACZ → список кандидатов; выбранные помечены {@code allowed}.
@@ -38,16 +41,35 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
                             String fireMode, int magazines, List<String> allowedTeams,
                             Map<String, List<AttachmentRow>> attachments) {}
 
+    /** Запись пула снаряжения. Обвесов, режима огня и магазинов у снаряжения нет. */
+    public record GearRow(String id, String itemId, String displayName, String minRank,
+                          List<String> allowedTeams) {}
+
     public record AttachmentRow(String id, boolean allowed, String minRank) {}
 
     public static KitAdminSnapshot empty() {
         return new KitAdminSnapshot("", "primary", "", List.of(), List.of(), List.of(),
-                List.of(), List.of(), List.of());
+                List.of(), Map.of(), List.of(), List.of(), List.of());
     }
 
-    /** Пул слота по имени: {@code "primary"} или {@code "sidearm"}. */
+    /**
+     * Пул слота оружия: {@code "primary"} или {@code "sidearm"}. Слот снаряжения — пустой
+     * список, а не {@code primary}: см. {@link KitDefinition#pool(String)}.
+     */
     public List<WeaponRow> pool(String slot) {
-        return "sidearm".equalsIgnoreCase(slot) ? sidearm : primary;
+        if ("sidearm".equalsIgnoreCase(slot)) return sidearm;
+        return "primary".equalsIgnoreCase(slot) ? primary : List.of();
+    }
+
+    /** Пул слота снаряжения; неизвестный слот — пустой список. */
+    public List<GearRow> gearPool(String slot) {
+        List<GearRow> rows = slot == null ? null : gear.get(slot);
+        return rows == null ? List.of() : rows;
+    }
+
+    /** Слот снаряжения ли это — по составу, который прислал сервер. */
+    public boolean isGearSlot(String slot) {
+        return slot != null && gearSlots.contains(slot);
     }
 
     public static void write(RegistryFriendlyByteBuf buf, KitAdminSnapshot snapshot) {
@@ -57,6 +79,8 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
         writeStrings(buf, snapshot.roles);
         writeRows(buf, snapshot.primary);
         writeRows(buf, snapshot.sidearm);
+        writeStrings(buf, snapshot.gearSlots);
+        writeGear(buf, snapshot.gear);
         writeStrings(buf, snapshot.allGunIds);
         writeStrings(buf, snapshot.allRankIds);
         writeStrings(buf, snapshot.allTeamIds);
@@ -65,6 +89,7 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
     public static KitAdminSnapshot read(RegistryFriendlyByteBuf buf) {
         return new KitAdminSnapshot(buf.readUtf(64), buf.readUtf(32), buf.readUtf(64),
                 readStrings(buf), readRows(buf), readRows(buf),
+                readStrings(buf), readGear(buf),
                 readStrings(buf), readStrings(buf), readStrings(buf));
     }
 
@@ -108,6 +133,48 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
                 }
             }
         }
+    }
+
+    /**
+     * Пулы снаряжения: слот → записи. Порядок полей записи ровно тот же, что в
+     * {@link #readGear} — компилятор это расхождение не поймает, оно вылезло бы
+     * дисконнектом клиента без строки в серверном логе.
+     */
+    private static void writeGear(RegistryFriendlyByteBuf buf, Map<String, List<GearRow>> gear) {
+        List<Map.Entry<String, List<GearRow>>> slots =
+                KitSnapshot.clamp(List.copyOf(gear.entrySet()), MAX_GEAR_SLOTS, "слоты снаряжения редактора");
+        buf.writeVarInt(slots.size());
+        for (Map.Entry<String, List<GearRow>> entry : slots) {
+            buf.writeUtf(entry.getKey(), 64);
+            List<GearRow> rows = KitSnapshot.clamp(entry.getValue(), MAX_ROWS, "записи снаряжения редактора");
+            buf.writeVarInt(rows.size());
+            for (GearRow row : rows) {
+                buf.writeUtf(row.id(), 64);
+                buf.writeUtf(row.itemId(), 128);
+                buf.writeUtf(row.displayName(), 128);
+                buf.writeUtf(row.minRank(), 64);
+                writeStrings(buf, row.allowedTeams());
+            }
+        }
+    }
+
+    private static Map<String, List<GearRow>> readGear(RegistryFriendlyByteBuf buf) {
+        int slots = buf.readVarInt();
+        if (slots < 0 || slots > MAX_GEAR_SLOTS) throw new IllegalArgumentException("Слотов снаряжения: " + slots);
+        Map<String, List<GearRow>> gear = new LinkedHashMap<>();
+        for (int s = 0; s < slots; s++) {
+            String slot = buf.readUtf(64);
+            int count = buf.readVarInt();
+            if (count < 0 || count > MAX_ROWS) throw new IllegalArgumentException("Записей снаряжения: " + count);
+            List<GearRow> rows = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                // Аргументы вычисляются слева направо — порядок совпадает с writeGear.
+                rows.add(new GearRow(buf.readUtf(64), buf.readUtf(128), buf.readUtf(128),
+                        buf.readUtf(64), readStrings(buf)));
+            }
+            gear.put(slot, rows);
+        }
+        return gear;
     }
 
     private static List<WeaponRow> readRows(RegistryFriendlyByteBuf buf) {

@@ -9,7 +9,9 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class KitConfigTest {
@@ -136,6 +138,34 @@ class KitConfigTest {
         assertEquals("warbornrenewed:helmet_m1", assault.gearPool("helmet").getFirst().itemId());
         assertEquals("corporal", assault.gearPool("chest").getFirst().minRank());
         assertEquals(List.of("team1"), assault.gearPool("curio:back").getFirst().allowedTeams());
+    }
+
+    /**
+     * Слот снаряжения не должен опознаваться как слот оружия: прежняя развилка
+     * «всё, что не sidearm — это primary» отдавала бы для {@code helmet} пул основного
+     * оружия, и действие редактора в слоте брони молча правило бы стволы.
+     */
+    @Test
+    void gearSlotIsNotAWeaponSlot() {
+        String json = """
+                { "kits": { "assault": {
+                    "primary": [ { "id": "ak", "gunId": "tacz:ak47" } ],
+                    "sidearm": [ { "id": "pm", "gunId": "tacz:pm" } ],
+                    "gear": { "helmet": [ { "id": "m1", "itemId": "minecraft:iron_helmet" } ] } } } }
+                """;
+
+        KitDefinition assault = KitConfig.fromJson(json).normalized().kits().get("assault");
+
+        assertTrue(KitDefinition.isWeaponSlot("primary"));
+        assertTrue(KitDefinition.isWeaponSlot("SIDEARM"));
+        assertFalse(KitDefinition.isWeaponSlot("helmet"));
+        assertFalse(KitDefinition.isWeaponSlot("curio:back"));
+
+        assertEquals("ak", assault.pool("primary").getFirst().id());
+        assertEquals("pm", assault.pool("sidearm").getFirst().id());
+        assertTrue(assault.pool("helmet").isEmpty());
+        assertTrue(assault.pool("curio:back").isEmpty());
+        assertNull(assault.weapon("helmet", "ak"));
     }
 
     @Test

@@ -806,8 +806,11 @@ public final class KitScreen extends Screen {
      * Подпись слота снаряжения. У брони — свои ключи мода; у curios осмысленного ключа
      * нет, поэтому берётся ключ самого Curios, а если и его в ресурспаке не оказалось —
      * голый id слота: иначе неизвестный слот сборки рисовался бы пустой строкой.
+     *
+     * <p>Не приватный: тот же список слотов показывает редактор ({@code KitAdminScreen}),
+     * и вторая копия правила подписи разъехалась бы с этой.</p>
      */
-    private static String gearSlotLabel(String slot) {
+    static String gearSlotLabel(String slot) {
         if (slot.startsWith(KitManager.CURIO_PREFIX)) {
             String id = slot.substring(KitManager.CURIO_PREFIX.length());
             String key = "curios.identifier." + id;
