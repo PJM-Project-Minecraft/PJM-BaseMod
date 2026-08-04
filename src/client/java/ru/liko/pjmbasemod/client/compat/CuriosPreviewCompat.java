@@ -10,6 +10,7 @@ import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 import ru.liko.pjmbasemod.Pjmbasemod;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,10 +32,12 @@ public final class CuriosPreviewCompat {
 
     /**
      * @param gear карта кита {@code curio:<slot> -> stack}; пустой стек очищает
-     *             управляемый китом слот на время предпросмотра
+     *             соответствующий слот на время предпросмотра. Остальные Curios-слоты
+     *             тоже временно очищаются: кукла должна показывать кит, а не реально
+     *             надетые на игрока предметы, которых в этом ките нет.
      */
     public static Scope begin(LocalPlayer player, Map<String, ItemStack> gear) {
-        if (player == null || gear == null || gear.isEmpty() || !ModList.get().isLoaded("curios")) {
+        if (player == null || gear == null || !ModList.get().isLoaded("curios")) {
             return NOOP;
         }
         return Holder.begin(player, gear);
@@ -58,12 +61,22 @@ public final class CuriosPreviewCompat {
             ICuriosItemHandler inventory = CuriosApi.getCuriosInventory(player).orElse(null);
             if (inventory == null) return NOOP;
 
+            Map<String, ItemStack> selected = new HashMap<>();
+            for (Map.Entry<String, ItemStack> entry : gear.entrySet()) {
+                String key = entry.getKey();
+                if (key == null || !key.startsWith("curio:")) continue;
+                ItemStack stack = entry.getValue();
+                selected.put(key.substring("curio:".length()).toLowerCase(Locale.ROOT),
+                        stack == null ? ItemStack.EMPTY : stack);
+            }
+
             List<Saved> saved = new ArrayList<>();
             try {
-                for (Map.Entry<String, ItemStack> entry : gear.entrySet()) {
-                    String key = entry.getKey();
-                    if (key == null || !key.startsWith("curio:")) continue;
-                    ICurioStacksHandler slot = stacks(inventory, key.substring("curio:".length()));
+                // WarBorn ищет броню через CuriosApi.findCurios(entity, ...), то есть видит
+                // все реальные слоты сущности. Поэтому очищаем весь Curios-инвентарь, а не
+                // только слоты, перечисленные в ките, и затем ставим выбранный черновик.
+                for (Map.Entry<String, ICurioStacksHandler> entry : inventory.getCurios().entrySet()) {
+                    ICurioStacksHandler slot = entry.getValue();
                     if (slot == null || slot.getSlots() == 0) continue;
                     IDynamicStackHandler handler = slot.getStacks();
                     IDynamicStackHandler cosmetics = slot.getCosmeticStacks();
@@ -84,13 +97,22 @@ public final class CuriosPreviewCompat {
                     }
                     saved.add(new Saved(slot, handler, before, previous, cosmetics,
                             beforeCosmetics, previousCosmetics, List.copyOf(slot.getRenders())));
-                    for (int i = 0; i < handler.getSlots(); i++) handler.setStackInSlot(i, ItemStack.EMPTY);
+                    for (int i = 0; i < handler.getSlots(); i++) {
+                        handler.setStackInSlot(i, ItemStack.EMPTY);
+                        handler.setPreviousStackInSlot(i, ItemStack.EMPTY);
+                    }
                     // Косметический стек имеет приоритет над основным; на кадр очищаем его
                     // и форсируем visibility, иначе WarBorn-layer не увидит выбранный рюкзак.
-                    for (int i = 0; i < cosmetics.getSlots(); i++) cosmetics.setStackInSlot(i, ItemStack.EMPTY);
+                    for (int i = 0; i < cosmetics.getSlots(); i++) {
+                        cosmetics.setStackInSlot(i, ItemStack.EMPTY);
+                        cosmetics.setPreviousStackInSlot(i, ItemStack.EMPTY);
+                    }
                     for (int i = 0; i < slot.getRenders().size(); i++) slot.getRenders().set(i, true);
-                    ItemStack selected = entry.getValue();
-                    if (selected != null && !selected.isEmpty()) handler.setStackInSlot(0, selected);
+                    ItemStack selectedStack = selected.get(entry.getKey().toLowerCase(Locale.ROOT));
+                    if (selectedStack != null && !selectedStack.isEmpty()) {
+                        handler.setStackInSlot(0, selectedStack);
+                        handler.setPreviousStackInSlot(0, selectedStack);
+                    }
                 }
             } catch (RuntimeException | LinkageError e) {
                 restore(saved);
@@ -131,12 +153,5 @@ public final class CuriosPreviewCompat {
             }
         }
 
-        private static ICurioStacksHandler stacks(ICuriosItemHandler inventory, String requested) {
-            String normalized = requested.toLowerCase(Locale.ROOT);
-            return inventory.getCurios().entrySet().stream()
-                    .filter(entry -> entry.getKey().toLowerCase(Locale.ROOT).equals(normalized))
-                    .map(Map.Entry::getValue)
-                    .findFirst().orElse(null);
-        }
     }
 }

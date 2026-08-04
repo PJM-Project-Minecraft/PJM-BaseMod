@@ -435,8 +435,9 @@ public final class KitManager {
             boolean rank = access.rankOk(weapon.minRank());
             boolean team = access.teamOk(weapon);
             String reason = rank ? (team ? "" : "gui.pjmbasemod.kit.lock.team") : "gui.pjmbasemod.kit.lock.rank";
-            // Имя звания нужно только для подстановки в lock.rank — иначе %s остаётся пустым.
-            String requiredRank = rank ? "" : RankService.rankDisplayName(weapon.minRank());
+            // Минимальный ранг показывается в списке всегда, а не только после блокировки:
+            // игрок заранее видит порог доступности каждого варианта.
+            String requiredRank = RankService.rankDisplayName(weapon.minRank());
             Map<String, List<KitSnapshot.AttachmentView>> attachments = new LinkedHashMap<>();
             weapon.attachments().forEach((slot, list) -> {
                 List<KitSnapshot.AttachmentView> views2 = new ArrayList<>();
@@ -444,7 +445,7 @@ public final class KitManager {
                     boolean ok = access.rankOk(attachment.minRank());
                     views2.add(new KitSnapshot.AttachmentView(attachment.id(), attachment.displayName(),
                             !ok, ok ? "" : "gui.pjmbasemod.kit.lock.rank",
-                            ok ? "" : RankService.rankDisplayName(attachment.minRank())));
+                            RankService.rankDisplayName(attachment.minRank())));
                 }
                 attachments.put(slot, views2);
             });
@@ -482,7 +483,7 @@ public final class KitManager {
                 boolean team = access.teamOk(item);
                 String reason = rank ? (team ? "" : "gui.pjmbasemod.kit.lock.team")
                         : "gui.pjmbasemod.kit.lock.rank";
-                String requiredRank = rank ? "" : RankService.rankDisplayName(item.minRank());
+                String requiredRank = RankService.rankDisplayName(item.minRank());
                 views.add(new KitSnapshot.GearView(slotId, item.id(), item.itemId(),
                         item.displayName(), !(rank && team), reason, requiredRank));
             }

@@ -65,28 +65,31 @@ public final class TaczClientCompat {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) return false;
 
-        graphics.enableScissor((int) Math.floor(centerX - width / 2f),
-                (int) Math.floor(centerY - height / 2f),
-                (int) Math.ceil(centerX + width / 2f),
-                (int) Math.ceil(centerY + height / 2f));
         PoseStack pose = graphics.pose();
         pose.pushPose();
         try {
-            // Модели TACZ длиннее обычного item-куба; половина меньшей стороны
-            // оставляет поля для длинного ствола и навесных обвесов.
-            float scale = Math.max(12f, Math.min(width, height) * 0.5f);
+            // У длинных TACZ-моделей габарит Bedrock-геометрии заметно больше item-куба.
+            // Уменьшаем стенд и не ставим скиссор: при вращении ствол может естественно
+            // пересечь условную область предпросмотра, а GUI-панели всё равно рисуются выше.
+            // Размер приходит от постоянного dollBox, а не от сжимающегося между окнами
+            // viewport: раскрытие меню может передвинуть ствол, но не должно его отдалять.
+            float referenceSize = Math.min(width, Math.max(height, width * 0.65f));
+            float scale = Math.max(8f, referenceSize * 0.30f);
             pose.translate(centerX, centerY, 150f);
             pose.mulPose(Axis.XP.rotationDegrees(pitch));
             pose.mulPose(Axis.YP.rotationDegrees(yaw));
             // В GUI Y растёт вниз, а в item-renderer вверх — отсюда минус.
             pose.scale(scale, -scale, scale);
+            // Контекст FIXED нужен для настоящей 3D-модели, но TACZ считает любой не-GUI
+            // контекст мировым и выбирает LOD по сдвигу матрицы. Штатная GUI-отметка
+            // принудительно оставляет полную модель ствола и обвесов в предпросмотре.
+            Holder.markHighDetailGuiRender();
             minecraft.getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED,
                     LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
                     pose, graphics.bufferSource(), minecraft.level, 0);
             graphics.flush();
         } finally {
             pose.popPose();
-            graphics.disableScissor();
         }
         return true;
     }
@@ -113,6 +116,10 @@ public final class TaczClientCompat {
 
     /** Отдельный class-файл: JVM не резолвит TimelessAPI, пока {@link TaczCompat#isLoaded()} не пропустит вызов сюда. */
     private static final class Holder {
+        static void markHighDetailGuiRender() {
+            com.tacz.guns.util.RenderDistance.markGuiRenderTimestamp();
+        }
+
         static String attachmentName(ResourceLocation location, String fallback) {
             return com.tacz.guns.api.TimelessAPI.getClientAttachmentIndex(location)
                     .map(index -> translate(index.getName(), fallback))

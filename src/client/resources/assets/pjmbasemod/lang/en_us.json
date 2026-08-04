@@ -632,6 +632,7 @@
   "gui.pjmbasemod.kit.equipped": "Gear equipped",
   "gui.pjmbasemod.kit.overflow": "§eSome gear didn't fit and dropped at your feet",
   "gui.pjmbasemod.kit.lock.rank": "Requires rank: %s",
+  "gui.pjmbasemod.kit.rank_from": "from %s",
   "gui.pjmbasemod.kit.lock.team": "Not available to your faction",
   "gui.pjmbasemod.kit.title": "Loadout",
   "gui.pjmbasemod.kit.slot.primary": "Primary",

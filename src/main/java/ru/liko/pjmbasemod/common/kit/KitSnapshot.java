@@ -40,8 +40,8 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
 
     /**
      * {@code lockReason} — ключ локализации либо пустая строка. {@code requiredRank} —
-     * отображаемое имя звания для подстановки в {@code %s} ключа {@code lockReason}
-     * (пусто, если блокировка не по рангу либо блокировки нет вовсе).
+     * отображаемое имя минимального звания для строки доступности и для подстановки в
+     * {@code %s} ключа {@code lockReason}; пусто только у записи без ограничения по званию.
      */
     public record WeaponView(String id, String gunId, String displayName, int magazines,
                              boolean locked, String lockReason, String requiredRank,

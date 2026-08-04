@@ -632,6 +632,7 @@
   "gui.pjmbasemod.kit.equipped": "装备已发放",
   "gui.pjmbasemod.kit.overflow": "§e部分装备未能放入背包，已掉落在脚下",
   "gui.pjmbasemod.kit.lock.rank": "需要军衔：%s",
+  "gui.pjmbasemod.kit.rank_from": "%s 起",
   "gui.pjmbasemod.kit.lock.team": "你的阵营无法使用",
   "gui.pjmbasemod.kit.title": "装备",
   "gui.pjmbasemod.kit.slot.primary": "主武器",

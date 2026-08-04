@@ -632,6 +632,7 @@
   "gui.pjmbasemod.kit.equipped": "Ausrüstung ausgegeben",
   "gui.pjmbasemod.kit.overflow": "§eEin Teil der Ausrüstung passte nicht und liegt zu deinen Füßen",
   "gui.pjmbasemod.kit.lock.rank": "Erfordert Rang: %s",
+  "gui.pjmbasemod.kit.rank_from": "ab %s",
   "gui.pjmbasemod.kit.lock.team": "Für deine Fraktion nicht verfügbar",
   "gui.pjmbasemod.kit.title": "Ausrüstung",
   "gui.pjmbasemod.kit.slot.primary": "Primärwaffe",

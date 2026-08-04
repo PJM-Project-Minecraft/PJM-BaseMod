@@ -632,6 +632,7 @@
   "gui.pjmbasemod.kit.equipped": "Снаряжение выдано",
   "gui.pjmbasemod.kit.overflow": "§eЧасть снаряжения не поместилась и упала под ноги",
   "gui.pjmbasemod.kit.lock.rank": "Требуется звание: %s",
+  "gui.pjmbasemod.kit.rank_from": "от %s",
   "gui.pjmbasemod.kit.lock.team": "Недоступно вашей фракции",
   "gui.pjmbasemod.kit.title": "Снаряжение",
   "gui.pjmbasemod.kit.slot.primary": "Основное",

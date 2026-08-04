@@ -160,6 +160,11 @@ public final class TaczCompat {
         return isLoaded() ? TaczIntegration.recoil(gunId) : 0f;
     }
 
+    /** Итоговая отдача собранного стека с учётом установленных обвесов. */
+    public static float recoil(ItemStack stack) {
+        return isLoaded() ? TaczIntegration.recoil(stack) : 0f;
+    }
+
     /** Разброс при стрельбе от бедра стоя ({@code inaccuracy.stand}). */
     public static float spread(String gunId) {
         return isLoaded() ? TaczIntegration.spread(gunId) : 0f;

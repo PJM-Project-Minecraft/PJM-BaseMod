@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.common.compat;
 
 import com.tacz.guns.api.DefaultAssets;
+import com.tacz.guns.api.GunProperties;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IAmmo;
 import com.tacz.guns.api.item.IAttachment;
@@ -10,8 +11,10 @@ import com.tacz.guns.api.item.builder.AmmoItemBuilder;
 import com.tacz.guns.api.item.builder.AttachmentItemBuilder;
 import com.tacz.guns.api.item.builder.GunItemBuilder;
 import com.tacz.guns.api.item.gun.FireMode;
+import com.tacz.guns.api.modifier.ParameterizedCachePair;
 import com.tacz.guns.init.ModItems;
 import com.tacz.guns.resource.index.CommonGunIndex;
+import com.tacz.guns.resource.modifier.AttachmentCacheProperty;
 import com.tacz.guns.resource.pojo.data.gun.BulletData;
 import com.tacz.guns.resource.pojo.data.gun.ExtraDamage;
 import com.tacz.guns.resource.pojo.data.gun.GunData;
@@ -413,6 +416,27 @@ final class TaczIntegration {
      */
     static float recoil(String gunIdStr) {
         GunData data = gunData(gunIdStr);
+        return recoil(data);
+    }
+
+    /** Итоговый pitch-recoil стека после применения модификаторов всех обвесов TACZ. */
+    static float recoil(ItemStack stack) {
+        if (stack.isEmpty() || !(stack.getItem() instanceof IGun iGun)) return 0f;
+        ResourceLocation gunId = iGun.getGunId(stack);
+        GunData data = gunId == null ? null : TimelessAPI.getCommonGunIndex(gunId)
+                .map(CommonGunIndex::getGunData).orElse(null);
+        float base = recoil(data);
+        if (data == null) return base;
+
+        AttachmentCacheProperty properties = new AttachmentCacheProperty();
+        properties.eval(stack, data);
+        ParameterizedCachePair<Float, Float> adjusted = properties.getCache(GunProperties.RECOIL);
+        if (adjusted == null || adjusted.left() == null) return base;
+        double value = adjusted.left().eval(base);
+        return Double.isFinite(value) ? Math.max(0f, (float) value) : base;
+    }
+
+    private static float recoil(@Nullable GunData data) {
         GunRecoil recoil = data == null ? null : data.getRecoil();
         GunRecoilKeyFrame[] frames = recoil == null ? null : recoil.getPitch();
         if (frames == null) return 0f;
