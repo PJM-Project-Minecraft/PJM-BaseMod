@@ -4,65 +4,122 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
-import ru.liko.pjmbasemod.client.gui.EntityPreview;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.client.kit.ClientKitState;
+import ru.liko.pjmbasemod.client.rank.ClientRankState;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.kit.KitSnapshot;
 import ru.liko.pjmbasemod.common.kit.Loadout;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
+import ru.liko.pjmbasemod.common.network.packet.KitAdminActionPacket;
 import ru.liko.pjmbasemod.common.network.packet.KitApplyPacket;
+import ru.liko.pjmbasemod.common.network.packet.KitSelectRolePacket;
+import ru.liko.pjmbasemod.common.role.CombatRole;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * Экран настройки снаряжения роли. Слева рельс слотов, по центру кукла игрока —
- * она подменяется на выбранный предмет, пока открыт список, справа статы и обвесы.
+ * Полноэкранный экран снаряжения роли (вёрстка по образцу Battlefield): верхняя полоса
+ * с классом, званием и заголовком; слева рельс слотов (класс, основное, пистолет); по центру
+ * кукла игрока, подменяемая выбранным стволом; справа две карточки — сводка ствола и
+ * статы с обвесами; внизу «Закрыть» и «Экипировать».
+ *
+ * <p>Экран намеренно наследует {@link Screen}, а не {@code PjmBaseScreen}: последний
+ * центрирует и масштабирует панель фиксированного размера, что противоречит вёрстке от
+ * края до края. Все координаты — экранные.</p>
+ *
+ * <p><b>Единый источник координат.</b> Каждая интерактивная зона описана ровно одним
+ * методом, возвращающим {@link Rect}; отрисовка и хит-тест зовут этот метод, а не считают
+ * координаты по отдельности. Анимационные смещения тоже живут внутри этих методов —
+ * иначе клик по едущей карточке промахивался бы мимо нарисованного прямоугольника.</p>
  *
  * <p>Экран открывает сервер ({@code OpenKitPacket}) после проверки зоны базы; клиент
  * сам его не показывает, чтобы игрок не выбирал снаряжение там, где переодеться нельзя.</p>
  */
-public final class KitScreen extends PjmBaseScreen {
+public final class KitScreen extends Screen {
 
-    private static final int GUI_WIDTH = 560;
-    private static final int GUI_HEIGHT = 320;
-    private static final int HEADER_H = 34;
-    private static final int FOOTER_H = 34;
-    private static final int RAIL_W = 128;
-    private static final int RIGHT_W = 182;
-    private static final int SLOT_CARD_H = 52;
-    private static final int DROPDOWN_ROW_H = 18;
-    private static final int DROPDOWN_MAX_ROWS = 7;
+    // --- Раскладка ---
+    private static final int TOP_BAR_H = 44;
+    private static final int BOTTOM_BAR_H = 44;
+    private static final int PAD = 24;
+    private static final int SECTION_HEADER_H = 22;
+    private static final int CARD_H = 52;
+    private static final int CARD_GAP = 6;
+    private static final int ROW_H = 18;
+    private static final int MAX_ROWS = 10;
+    private static final int ATTACH_ROW_H = 16;
+    /** Высота верхней правой карточки: иконка 32 + имя + строка патрона. */
+    private static final int RIGHT_TOP_H = 72;
+    /**
+     * Отступ первой строки обвесов от верха нижней правой карточки. Строка «Режимы огня»
+     * рисуется не у всех стволов, поэтому место под неё зарезервировано жёстко — иначе
+     * отрисовка и хит-тест обвесов разъезжались бы на стволах с одним режимом.
+     */
+    private static final int ATTACH_ROWS_TOP = 58;
+    private static final int BTN_W = 104;
+    private static final int BTN_H = 22;
 
-    /** Слоты кита в порядке отображения. */
-    private static final String[] SLOTS = { "primary", "sidearm" };
+    // --- Анимации (миллисекунды) ---
+    private static final float INTRO_MS = 150f;
+    private static final float SLIDE_MS = 200f;
+    private static final float SLIDE_STEP_MS = 40f;
+    private static final float LIST_MS = 120f;
+    private static final float CROSSFADE_MS = 120f;
+    private static final float HOVER_MS = 90f;
+    private static final int SLIDE_DIST = 28;
 
-    /** Какой слот выбран в рельсе. */
-    private int activeSlot;
-    /** Открыт ли список выбора оружия для активного слота. */
-    private boolean weaponListOpen;
+    /** Карточки рельса в порядке отображения; 0 — класс, дальше слоты оружия. */
+    private static final String[] CARDS = { "role", "primary", "sidearm" };
+    private static final int CARD_ROLE = 0;
+
+    /** Прямоугольник зоны — общий тип для всех геометрических методов. */
+    private record Rect(int x, int y, int w, int h) {
+        int x2() { return x + w; }
+        int y2() { return y + h; }
+        boolean contains(double mx, double my) {
+            return mx >= x && mx < x + w && my >= y && my < y + h;
+        }
+    }
+
+    /** Какая карточка рельса активна. */
+    private int activeCard = 1;
+    /** Открыт ли список активной карточки (роли для «Класс», стволы для остальных). */
+    private boolean listOpen;
     /** Открытый список обвесов: имя слота TACZ либо null. */
     @Nullable private String attachmentListSlot;
     /** Прокрутка открытого списка. */
     private int listScroll;
-    /** Индекс строки под курсором в открытом списке; -1 — курсор вне списка. */
-    private int hoveredRow = -1;
 
+    /** Момент открытия экрана и момент раскрытия последнего списка — база всех анимаций. */
+    private final long openedAt = Util.getMillis();
+    private long listOpenedAt;
+    /** Реальные миллисекунды прошлого кадра — от них считается плавность наведения. */
+    private long lastFrame;
+    private float frameDelta = 16f;
     /** Прогресс кроссфейда кукла↔предмет: 0 — кукла, 1 — предмет. */
     private float itemFade;
-    private float panelFade;
+    /** Прогресс наведения по зонам: ключ зоны → 0..1. */
+    private final Map<String, Float> hoverAnim = new HashMap<>();
 
     public KitScreen() {
-        super(Component.translatable("gui.pjmbasemod.kit.title"), GUI_WIDTH, GUI_HEIGHT);
+        super(Component.translatable("gui.pjmbasemod.kit.title"));
     }
+
+    // -------------------------------------------------------------------------
+    // Состояние
+    // -------------------------------------------------------------------------
 
     private KitSnapshot snapshot() {
         return ClientKitState.snapshot();
@@ -72,8 +129,9 @@ public final class KitScreen extends PjmBaseScreen {
         return ClientKitState.draft();
     }
 
+    /** Слот оружия, к которому относится активная карточка: карточка класса показывает основное. */
     private String activeSlotName() {
-        return SLOTS[Mth.clamp(activeSlot, 0, SLOTS.length - 1)];
+        return activeCard == 2 ? "sidearm" : "primary";
     }
 
     /** Запись, выбранная в черновике для слота; null — ничего не выбрано. */
@@ -86,157 +144,418 @@ public final class KitScreen extends PjmBaseScreen {
         return null;
     }
 
-    /** Виден ли сейчас предмет вместо куклы. */
+    /** Виден ли сейчас предмет вместо куклы: список ролей куклу не подменяет. */
     private boolean showingItem() {
-        return weaponListOpen || attachmentListSlot != null;
+        return (listOpen && activeCard != CARD_ROLE) || attachmentListSlot != null;
+    }
+
+    private void closeLists() {
+        listOpen = false;
+        attachmentListSlot = null;
+        // Прогресс наведения сбрасывается вместе со списком: иначе строка, на которой курсор
+        // стоял в момент закрытия, при следующем открытии на миг вспыхнет подсветкой.
+        hoverAnim.clear();
+    }
+
+    private void openList() {
+        listOpenedAt = Util.getMillis();
+        hoverAnim.clear();
     }
 
     // -------------------------------------------------------------------------
-    // Рендер — хедер, рельс, футер
+    // Анимации — всё считается от Util.getMillis(), а не накоплением в render
     // -------------------------------------------------------------------------
 
-    @Override
-    protected void renderScaled(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        panelFade = Math.min(1.0f, panelFade + partialTick * 0.12f);
-        float targetFade = showingItem() ? 1.0f : 0.0f;
-        itemFade = Mth.lerp(Math.min(1.0f, partialTick * 0.25f), itemFade, targetFade);
-
-        int left = guiLeft();
-        int top = guiTop();
-
-        g.fill(0, 0, vWidth(), vHeight(), PjmGuiUtils.SCREEN_SCRIM);
-        PjmGuiUtils.drawScreenPanel(g, left, top, GUI_WIDTH, GUI_HEIGHT, RAIL_W, HEADER_H);
-
-        drawHeader(g, left, top, mouseX, mouseY);
-        drawRail(g, left, top, mouseX, mouseY);
-        drawCenter(g, left, top, partialTick);
-        drawRightCard(g, left, top, mouseX, mouseY);
-        drawFooter(g, left, top, mouseX, mouseY);
-
-        // Списки рисуются последними — они перекрывают центр.
-        if (weaponListOpen) drawWeaponList(g, left, top, mouseX, mouseY);
-        if (attachmentListSlot != null) drawAttachmentList(g, left, top, mouseX, mouseY);
+    /** Прогресс 0..1 анимации, начавшейся через {@code delay} мс после открытия экрана. */
+    private float progress(float delay, float duration) {
+        return Mth.clamp((Util.getMillis() - openedAt - delay) / duration, 0f, 1f);
     }
 
-    private void drawHeader(GuiGraphics g, int left, int top, int mouseX, int mouseY) {
-        String role = Component.translatable("role.pjmbasemod." + snapshot().roleId()).getString();
-        g.drawString(font, role.toUpperCase(Locale.ROOT), left + 10, top + 12,
-                PjmGuiUtils.ACCENT, false);
+    /** Прогресс раскрытия открытого списка. */
+    private float listProgress() {
+        return Mth.clamp((Util.getMillis() - listOpenedAt) / LIST_MS, 0f, 1f);
+    }
 
-        String title = Component.translatable("gui.pjmbasemod.kit.title").getString();
-        g.drawCenteredString(font, title, left + GUI_WIDTH / 2, top + 12, PjmGuiUtils.TEXT_PRIMARY);
+    /** Появление экрана целиком. */
+    private float intro() {
+        return progress(0f, INTRO_MS);
+    }
 
-        if (snapshot().canEdit()) {
-            String edit = Component.translatable("gui.pjmbasemod.kit.editor").getString();
-            int x = editorButtonX(left, edit);
-            boolean hovered = inRect(mouseX, mouseY, x, top + 8, font.width(edit), 14);
-            g.drawString(font, edit, x, top + 12,
-                    hovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM, false);
+    private static float ease(float t) {
+        float inv = 1f - t;
+        return 1f - inv * inv * inv;
+    }
+
+    /** Смещение карточки рельса при въезде слева (0 — анимация закончилась). */
+    private int railSlide(int index) {
+        return -Math.round((1f - ease(progress(index * SLIDE_STEP_MS, SLIDE_MS))) * SLIDE_DIST);
+    }
+
+    /** Смещение правой карточки при въезде справа. */
+    private int rightSlide(int index) {
+        return Math.round((1f - ease(progress(index * SLIDE_STEP_MS, SLIDE_MS))) * SLIDE_DIST);
+    }
+
+    /**
+     * Плавность наведения: прогресс зоны доводится к цели за {@link #HOVER_MS} по реальному
+     * времени кадра, поэтому при просадке FPS длительность не едет.
+     */
+    private float hover(String key, boolean hovered) {
+        float step = frameDelta / HOVER_MS;
+        float value = Mth.clamp(hoverAnim.getOrDefault(key, 0f) + (hovered ? step : -step), 0f, 1f);
+        hoverAnim.put(key, value);
+        return value;
+    }
+
+    private int rowColor(String key, boolean hovered, int base) {
+        return PjmGuiUtils.lerpColor(base, PjmGuiUtils.SCREEN_ROW_HOVER, hover(key, hovered));
+    }
+
+    // -------------------------------------------------------------------------
+    // Геометрия — единственный источник координат для отрисовки и хит-теста
+    // -------------------------------------------------------------------------
+
+    private int railW() { return Mth.clamp((int) (width * 0.18f), 150, 230); }
+
+    private int rightW() { return Mth.clamp((int) (width * 0.22f), 190, 300); }
+
+    private int railX() { return PAD; }
+
+    private int rightX() { return width - PAD - rightW(); }
+
+    private int centerX1() { return railX() + railW() + PAD; }
+
+    private int centerX2() { return rightX() - PAD; }
+
+    private int contentY1() { return TOP_BAR_H; }
+
+    private int contentY2() { return height - BOTTOM_BAR_H; }
+
+    /** Крестик закрытия в верхней полосе. */
+    private Rect closeIcon() {
+        return new Rect(width - PAD - 20, (TOP_BAR_H - 20) / 2, 20, 20);
+    }
+
+    /** Кнопка «Редактор» — левее крестика; вызывать только при {@code canEdit()}. */
+    private Rect editorButton() {
+        String label = Component.translatable("gui.pjmbasemod.kit.editor").getString();
+        int w = font.width(label) + 14;
+        return new Rect(closeIcon().x() - 8 - w, (TOP_BAR_H - 20) / 2, w, 20);
+    }
+
+    /** Карточка рельса вместе с текущим анимационным смещением. */
+    private Rect slotCard(int index) {
+        int y = contentY1() + SECTION_HEADER_H + index * (CARD_H + CARD_GAP);
+        return new Rect(railX() + railSlide(index), y, railW(), CARD_H);
+    }
+
+    private Rect rightTopCard() {
+        return new Rect(rightX() + rightSlide(0), contentY1() + SECTION_HEADER_H, rightW(), RIGHT_TOP_H);
+    }
+
+    private Rect rightBottomCard() {
+        int y = contentY1() + SECTION_HEADER_H + RIGHT_TOP_H + CARD_GAP;
+        return new Rect(rightX() + rightSlide(1), y, rightW(), Math.max(40, contentY2() - y));
+    }
+
+    /** Область куклы: под неё же рисуется предмет во время кроссфейда. */
+    private Rect dollBox() {
+        int y = contentY1() + 10;
+        return new Rect(centerX1(), y, Math.max(40, centerX2() - centerX1()),
+                Math.max(40, contentY2() - y - 36));
+    }
+
+    private Rect applyButton() {
+        return new Rect(width - PAD - BTN_W, height - BOTTOM_BAR_H + (BOTTOM_BAR_H - BTN_H) / 2, BTN_W, BTN_H);
+    }
+
+    private Rect closeButton() {
+        return new Rect(PAD, height - BOTTOM_BAR_H + (BOTTOM_BAR_H - BTN_H) / 2, BTN_W, BTN_H);
+    }
+
+    /** Сколько записей в списке активной карточки. */
+    private int listSize() {
+        return activeCard == CARD_ROLE
+                ? snapshot().roles().size()
+                : snapshot().pool(activeSlotName()).size();
+    }
+
+    private int listRows() {
+        return Mth.clamp(listSize(), 0, MAX_ROWS);
+    }
+
+    /** Выпадашка активной карточки — справа от неё, высота анимирована. */
+    private Rect dropdown() {
+        Rect card = slotCard(activeCard);
+        int x = card.x2() + 4;
+        int w = Math.max(120, Math.min(280, centerX2() - x));
+        int full = Math.max(ROW_H, listRows() * ROW_H);
+        int y = Math.min(card.y(), Math.max(contentY1(), contentY2() - full));
+        return new Rect(x, y, w, Math.max(1, Math.round(full * listProgress())));
+    }
+
+    private Rect dropdownRow(int index) {
+        Rect d = dropdown();
+        return new Rect(d.x(), d.y() + index * ROW_H, d.w(), ROW_H);
+    }
+
+    /** Индекс строки выпадашки под курсором либо -1 — общий источник для подсветки и клика. */
+    private int hoveredRow(double mx, double my) {
+        if (!listOpen) return -1;
+        Rect d = dropdown();
+        if (!d.contains(mx, my)) return -1;
+        for (int i = 0; i < listRows(); i++) {
+            if (dropdownRow(i).contains(mx, my)) return i;
         }
-
-        boolean closeHovered = headerCloseHit(left, top, mouseX, mouseY);
-        g.drawString(font, "X", left + GUI_WIDTH - 18, top + 12,
-                closeHovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM, false);
+        return -1;
     }
 
-    /** Общий источник зоны крестика закрытия в хедере — рисуется в {@link #drawHeader},
-     *  проверяется в {@link #mouseClickedScaled}. */
-    private boolean headerCloseHit(int left, int top, int mouseX, int mouseY) {
-        return inRect(mouseX, mouseY, left + GUI_WIDTH - 28, top, 28, HEADER_H);
-    }
-
-    /** Общий источник X кнопки «Редактор» — она рисуется и кликается по одной координате. */
-    private int editorButtonX(int left, String label) {
-        return left + GUI_WIDTH - 30 - font.width(label);
-    }
-
-    private int slotCardY(int top, int index) {
-        return top + HEADER_H + 8 + index * (SLOT_CARD_H + 6);
-    }
-
-    private void drawRail(GuiGraphics g, int left, int top, int mouseX, int mouseY) {
-        for (int i = 0; i < SLOTS.length; i++) {
-            String slot = SLOTS[i];
-            int y = slotCardY(top, i);
-            int x = left + 6;
-            int w = RAIL_W - 12;
-
-            boolean active = i == activeSlot;
-            boolean hovered = mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + SLOT_CARD_H;
-            int bg = active ? PjmGuiUtils.SCREEN_SELECT
-                    : (hovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW);
-            g.fill(x, y, x + w, y + SLOT_CARD_H, bg);
-            if (active) PjmGuiUtils.drawAccentLine(g, x, y, 2);
-
-            String label = Component.translatable("gui.pjmbasemod.kit.slot." + slot).getString();
-            g.drawString(font, label.toUpperCase(Locale.ROOT), x + 40, y + 10,
-                    PjmGuiUtils.TEXT_LABEL, false);
-
-            KitSnapshot.WeaponView view = selected(slot);
-            String name = view == null
-                    ? Component.translatable("gui.pjmbasemod.kit.empty_slot").getString()
-                    : weaponName(view);
-            g.drawString(font, ellipsize(name, w - 46), x + 40, y + 26,
-                    PjmGuiUtils.TEXT_PRIMARY, false);
-
-            if (view != null) {
-                ItemStack icon = stackOf(view, slot);
-                if (!icon.isEmpty()) g.renderItem(icon, x + 8, y + 16);
-            }
+    /** Слоты обвесов активного ствола, у которых есть кандидаты — один список на всё. */
+    private List<String> attachSlots() {
+        KitSnapshot.WeaponView view = selected(activeSlotName());
+        if (view == null) return List.of();
+        List<String> slots = new ArrayList<>();
+        for (String slot : TaczCompat.attachmentSlots(view.gunId())) {
+            if (view.attachments().containsKey(slot)) slots.add(slot);
         }
+        return slots;
     }
 
-    private void drawFooter(GuiGraphics g, int left, int top, int mouseX, int mouseY) {
-        int y = footerY(top);
-        int applyX = applyButtonX(left);
-        int closeX = closeButtonX(left);
-
-        boolean canApply = canApply();
-        boolean applyHovered = canApply && inRect(mouseX, mouseY, applyX, y, 96, 20);
-        g.fill(applyX, y, applyX + 96, y + 20, canApply
-                ? (applyHovered ? PjmGuiUtils.BTN_GREEN_HOVER : PjmGuiUtils.BTN_GREEN)
-                : PjmGuiUtils.BTN_DISABLED);
-        g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.equip").getString(),
-                applyX + 48, y + 6, PjmGuiUtils.TEXT_PRIMARY);
-
-        boolean closeHovered = inRect(mouseX, mouseY, closeX, y, 96, 20);
-        g.fill(closeX, y, closeX + 96, y + 20,
-                closeHovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW);
-        g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.close").getString(),
-                closeX + 48, y + 6, PjmGuiUtils.TEXT_DIM);
+    private Rect attachRow(int index) {
+        Rect card = rightBottomCard();
+        return new Rect(card.x() + 8, card.y() + ATTACH_ROWS_TOP + index * ATTACH_ROW_H,
+                card.w() - 16, ATTACH_ROW_H - 2);
     }
 
-    // Общий источник координат футера — {@link #drawFooter} и хит-тест в {@link #mouseClickedScaled}
-    // обязаны бить по одному и тому же прямоугольнику (кнопки 96×20).
-    private int footerY(int top) { return top + GUI_HEIGHT - FOOTER_H + 7; }
+    /**
+     * Сколько строк обвесов реально помещается в нижнюю карточку. Общий предел для отрисовки
+     * и хит-теста: без него на низком разрешении список рисовался бы обрезанным, а кликался
+     * целиком — то есть клик ниже карточки открывал бы невидимый слот.
+     */
+    private int visibleAttachRows() {
+        Rect card = rightBottomCard();
+        int fits = Math.max(0, (card.y2() - card.y() - ATTACH_ROWS_TOP) / ATTACH_ROW_H);
+        return Math.min(attachSlots().size(), fits);
+    }
 
-    private int applyButtonX(int left) { return left + GUI_WIDTH - 106; }
+    private int attachListRows() {
+        KitSnapshot.WeaponView view = selected(activeSlotName());
+        if (view == null || attachmentListSlot == null) return 0;
+        List<KitSnapshot.AttachmentView> list = view.attachments().get(attachmentListSlot);
+        // +1 строка «без обвеса» — снять уже надетый прицел иначе нечем.
+        return list == null ? 0 : Mth.clamp(list.size() + 1, 0, MAX_ROWS);
+    }
 
-    private int closeButtonX(int left) { return applyButtonX(left) - 102; }
+    /** Окно выбора обвеса — слева от правой колонки, напротив своей строки. */
+    private Rect attachDropdown() {
+        int index = Math.max(0, attachSlots().indexOf(attachmentListSlot));
+        int full = Math.max(ROW_H, attachListRows() * ROW_H);
+        int w = 240;
+        int x = Math.max(centerX1(), rightX() - 6 - w);
+        int y = Mth.clamp(attachRow(index).y(), contentY1(), Math.max(contentY1(), contentY2() - full));
+        return new Rect(x, y, w, Math.max(1, Math.round(full * listProgress())));
+    }
 
-    /** Есть ли хоть один выбранный ствол — кнопка «Экипировать» иначе неактивна (и рисуется, и кликается). */
+    private Rect attachDropdownRow(int index) {
+        Rect d = attachDropdown();
+        return new Rect(d.x(), d.y() + index * ROW_H, d.w(), ROW_H);
+    }
+
+    /** Есть ли хоть один выбранный ствол — иначе «Экипировать» неактивна (и рисуется, и кликается). */
     private boolean canApply() {
         return selected("primary") != null || selected("sidearm") != null;
     }
 
-    private static boolean inRect(double mx, double my, int x, int y, int w, int h) {
-        return mx >= x && mx <= x + w && my >= y && my <= y + h;
+    // -------------------------------------------------------------------------
+    // Рендер
+    // -------------------------------------------------------------------------
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        long now = Util.getMillis();
+        // Реальная длительность кадра: анимации наведения и кроссфейда не зависят от FPS.
+        frameDelta = lastFrame == 0L ? 16f : Mth.clamp(now - lastFrame, 0L, 100L);
+        lastFrame = now;
+
+        float alpha = intro();
+        float target = showingItem() ? 1f : 0f;
+        float step = frameDelta / CROSSFADE_MS;
+        itemFade = target > itemFade ? Math.min(target, itemFade + step) : Math.max(target, itemFade - step);
+
+        // Фон: затемнение от края до края, рамки окна нет — интерфейс «висит» поверх игры.
+        g.fill(0, 0, width, height,
+                PjmGuiUtils.withAlpha(PjmGuiUtils.SCREEN_SCRIM, Math.round(0xC0 * alpha)));
+
+        g.setColor(1f, 1f, 1f, alpha);
+        drawTopBar(g, mouseX, mouseY);
+        drawRail(g, mouseX, mouseY);
+        drawCenter(g, mouseX, mouseY);
+        drawRightColumn(g, mouseX, mouseY);
+        drawBottomBar(g, mouseX, mouseY);
+
+        // Списки поверх всего — они наезжают на центр.
+        if (listOpen) drawList(g, mouseX, mouseY);
+        if (attachmentListSlot != null) drawAttachList(g, mouseX, mouseY);
+        g.setColor(1f, 1f, 1f, 1f);
     }
 
-    private String ellipsize(String text, int maxWidth) {
-        if (font.width(text) <= maxWidth) return text;
-        String cut = font.plainSubstrByWidth(text, maxWidth - font.width("…"));
-        return cut + "…";
+    private void drawTopBar(GuiGraphics g, int mouseX, int mouseY) {
+        g.fill(0, 0, width, TOP_BAR_H, PjmGuiUtils.SCREEN_HEADER);
+        PjmGuiUtils.drawAccentLine(g, 0, TOP_BAR_H - 2, width);
+
+        // Слева: плашка роли цветом класса + текущее звание.
+        CombatRole role = CombatRole.byIdOrAlias(snapshot().roleId());
+        int roleColor = role == null ? PjmGuiUtils.ACCENT : 0xFF000000 | role.color();
+        g.fill(PAD, 12, PAD + 3, 32, roleColor);
+        String roleName = role == null
+                ? Component.translatable("gui.pjmbasemod.kit.slot.role").getString()
+                : Component.translatable(role.translationKey()).getString();
+        g.drawString(font, roleName.toUpperCase(Locale.ROOT), PAD + 9, 12, roleColor, false);
+        g.drawString(font, ClientRankState.state().displayName(), PAD + 9, 24,
+                PjmGuiUtils.TEXT_MUTED, false);
+
+        // По центру: крупный заголовок.
+        PoseStack pose = g.pose();
+        pose.pushPose();
+        pose.translate(width / 2f, 15f, 0f);
+        pose.scale(1.5f, 1.5f, 1f);
+        g.drawCenteredString(font, title.getString().toUpperCase(Locale.ROOT), 0, 0, PjmGuiUtils.TEXT_PRIMARY);
+        pose.popPose();
+
+        if (snapshot().canEdit()) {
+            Rect r = editorButton();
+            boolean hovered = r.contains(mouseX, mouseY);
+            g.fill(r.x(), r.y(), r.x2(), r.y2(), rowColor("editor", hovered, PjmGuiUtils.SCREEN_ROW));
+            g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.editor").getString(),
+                    r.x() + r.w() / 2, r.y() + 6, hovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM);
+        }
+
+        Rect close = closeIcon();
+        boolean closeHovered = close.contains(mouseX, mouseY);
+        g.drawCenteredString(font, "✕", close.x() + close.w() / 2, close.y() + 6,
+                closeHovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM);
+    }
+
+    private void drawRail(GuiGraphics g, int mouseX, int mouseY) {
+        g.drawString(font, Component.translatable("gui.pjmbasemod.kit.loadout_header").getString()
+                .toUpperCase(Locale.ROOT), railX(), contentY1() + 8, PjmGuiUtils.TEXT_LABEL, false);
+
+        for (int i = 0; i < CARDS.length; i++) {
+            Rect r = slotCard(i);
+            boolean active = i == activeCard;
+            boolean hovered = r.contains(mouseX, mouseY);
+            int bg = active ? PjmGuiUtils.SCREEN_SELECT
+                    : rowColor("card" + i, hovered, PjmGuiUtils.SCREEN_ROW);
+            g.fill(r.x(), r.y(), r.x2(), r.y2(), bg);
+            if (active) g.fill(r.x(), r.y(), r.x() + 2, r.y2(), PjmGuiUtils.ACCENT);
+
+            drawCardIcon(g, i, r.x() + 8, r.y() + 10);
+
+            String label = Component.translatable("gui.pjmbasemod.kit.slot." + CARDS[i]).getString();
+            int textX = r.x() + 48;
+            int textW = r.w() - 54;
+            g.drawString(font, label.toUpperCase(Locale.ROOT), textX, r.y() + 12,
+                    PjmGuiUtils.TEXT_LABEL, false);
+            g.drawString(font, PjmGuiUtils.ellipsize(font, cardValue(i), textW), textX, r.y() + 28,
+                    PjmGuiUtils.TEXT_PRIMARY, false);
+        }
+    }
+
+    /** Иконка карточки 32×32: у оружия — стек ствола, у класса — цветной квадрат роли. */
+    private void drawCardIcon(GuiGraphics g, int index, int x, int y) {
+        if (index == CARD_ROLE) {
+            CombatRole role = CombatRole.byIdOrAlias(snapshot().roleId());
+            int color = role == null ? PjmGuiUtils.ACCENT : 0xFF000000 | role.color();
+            g.fill(x, y, x + 32, y + 32, PjmGuiUtils.withAlpha(color, 0x66));
+            g.fill(x + 10, y + 10, x + 22, y + 22, color);
+            return;
+        }
+        KitSnapshot.WeaponView view = selected(CARDS[index]);
+        if (view == null) return;
+        ItemStack icon = TaczCompat.createStack(ResourceLocation.tryParse(view.gunId()), 1);
+        if (icon.isEmpty()) return;
+        PoseStack pose = g.pose();
+        pose.pushPose();
+        pose.translate(x, y, 0f);
+        pose.scale(2f, 2f, 1f);
+        g.renderItem(icon, 0, 0);
+        pose.popPose();
+    }
+
+    private String cardValue(int index) {
+        if (index == CARD_ROLE) {
+            CombatRole role = CombatRole.byIdOrAlias(snapshot().roleId());
+            return role == null
+                    ? Component.translatable("gui.pjmbasemod.kit.empty_slot").getString()
+                    : Component.translatable(role.translationKey()).getString();
+        }
+        KitSnapshot.WeaponView view = selected(CARDS[index]);
+        return view == null
+                ? Component.translatable("gui.pjmbasemod.kit.empty_slot").getString()
+                : weaponName(view);
     }
 
     // -------------------------------------------------------------------------
     // Центр — кукла и предмет с кроссфейдом
     // -------------------------------------------------------------------------
 
-    /** Кукла: клиентский игрок с его фракционным скином (подменяет AbstractClientPlayerMixin). */
+    private void drawCenter(GuiGraphics g, int mouseX, int mouseY) {
+        Rect box = dollBox();
+        KitSnapshot.WeaponView shown = hoveredOrSelected(mouseX, mouseY);
+        float alpha = intro();
+
+        // Кукла гаснет по мере проявления предмета — оба состояния рисуются одновременно
+        // только во время кроссфейда, поэтому наложение длится ~120 мс и не мешает.
+        if (itemFade < 0.99f && minecraft != null && minecraft.player != null) {
+            // Рост игрока 1.8 блока; целимся в 80% высоты области. Хелпер ванильный:
+            // он привязывает середину роста к центру прямоугольника, крутит корпус за
+            // курсором и сам возвращает игроку углы после отрисовки.
+            int scale = Math.max(1, (int) (box.h() * 0.8f / 1.8f));
+            g.setColor(1f, 1f, 1f, (1f - itemFade) * alpha);
+            InventoryScreen.renderEntityInInventoryFollowsMouse(g, box.x(), box.y(), box.x2(), box.y2(),
+                    scale, 0.0f, mouseX, mouseY, minecraft.player);
+            g.setColor(1f, 1f, 1f, alpha);
+        }
+
+        if (itemFade > 0.01f && shown != null) {
+            ItemStack stack = stackOf(shown, activeSlotName());
+            if (!stack.isEmpty()) {
+                g.setColor(1f, 1f, 1f, itemFade * alpha);
+                PoseStack pose = g.pose();
+                pose.pushPose();
+                // Лёгкое покачивание, чтобы 3D-модель читалась объёмной, а не плоской картинкой.
+                float bob = Mth.sin((Util.getMillis() % 4000L) / 4000f * (float) Math.PI * 2f) * 2f;
+                pose.translate((box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f + bob, 0f);
+                pose.scale(6f, 6f, 6f);
+                g.renderItem(stack, -8, -8);
+                pose.popPose();
+                g.setColor(1f, 1f, 1f, alpha);
+            }
+        }
+
+        if (shown != null) {
+            int cx = (box.x() + box.x2()) / 2;
+            g.drawCenteredString(font, weaponName(shown), cx, box.y2() + 8, PjmGuiUtils.TEXT_PRIMARY);
+            String type = TaczCompat.gunTypeById(shown.gunId());
+            if (!type.isBlank()) {
+                g.drawCenteredString(font, type.toUpperCase(Locale.ROOT), cx, box.y2() + 20,
+                        PjmGuiUtils.TEXT_MUTED);
+            }
+        }
+    }
+
+    /** Запись под курсором в открытом списке стволов, иначе выбранная в слоте. */
     @Nullable
-    private Entity dollEntity() {
-        return Minecraft.getInstance().player;
+    private KitSnapshot.WeaponView hoveredOrSelected(int mouseX, int mouseY) {
+        List<KitSnapshot.WeaponView> pool = snapshot().pool(activeSlotName());
+        if (activeCard != CARD_ROLE) {
+            int row = hoveredRow(mouseX, mouseY);
+            if (row >= 0) {
+                int index = listScroll + row;
+                if (index >= 0 && index < pool.size()) return pool.get(index);
+            }
+        }
+        return selected(activeSlotName());
     }
 
     /** Стек записи со всеми выбранными обвесами — то, что игрок увидит в руках. */
@@ -254,141 +573,6 @@ public final class KitScreen extends PjmBaseScreen {
         return stack.isEmpty() ? view.gunId() : stack.getHoverName().getString();
     }
 
-    private void drawCenter(GuiGraphics g, int left, int top, float partialTick) {
-        int x1 = left + RAIL_W;
-        int y1 = top + HEADER_H;
-        int x2 = left + GUI_WIDTH - RIGHT_W;
-        int y2 = top + GUI_HEIGHT - FOOTER_H;
-
-        KitSnapshot.WeaponView shown = hoveredOrSelected();
-
-        // Кукла гаснет по мере проявления предмета — оба состояния рисуются одновременно
-        // только во время кроссфейда, поэтому наложение длится ~120 мс и не мешает.
-        if (itemFade < 0.99f) {
-            Entity doll = dollEntity();
-            if (doll != null) {
-                g.setColor(1f, 1f, 1f, (1f - itemFade) * panelFade);
-                EntityPreview.render(g, font, doll, x1 + 20, y1 + 10, x2 - 20, y2 - 40, partialTick, 0f);
-                g.setColor(1f, 1f, 1f, 1f);
-            }
-        }
-
-        if (itemFade > 0.01f && shown != null) {
-            ItemStack stack = stackOf(shown, activeSlotName());
-            if (!stack.isEmpty()) {
-                g.setColor(1f, 1f, 1f, itemFade * panelFade);
-                PoseStack pose = g.pose();
-                pose.pushPose();
-                // Лёгкое покачивание, чтобы 3D-модель читалась объёмной, а не плоской картинкой.
-                float bob = Mth.sin((Util.getMillis() % 4000L) / 4000f * (float) Math.PI * 2f) * 2f;
-                pose.translate((x1 + x2) / 2f, (y1 + y2) / 2f + bob, 0f);
-                pose.scale(5f, 5f, 5f);
-                g.renderItem(stack, -8, -8);
-                pose.popPose();
-                g.setColor(1f, 1f, 1f, 1f);
-            }
-        }
-
-        if (shown != null) {
-            g.drawCenteredString(font, weaponName(shown), (x1 + x2) / 2, y2 - 26, PjmGuiUtils.TEXT_PRIMARY);
-            String type = TaczCompat.gunTypeById(shown.gunId());
-            if (!type.isBlank()) {
-                g.drawCenteredString(font, type, (x1 + x2) / 2, y2 - 14, PjmGuiUtils.TEXT_MUTED);
-            }
-        }
-    }
-
-    /** Запись под курсором в открытом списке, иначе выбранная в слоте. */
-    @Nullable
-    private KitSnapshot.WeaponView hoveredOrSelected() {
-        List<KitSnapshot.WeaponView> pool = snapshot().pool(activeSlotName());
-        if (weaponListOpen && hoveredRow >= 0) {
-            int index = listScroll + hoveredRow;
-            if (index >= 0 && index < pool.size()) return pool.get(index);
-        }
-        return selected(activeSlotName());
-    }
-
-    // -------------------------------------------------------------------------
-    // Правая карточка — статы и обвесы
-    // -------------------------------------------------------------------------
-
-    private void drawRightCard(GuiGraphics g, int left, int top, int mouseX, int mouseY) {
-        int x = left + GUI_WIDTH - RIGHT_W + 6;
-        int y = top + HEADER_H + 8;
-        int w = RIGHT_W - 12;
-
-        KitSnapshot.WeaponView view = selected(activeSlotName());
-        if (view == null) {
-            g.drawString(font, Component.translatable("gui.pjmbasemod.kit.not_configured").getString(),
-                    x, y, PjmGuiUtils.TEXT_MUTED, false);
-            return;
-        }
-
-        g.drawString(font, ellipsize(weaponName(view), w), x, y, PjmGuiUtils.ACCENT, false);
-        y += 12;
-
-        int magazineSize = TaczCompat.magazineSize(view.gunId());
-        String ammo = TaczCompat.ammoId(view.gunId());
-        g.drawString(font, ammo + " · " + magazineSize, x, y, PjmGuiUtils.TEXT_MUTED, false);
-        y += 14;
-        PjmGuiUtils.drawAccentLine(g, x, y, w);
-        y += 6;
-
-        y = drawStat(g, x, y, w, "gui.pjmbasemod.kit.stat.magazines", String.valueOf(view.magazines()));
-        List<String> modes = TaczCompat.fireModes(view.gunId());
-        boolean hasFireModes = !modes.isEmpty();
-        if (hasFireModes) {
-            y = drawStat(g, x, y, w, "gui.pjmbasemod.kit.stat.firemode", String.join("/", modes));
-        }
-
-        y += 6;
-        g.drawString(font, Component.translatable("gui.pjmbasemod.kit.attachments").getString(),
-                x, y, PjmGuiUtils.TEXT_LABEL, false);
-        y += 12;
-
-        // Единый источник координаты первой строки обвесов — см. attachmentRowsTop().
-        // Раздельная ручная сумма здесь и в handleAttachmentRowClick разъехалась бы при
-        // правке вёрстки (и уже расходится при смене hasFireModes, если считать её отдельно).
-        int rowY = attachmentRowsTop(top, hasFireModes);
-        for (String slot : TaczCompat.attachmentSlots(view.gunId())) {
-            if (!view.attachments().containsKey(slot)) continue;
-            boolean hovered = inRect(mouseX, mouseY, x, rowY, w, 14);
-            if (hovered) g.fill(x, rowY, x + w, rowY + 14, PjmGuiUtils.SCREEN_ROW_HOVER);
-            String label = Component.translatable("gui.pjmbasemod.kit.attach." + slot).getString();
-            g.drawString(font, label, x + 2, rowY + 3, PjmGuiUtils.TEXT_DIM, false);
-            String chosen = draft().attachments(activeSlotName()).get(slot);
-            g.drawString(font, chosen == null ? "—" : ellipsize(shortId(chosen), w / 2),
-                    x + w / 2, rowY + 3, PjmGuiUtils.TEXT_PRIMARY, false);
-            rowY += 16;
-        }
-    }
-
-    /**
-     * Y верхней строки блока обвесов правой карточки — общий источник для {@link #drawRightCard}
-     * и {@link #handleAttachmentRowClick}, чтобы отрисовка и хит-тест не разъехались при правке
-     * вёрстки. Зависит от {@code hasFireModes}: строка «Режимы» рисуется, только если у ствола
-     * больше одного режима огня — без этого параметра оба места разошлись бы уже сейчас на
-     * пистолетах без переключателя режима.
-     */
-    private int attachmentRowsTop(int top, boolean hasFireModes) {
-        int y = top + HEADER_H + 8; // старт карточки
-        y += 12; // имя ствола
-        y += 14; // патрон · магазин
-        y += 6;  // accent line
-        y += 12; // стата «Магазинов»
-        if (hasFireModes) y += 12; // стата «Режимы» (не у всех стволов)
-        y += 6;  // отступ перед заголовком
-        y += 12; // заголовок «Обвесы»
-        return y;
-    }
-
-    private int drawStat(GuiGraphics g, int x, int y, int w, String key, String value) {
-        g.drawString(font, Component.translatable(key).getString(), x, y, PjmGuiUtils.TEXT_LABEL, false);
-        g.drawString(font, value, x + w - font.width(value), y, PjmGuiUtils.TEXT_PRIMARY, false);
-        return y + 12;
-    }
-
     /** Короткое имя обвеса: путь без namespace — в узкой колонке полный id не влезает. */
     private static String shortId(String id) {
         int colon = id.indexOf(':');
@@ -396,208 +580,344 @@ public final class KitScreen extends PjmBaseScreen {
     }
 
     // -------------------------------------------------------------------------
-    // Выпадающие списки
+    // Правая колонка — сводка ствола, статы и обвесы
     // -------------------------------------------------------------------------
 
-    private int dropdownX(int left) { return left + 6; }
+    private void drawRightColumn(GuiGraphics g, int mouseX, int mouseY) {
+        KitSnapshot.WeaponView view = selected(activeSlotName());
+        Rect top = rightTopCard();
+        g.fill(top.x(), top.y(), top.x2(), top.y2(), PjmGuiUtils.SCREEN_ROW);
 
-    private int dropdownY(int top) { return slotCardY(top, activeSlot) + SLOT_CARD_H; }
-
-    private int dropdownW() { return 240; }
-
-    /** Общий источник координат окна выбора обвеса — {@link #drawAttachmentList} и хит-тест
-     *  {@link #handleAttachmentListClick} должны рисовать и проверять клик по одному и тому же
-     *  прямоугольнику. */
-    private int attachmentListX(int left) { return left + GUI_WIDTH - RIGHT_W - 180; }
-
-    private int attachmentListY(int top) { return top + HEADER_H + 40; }
-
-    private int attachmentListW() { return 220; }
-
-    private void drawWeaponList(GuiGraphics g, int left, int top, int mouseX, int mouseY) {
-        List<KitSnapshot.WeaponView> pool = snapshot().pool(activeSlotName());
-        int x = dropdownX(left);
-        int y = dropdownY(top);
-        int w = dropdownW();
-        int rows = Math.min(DROPDOWN_MAX_ROWS, pool.size());
-        int h = Math.max(DROPDOWN_ROW_H, rows * DROPDOWN_ROW_H);
-
-        g.fill(x, y, x + w, y + h, PjmGuiUtils.SCREEN_BG);
-        PjmGuiUtils.drawBorder(g, x, y, w, h, PjmGuiUtils.SCREEN_BORDER);
-
-        hoveredRow = -1;
-        for (int i = 0; i < rows; i++) {
-            int index = listScroll + i;
-            if (index >= pool.size()) break;
-            KitSnapshot.WeaponView view = pool.get(index);
-            int rowY = y + i * DROPDOWN_ROW_H;
-            boolean hovered = inRect(mouseX, mouseY, x, rowY, w, DROPDOWN_ROW_H);
-            if (hovered) hoveredRow = i;
-
-            int bg = view.locked() ? PjmGuiUtils.SCREEN_ROW_LOCKED
-                    : (hovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW);
-            g.fill(x + 1, rowY + 1, x + w - 1, rowY + DROPDOWN_ROW_H - 1, bg);
-
-            int color = view.locked() ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_PRIMARY;
-            g.drawString(font, ellipsize(weaponName(view), w - 80), x + 6, rowY + 5, color, false);
-
-            if (view.locked() && !view.lockReason().isBlank()) {
-                String reason = Component.translatable(view.lockReason(), view.requiredRank()).getString();
-                g.drawString(font, reason, x + w - 6 - font.width(reason), rowY + 5,
-                        PjmGuiUtils.TEXT_MUTED, false);
-            }
+        if (view == null) {
+            g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.not_configured").getString(),
+                    top.x() + top.w() / 2, top.y() + 30, PjmGuiUtils.TEXT_MUTED);
+            return;
         }
 
-        if (pool.size() > rows) {
-            PjmGuiUtils.drawScrollbar(g, x + w - 4, y, h, pool.size(), rows, listScroll);
+        // Верхняя карточка: иконка по центру, под ней имя и патрон с ёмкостью магазина.
+        ItemStack icon = TaczCompat.createStack(ResourceLocation.tryParse(view.gunId()), 1);
+        if (!icon.isEmpty()) {
+            PoseStack pose = g.pose();
+            pose.pushPose();
+            pose.translate(top.x() + top.w() / 2f - 16f, top.y() + 6f, 0f);
+            pose.scale(2f, 2f, 1f);
+            g.renderItem(icon, 0, 0);
+            pose.popPose();
+        }
+        int cx = top.x() + top.w() / 2;
+        g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, weaponName(view), top.w() - 12),
+                cx, top.y() + 44, PjmGuiUtils.ACCENT);
+        String ammo = TaczCompat.ammoId(view.gunId());
+        g.drawCenteredString(font, shortId(ammo) + " · " + TaczCompat.magazineSize(view.gunId()),
+                cx, top.y() + 56, PjmGuiUtils.TEXT_MUTED);
+
+        // Нижняя карточка: статы, затем обвесы с фиксированного отступа ATTACH_ROWS_TOP.
+        Rect card = rightBottomCard();
+        g.fill(card.x(), card.y(), card.x2(), card.y2(), PjmGuiUtils.SCREEN_ROW);
+        int sx = card.x() + 8;
+        int sw = card.w() - 16;
+        drawStat(g, sx, card.y() + 8, sw, "gui.pjmbasemod.kit.stat.magazines",
+                String.valueOf(view.magazines()));
+        List<String> modes = TaczCompat.fireModes(view.gunId());
+        if (!modes.isEmpty()) {
+            drawStat(g, sx, card.y() + 22, sw, "gui.pjmbasemod.kit.stat.firemode", String.join("/", modes));
+        }
+        PjmGuiUtils.drawAccentLine(g, sx, card.y() + 38, sw);
+        g.drawString(font, Component.translatable("gui.pjmbasemod.kit.attachments").getString()
+                .toUpperCase(Locale.ROOT), sx, card.y() + 44, PjmGuiUtils.TEXT_LABEL, false);
+
+        List<String> slots = attachSlots();
+        for (int i = 0; i < visibleAttachRows(); i++) {
+            String slot = slots.get(i);
+            Rect row = attachRow(i);
+            boolean hovered = row.contains(mouseX, mouseY);
+            g.fill(row.x(), row.y(), row.x2(), row.y2(),
+                    rowColor("attach" + slot, hovered, PjmGuiUtils.SCREEN_ROW_LOCKED));
+            g.drawString(font, Component.translatable("gui.pjmbasemod.kit.attach." + slot).getString(),
+                    row.x() + 4, row.y() + 3, PjmGuiUtils.TEXT_DIM, false);
+            String chosen = draft().attachments(activeSlotName()).get(slot);
+            String value = chosen == null ? "—" : shortId(chosen);
+            g.drawString(font, PjmGuiUtils.ellipsize(font, value, row.w() / 2 - 6),
+                    row.x() + row.w() / 2, row.y() + 3, PjmGuiUtils.TEXT_PRIMARY, false);
         }
     }
 
-    private void drawAttachmentList(GuiGraphics g, int left, int top, int mouseX, int mouseY) {
+    private void drawStat(GuiGraphics g, int x, int y, int w, String key, String value) {
+        g.drawString(font, Component.translatable(key).getString(), x, y, PjmGuiUtils.TEXT_LABEL, false);
+        g.drawString(font, value, x + w - font.width(value), y, PjmGuiUtils.TEXT_PRIMARY, false);
+    }
+
+    // -------------------------------------------------------------------------
+    // Нижняя полоса
+    // -------------------------------------------------------------------------
+
+    private void drawBottomBar(GuiGraphics g, int mouseX, int mouseY) {
+        g.fill(0, height - BOTTOM_BAR_H, width, height, PjmGuiUtils.SCREEN_HEADER);
+        PjmGuiUtils.drawAccentLine(g, 0, height - BOTTOM_BAR_H, width);
+
+        Rect close = closeButton();
+        boolean closeHovered = close.contains(mouseX, mouseY);
+        g.fill(close.x(), close.y(), close.x2(), close.y2(),
+                rowColor("footerClose", closeHovered, PjmGuiUtils.SCREEN_ROW));
+        g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.close").getString(),
+                close.x() + close.w() / 2, close.y() + 7, PjmGuiUtils.TEXT_DIM);
+
+        Rect apply = applyButton();
+        boolean enabled = canApply();
+        boolean applyHovered = enabled && apply.contains(mouseX, mouseY);
+        int bg = enabled
+                ? rowColor("footerApply", applyHovered, PjmGuiUtils.BTN_GREEN)
+                : PjmGuiUtils.BTN_DISABLED;
+        g.fill(apply.x(), apply.y(), apply.x2(), apply.y2(), bg);
+        if (enabled) g.fill(apply.x(), apply.y(), apply.x() + 2, apply.y2(), PjmGuiUtils.ACCENT);
+        g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.equip").getString(),
+                apply.x() + apply.w() / 2, apply.y() + 7,
+                enabled ? PjmGuiUtils.TEXT_PRIMARY : PjmGuiUtils.TEXT_MUTED);
+    }
+
+    // -------------------------------------------------------------------------
+    // Выпадающие списки
+    // -------------------------------------------------------------------------
+
+    private void drawList(GuiGraphics g, int mouseX, int mouseY) {
+        Rect d = dropdown();
+        g.fill(d.x(), d.y(), d.x2(), d.y2(), PjmGuiUtils.SCREEN_BG);
+        PjmGuiUtils.drawBorder(g, d.x(), d.y(), d.w(), d.h(), PjmGuiUtils.SCREEN_BORDER);
+        // Скиссор по анимированной высоте: строки не вылезают из ещё не раскрывшегося окна.
+        g.enableScissor(d.x(), d.y(), d.x2(), d.y2());
+        if (activeCard == CARD_ROLE) {
+            drawRoleRows(g, mouseX, mouseY);
+        } else {
+            drawWeaponRows(g, mouseX, mouseY);
+        }
+        g.disableScissor();
+
+        int size = listSize();
+        if (size > listRows()) {
+            PjmGuiUtils.drawScrollbar(g, d.x2() - 4, d.y(), d.h(), size, listRows(), listScroll);
+        }
+    }
+
+    private void drawRoleRows(GuiGraphics g, int mouseX, int mouseY) {
+        List<KitSnapshot.RoleView> roles = snapshot().roles();
+        for (int i = 0; i < listRows(); i++) {
+            int index = listScroll + i;
+            if (index >= roles.size()) break;
+            KitSnapshot.RoleView role = roles.get(index);
+            Rect row = dropdownRow(i);
+            boolean hovered = row.contains(mouseX, mouseY);
+            boolean current = role.roleId().equalsIgnoreCase(snapshot().roleId());
+
+            int base = role.locked() ? PjmGuiUtils.SCREEN_ROW_LOCKED
+                    : (current ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW);
+            g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
+                    role.locked() ? base : rowColor("role" + role.roleId(), hovered, base));
+
+            CombatRole enumRole = CombatRole.byIdOrAlias(role.roleId());
+            int color = role.locked() ? PjmGuiUtils.TEXT_MUTED
+                    : (enumRole == null ? PjmGuiUtils.TEXT_PRIMARY : 0xFF000000 | enumRole.color());
+            String name = Component.translatable("role.pjmbasemod." + role.roleId()).getString();
+            g.drawString(font, PjmGuiUtils.ellipsize(font, name, row.w() - 90), row.x() + 6, row.y() + 5,
+                    color, false);
+
+            // Справа: занятость, а у закрытой роли — причина отказа вместо неё.
+            String right = role.locked() && !role.lockReason().isBlank()
+                    ? Component.translatable(role.lockReason()).getString()
+                    : (role.limit() < 0
+                        ? role.taken() + " · " + Component.translatable("gui.pjmbasemod.kit.role.unlimited").getString()
+                        : role.taken() + "/" + role.limit());
+            g.drawString(font, right, row.x2() - 6 - font.width(right), row.y() + 5,
+                    PjmGuiUtils.TEXT_MUTED, false);
+        }
+    }
+
+    private void drawWeaponRows(GuiGraphics g, int mouseX, int mouseY) {
+        List<KitSnapshot.WeaponView> pool = snapshot().pool(activeSlotName());
+        String currentId = draft().weaponId(activeSlotName());
+        for (int i = 0; i < listRows(); i++) {
+            int index = listScroll + i;
+            if (index >= pool.size()) break;
+            KitSnapshot.WeaponView view = pool.get(index);
+            Rect row = dropdownRow(i);
+            boolean hovered = row.contains(mouseX, mouseY);
+
+            int base = view.locked() ? PjmGuiUtils.SCREEN_ROW_LOCKED
+                    : (view.id().equals(currentId) ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW);
+            g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
+                    view.locked() ? base : rowColor("gun" + view.id(), hovered, base));
+
+            boolean showReason = view.locked() && !view.lockReason().isBlank();
+            int color = view.locked() ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_PRIMARY;
+            g.drawString(font, PjmGuiUtils.ellipsize(font, weaponName(view),
+                            showReason ? row.w() - 90 : row.w() - 12),
+                    row.x() + 6, row.y() + 5, color, false);
+            if (showReason) {
+                String reason = Component.translatable(view.lockReason(), view.requiredRank()).getString();
+                g.drawString(font, reason, row.x2() - 6 - font.width(reason), row.y() + 5,
+                        PjmGuiUtils.TEXT_MUTED, false);
+            }
+        }
+    }
+
+    private void drawAttachList(GuiGraphics g, int mouseX, int mouseY) {
         KitSnapshot.WeaponView view = selected(activeSlotName());
         if (view == null || attachmentListSlot == null) return;
         List<KitSnapshot.AttachmentView> list = view.attachments().get(attachmentListSlot);
         if (list == null) return;
 
-        int x = attachmentListX(left);
-        int y = attachmentListY(top);
-        int w = attachmentListW();
-        // +1 строка на «без обвеса» — снять уже надетый прицел иначе нечем.
-        int rows = Math.min(DROPDOWN_MAX_ROWS, list.size() + 1);
-        int h = rows * DROPDOWN_ROW_H;
+        Rect d = attachDropdown();
+        g.fill(d.x(), d.y(), d.x2(), d.y2(), PjmGuiUtils.SCREEN_BG);
+        PjmGuiUtils.drawBorder(g, d.x(), d.y(), d.w(), d.h(), PjmGuiUtils.SCREEN_BORDER);
+        g.enableScissor(d.x(), d.y(), d.x2(), d.y2());
 
-        g.fill(x, y, x + w, y + h, PjmGuiUtils.SCREEN_BG);
-        PjmGuiUtils.drawBorder(g, x, y, w, h, PjmGuiUtils.SCREEN_BORDER);
-
-        for (int i = 0; i < rows; i++) {
-            int rowY = y + i * DROPDOWN_ROW_H;
-            boolean hovered = inRect(mouseX, mouseY, x, rowY, w, DROPDOWN_ROW_H);
+        String chosen = draft().attachments(activeSlotName()).get(attachmentListSlot);
+        for (int i = 0; i < attachListRows(); i++) {
+            Rect row = attachDropdownRow(i);
+            boolean hovered = row.contains(mouseX, mouseY);
             if (i == 0) {
-                g.fill(x + 1, rowY + 1, x + w - 1, rowY + DROPDOWN_ROW_H - 1,
-                        hovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW);
+                g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
+                        rowColor("attachRow0", hovered,
+                                chosen == null ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW));
                 g.drawString(font, Component.translatable("gui.pjmbasemod.kit.no_attachment").getString(),
-                        x + 6, rowY + 5, PjmGuiUtils.TEXT_DIM, false);
+                        row.x() + 6, row.y() + 5, PjmGuiUtils.TEXT_DIM, false);
                 continue;
             }
             KitSnapshot.AttachmentView attachment = list.get(i - 1);
-            int bg = attachment.locked() ? PjmGuiUtils.SCREEN_ROW_LOCKED
-                    : (hovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW);
-            g.fill(x + 1, rowY + 1, x + w - 1, rowY + DROPDOWN_ROW_H - 1, bg);
-            int color = attachment.locked() ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_PRIMARY;
+            int base = attachment.locked() ? PjmGuiUtils.SCREEN_ROW_LOCKED
+                    : (attachment.id().equals(chosen) ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW);
+            g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
+                    attachment.locked() ? base : rowColor("attachRow" + i, hovered, base));
+
             String name = attachment.displayName().isBlank()
                     ? shortId(attachment.id()) : attachment.displayName();
             // Заблокированной строке нужно место под причину справа — как в списке стволов,
             // иначе игрок не поймёт, почему обвес недоступен.
             boolean showReason = attachment.locked() && !attachment.lockReason().isBlank();
-            g.drawString(font, ellipsize(name, showReason ? w - 76 : w - 12), x + 6, rowY + 5, color, false);
+            g.drawString(font, PjmGuiUtils.ellipsize(font, name, showReason ? row.w() - 90 : row.w() - 12),
+                    row.x() + 6, row.y() + 5,
+                    attachment.locked() ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_PRIMARY, false);
             if (showReason) {
-                String reason = Component.translatable(attachment.lockReason(), attachment.requiredRank()).getString();
-                g.drawString(font, reason, x + w - 6 - font.width(reason), rowY + 5,
+                String reason = Component.translatable(attachment.lockReason(),
+                        attachment.requiredRank()).getString();
+                g.drawString(font, reason, row.x2() - 6 - font.width(reason), row.y() + 5,
                         PjmGuiUtils.TEXT_MUTED, false);
             }
         }
+        g.disableScissor();
     }
 
     // -------------------------------------------------------------------------
-    // Обработка кликов и прокрутки
+    // Ввод
     // -------------------------------------------------------------------------
 
     @Override
-    protected boolean mouseClickedScaled(int mouseX, int mouseY, int button) {
-        int left = guiLeft();
-        int top = guiTop();
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
 
-        // Список перехватывает клик первым — он нарисован поверх всего.
-        if (weaponListOpen && handleWeaponListClick(left, top, mouseX, mouseY)) return true;
-        if (attachmentListSlot != null && handleAttachmentListClick(left, top, mouseX, mouseY)) return true;
-
-        // Клик мимо открытого списка просто закрывает его.
-        if (weaponListOpen || attachmentListSlot != null) {
-            weaponListOpen = false;
-            attachmentListSlot = null;
+        // Открытый список перехватывает клик первым — он нарисован поверх всего.
+        if (listOpen && handleListClick(mouseX, mouseY)) return true;
+        if (attachmentListSlot != null && handleAttachListClick(mouseX, mouseY)) return true;
+        if (listOpen || attachmentListSlot != null) {
+            closeLists();
             return true;
         }
 
-        if (headerCloseHit(left, top, mouseX, mouseY)) {
+        if (closeIcon().contains(mouseX, mouseY)) {
             onClose();
             return true;
         }
-
-        if (snapshot().canEdit()) {
-            String edit = Component.translatable("gui.pjmbasemod.kit.editor").getString();
-            if (inRect(mouseX, mouseY, editorButtonX(left, edit), top + 8, font.width(edit), 14)) {
-                PjmUiSounds.playClick();
-                PjmNetworking.sendToServer(
-                        ru.liko.pjmbasemod.common.network.packet.KitAdminActionPacket.open());
-                return true;
-            }
+        if (snapshot().canEdit() && editorButton().contains(mouseX, mouseY)) {
+            PjmUiSounds.playClick();
+            PjmNetworking.sendToServer(KitAdminActionPacket.open());
+            return true;
         }
 
-        for (int i = 0; i < SLOTS.length; i++) {
-            if (inRect(mouseX, mouseY, left + 6, slotCardY(top, i), RAIL_W - 12, SLOT_CARD_H)) {
-                PjmUiSounds.playClick();
-                if (activeSlot == i) {
-                    weaponListOpen = true;
-                    listScroll = 0;
-                } else {
-                    activeSlot = i;
-                }
-                return true;
+        for (int i = 0; i < CARDS.length; i++) {
+            if (!slotCard(i).contains(mouseX, mouseY)) continue;
+            PjmUiSounds.playClick();
+            activeCard = i;
+            listScroll = 0;
+            // Пустой пул выпадашку не открывает — иначе игрок получает пустую чёрную коробку.
+            if (listSize() > 0) {
+                listOpen = true;
+                openList();
             }
+            return true;
         }
 
-        if (handleAttachmentRowClick(left, top, mouseX, mouseY)) return true;
+        List<String> slots = attachSlots();
+        for (int i = 0; i < visibleAttachRows(); i++) {
+            if (!attachRow(i).contains(mouseX, mouseY)) continue;
+            PjmUiSounds.playClick();
+            attachmentListSlot = slots.get(i);
+            openList();
+            return true;
+        }
 
-        int footerRowY = footerY(top);
-        if (canApply() && inRect(mouseX, mouseY, applyButtonX(left), footerRowY, 96, 20)) {
+        if (canApply() && applyButton().contains(mouseX, mouseY)) {
             PjmUiSounds.playClick();
             PjmNetworking.sendToServer(new KitApplyPacket(draft()));
             onClose();
             return true;
         }
-        if (inRect(mouseX, mouseY, closeButtonX(left), footerRowY, 96, 20)) {
+        if (closeButton().contains(mouseX, mouseY)) {
             onClose();
             return true;
         }
         return false;
     }
 
-    private boolean handleWeaponListClick(int left, int top, int mouseX, int mouseY) {
-        List<KitSnapshot.WeaponView> pool = snapshot().pool(activeSlotName());
-        int x = dropdownX(left);
-        int y = dropdownY(top);
-        int w = dropdownW();
-        int rows = Math.min(DROPDOWN_MAX_ROWS, pool.size());
-        for (int i = 0; i < rows; i++) {
-            int index = listScroll + i;
-            if (index >= pool.size()) break;
-            if (!inRect(mouseX, mouseY, x, y + i * DROPDOWN_ROW_H, w, DROPDOWN_ROW_H)) continue;
-            KitSnapshot.WeaponView view = pool.get(index);
-            if (view.locked()) {
-                PjmUiSounds.playDenied();
-                return true;
-            }
-            PjmUiSounds.playClick();
-            // Смена ствола сбрасывает обвесы слота: обвесы старого на новом бессмысленны.
-            ClientKitState.setDraft(draft().withWeapon(activeSlotName(), view.id()));
-            weaponListOpen = false;
-            return true;
-        }
-        return false;
+    private boolean handleListClick(double mouseX, double mouseY) {
+        int row = hoveredRow(mouseX, mouseY);
+        if (row < 0) return false;
+        int index = listScroll + row;
+        return activeCard == CARD_ROLE ? selectRole(index) : selectWeapon(index);
     }
 
-    private boolean handleAttachmentListClick(int left, int top, int mouseX, int mouseY) {
+    /**
+     * Выбор роли: клиент только шлёт пакет и закрывает список. Состав оружия не
+     * перерисовывается оптимистично — сервер может отказать по лимиту или кулдауну,
+     * и тогда игрок увидел бы пул роли, которую не получил. Ответный {@code KitSyncPacket}
+     * обновит и роль, и пулы разом.
+     */
+    private boolean selectRole(int index) {
+        List<KitSnapshot.RoleView> roles = snapshot().roles();
+        if (index < 0 || index >= roles.size()) return false;
+        KitSnapshot.RoleView role = roles.get(index);
+        if (role.locked()) {
+            PjmUiSounds.playDenied();
+            return true;
+        }
+        PjmUiSounds.playClassChange();
+        PjmNetworking.sendToServer(new KitSelectRolePacket(role.roleId()));
+        closeLists();
+        return true;
+    }
+
+    private boolean selectWeapon(int index) {
+        List<KitSnapshot.WeaponView> pool = snapshot().pool(activeSlotName());
+        if (index < 0 || index >= pool.size()) return false;
+        KitSnapshot.WeaponView view = pool.get(index);
+        if (view.locked()) {
+            PjmUiSounds.playDenied();
+            return true;
+        }
+        PjmUiSounds.playClick();
+        // Смена ствола сбрасывает обвесы слота: обвесы старого на новом бессмысленны.
+        ClientKitState.setDraft(draft().withWeapon(activeSlotName(), view.id()));
+        closeLists();
+        return true;
+    }
+
+    private boolean handleAttachListClick(double mouseX, double mouseY) {
         KitSnapshot.WeaponView view = selected(activeSlotName());
         if (view == null || attachmentListSlot == null) return false;
         List<KitSnapshot.AttachmentView> list = view.attachments().get(attachmentListSlot);
         if (list == null) return false;
+        if (!attachDropdown().contains(mouseX, mouseY)) return false;
 
-        int x = attachmentListX(left);
-        int y = attachmentListY(top);
-        int w = attachmentListW();
-        int rows = Math.min(DROPDOWN_MAX_ROWS, list.size() + 1);
-        for (int i = 0; i < rows; i++) {
-            if (!inRect(mouseX, mouseY, x, y + i * DROPDOWN_ROW_H, w, DROPDOWN_ROW_H)) continue;
+        for (int i = 0; i < attachListRows(); i++) {
+            if (!attachDropdownRow(i).contains(mouseX, mouseY)) continue;
             if (i == 0) {
                 PjmUiSounds.playClick();
                 ClientKitState.setDraft(draft().withAttachment(activeSlotName(), attachmentListSlot, null));
@@ -611,37 +931,16 @@ public final class KitScreen extends PjmBaseScreen {
                 ClientKitState.setDraft(
                         draft().withAttachment(activeSlotName(), attachmentListSlot, attachment.id()));
             }
-            attachmentListSlot = null;
+            closeLists();
             return true;
         }
         return false;
     }
 
-    /** Клик по строке слота обвеса в правой карточке открывает его список. */
-    private boolean handleAttachmentRowClick(int left, int top, int mouseX, int mouseY) {
-        KitSnapshot.WeaponView view = selected(activeSlotName());
-        if (view == null) return false;
-        int x = left + GUI_WIDTH - RIGHT_W + 6;
-        int w = RIGHT_W - 12;
-        boolean hasFireModes = !TaczCompat.fireModes(view.gunId()).isEmpty();
-        int y = attachmentRowsTop(top, hasFireModes);
-        for (String slot : TaczCompat.attachmentSlots(view.gunId())) {
-            if (!view.attachments().containsKey(slot)) continue;
-            if (inRect(mouseX, mouseY, x, y, w, 14)) {
-                PjmUiSounds.playClick();
-                attachmentListSlot = slot;
-                return true;
-            }
-            y += 16;
-        }
-        return false;
-    }
-
     @Override
-    protected boolean mouseScrolledScaled(int mouseX, int mouseY, double deltaX, double deltaY) {
-        if (!weaponListOpen) return false;
-        int size = snapshot().pool(activeSlotName()).size();
-        int max = Math.max(0, size - DROPDOWN_MAX_ROWS);
+    public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
+        if (!listOpen) return false;
+        int max = Math.max(0, listSize() - MAX_ROWS);
         listScroll = Mth.clamp(listScroll - (int) Math.signum(deltaY), 0, max);
         return true;
     }
