@@ -31,6 +31,7 @@ import ru.liko.pjmbasemod.client.kit.ClientWeaponBuilds;
 import ru.liko.pjmbasemod.client.rank.ClientRankState;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.kit.KitManager;
+import ru.liko.pjmbasemod.common.kit.KitPreviewEquipment;
 import ru.liko.pjmbasemod.common.kit.KitSnapshot;
 import ru.liko.pjmbasemod.common.kit.Loadout;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
@@ -1567,9 +1568,11 @@ public final class KitScreen extends Screen {
      * ссылок на один кадр. На сервер это не уходит — инвентарь клиента authoritative-копией
      * не является, сервер его перезаписывает своим содержимым.
      *
-     * <p>Трогаются только те слоты брони, которыми управляет кит: слот, которого в снимке нет,
-     * остаётся как есть — там снаряжение игроку выдаёт фиксированная часть кита, и очистка
-     * показывала бы куклу раздетой там, где на деле будет броня.</p>
+     * <p>При просмотре другого класса все четыре ванильных бронеслота сначала входят в план
+     * как пустые, затем выбранные предметы снимка заменяют их. Поэтому класс без
+     * {@code helmet} снимает шлем предыдущего класса. У уже назначенного класса подменяются
+     * только выбираемые слоты: его фиксированная броня не входит в снимок {@code gear} и
+     * продолжает браться с живого игрока.</p>
      */
     private Equipment snapshotEquipment(LocalPlayer player) {
         Inventory inventory = player.getInventory();
@@ -1583,12 +1586,20 @@ public final class KitScreen extends Screen {
         NonNullList<ItemStack> items = player.getInventory().items;
         int hand = Mth.clamp(player.getInventory().selected, 0, items.size() - 1);
 
+        Map<String, ItemStack> selectedArmor = new LinkedHashMap<>();
         for (String slot : snapshot().gear().keySet()) {
             EquipmentSlot armorSlot = KitManager.armorSlot(slot);
             if (armorSlot == null) continue;   // curios ванильный рендер игрока и так не рисует
             ItemStack stack = override != null && slot.equals(override.gearSlot())
                     ? override.stack() : gearStack(selectedGear(slot));
-            armor.set(armorSlot.getIndex(), stack);
+            selectedArmor.put(slot, stack);
+        }
+        for (Map.Entry<String, ItemStack> entry
+                : KitPreviewEquipment.armor(
+                        roleChanged(), KitManager.ARMOR_ORDER,
+                        selectedArmor, ItemStack.EMPTY).entrySet()) {
+            EquipmentSlot armorSlot = KitManager.armorSlot(entry.getKey());
+            if (armorSlot != null) armor.set(armorSlot.getIndex(), entry.getValue());
         }
         KitSnapshot.WeaponView primary = selected("primary");
         items.set(hand, primary == null ? ItemStack.EMPTY : stackOf(primary, "primary"));
