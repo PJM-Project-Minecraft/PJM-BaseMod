@@ -706,7 +706,9 @@ public final class KitAdminScreen extends PjmBaseScreen {
         // Ванильный рендер предмета — 16×16; масштаб от меньшей стороны рамки, чтобы
         // объёмная модель ствола не вылезала за неё.
         float scale = Math.min(w, PREVIEW_H) / 24f;
-        pose.scale(scale, scale, scale);
+        // Z не масштабируем: renderItem уводит предмет на z+150, и общий множитель домножил бы
+        // эту глубину — предпросмотр оказался бы выше подъёма выпадашки (см. renderScaled).
+        pose.scale(scale, scale, 1f);
         g.renderItem(stack, -8, -8);
         pose.popPose();
         return y + PREVIEW_H + 6;

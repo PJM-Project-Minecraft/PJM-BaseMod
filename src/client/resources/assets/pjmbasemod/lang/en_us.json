@@ -668,7 +668,7 @@
   "gui.pjmbasemod.kit.admin.add": "Add",
   "gui.pjmbasemod.kit.admin.from_hand": "From hand",
   "gui.pjmbasemod.kit.admin.no_gun_in_hand": "§cHold a TACZ gun in your main hand.",
-  "gui.pjmbasemod.kit.admin.no_item_in_hand": "§cHold an item in your main hand.",
+  "gui.pjmbasemod.kit.admin.no_item_in_hand": "§cHold an item in your main hand (a gun does not belong here).",
   "gui.pjmbasemod.kit.admin.unknown_slot": "§cUnknown slot: %s",
   "gui.pjmbasemod.kit.admin.bad_id": "§cThe identifier is empty or already taken.",
   "gui.pjmbasemod.kit.admin.no_rank_limit": "no limit",

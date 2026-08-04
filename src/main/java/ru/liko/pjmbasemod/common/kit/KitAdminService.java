@@ -255,11 +255,18 @@ public final class KitAdminService {
         return selected;
     }
 
-    /** Registry-id предмета в основной руке; {@code null} — рука пуста. */
+    /**
+     * Registry-id предмета в основной руке; {@code null} — рука пуста либо в ней ствол TACZ.
+     *
+     * <p>Ствол отвергаем: у всех стволов ганпака один и тот же registry-id
+     * ({@code tacz:modern_kinetic_gun}), сама модель лежит в NBT. Запись снаряжения с таким id
+     * сохранилась бы и выдалась бы пустым стволом без модели и данных — слоты снаряжения
+     * настраиваются предметами, а стволы задаются в пулах оружия.</p>
+     */
     @Nullable
     private static String heldItemId(ServerPlayer player) {
         ItemStack held = player.getItemInHand(InteractionHand.MAIN_HAND);
-        if (held.isEmpty()) return null;
+        if (held.isEmpty() || TaczCompat.isGun(held)) return null;
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(held.getItem());
         return id == null ? null : id.toString();
     }

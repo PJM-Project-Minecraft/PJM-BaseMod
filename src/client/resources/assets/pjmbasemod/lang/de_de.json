@@ -668,7 +668,7 @@
   "gui.pjmbasemod.kit.admin.add": "Hinzufügen",
   "gui.pjmbasemod.kit.admin.from_hand": "Aus der Hand",
   "gui.pjmbasemod.kit.admin.no_gun_in_hand": "§cNimm eine TACZ-Waffe in die Haupthand.",
-  "gui.pjmbasemod.kit.admin.no_item_in_hand": "§cNimm einen Gegenstand in die Haupthand.",
+  "gui.pjmbasemod.kit.admin.no_item_in_hand": "§cNimm einen Gegenstand in die Haupthand (keine Waffe).",
   "gui.pjmbasemod.kit.admin.unknown_slot": "§cUnbekannter Slot: %s",
   "gui.pjmbasemod.kit.admin.bad_id": "§cDie Kennung ist leer oder bereits vergeben.",
   "gui.pjmbasemod.kit.admin.no_rank_limit": "keine Beschränkung",

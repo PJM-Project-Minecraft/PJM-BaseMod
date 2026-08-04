@@ -668,7 +668,7 @@
   "gui.pjmbasemod.kit.admin.add": "Додати",
   "gui.pjmbasemod.kit.admin.from_hand": "З руки",
   "gui.pjmbasemod.kit.admin.no_gun_in_hand": "§cВізьми ствол TACZ в основну руку.",
-  "gui.pjmbasemod.kit.admin.no_item_in_hand": "§cВізьми предмет в основну руку.",
+  "gui.pjmbasemod.kit.admin.no_item_in_hand": "§cВізьми в основну руку предмет (зброя сюди не кладеться).",
   "gui.pjmbasemod.kit.admin.unknown_slot": "§cНевідомий слот: %s",
   "gui.pjmbasemod.kit.admin.bad_id": "§cІдентифікатор порожній або вже зайнятий.",
   "gui.pjmbasemod.kit.admin.no_rank_limit": "без обмеження",
