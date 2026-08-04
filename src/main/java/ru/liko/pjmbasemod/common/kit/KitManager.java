@@ -236,9 +236,16 @@ public final class KitManager {
      */
     private static void placeGear(ServerPlayer player, KitDefinition kit, Loadout loadout,
                                   List<ItemStack> extras) {
+        // Слоты, которых у игрока нет, снимок скрывает (buildGear) — значит карточки в меню нет
+        // и снять выбор нечем. Пропускаем их и здесь, иначе сохранённый выбор для исчезнувшего
+        // слота каждый респавн падал бы в инвентарь свободным предметом. Без мода Curios список
+        // пуст — там правило не применяем, предмет по-прежнему выдаётся в инвентарь.
+        Set<String> curioSlots = CuriosCompat.isLoaded()
+                ? new HashSet<>(CuriosCompat.slotIds(player)) : Set.of();
         for (String slotId : kit.gear().keySet()) {
             boolean curio = slotId.startsWith(CURIO_PREFIX);
             String curioSlot = curio ? slotId.substring(CURIO_PREFIX.length()) : "";
+            if (curio && CuriosCompat.isLoaded() && !curioSlots.contains(curioSlot)) continue;
 
             KitGearItem item = kit.gearItem(slotId, loadout.gearId(slotId));
             ItemStack stack = item == null ? ItemStack.EMPTY : resolveItem(item.itemId(), 1);
