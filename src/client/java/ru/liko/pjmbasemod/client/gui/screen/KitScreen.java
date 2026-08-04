@@ -121,6 +121,8 @@ public final class KitScreen extends Screen {
      * она делает фон почти чёрным. Правим локально — константа общая для всех экранов.
      */
     private static final int SCRIM_ALPHA = 0x80;
+    /** Минимальная «Размытость фона меню», при которой ваниль вообще применяет блюр. */
+    private static final int BLUR_MIN = 1;
 
     // --- Анимации (миллисекунды) ---
     private static final float INTRO_MS = 150f;
@@ -663,7 +665,10 @@ public final class KitScreen extends Screen {
         lastFrame = now;
 
         float alpha = intro();
-        float target = showingItem() ? 1f : 0f;
+        // Предмет считаем один раз за кадр: он же решает, гасить ли куклу. Без проверки на null
+        // центр пустел бы на «Без предмета» и на пустом слоте — кукла уже погашена, показать нечего.
+        Preview shown = preview(mouseX, mouseY);
+        float target = showingItem() && shown != null && !shown.stack().isEmpty() ? 1f : 0f;
         float step = frameDelta / CROSSFADE_MS;
         itemFade = target > itemFade ? Math.min(target, itemFade + step) : Math.max(target, itemFade - step);
 
@@ -674,14 +679,17 @@ public final class KitScreen extends Screen {
 
         // Фон: затемнение от края до края, рамки окна нет — интерфейс «висит» поверх игры.
         // Цвет берётся у палитры, альфа — своя (см. SCRIM_ALPHA): поверх блюра общая
-        // альфа константы делает фон почти чёрным.
-        int scrimAlpha = Math.round(SCRIM_ALPHA * alpha);
+        // альфа константы делает фон почти чёрным. Но блюр игрок может выключить в настройках
+        // (GameRenderer.processBlurEffect — no-op при размытости < 1), и тогда за экраном резкая
+        // игра: там нужна полная альфа палитры, иначе экран станет прозрачнее прежнего.
+        boolean blurred = minecraft != null && minecraft.options.getMenuBackgroundBlurriness() >= BLUR_MIN;
+        int scrimAlpha = Math.round((blurred ? SCRIM_ALPHA : PjmGuiUtils.SCREEN_SCRIM >>> 24) * alpha);
         g.fill(0, 0, width, height, PjmGuiUtils.withAlpha(PjmGuiUtils.SCREEN_SCRIM, scrimAlpha));
 
         g.setColor(1f, 1f, 1f, alpha);
         drawTopBar(g, mouseX, mouseY);
         drawRail(g, mouseX, mouseY);
-        drawCenter(g, mouseX, mouseY);
+        drawCenter(g, mouseX, mouseY, shown);
         drawRightColumn(g, mouseX, mouseY);
         drawBottomBar(g, mouseX, mouseY);
 
@@ -872,9 +880,8 @@ public final class KitScreen extends Screen {
     // Центр — кукла и предмет с кроссфейдом
     // -------------------------------------------------------------------------
 
-    private void drawCenter(GuiGraphics g, int mouseX, int mouseY) {
+    private void drawCenter(GuiGraphics g, int mouseX, int mouseY, @Nullable Preview shown) {
         Rect box = dollBox();
-        Preview shown = preview(mouseX, mouseY);
         float alpha = intro();
 
         // Кукла гаснет по мере проявления предмета — оба состояния рисуются одновременно
@@ -924,7 +931,7 @@ public final class KitScreen extends Screen {
             int row = hoveredRow(mouseX, mouseY);
             if (row >= 0) {
                 int index = listScroll + row;
-                // Строка 0 — «Без предмета»: показывать нечего, кукла остаётся.
+                // Строка 0 — «Без предмета»: показывать нечего, центр остаётся куклой (см. render).
                 if (index == 0) return null;
                 if (index - 1 < pool.size()) return gearPreview(pool.get(index - 1));
             }
