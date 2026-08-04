@@ -96,9 +96,13 @@ public final class KitLoadoutStore {
 
     /**
      * Пишет файл, если с последней записи что-то менялось.
+     *
+     * @return {@code true} — писать было нечего либо запись удалась; {@code false} — запись
+     * не удалась и в памяти остались несохранённые правки. Вызывающий обязан на {@code false}
+     * <b>не</b> перечитывать файл: {@link #load()} стёр бы эти правки насовсем.
      */
-    public synchronized void saveIfDirty() {
-        if (!dirty || file == null) return;
+    public synchronized boolean saveIfDirty() {
+        if (!dirty || file == null) return true;
         FileModel model = new FileModel();
         players.forEach((id, entry) -> model.players.put(id.toString(), entry));
         try {
@@ -107,9 +111,11 @@ public final class KitLoadoutStore {
                 GSON.toJson(model, writer);
             }
             dirty = false;
+            return true;
         } catch (Exception e) {
             // Оставляем dirty — попробуем записать на следующем сохранении.
             LOGGER.error("Киты: не удалось сохранить {}, попробуем при следующем сохранении", file, e);
+            return false;
         }
     }
 

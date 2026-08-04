@@ -430,6 +430,9 @@ public final class PjmServerEvents {
     public static void onServerStopping(ServerStoppingEvent event) {
         VoicechatBridge.onServerStop();
         SupplyApprovalManager.onServerStop();
+        // Последний шанс дописать лоадауты: запись идёт по флагу «грязно», и если предыдущая
+        // попытка упала на вводе-выводе, повторить её больше некому.
+        ru.liko.pjmbasemod.common.kit.KitRegistry.get().loadouts().saveIfDirty();
         PjmActionLogger.instance().stop();
     }
 

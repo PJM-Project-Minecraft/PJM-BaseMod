@@ -1019,7 +1019,9 @@ public final class KitScreen extends Screen {
 
         if (canApply() && applyButton().contains(mouseX, mouseY)) {
             PjmUiSounds.playClick();
-            PjmNetworking.sendToServer(new KitApplyPacket(draft()));
+            // roleId снимка — это роль черновика: предпросмотр возвращает снимок выбранной
+            // роли, назначает её сервер только по этому пакету.
+            PjmNetworking.sendToServer(new KitApplyPacket(snapshot().roleId(), draft()));
             onClose();
             return true;
         }
@@ -1038,10 +1040,10 @@ public final class KitScreen extends Screen {
     }
 
     /**
-     * Выбор роли: клиент только шлёт пакет и закрывает список. Состав оружия не
-     * перерисовывается оптимистично — сервер может отказать по лимиту или кулдауну,
-     * и тогда игрок увидел бы пул роли, которую не получил. Ответный {@code KitSyncPacket}
-     * обновит и роль, и пулы разом.
+     * Выбор роли: клиент только шлёт пакет предпросмотра и закрывает список. Роль при этом
+     * не назначается — сервер отвечает {@code KitSyncPacket} с пулами и лоадаутом выбранной
+     * роли, а применяет её по «Экипировать». Состав оружия не перерисовывается оптимистично:
+     * пулы приходят с сервера.
      */
     private boolean selectRole(int index) {
         List<KitSnapshot.RoleView> roles = snapshot().roles();

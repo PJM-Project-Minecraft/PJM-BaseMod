@@ -639,6 +639,7 @@
   "gui.pjmbasemod.kit.slot.role": "Класс",
   "gui.pjmbasemod.kit.role.full": "Все места заняты",
   "gui.pjmbasemod.kit.role.cooldown": "Смена на кулдауне",
+  "gui.pjmbasemod.kit.role.mismatch": "§cКласс успел смениться — снаряжение не сохранено, выбери заново.",
   "gui.pjmbasemod.kit.role.unlimited": "без лимита",
   "gui.pjmbasemod.kit.loadout_header": "Экипировка",
   "gui.pjmbasemod.kit.empty_slot": "— пусто —",

@@ -10,6 +10,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneManager;
+import ru.liko.pjmbasemod.common.compat.CuriosCompat;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.death.DeathKeepService;
 import ru.liko.pjmbasemod.common.faction.BrigService;
@@ -26,6 +27,7 @@ import ru.liko.pjmbasemod.common.teams.Teams;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,6 +42,24 @@ public final class KitManager {
 
     /** Зачем выдаём: влияет только на сообщение игроку, набор предметов одинаков. */
     public enum Reason { RESPAWN, MENU }
+
+    /** Id слотов брони в китах → ванильные слоты экипировки. */
+    private static final Map<String, EquipmentSlot> ARMOR_SLOTS = Map.of(
+            "helmet", EquipmentSlot.HEAD,
+            "chest", EquipmentSlot.CHEST,
+            "legs", EquipmentSlot.LEGS,
+            "boots", EquipmentSlot.FEET);
+
+    /**
+     * Порядок слотов снаряжения в снимке: сначала броня сверху вниз, затем остальные по алфавиту.
+     * Задаётся здесь, потому что карты кита и лоадаута иммутабельные ({@code Map.copyOf}) и
+     * порядок обхода у них не определён — без сортировки карточки на экране тасовались бы
+     * между запусками сервера.
+     */
+    private static final List<String> ARMOR_ORDER = List.of("helmet", "chest", "legs", "boots");
+
+    /** Префикс id слота снаряжения, за которым идёт идентификатор curios-слота. */
+    private static final String CURIO_PREFIX = "curio:";
 
     private KitManager() {}
 
@@ -66,7 +86,11 @@ public final class KitManager {
 
     /** Актуальный лоадаут игрока: сохранённый, приведённый к текущему киту и правам. */
     public static Loadout currentLoadout(ServerPlayer player) {
-        CombatRole role = RoleService.currentRole(player);
+        return loadoutFor(player, RoleService.currentRole(player));
+    }
+
+    /** Лоадаут игрока для конкретной роли — нужен предпросмотру чужой роли на экране. */
+    private static Loadout loadoutFor(ServerPlayer player, @Nullable CombatRole role) {
         if (role == null) return Loadout.empty();
         KitDefinition kit = KitRegistry.get().kit(role);
         Loadout saved = KitRegistry.get().loadouts().get(player.getUUID(), role.id());
@@ -116,7 +140,8 @@ public final class KitManager {
         KitDefinition kit = KitRegistry.get().kit(role);
         // Ненастроенный кит: свежая установка пишет kits.json из KitConfig.defaults() — шесть
         // пустых китов. До первой настройки админом выдавать нечего, чистить тоже нечего.
-        if (kit.primary().isEmpty() && kit.sidearm().isEmpty() && kit.fixed().isEmpty()) return;
+        if (kit.primary().isEmpty() && kit.sidearm().isEmpty() && kit.fixed().isEmpty()
+                && kit.gear().isEmpty()) return;
 
         Loadout loadout = currentLoadout(player);
 
@@ -130,11 +155,13 @@ public final class KitManager {
         placeWeapon(player, inventory, locked, kit, loadout, "sidearm", 1, extras);
 
         for (KitFixedItem item : kit.fixed()) {
-            ItemStack stack = resolveFixed(item);
+            ItemStack stack = resolveItem(item.itemId(), item.count());
             if (stack.isEmpty()) continue;
             if (equipAsArmor(player, stack)) continue;
             extras.add(stack);
         }
+
+        placeGear(player, kit, loadout, extras);
 
         int dropped = distribute(player, inventory, locked, extras);
         if (dropped > 0) {
@@ -184,14 +211,49 @@ public final class KitManager {
         }
     }
 
-    /** Собирает фиксированный предмет по registry-id; TACZ-id тоже поддерживается. */
-    private static ItemStack resolveFixed(KitFixedItem item) {
-        ResourceLocation id = ResourceLocation.tryParse(item.itemId());
+    /**
+     * Надевает выбранное игроком снаряжение: броню — в слоты брони, curios — в свои слоты.
+     * Занятый слот не перезаписывается (там мог уцелеть предмет из пула {@code deathKeep}
+     * либо только что надетая броня из {@code fixed}) — предмет уходит в инвентарь вместе
+     * с остальным. Пустой слот в лоадауте — законное состояние, его просто нет в карте.
+     */
+    private static void placeGear(ServerPlayer player, KitDefinition kit, Loadout loadout,
+                                  List<ItemStack> extras) {
+        loadout.gear().forEach((slotId, entryId) -> {
+            KitGearItem item = kit.gearItem(slotId, entryId);
+            if (item == null) return;
+            ItemStack stack = resolveItem(item.itemId(), 1);
+            if (stack.isEmpty()) return;
+
+            EquipmentSlot armor = ARMOR_SLOTS.get(slotId);
+            if (armor != null) {
+                if (player.getItemBySlot(armor).isEmpty()) {
+                    player.setItemSlot(armor, stack);
+                } else {
+                    extras.add(stack);
+                }
+                return;
+            }
+            // Слот curios: без мода equip() честно вернёт false, и предмет уйдёт в инвентарь.
+            if (slotId.startsWith(CURIO_PREFIX)) {
+                if (!CuriosCompat.equip(player, slotId.substring(CURIO_PREFIX.length()), stack)) {
+                    extras.add(stack);
+                }
+                return;
+            }
+            // Неизвестный слот (задел под гаджеты и гранаты) — предмет всё равно выдаём.
+            extras.add(stack);
+        });
+    }
+
+    /** Собирает предмет по registry-id; TACZ-id тоже поддерживается. */
+    private static ItemStack resolveItem(String itemId, int count) {
+        ResourceLocation id = ResourceLocation.tryParse(itemId);
         if (id == null) return ItemStack.EMPTY;
-        ItemStack tacz = TaczCompat.createStack(id, item.count());
+        ItemStack tacz = TaczCompat.createStack(id, count);
         if (!tacz.isEmpty()) return tacz;
         var vanilla = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-        return vanilla == null ? ItemStack.EMPTY : new ItemStack(vanilla, item.count());
+        return vanilla == null ? ItemStack.EMPTY : new ItemStack(vanilla, count);
     }
 
     /** Надевает броню в её слот. true — предмет пристроен и в инвентарь не идёт. */
@@ -267,13 +329,26 @@ public final class KitManager {
 
     /** Снимок кита текущей роли игрока: блокировки посчитаны сервером. */
     public static KitSnapshot buildSnapshot(ServerPlayer player) {
-        CombatRole role = RoleService.currentRole(player);
-        if (role == null) return KitSnapshot.empty();
+        return buildSnapshot(player, null);
+    }
+
+    /**
+     * Снимок кита. {@code roleOverride} — предпросмотр другой роли: пулы, лоадаут и {@code roleId}
+     * берутся у неё, но сама роль игроку <b>не назначается</b> (кулдаун и лимит не тратятся).
+     * Их результат виден в {@code locked}/{@code lockReason} списка ролей — там сравнение идёт
+     * с реально назначенной ролью, а не с предпросматриваемой.
+     */
+    public static KitSnapshot buildSnapshot(ServerPlayer player, @Nullable CombatRole roleOverride) {
+        CombatRole assigned = RoleService.currentRole(player);
+        // Вне фракции роли нет вовсе — предпросматривать нечего.
+        if (assigned == null) return KitSnapshot.empty();
+        CombatRole role = roleOverride == null ? assigned : roleOverride;
         KitDefinition kit = KitRegistry.get().kit(role);
         KitAccess access = accessFor(player);
-        return new KitSnapshot(role.id(), buildRoles(player), currentLoadout(player),
+        return new KitSnapshot(role.id(), buildRoles(player), loadoutFor(player, role),
                 buildPool(kit.primary(), access),
                 buildPool(kit.sidearm(), access),
+                buildGear(player, kit, access),
                 KitPermissions.can(player, KitPermissions.ADMIN));
     }
 
@@ -335,6 +410,43 @@ public final class KitManager {
         return views;
     }
 
+    /**
+     * Пулы снаряжения с блокировками — теми же правилами, что у оружия.
+     * Curios-слоты, которых у игрока нет (мод не установлен либо слот не выдан сборкой),
+     * в снимок не попадают: предлагать выбор для несуществующего слота бессмысленно.
+     */
+    private static Map<String, List<KitSnapshot.GearView>> buildGear(ServerPlayer player,
+                                                                     KitDefinition kit,
+                                                                     KitAccess access) {
+        Set<String> curioSlots = new HashSet<>(CuriosCompat.slotIds(player));
+        List<String> slots = new ArrayList<>(kit.gear().keySet());
+        Comparator<String> armorFirst = Comparator.comparingInt((String slot) -> {
+            int index = ARMOR_ORDER.indexOf(slot);
+            return index < 0 ? ARMOR_ORDER.size() : index;
+        });
+        slots.sort(armorFirst.thenComparing(Comparator.naturalOrder()));
+
+        Map<String, List<KitSnapshot.GearView>> result = new LinkedHashMap<>();
+        for (String slotId : slots) {
+            if (slotId.startsWith(CURIO_PREFIX)
+                    && !curioSlots.contains(slotId.substring(CURIO_PREFIX.length()))) {
+                continue;
+            }
+            List<KitSnapshot.GearView> views = new ArrayList<>();
+            for (KitGearItem item : kit.gearPool(slotId)) {
+                boolean rank = access.rankOk(item.minRank());
+                boolean team = access.teamOk(item);
+                String reason = rank ? (team ? "" : "gui.pjmbasemod.kit.lock.team")
+                        : "gui.pjmbasemod.kit.lock.rank";
+                String requiredRank = rank ? "" : RankService.rankDisplayName(item.minRank());
+                views.add(new KitSnapshot.GearView(slotId, item.id(), item.itemId(),
+                        item.displayName(), !(rank && team), reason, requiredRank));
+            }
+            result.put(slotId, views);
+        }
+        return result;
+    }
+
     /** Обработчик {@code RequestKitPacket}: гейты и открытие экрана. */
     public static void handleOpenRequest(ServerPlayer player) {
         Component denial = menuDenialReason(player);
@@ -345,8 +457,19 @@ public final class KitManager {
         PjmNetworking.sendToPlayer(player, new OpenKitPacket(buildSnapshot(player)));
     }
 
-    /** Обработчик {@code KitApplyPacket}: ревалидация, сохранение, выдача, ответ снапшотом. */
-    public static void handleApply(ServerPlayer player, Loadout requested) {
+    /**
+     * Обработчик {@code KitApplyPacket}: применение роли из черновика, ревалидация лоадаута,
+     * сохранение, выдача, ответ снапшотом.
+     *
+     * <p>Роль назначается <b>здесь и только здесь</b> — кулдаун и лимит смены тратятся по
+     * «Экипировать», а не при листании классов в меню. При отказе кит не выдаётся и лоадаут
+     * не сохраняется: он собран для роли, которую игрок не получил.</p>
+     *
+     * <p>{@code roleId} обязателен, потому что снимает гонку: между открытием меню и нажатием
+     * кнопки роль игрока могла смениться со стороны (командир, вайп), и лоадаут чужого пула
+     * затёр бы сохранённый лоадаут новой роли.</p>
+     */
+    public static void handleApply(ServerPlayer player, String roleId, Loadout requested) {
         // Гейт мог отвалиться между открытием меню и нажатием «Экипировать» (гауптвахта, выход
         // из зоны базы, выгрузка TACZ). Экран уже закрыт клиентом — молчание выглядело бы как
         // успешное переодевание, поэтому причину показываем так же, как в handleOpenRequest.
@@ -355,25 +478,55 @@ public final class KitManager {
             player.displayClientMessage(denial, true);
             return;
         }
-        CombatRole role = RoleService.currentRole(player);
-        if (role == null) return;
+        CombatRole assigned = RoleService.currentRole(player);
+        if (assigned == null) return;
 
-        KitDefinition kit = KitRegistry.get().kit(role);
+        CombatRole target = CombatRole.byIdOrAlias(roleId);
+        if (target == null) {
+            // Роль из пакета неизвестна: под какой пул собран лоадаут — неизвестно тоже.
+            refuseRoleMismatch(player);
+            return;
+        }
+
+        if (target != assigned) {
+            AssignmentResult result = RoleService.selfAssign(player, target);
+            if (!result.success()) {
+                player.displayClientMessage(result.message(), true);
+                PjmNetworking.sendToPlayer(player, new KitSyncPacket(buildSnapshot(player)));
+                return;
+            }
+        }
+
+        // Авторитет — сохранённая роль, а не результат вызова: сохраняем только под ту роль,
+        // которая действительно стоит у игрока после применения.
+        CombatRole applied = RoleService.currentRole(player);
+        if (applied != target) {
+            refuseRoleMismatch(player);
+            return;
+        }
+
+        KitDefinition kit = KitRegistry.get().kit(applied);
         Loadout valid = LoadoutValidator.validate(kit, requested, accessFor(player));
 
-        KitRegistry.get().loadouts().put(player.getUUID(), player.getGameProfile().getName(), role.id(), valid);
+        KitRegistry.get().loadouts().put(player.getUUID(), player.getGameProfile().getName(), applied.id(), valid);
         KitRegistry.get().loadouts().saveIfDirty();
 
         issue(player, Reason.MENU);
         PjmNetworking.sendToPlayer(player, new KitSyncPacket(buildSnapshot(player)));
     }
 
+    /** Роль черновика разошлась с реальной: ничего не сохраняем, отдаём свежий снимок. */
+    private static void refuseRoleMismatch(ServerPlayer player) {
+        player.displayClientMessage(Component.translatable("gui.pjmbasemod.kit.role.mismatch"), true);
+        PjmNetworking.sendToPlayer(player, new KitSyncPacket(buildSnapshot(player)));
+    }
+
     /**
-     * Обработчик {@code KitSelectRolePacket}: гейты экрана, затем самовыбор роли.
-     * Ответ снапшотом уходит в любом случае — при отказе клиент обязан увидеть,
-     * что состояние не изменилось, а не остаться с оптимистично перерисованным списком.
+     * Обработчик {@code KitSelectRolePacket}: <b>предпросмотр</b> роли. Роль не назначается,
+     * кулдаун и лимит не тратятся — уходит снимок с пулами и сохранённым лоадаутом этой роли.
+     * Применяет выбор только {@link #handleApply}.
      */
-    public static void handleSelectRole(ServerPlayer player, String roleId) {
+    public static void handlePreviewRole(ServerPlayer player, String roleId) {
         Component denial = menuDenialReason(player);
         if (denial != null) {
             player.displayClientMessage(denial, true);
@@ -382,10 +535,6 @@ public final class KitManager {
         CombatRole role = CombatRole.byIdOrAlias(roleId);
         if (role == null) return;
 
-        AssignmentResult result = RoleService.selfAssign(player, role);
-        if (!result.success()) {
-            player.displayClientMessage(result.message(), true);
-        }
-        PjmNetworking.sendToPlayer(player, new KitSyncPacket(buildSnapshot(player)));
+        PjmNetworking.sendToPlayer(player, new KitSyncPacket(buildSnapshot(player, role)));
     }
 }

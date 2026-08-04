@@ -639,6 +639,7 @@
   "gui.pjmbasemod.kit.slot.role": "Class",
   "gui.pjmbasemod.kit.role.full": "All slots taken",
   "gui.pjmbasemod.kit.role.cooldown": "Change on cooldown",
+  "gui.pjmbasemod.kit.role.mismatch": "§cYour class has changed — the loadout was not saved, pick again.",
   "gui.pjmbasemod.kit.role.unlimited": "no limit",
   "gui.pjmbasemod.kit.loadout_header": "Loadout",
   "gui.pjmbasemod.kit.empty_slot": "— empty —",

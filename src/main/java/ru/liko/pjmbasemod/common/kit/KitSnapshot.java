@@ -16,6 +16,7 @@ import java.util.Map;
  */
 public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
                           List<WeaponView> primary, List<WeaponView> sidearm,
+                          Map<String, List<GearView>> gear,
                           boolean canEdit) {
 
     /**
@@ -30,6 +31,12 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
     static final int MAX_LOADOUT_ATTACHMENTS = 32;
     /** Ролей в списке — их фиксированные шесть, но лимит держим общим для записи и чтения. */
     static final int MAX_ROLES = 32;
+    /** Слотов снаряжения: четыре брони плюс curios-слоты сборки. */
+    static final int MAX_GEAR_SLOTS = 32;
+    /** Записей в пуле одного слота снаряжения. */
+    static final int MAX_GEAR_ITEMS = 128;
+    /** Выбранных слотов снаряжения в лоадауте — столько же, сколько слотов в снапшоте. */
+    static final int MAX_LOADOUT_GEAR = MAX_GEAR_SLOTS;
 
     /**
      * {@code lockReason} — ключ локализации либо пустая строка. {@code requiredRank} —
@@ -44,6 +51,14 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
                                  String requiredRank) {}
 
     /**
+     * Запись пула снаряжения: броня или предмет curios-слота. {@code slotId} дублирует ключ
+     * карты — так вьюхе не нужно таскать ключ отдельно; по сети он едет один раз, ключом.
+     * {@code itemId} нужен клиенту, чтобы нарисовать иконку самого предмета.
+     */
+    public record GearView(String slotId, String id, String itemId, String displayName,
+                           boolean locked, String lockReason, String requiredRank) {}
+
+    /**
      * Роль в списке выбора. {@code limit} = -1 — без ограничения; {@code taken} — сколько
      * игроков команды уже держат роль (по сохранённым записям, включая оффлайн).
      * {@code lockReason} — ключ локализации либо пустая строка.
@@ -51,7 +66,7 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
     public record RoleView(String roleId, int taken, int limit, boolean locked, String lockReason) {}
 
     public static KitSnapshot empty() {
-        return new KitSnapshot("", List.of(), Loadout.empty(), List.of(), List.of(), false);
+        return new KitSnapshot("", List.of(), Loadout.empty(), List.of(), List.of(), Map.of(), false);
     }
 
     public List<WeaponView> pool(String slot) {
@@ -64,6 +79,7 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
         writeLoadout(buf, snapshot.current);
         writePool(buf, snapshot.primary);
         writePool(buf, snapshot.sidearm);
+        writeGear(buf, snapshot.gear);
         buf.writeBoolean(snapshot.canEdit);
     }
 
@@ -73,8 +89,9 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
         Loadout current = readLoadout(buf);
         List<WeaponView> primary = readPool(buf);
         List<WeaponView> sidearm = readPool(buf);
+        Map<String, List<GearView>> gear = readGear(buf);
         boolean canEdit = buf.readBoolean();
-        return new KitSnapshot(roleId, roles, current, primary, sidearm, canEdit);
+        return new KitSnapshot(roleId, roles, current, primary, sidearm, gear, canEdit);
     }
 
     private static void writeRoles(RegistryFriendlyByteBuf buf, List<RoleView> roles) {
@@ -103,17 +120,20 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
     public static void writeLoadout(RegistryFriendlyByteBuf buf, Loadout loadout) {
         buf.writeUtf(loadout.primaryId(), 64);
         buf.writeUtf(loadout.sidearmId(), 64);
-        writeStringMap(buf, loadout.primaryAttachments());
-        writeStringMap(buf, loadout.sidearmAttachments());
+        writeStringMap(buf, loadout.primaryAttachments(), MAX_LOADOUT_ATTACHMENTS, 32, 128, "обвесы лоадаута");
+        writeStringMap(buf, loadout.sidearmAttachments(), MAX_LOADOUT_ATTACHMENTS, 32, 128, "обвесы лоадаута");
+        // Ключ — id слота (у curios это "curio:<id>", он длиннее ключа обвеса), значение —
+        // id записи пула: те же 64 символа, что и у id в самом пуле снаряжения.
+        writeStringMap(buf, loadout.gear(), MAX_LOADOUT_GEAR, 64, 64, "снаряжение лоадаута");
     }
 
     public static Loadout readLoadout(RegistryFriendlyByteBuf buf) {
         String primaryId = buf.readUtf(64);
         String sidearmId = buf.readUtf(64);
-        Map<String, String> primaryAttachments = readStringMap(buf);
-        Map<String, String> sidearmAttachments = readStringMap(buf);
-        // Снаряжение по сети пока не едет — кодек и выдача добавляются отдельной задачей.
-        return new Loadout(primaryId, sidearmId, primaryAttachments, sidearmAttachments, Map.of());
+        Map<String, String> primaryAttachments = readStringMap(buf, MAX_LOADOUT_ATTACHMENTS, 32, 128);
+        Map<String, String> sidearmAttachments = readStringMap(buf, MAX_LOADOUT_ATTACHMENTS, 32, 128);
+        Map<String, String> gear = readStringMap(buf, MAX_LOADOUT_GEAR, 64, 64);
+        return new Loadout(primaryId, sidearmId, primaryAttachments, sidearmAttachments, gear);
     }
 
     /**
@@ -127,26 +147,73 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
         return values.subList(0, max);
     }
 
-    private static void writeStringMap(RegistryFriendlyByteBuf buf, Map<String, String> map) {
-        List<Map.Entry<String, String>> entries =
-                clamp(List.copyOf(map.entrySet()), MAX_LOADOUT_ATTACHMENTS, "обвесы лоадаута");
+    /** Пределы передаются параметрами, чтобы чтение брало ровно те же — иначе кодек разъедется. */
+    private static void writeStringMap(RegistryFriendlyByteBuf buf, Map<String, String> map,
+                                       int max, int keyLength, int valueLength, String what) {
+        List<Map.Entry<String, String>> entries = clamp(List.copyOf(map.entrySet()), max, what);
         buf.writeVarInt(entries.size());
         for (Map.Entry<String, String> entry : entries) {
-            buf.writeUtf(entry.getKey(), 32);
-            buf.writeUtf(entry.getValue(), 128);
+            buf.writeUtf(entry.getKey(), keyLength);
+            buf.writeUtf(entry.getValue(), valueLength);
         }
     }
 
-    private static Map<String, String> readStringMap(RegistryFriendlyByteBuf buf) {
+    private static Map<String, String> readStringMap(RegistryFriendlyByteBuf buf, int max,
+                                                     int keyLength, int valueLength) {
         int size = buf.readVarInt();
-        if (size < 0 || size > MAX_LOADOUT_ATTACHMENTS) {
-            throw new IllegalArgumentException("Некорректный размер карты обвесов: " + size);
+        if (size < 0 || size > max) {
+            throw new IllegalArgumentException("Некорректный размер карты: " + size);
         }
         Map<String, String> map = new LinkedHashMap<>();
         for (int i = 0; i < size; i++) {
-            map.put(buf.readUtf(32), buf.readUtf(128));
+            map.put(buf.readUtf(keyLength), buf.readUtf(valueLength));
         }
         return map;
+    }
+
+    /**
+     * Пулы снаряжения по слотам. {@code slotId} самой записи по сети не едет — он один раз
+     * пишется ключом карты и восстанавливается из него при чтении.
+     */
+    private static void writeGear(RegistryFriendlyByteBuf buf, Map<String, List<GearView>> gear) {
+        List<Map.Entry<String, List<GearView>>> slots =
+                clamp(List.copyOf(gear.entrySet()), MAX_GEAR_SLOTS, "слоты снаряжения");
+        buf.writeVarInt(slots.size());
+        for (Map.Entry<String, List<GearView>> entry : slots) {
+            buf.writeUtf(entry.getKey(), 64);
+            List<GearView> list = clamp(entry.getValue(), MAX_GEAR_ITEMS, "пул снаряжения");
+            buf.writeVarInt(list.size());
+            for (GearView view : list) {
+                buf.writeUtf(view.id(), 64);
+                buf.writeUtf(view.itemId(), 128);
+                buf.writeUtf(view.displayName(), 128);
+                buf.writeBoolean(view.locked());
+                buf.writeUtf(view.lockReason(), 128);
+                buf.writeUtf(view.requiredRank(), 64);
+            }
+        }
+    }
+
+    private static Map<String, List<GearView>> readGear(RegistryFriendlyByteBuf buf) {
+        int slotCount = buf.readVarInt();
+        if (slotCount < 0 || slotCount > MAX_GEAR_SLOTS) {
+            throw new IllegalArgumentException("Слотов снаряжения: " + slotCount);
+        }
+        Map<String, List<GearView>> gear = new LinkedHashMap<>();
+        for (int s = 0; s < slotCount; s++) {
+            String slotId = buf.readUtf(64);
+            int count = buf.readVarInt();
+            if (count < 0 || count > MAX_GEAR_ITEMS) {
+                throw new IllegalArgumentException("Записей снаряжения в слоте: " + count);
+            }
+            List<GearView> list = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                list.add(new GearView(slotId, buf.readUtf(64), buf.readUtf(128), buf.readUtf(128),
+                        buf.readBoolean(), buf.readUtf(128), buf.readUtf(64)));
+            }
+            gear.put(slotId, list);
+        }
+        return gear;
     }
 
     private static void writePool(RegistryFriendlyByteBuf buf, List<WeaponView> pool) {

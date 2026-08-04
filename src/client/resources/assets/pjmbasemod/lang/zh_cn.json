@@ -639,6 +639,7 @@
   "gui.pjmbasemod.kit.slot.role": "职业",
   "gui.pjmbasemod.kit.role.full": "名额已满",
   "gui.pjmbasemod.kit.role.cooldown": "切换冷却中",
+  "gui.pjmbasemod.kit.role.mismatch": "§c职业已变更 — 装备未保存，请重新选择。",
   "gui.pjmbasemod.kit.role.unlimited": "无限制",
   "gui.pjmbasemod.kit.loadout_header": "装备",
   "gui.pjmbasemod.kit.empty_slot": "— 空 —",

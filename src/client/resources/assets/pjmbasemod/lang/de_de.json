@@ -639,6 +639,7 @@
   "gui.pjmbasemod.kit.slot.role": "Klasse",
   "gui.pjmbasemod.kit.role.full": "Alle Plätze belegt",
   "gui.pjmbasemod.kit.role.cooldown": "Wechsel im Cooldown",
+  "gui.pjmbasemod.kit.role.mismatch": "§cDeine Klasse hat sich geändert — Ausrüstung nicht gespeichert, wähle erneut.",
   "gui.pjmbasemod.kit.role.unlimited": "keine Beschränkung",
   "gui.pjmbasemod.kit.loadout_header": "Ausrüstung",
   "gui.pjmbasemod.kit.empty_slot": "— leer —",

@@ -68,9 +68,14 @@ public final class KitRegistry {
         }
 
         // Несохранённые правки лоадаутов (put() без последующего saveIfDirty) иначе молча
-        // потерялись бы — load() ниже стирает всю карту players в памяти.
-        loadouts.saveIfDirty();
-        loadouts.load();
+        // потерялись бы — load() стирает всю карту players в памяти. Если запись не удалась,
+        // перечитывать файл нельзя: правки игроков исчезли бы вместе с памятью.
+        if (loadouts.saveIfDirty()) {
+            loadouts.load();
+        } else {
+            Pjmbasemod.LOGGER.error("Киты: {} не записался, файл не перечитан —"
+                    + " лоадауты в памяти сохранены до следующей удачной записи", loadoutsFile());
+        }
 
         int filled = 0;
         for (KitDefinition kit : config.kits().values()) {
