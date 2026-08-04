@@ -15,9 +15,10 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "72";
+    public static final String VERSION = "73";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -68,6 +69,7 @@ public final class PjmNetworking {
         r.playToServer(RequestKitPacket.TYPE, RequestKitPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitManager.handleOpenRequest((ServerPlayer) ctx.player())));
         r.playToServer(KitApplyPacket.TYPE,   KitApplyPacket.STREAM_CODEC,   (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitManager.handleApply((ServerPlayer) ctx.player(), p.loadout())));
         r.playToServer(KitAdminActionPacket.TYPE, KitAdminActionPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitAdminService.handle((ServerPlayer) ctx.player(), p)));
+        r.playToServer(KitSelectRolePacket.TYPE, KitSelectRolePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitManager.handleSelectRole((ServerPlayer) ctx.player(), p.roleId())));
 
         // ===== Server → Client =====
         r.playToClient(SyncPjmDataPacket.TYPE,  SyncPjmDataPacket.STREAM_CODEC,  (p, ctx) -> ctx.enqueueWork(() -> CLIENT.syncPlayerData(p)));
@@ -119,7 +121,7 @@ public final class PjmNetworking {
         r.playToClient(KitSyncPacket.TYPE, KitSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.kitSync(p)));
         r.playToClient(KitAdminSyncPacket.TYPE, KitAdminSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.kitAdminSync(p)));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 84);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 85);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

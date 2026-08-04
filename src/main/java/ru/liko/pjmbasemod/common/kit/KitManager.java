@@ -2,6 +2,7 @@ package ru.liko.pjmbasemod.common.kit;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
@@ -18,7 +19,9 @@ import ru.liko.pjmbasemod.common.network.packet.KitSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenKitPacket;
 import ru.liko.pjmbasemod.common.rank.RankService;
 import ru.liko.pjmbasemod.common.role.CombatRole;
+import ru.liko.pjmbasemod.common.role.RoleLimitRegistry;
 import ru.liko.pjmbasemod.common.role.RoleService;
+import ru.liko.pjmbasemod.common.role.RoleService.AssignmentResult;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
 import javax.annotation.Nullable;
@@ -265,10 +268,43 @@ public final class KitManager {
         if (role == null) return KitSnapshot.empty();
         KitDefinition kit = KitRegistry.get().kit(role);
         KitAccess access = accessFor(player);
-        return new KitSnapshot(role.id(), currentLoadout(player),
+        return new KitSnapshot(role.id(), buildRoles(player), currentLoadout(player),
                 buildPool(kit.primary(), access),
                 buildPool(kit.sidearm(), access),
                 KitPermissions.can(player, KitPermissions.ADMIN));
+    }
+
+    /** Список ролей с занятостью для экрана: что занято, что закрыто кулдауном. */
+    private static List<KitSnapshot.RoleView> buildRoles(ServerPlayer player) {
+        MinecraftServer server = player.getServer();
+        String team = Teams.resolvePlayerTeamId(player);
+        CombatRole currentRole = RoleService.currentRole(player);
+        List<KitSnapshot.RoleView> views = new ArrayList<>();
+        for (CombatRole role : CombatRole.values()) {
+            int limit = RoleLimitRegistry.get().limitFor(team, role);
+            // Себя из счётчика не исключаем: игрок видит реальную занятость команды,
+            // а не «сколько будет, если я уйду».
+            int taken = RoleService.roleCount(server, team, role);
+
+            boolean locked = false;
+            String reason = "";
+            if (role != currentRole) {
+                AssignmentResult cap = RoleService.validateRoleCap(server, player.getUUID(), team, role);
+                if (!cap.success()) {
+                    locked = true;
+                    reason = "gui.pjmbasemod.kit.role.full";
+                } else {
+                    AssignmentResult cooldown =
+                            RoleService.validateChangeCooldown(server, player.getUUID(), team, role);
+                    if (!cooldown.success()) {
+                        locked = true;
+                        reason = "gui.pjmbasemod.kit.role.cooldown";
+                    }
+                }
+            }
+            views.add(new KitSnapshot.RoleView(role.id(), taken, limit, locked, reason));
+        }
+        return views;
     }
 
     private static List<KitSnapshot.WeaponView> buildPool(List<KitWeapon> pool, KitAccess access) {
@@ -326,6 +362,27 @@ public final class KitManager {
         KitRegistry.get().loadouts().saveIfDirty();
 
         issue(player, Reason.MENU);
+        PjmNetworking.sendToPlayer(player, new KitSyncPacket(buildSnapshot(player)));
+    }
+
+    /**
+     * Обработчик {@code KitSelectRolePacket}: гейты экрана, затем самовыбор роли.
+     * Ответ снапшотом уходит в любом случае — при отказе клиент обязан увидеть,
+     * что состояние не изменилось, а не остаться с оптимистично перерисованным списком.
+     */
+    public static void handleSelectRole(ServerPlayer player, String roleId) {
+        Component denial = menuDenialReason(player);
+        if (denial != null) {
+            player.displayClientMessage(denial, true);
+            return;
+        }
+        CombatRole role = CombatRole.byIdOrAlias(roleId);
+        if (role == null) return;
+
+        AssignmentResult result = RoleService.selfAssign(player, role);
+        if (!result.success()) {
+            player.displayClientMessage(result.message(), true);
+        }
         PjmNetworking.sendToPlayer(player, new KitSyncPacket(buildSnapshot(player)));
     }
 }

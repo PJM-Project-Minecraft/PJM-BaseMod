@@ -14,7 +14,7 @@ import java.util.Map;
  * <p>Едет только то, что знает сервер: доступность, причина блокировки, сохранённый выбор.
  * Имя ствола, иконку и статы клиент берёт у TACZ по {@code gunId} — в пакете их нет.</p>
  */
-public record KitSnapshot(String roleId, Loadout current,
+public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
                           List<WeaponView> primary, List<WeaponView> sidearm,
                           boolean canEdit) {
 
@@ -28,6 +28,8 @@ public record KitSnapshot(String roleId, Loadout current,
     static final int MAX_ATTACHMENT_SLOTS = 16;
     static final int MAX_ATTACHMENTS_PER_SLOT = 128;
     static final int MAX_LOADOUT_ATTACHMENTS = 32;
+    /** Ролей в списке — их фиксированные шесть, но лимит держим общим для записи и чтения. */
+    static final int MAX_ROLES = 32;
 
     /**
      * {@code lockReason} — ключ локализации либо пустая строка. {@code requiredRank} —
@@ -41,8 +43,15 @@ public record KitSnapshot(String roleId, Loadout current,
     public record AttachmentView(String id, String displayName, boolean locked, String lockReason,
                                  String requiredRank) {}
 
+    /**
+     * Роль в списке выбора. {@code limit} = -1 — без ограничения; {@code taken} — сколько
+     * игроков команды уже держат роль (по сохранённым записям, включая оффлайн).
+     * {@code lockReason} — ключ локализации либо пустая строка.
+     */
+    public record RoleView(String roleId, int taken, int limit, boolean locked, String lockReason) {}
+
     public static KitSnapshot empty() {
-        return new KitSnapshot("", Loadout.empty(), List.of(), List.of(), false);
+        return new KitSnapshot("", List.of(), Loadout.empty(), List.of(), List.of(), false);
     }
 
     public List<WeaponView> pool(String slot) {
@@ -51,6 +60,7 @@ public record KitSnapshot(String roleId, Loadout current,
 
     public static void write(RegistryFriendlyByteBuf buf, KitSnapshot snapshot) {
         buf.writeUtf(snapshot.roleId, 64);
+        writeRoles(buf, snapshot.roles);
         writeLoadout(buf, snapshot.current);
         writePool(buf, snapshot.primary);
         writePool(buf, snapshot.sidearm);
@@ -59,11 +69,35 @@ public record KitSnapshot(String roleId, Loadout current,
 
     public static KitSnapshot read(RegistryFriendlyByteBuf buf) {
         String roleId = buf.readUtf(64);
+        List<RoleView> roles = readRoles(buf);
         Loadout current = readLoadout(buf);
         List<WeaponView> primary = readPool(buf);
         List<WeaponView> sidearm = readPool(buf);
         boolean canEdit = buf.readBoolean();
-        return new KitSnapshot(roleId, current, primary, sidearm, canEdit);
+        return new KitSnapshot(roleId, roles, current, primary, sidearm, canEdit);
+    }
+
+    private static void writeRoles(RegistryFriendlyByteBuf buf, List<RoleView> roles) {
+        List<RoleView> clamped = clamp(roles, MAX_ROLES, "роли");
+        buf.writeVarInt(clamped.size());
+        for (RoleView role : clamped) {
+            buf.writeUtf(role.roleId(), 64);
+            buf.writeVarInt(Math.max(0, role.taken()));
+            buf.writeVarInt(Math.max(-1, role.limit()) + 1);   // -1 (безлимит) едет как 0
+            buf.writeBoolean(role.locked());
+            buf.writeUtf(role.lockReason(), 128);
+        }
+    }
+
+    private static List<RoleView> readRoles(RegistryFriendlyByteBuf buf) {
+        int count = buf.readVarInt();
+        if (count < 0 || count > MAX_ROLES) throw new IllegalArgumentException("Ролей: " + count);
+        List<RoleView> roles = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            roles.add(new RoleView(buf.readUtf(64), buf.readVarInt(), buf.readVarInt() - 1,
+                    buf.readBoolean(), buf.readUtf(128)));
+        }
+        return roles;
     }
 
     public static void writeLoadout(RegistryFriendlyByteBuf buf, Loadout loadout) {

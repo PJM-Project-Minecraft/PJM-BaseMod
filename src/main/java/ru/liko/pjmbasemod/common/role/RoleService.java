@@ -78,6 +78,29 @@ public final class RoleService {
         return DeputyPermission.has(perms, DeputyPermission.ASSIGN_ROLES);
     }
 
+    /**
+     * Самовыбор роли игроком. Прав не требует — в отличие от {@link #assignRole}, где роль
+     * выдаёт командир, зам или админ. Но лимит занятости роли в команде и кулдаун смены
+     * обязательны: иначе игрок брал бы любую роль в обход настроек фракции.
+     *
+     * <p>Реализовано через {@link #assignRoleTo} с {@code actor == null}: этот путь пропускает
+     * проверку прав и при этом не даёт админского обхода лимитов.</p>
+     *
+     * <p>Гейт «только в зоне своей базы» здесь НЕ проверяется — он живёт в
+     * {@code KitManager.menuDenialReason}, потому что относится к экрану, а не к роли.</p>
+     */
+    public static AssignmentResult selfAssign(ServerPlayer player, @Nullable CombatRole role) {
+        if (player == null || player.getServer() == null) {
+            return AssignmentResult.failure(Component.translatable("gui.pjmbasemod.role.target_missing"));
+        }
+        String team = Teams.resolvePlayerTeamId(player);
+        if (team == null || team.isBlank()) {
+            return AssignmentResult.failure(Component.translatable("gui.pjmbasemod.role.target_no_team"));
+        }
+        return assignRoleTo(null, player.getServer(), player.getUUID(),
+                player.getGameProfile().getName(), team, role);
+    }
+
     public static AssignmentResult assignRole(@Nullable ServerPlayer actor, ServerPlayer target,
                                               @Nullable CombatRole role, boolean checkDistance) {
         if (target == null || target.getServer() == null) {
@@ -115,7 +138,8 @@ public final class RoleService {
         }
 
         // Боевую роль назначает только ADMIN | командир целевой фракции | заместитель с ASSIGN_ROLES.
-        // Само-выдача роли игроком удалена вместе с донат-ролями (донат теперь — «Доступ», см. common/access).
+        // Блок ниже проверяет права только у выдачи роли ДРУГОМУ игроку: самовыбор идёт сюда же
+        // через assignRoleTo с actor == null (см. selfAssign) и этот блок пропускает целиком.
         if (actor != null && !RolePermissions.can(actor, RolePermissions.ADMIN)) {
             String commanderTeam = FactionCommanderService.activeCommanderTeam(actor);
             boolean commanderOfTarget = commanderTeam != null && commanderTeam.equals(targetTeam);
