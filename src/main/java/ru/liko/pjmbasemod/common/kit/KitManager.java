@@ -69,6 +69,17 @@ public final class KitManager {
 
     private KitManager() {}
 
+    /**
+     * Ванильный слот брони по id слота кита; {@code null} — это curios либо неизвестный слот.
+     * Публичный, потому что экран снаряжения по нему надевает выбранное на куклу-предпросмотр:
+     * своя копия соответствия «helmet → HEAD» разъехалась бы с {@link #ARMOR_SLOTS}, и в меню
+     * броня показывалась бы не в том слоте, в который её выдаёт сервер.
+     */
+    @Nullable
+    public static EquipmentSlot armorSlot(String slotId) {
+        return ARMOR_SLOTS.get(slotId);
+    }
+
     // ---------------------------------------------------------------- доступ
 
     /** Проверки доступа этого игрока для {@link LoadoutValidator}. */

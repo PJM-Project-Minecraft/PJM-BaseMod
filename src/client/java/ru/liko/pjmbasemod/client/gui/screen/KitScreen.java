@@ -6,11 +6,17 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.language.I18n;
+import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.client.kit.ClientKitState;
@@ -113,6 +119,14 @@ public final class KitScreen extends Screen {
     private static final float DOLL_WIDTH_BLOCKS = 1.0f;
     /** Доля области, которую занимает кукла (ваниль рисует игрока примерно так же). */
     private static final float DOLL_FILL = 0.8f;
+    /**
+     * Разворот куклы в градусах поверх положения «лицом к камере» (ваниль рисует анфас при
+     * {@code yBodyRot = 180}). Поза статичная: за курсором фигура не следует, {@code xRot} = 0,
+     * голова смотрит туда же, куда корпус — иначе при курсоре выше куклы ванильный
+     * {@code renderEntityInInventoryFollowsMouse} заваливал фигуру на 30° и выносил голову
+     * из области.
+     */
+    private static final float DOLL_YAW = 25f;
     /** Префикс ключей наведения у строк выпадашек — только они гасятся при её открытии. */
     private static final String ROW_KEY = "row:";
     /**
@@ -145,6 +159,14 @@ public final class KitScreen extends Screen {
 
     /** Что показывается по центру вместо куклы: предмет и две подписи под ним. */
     private record Preview(ItemStack stack, String name, String subtitle) {}
+
+    /**
+     * Сохранённая на время одного вызова рендера экипировка живого игрока. Кукла — это сам
+     * {@code LocalPlayer} (иначе он потеряет свой скин), поэтому предпросмотр выбранного
+     * делается подменой стеков в клиентском инвентаре. Возврат обязателен и живёт в
+     * {@code finally}: иначе исключение в рендере оставило бы игрока в чужой броне.
+     */
+    private record Equipment(ItemStack[] armor, ItemStack mainHand, int handIndex) {}
 
     /** Прямоугольник зоны — общий тип для всех геометрических методов. */
     private record Rect(int x, int y, int w, int h) {
@@ -184,6 +206,12 @@ public final class KitScreen extends Screen {
     private float itemFade;
     /** Прогресс наведения по зонам: ключ зоны → 0..1. */
     private final Map<String, Float> hoverAnim = new HashMap<>();
+    /**
+     * Надевать ли на куклу выбранное в черновике. Гасится навсегда, если рендер подменённой
+     * экипировки бросил исключение (чаще всего это сторонний рендерер ствола в третьем лице):
+     * экран продолжает работать с живой экипировкой игрока, как до предпросмотра.
+     */
+    private boolean previewEquipment = true;
 
     public KitScreen() {
         super(Component.translatable("gui.pjmbasemod.kit.title"));
@@ -504,9 +532,9 @@ public final class KitScreen extends Screen {
     }
 
     /**
-     * Масштаб куклы в пикселях на блок. Зажимается по обеим сторонам области: ванильный
-     * хелпер режет сущность скиссором по переданному прямоугольнику, поэтому на узком
-     * центре ограничения только по высоте не хватает — силуэту срезает плечи.
+     * Масштаб куклы в пикселях на блок. Зажимается по обеим сторонам области: отрисовка
+     * режет сущность скиссором по {@link #dollBox()}, поэтому на узком центре ограничения
+     * только по высоте не хватает — силуэту срезает плечи.
      */
     private int dollScale(Rect box) {
         float byHeight = box.h() * DOLL_FILL / DOLL_HEIGHT_BLOCKS;
@@ -690,7 +718,7 @@ public final class KitScreen extends Screen {
         g.setColor(1f, 1f, 1f, alpha);
         drawTopBar(g, mouseX, mouseY);
         drawRail(g, mouseX, mouseY);
-        drawCenter(g, mouseX, mouseY, shown);
+        drawCenter(g, shown);
         drawRightColumn(g, mouseX, mouseY);
         drawBottomBar(g, mouseX, mouseY);
 
@@ -884,18 +912,15 @@ public final class KitScreen extends Screen {
     // Центр — кукла и предмет с кроссфейдом
     // -------------------------------------------------------------------------
 
-    private void drawCenter(GuiGraphics g, int mouseX, int mouseY, @Nullable Preview shown) {
+    private void drawCenter(GuiGraphics g, @Nullable Preview shown) {
         Rect box = dollBox();
         float alpha = intro();
 
         // Кукла гаснет по мере проявления предмета — оба состояния рисуются одновременно
         // только во время кроссфейда, поэтому наложение длится ~120 мс и не мешает.
         if (itemFade < 0.99f && minecraft != null && minecraft.player != null) {
-            // Хелпер ванильный: он привязывает середину роста к центру прямоугольника,
-            // крутит корпус за курсором и сам возвращает игроку углы после отрисовки.
             g.setColor(1f, 1f, 1f, (1f - itemFade) * alpha);
-            InventoryScreen.renderEntityInInventoryFollowsMouse(g, box.x(), box.y(), box.x2(), box.y2(),
-                    dollScale(box), 0.0f, mouseX, mouseY, minecraft.player);
+            drawDoll(g, box, minecraft.player);
             g.setColor(1f, 1f, 1f, alpha);
         }
 
@@ -921,6 +946,104 @@ public final class KitScreen extends Screen {
                 g.drawCenteredString(font, shown.subtitle(), cx, box.y2() + 20, PjmGuiUtils.TEXT_MUTED);
             }
         }
+    }
+
+    /**
+     * Кукла в статичной позе с надетым выбором черновика.
+     *
+     * <p>Зовётся не {@code renderEntityInInventoryFollowsMouse}, а нижележащий ванильный
+     * {@code renderEntityInInventory}: первый крутит корпус и голову за курсором и наклоняет
+     * фигуру на {@code atan((cy - mouseY)/40) * 20°} — при курсоре выше куклы это до 30°
+     * завала, из-за чего голова уходила за верх области, а фигура «проваливалась» вниз.
+     * Здесь углы фиксированы, {@code xRot} = 0, наклона нет вовсе.</p>
+     *
+     * <p>Точка {@code (x, y)} у этого хелпера — не прямоугольник, а <b>центр</b> фигуры:
+     * матрица строится как {@code translate(x, y) · scale(s, s, -s) · translate(0, bbHeight/2, 0)
+     * · rotateZ(π)}, поэтому макушка встаёт в {@code y - s·bbHeight/2}, а подошвы — в
+     * {@code y + s·bbHeight/2}. Отсюда и берётся {@link #DOLL_HEIGHT_BLOCKS} = 1.8 в
+     * {@link #dollScale(Rect)}: полная высота фигуры равна {@code 1.8·s ≤ DOLL_FILL · box.h}.</p>
+     *
+     * <p>Углы игрока и подменённые стеки возвращаются в {@code finally} — иначе исключение
+     * стороннего рендерера оставило бы живого игрока в чужой броне и с чужим стволом в руке.</p>
+     */
+    private void drawDoll(GuiGraphics g, Rect box, LocalPlayer player) {
+        float bodyRot = player.yBodyRot;
+        float yRot = player.getYRot();
+        float xRot = player.getXRot();
+        float headRot = player.yHeadRot;
+        float headRotO = player.yHeadRotO;
+        Equipment saved = previewEquipment ? equipPreview(player) : null;
+        // Скиссор — как в ванильном хелпере: длинная модель ствола в руке не должна вылезать
+        // на рельс и правую колонку.
+        g.enableScissor(box.x(), box.y(), box.x2(), box.y2());
+        try {
+            player.yBodyRot = 180f + DOLL_YAW;
+            player.setYRot(180f + DOLL_YAW);
+            player.setXRot(0f);
+            player.yHeadRot = player.getYRot();
+            player.yHeadRotO = player.getYRot();
+            // Масштаб делится на getScale() ровно как в ванили: размер в пикселях не должен
+            // зависеть от атрибута масштаба сущности.
+            float entityScale = player.getScale();
+            InventoryScreen.renderEntityInInventory(g,
+                    (box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f,
+                    dollScale(box) / entityScale,
+                    new Vector3f(0f, player.getBbHeight() / 2f, 0f),
+                    new Quaternionf().rotateZ((float) Math.PI),
+                    // Ориентация камеры: единичный кватернион — то же, что даёт ваниль при
+                    // курсоре на уровне центра куклы. null сюда пускать нельзя: тогда
+                    // диспетчер оставит ориентацию мировой камеры.
+                    new Quaternionf(), player);
+        } catch (RuntimeException e) {
+            // Предпросмотр гасим один раз и продолжаем рисовать живую экипировку. Если и она
+            // не рисуется — это уже не наша подмена, пусть падает штатно, а не молча каждый кадр.
+            if (!previewEquipment) throw e;
+            previewEquipment = false;
+            Pjmbasemod.LOGGER.warn("Киты: предпросмотр снаряжения на кукле отключён — рендер бросил исключение", e);
+        } finally {
+            if (saved != null) restoreEquipment(player, saved);
+            player.yBodyRot = bodyRot;
+            player.setYRot(yRot);
+            player.setXRot(xRot);
+            player.yHeadRot = headRot;
+            player.yHeadRotO = headRotO;
+            g.disableScissor();
+        }
+    }
+
+    /**
+     * Надевает на живого игрока выбор черновика — ровно на один вызов рендера, с возвратом
+     * через {@link #restoreEquipment}. Пишем прямо в списки клиентского инвентаря, а не через
+     * {@code setItemSlot}: тот дёргает хуки смены экипировки, а нам нужна чистая подмена
+     * ссылок на один кадр. На сервер это не уходит — инвентарь клиента authoritative-копией
+     * не является, сервер его перезаписывает своим содержимым.
+     *
+     * <p>Трогаются только те слоты брони, которыми управляет кит: слот, которого в снимке нет,
+     * остаётся как есть — там снаряжение игроку выдаёт фиксированная часть кита, и очистка
+     * показывала бы куклу раздетой там, где на деле будет броня.</p>
+     */
+    private Equipment equipPreview(LocalPlayer player) {
+        NonNullList<ItemStack> armor = player.getInventory().armor;
+        NonNullList<ItemStack> items = player.getInventory().items;
+        int hand = Mth.clamp(player.getInventory().selected, 0, items.size() - 1);
+        Equipment saved = new Equipment(armor.toArray(new ItemStack[0]), items.get(hand), hand);
+
+        for (String slot : snapshot().gear().keySet()) {
+            EquipmentSlot armorSlot = KitManager.armorSlot(slot);
+            if (armorSlot == null) continue;   // curios ванильный рендер игрока и так не рисует
+            armor.set(armorSlot.getIndex(), gearStack(selectedGear(slot)));
+        }
+        KitSnapshot.WeaponView primary = selected("primary");
+        items.set(hand, primary == null ? ItemStack.EMPTY : stackOf(primary, "primary"));
+        return saved;
+    }
+
+    private static void restoreEquipment(LocalPlayer player, Equipment saved) {
+        NonNullList<ItemStack> armor = player.getInventory().armor;
+        for (int i = 0; i < armor.size() && i < saved.armor().length; i++) {
+            armor.set(i, saved.armor()[i]);
+        }
+        player.getInventory().items.set(saved.handIndex(), saved.mainHand());
     }
 
     /**
