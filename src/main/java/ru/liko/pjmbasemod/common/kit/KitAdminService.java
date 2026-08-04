@@ -124,6 +124,7 @@ public final class KitAdminService {
         kits.put(roleId, new KitDefinition(roleId,
                 sidearm ? kit.primary() : pool,
                 sidearm ? pool : kit.sidearm(),
+                kit.gear(),
                 kit.fixed()));
         KitRegistry.get().applyAndSave(new KitConfig(config.schemaVersion(), kits));
         return selected;

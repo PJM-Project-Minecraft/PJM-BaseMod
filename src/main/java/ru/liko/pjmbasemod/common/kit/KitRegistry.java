@@ -96,6 +96,7 @@ public final class KitRegistry {
                 roleId,
                 filterPool(roleId, "primary", kit.primary()),
                 filterPool(roleId, "sidearm", kit.sidearm()),
+                kit.gear(),
                 kit.fixed())));
         return new KitConfig(source.schemaVersion(), result);
     }

@@ -21,6 +21,9 @@ class LoadoutValidationTest {
             @Override public boolean teamOk(KitWeapon weapon) {
                 return weapon.allowedTeams().stream().noneMatch(deniedTeams::contains);
             }
+            @Override public boolean teamOk(KitGearItem gear) {
+                return gear.allowedTeams().stream().noneMatch(deniedTeams::contains);
+            }
             @Override public boolean attachmentFits(String gunId, String attachmentId) {
                 return true;
             }
@@ -35,15 +38,23 @@ class LoadoutValidationTest {
         return new KitWeapon(id, "tacz:" + id, "", minRank, "", 2, List.of(), Map.of());
     }
 
+    private static KitGearItem gear(String id, String minRank) {
+        return new KitGearItem(id, "warbornrenewed:" + id, "", minRank, List.of());
+    }
+
     private static KitDefinition kit(List<KitWeapon> primary, List<KitWeapon> sidearm) {
-        return new KitDefinition("sniper", primary, sidearm, List.of());
+        return new KitDefinition("sniper", primary, sidearm, Map.of(), List.of());
+    }
+
+    private static KitDefinition kitWithGear(Map<String, List<KitGearItem>> gear) {
+        return new KitDefinition("sniper", List.of(), List.of(), gear, List.of());
     }
 
     @Test
     void keepsValidSavedChoice() {
         KitDefinition definition = kit(List.of(weapon("svd", ""), weapon("m24", "")),
                                        List.of(weapon("pm", "")));
-        Loadout saved = new Loadout("m24", "pm", Map.of(), Map.of());
+        Loadout saved = new Loadout("m24", "pm", Map.of(), Map.of(), Map.of());
 
         Loadout result = LoadoutValidator.validate(definition, saved, allowAll());
 
@@ -54,7 +65,7 @@ class LoadoutValidationTest {
     @Test
     void fallsBackWhenSavedWeaponRemovedFromPool() {
         KitDefinition definition = kit(List.of(weapon("svd", "")), List.of(weapon("pm", "")));
-        Loadout saved = new Loadout("deleted_gun", "pm", Map.of(), Map.of());
+        Loadout saved = new Loadout("deleted_gun", "pm", Map.of(), Map.of(), Map.of());
 
         Loadout result = LoadoutValidator.validate(definition, saved, allowAll());
 
@@ -65,7 +76,7 @@ class LoadoutValidationTest {
     void fallsBackWhenSavedWeaponIsRankLocked() {
         KitDefinition definition = kit(List.of(weapon("svd", ""), weapon("m24", "lieutenant")),
                                        List.of(weapon("pm", "")));
-        Loadout saved = new Loadout("m24", "pm", Map.of(), Map.of());
+        Loadout saved = new Loadout("m24", "pm", Map.of(), Map.of(), Map.of());
 
         Loadout result = LoadoutValidator.validate(definition, saved, access(Set.of("lieutenant"), Set.of()));
 
@@ -100,7 +111,7 @@ class LoadoutValidationTest {
     void dropsAttachmentNotInWhitelist() {
         KitWeapon svd = new KitWeapon("svd", "tacz:svd", "", "", "", 2, List.of(),
                 Map.of("scope", List.of(new KitAttachment("tacz:pso1", "", ""))));
-        Loadout saved = new Loadout("svd", "", Map.of("scope", "tacz:thermal"), Map.of());
+        Loadout saved = new Loadout("svd", "", Map.of("scope", "tacz:thermal"), Map.of(), Map.of());
 
         Loadout result = LoadoutValidator.validate(kit(List.of(svd), List.of()), saved, allowAll());
 
@@ -112,7 +123,7 @@ class LoadoutValidationTest {
     void dropsRankLockedAttachment() {
         KitWeapon svd = new KitWeapon("svd", "tacz:svd", "", "", "", 2, List.of(),
                 Map.of("scope", List.of(new KitAttachment("tacz:thermal", "", "lieutenant"))));
-        Loadout saved = new Loadout("svd", "", Map.of("scope", "tacz:thermal"), Map.of());
+        Loadout saved = new Loadout("svd", "", Map.of("scope", "tacz:thermal"), Map.of(), Map.of());
 
         Loadout result = LoadoutValidator.validate(kit(List.of(svd), List.of()), saved,
                 access(Set.of("lieutenant"), Set.of()));
@@ -124,7 +135,7 @@ class LoadoutValidationTest {
     void keepsAllowedAttachment() {
         KitWeapon svd = new KitWeapon("svd", "tacz:svd", "", "", "", 2, List.of(),
                 Map.of("scope", List.of(new KitAttachment("tacz:pso1", "", ""))));
-        Loadout saved = new Loadout("svd", "", Map.of("scope", "tacz:pso1"), Map.of());
+        Loadout saved = new Loadout("svd", "", Map.of("scope", "tacz:pso1"), Map.of(), Map.of());
 
         Loadout result = LoadoutValidator.validate(kit(List.of(svd), List.of()), saved, allowAll());
 
@@ -135,11 +146,12 @@ class LoadoutValidationTest {
     void dropsAttachmentRejectedByTacz() {
         KitWeapon svd = new KitWeapon("svd", "tacz:svd", "", "", "", 2, List.of(),
                 Map.of("scope", List.of(new KitAttachment("tacz:pso1", "", ""))));
-        Loadout saved = new Loadout("svd", "", Map.of("scope", "tacz:pso1"), Map.of());
+        Loadout saved = new Loadout("svd", "", Map.of("scope", "tacz:pso1"), Map.of(), Map.of());
 
         KitAccess taczRejects = new KitAccess() {
             @Override public boolean rankOk(String minRank) { return true; }
             @Override public boolean teamOk(KitWeapon weapon) { return true; }
+            @Override public boolean teamOk(KitGearItem gear) { return true; }
             @Override public boolean attachmentFits(String gunId, String attachmentId) { return false; }
         };
 
@@ -153,11 +165,66 @@ class LoadoutValidationTest {
         KitWeapon svd = new KitWeapon("svd", "tacz:svd", "", "", "", 2, List.of(),
                 Map.of("scope", List.of(new KitAttachment("tacz:pso1", "", ""))));
         // Сохранён удалённый ствол вместе с его прицелом — прицел не должен переехать на СВД.
-        Loadout saved = new Loadout("deleted", "", Map.of("scope", "tacz:pso1"), Map.of());
+        Loadout saved = new Loadout("deleted", "", Map.of("scope", "tacz:pso1"), Map.of(), Map.of());
 
         Loadout result = LoadoutValidator.validate(kit(List.of(svd), List.of()), saved, allowAll());
 
         assertEquals("svd", result.primaryId());
         assertTrue(result.primaryAttachments().isEmpty());
+    }
+
+    @Test
+    void keepsValidGearChoice() {
+        KitDefinition definition = kitWithGear(Map.of("helmet", List.of(gear("m1", ""))));
+        Loadout saved = new Loadout("", "", Map.of(), Map.of(), Map.of("helmet", "m1"));
+
+        Loadout result = LoadoutValidator.validate(definition, saved, allowAll());
+
+        assertEquals("m1", result.gearId("helmet"));
+    }
+
+    @Test
+    void gearLockedByRankResetsToEmptyInsteadOfFallback() {
+        // В отличие от оружия: недоступная запись снаряжения даёт пустой слот, а не
+        // подмену на первую доступную (тут это была бы "m2") — «без шлема» законный выбор.
+        KitDefinition definition = kitWithGear(
+                Map.of("helmet", List.of(gear("m1", "lieutenant"), gear("m2", ""))));
+        Loadout saved = new Loadout("", "", Map.of(), Map.of(), Map.of("helmet", "m1"));
+
+        Loadout result = LoadoutValidator.validate(definition, saved, access(Set.of("lieutenant"), Set.of()));
+
+        assertTrue(result.gearId("helmet").isEmpty());
+    }
+
+    @Test
+    void gearLockedByTeamResetsToEmptyInsteadOfFallback() {
+        KitGearItem foreign = new KitGearItem("radio", "warbornrenewed:radio", "", "", List.of("team2"));
+        KitDefinition definition = kitWithGear(Map.of("curio:back", List.of(foreign)));
+        Loadout saved = new Loadout("", "", Map.of(), Map.of(), Map.of("curio:back", "radio"));
+
+        Loadout result = LoadoutValidator.validate(definition, saved, access(Set.of(), Set.of("team2")));
+
+        assertTrue(result.gearId("curio:back").isEmpty());
+    }
+
+    @Test
+    void emptyGearChoiceStaysEmptyAndIsNotAnError() {
+        KitDefinition definition = kitWithGear(Map.of("helmet", List.of(gear("m1", ""))));
+
+        Loadout result = LoadoutValidator.validate(definition, Loadout.empty(), allowAll());
+
+        assertTrue(result.gearId("helmet").isEmpty());
+        assertTrue(result.gear().isEmpty());
+    }
+
+    @Test
+    void gearChoiceFromUnknownSlotIsDropped() {
+        KitDefinition definition = kitWithGear(Map.of("helmet", List.of(gear("m1", ""))));
+        Loadout saved = new Loadout("", "", Map.of(), Map.of(), Map.of("boots", "b1"));
+
+        Loadout result = LoadoutValidator.validate(definition, saved, allowAll());
+
+        assertTrue(result.gearId("boots").isEmpty());
+        assertTrue(result.gear().isEmpty());
     }
 }

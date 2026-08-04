@@ -32,7 +32,7 @@ class KitLoadoutStoreTest {
         KitLoadoutStore store = new KitLoadoutStore(file);
         store.load();
         store.put(PLAYER, "Likonchik", "sniper",
-                new Loadout("svd", "pm", Map.of("scope", "tacz:pso1"), Map.of()));
+                new Loadout("svd", "pm", Map.of("scope", "tacz:pso1"), Map.of(), Map.of()));
         store.saveIfDirty();
 
         assertTrue(Files.exists(file));
@@ -51,8 +51,8 @@ class KitLoadoutStoreTest {
     void keepsSeparateLoadoutPerRole(@TempDir Path dir) {
         KitLoadoutStore store = new KitLoadoutStore(dir.resolve("loadouts.json"));
         store.load();
-        store.put(PLAYER, "Likonchik", "sniper", new Loadout("svd", "pm", Map.of(), Map.of()));
-        store.put(PLAYER, "Likonchik", "medic", new Loadout("aks", "pm", Map.of(), Map.of()));
+        store.put(PLAYER, "Likonchik", "sniper", new Loadout("svd", "pm", Map.of(), Map.of(), Map.of()));
+        store.put(PLAYER, "Likonchik", "medic", new Loadout("aks", "pm", Map.of(), Map.of(), Map.of()));
 
         assertEquals("svd", store.get(PLAYER, "sniper").primaryId());
         assertEquals("aks", store.get(PLAYER, "medic").primaryId());
@@ -86,7 +86,7 @@ class KitLoadoutStoreTest {
     void unknownRoleGivesEmptyLoadout(@TempDir Path dir) {
         KitLoadoutStore store = new KitLoadoutStore(dir.resolve("loadouts.json"));
         store.load();
-        store.put(PLAYER, "Likonchik", "sniper", new Loadout("svd", "pm", Map.of(), Map.of()));
+        store.put(PLAYER, "Likonchik", "sniper", new Loadout("svd", "pm", Map.of(), Map.of(), Map.of()));
 
         assertEquals(Loadout.empty(), store.get(PLAYER, "pilot"));
     }
@@ -96,9 +96,26 @@ class KitLoadoutStoreTest {
         Path file = dir.resolve("loadouts.json");
         KitLoadoutStore store = new KitLoadoutStore(file);
         store.load();
-        store.put(PLAYER, "Likonchik", "sniper", new Loadout("svd", "", Map.of(), Map.of()));
+        store.put(PLAYER, "Likonchik", "sniper", new Loadout("svd", "", Map.of(), Map.of(), Map.of()));
         store.saveIfDirty();
 
         assertTrue(Files.readString(file, StandardCharsets.UTF_8).contains("Likonchik"));
+    }
+
+    @Test
+    void roundTripsGearThroughFile(@TempDir Path dir) {
+        Path file = dir.resolve("loadouts.json");
+        KitLoadoutStore store = new KitLoadoutStore(file);
+        store.load();
+        store.put(PLAYER, "Likonchik", "sniper", new Loadout("svd", "pm", Map.of(), Map.of(),
+                Map.of("helmet", "m1", "curio:back", "radio")));
+        store.saveIfDirty();
+
+        KitLoadoutStore reloaded = new KitLoadoutStore(file);
+        reloaded.load();
+        Loadout result = reloaded.get(PLAYER, "sniper");
+
+        assertEquals("m1", result.gearId("helmet"));
+        assertEquals("radio", result.gearId("curio:back"));
     }
 }

@@ -112,7 +112,8 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
         String sidearmId = buf.readUtf(64);
         Map<String, String> primaryAttachments = readStringMap(buf);
         Map<String, String> sidearmAttachments = readStringMap(buf);
-        return new Loadout(primaryId, sidearmId, primaryAttachments, sidearmAttachments);
+        // Снаряжение по сети пока не едет — кодек и выдача добавляются отдельной задачей.
+        return new Loadout(primaryId, sidearmId, primaryAttachments, sidearmAttachments, Map.of());
     }
 
     /**

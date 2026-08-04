@@ -5,18 +5,21 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Выбор игрока внутри кита роли: ссылки на id записей пула и выбранные обвесы по слотам.
+ * Выбор игрока внутри кита роли: ссылки на id записей пула, выбранные обвесы по слотам
+ * и выбранное снаряжение по слотам ({@code helmet}/{@code chest}/... и {@code curio:<id>}).
  * NBT здесь не хранится — стволы собираются заново при каждой выдаче.
  */
 public record Loadout(String primaryId, String sidearmId,
                       Map<String, String> primaryAttachments,
-                      Map<String, String> sidearmAttachments) {
+                      Map<String, String> sidearmAttachments,
+                      Map<String, String> gear) {
 
     public Loadout {
         primaryId = primaryId == null ? "" : primaryId.trim().toLowerCase(Locale.ROOT);
         sidearmId = sidearmId == null ? "" : sidearmId.trim().toLowerCase(Locale.ROOT);
         primaryAttachments = copyLower(primaryAttachments);
         sidearmAttachments = copyLower(sidearmAttachments);
+        gear = copyLower(gear);
     }
 
     private static Map<String, String> copyLower(Map<String, String> source) {
@@ -31,7 +34,7 @@ public record Loadout(String primaryId, String sidearmId,
     }
 
     public static Loadout empty() {
-        return new Loadout("", "", Map.of(), Map.of());
+        return new Loadout("", "", Map.of(), Map.of(), Map.of());
     }
 
     /** Обвесы слота: {@code "primary"} или {@code "sidearm"}. */
@@ -46,8 +49,8 @@ public record Loadout(String primaryId, String sidearmId,
 
     public Loadout withWeapon(String slot, String weaponId) {
         return "sidearm".equalsIgnoreCase(slot)
-                ? new Loadout(primaryId, weaponId, primaryAttachments, Map.of())
-                : new Loadout(weaponId, sidearmId, Map.of(), sidearmAttachments);
+                ? new Loadout(primaryId, weaponId, primaryAttachments, Map.of(), gear)
+                : new Loadout(weaponId, sidearmId, Map.of(), sidearmAttachments, gear);
     }
 
     public Loadout withAttachment(String slot, String attachmentSlot, String attachmentId) {
@@ -62,7 +65,25 @@ public record Loadout(String primaryId, String sidearmId,
             updated.put(attachmentSlot.toLowerCase(Locale.ROOT), attachmentId);
         }
         return "sidearm".equalsIgnoreCase(slot)
-                ? new Loadout(primaryId, sidearmId, primaryAttachments, updated)
-                : new Loadout(primaryId, sidearmId, updated, sidearmAttachments);
+                ? new Loadout(primaryId, sidearmId, primaryAttachments, updated, gear)
+                : new Loadout(primaryId, sidearmId, updated, sidearmAttachments, gear);
+    }
+
+    /** Id выбранной записи снаряжения слота; пусто — не выбрано (законное состояние). */
+    public String gearId(String slot) {
+        return gear.getOrDefault(slot == null ? "" : slot.trim().toLowerCase(Locale.ROOT), "");
+    }
+
+    /** Возвращает лоадаут с изменённым выбором снаряжения слота; пустой/{@code null} id — снимает выбор. */
+    public Loadout withGear(String slot, String itemId) {
+        if (slot == null || slot.isBlank()) return this;
+        Map<String, String> updated = new LinkedHashMap<>(gear);
+        String key = slot.trim().toLowerCase(Locale.ROOT);
+        if (itemId == null || itemId.isBlank()) {
+            updated.remove(key);
+        } else {
+            updated.put(key, itemId);
+        }
+        return new Loadout(primaryId, sidearmId, primaryAttachments, sidearmAttachments, updated);
     }
 }

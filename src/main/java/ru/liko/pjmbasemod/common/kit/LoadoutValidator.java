@@ -7,10 +7,15 @@ import java.util.Map;
 /**
  * Приводит сохранённый лоадаут в соответствие с текущим китом и правами игрока.
  *
- * <p>Инвариант: реестр — единственный источник правды. Недоступная запись не приводит
+ * <p>Инвариант оружия: реестр — единственный источник правды. Недоступная запись не приводит
  * к отказу в выдаче, а молча заменяется первой доступной. Так админ может резать пул
  * и менять {@code minRank}, не ломая сохранённые лоадауты игроков, а сброс звания после
  * вайпа не оставляет игрока с элитной винтовкой.</p>
+ *
+ * <p>Снаряжение (броня, curios) валидируется теми же правилами доступа, но с другим исходом:
+ * недоступная или несуществующая запись даёт пустой слот, а не фоллбэк на первую доступную.
+ * Пустой слот — законное состояние («без шлема» осознанный выбор игрока), поэтому навязывать
+ * замену неправильно.</p>
  */
 public final class LoadoutValidator {
 
@@ -32,7 +37,8 @@ public final class LoadoutValidator {
                 primary == null ? "" : primary.id(),
                 sidearm == null ? "" : sidearm.id(),
                 primaryKept ? validAttachments(primary, source.primaryAttachments(), access) : Map.of(),
-                sidearmKept ? validAttachments(sidearm, source.sidearmAttachments(), access) : Map.of());
+                sidearmKept ? validAttachments(sidearm, source.sidearmAttachments(), access) : Map.of(),
+                validGear(definition, source.gear(), access));
     }
 
     /** Сохранённая запись, если она ещё доступна; иначе первая доступная в пуле. */
@@ -53,6 +59,23 @@ public final class LoadoutValidator {
 
     private static boolean available(KitWeapon weapon, KitAccess access) {
         return access.rankOk(weapon.minRank()) && access.teamOk(weapon);
+    }
+
+    /**
+     * Снаряжение по слотам: сохранённый выбор, если запись существует и доступна; иначе
+     * слот просто отсутствует в карте — без фоллбэка на первую доступную запись пула.
+     */
+    private static Map<String, String> validGear(KitDefinition kit, Map<String, String> chosen, KitAccess access) {
+        Map<String, String> result = new LinkedHashMap<>();
+        chosen.forEach((slot, itemId) -> {
+            KitGearItem item = kit.gearItem(slot, itemId);
+            if (item != null && availableGear(item, access)) result.put(slot, item.id());
+        });
+        return Map.copyOf(result);
+    }
+
+    private static boolean availableGear(KitGearItem gear, KitAccess access) {
+        return access.rankOk(gear.minRank()) && access.teamOk(gear);
     }
 
     /** Оставляет только обвесы из белого списка, проходящие по званию и совместимые со стволом. */

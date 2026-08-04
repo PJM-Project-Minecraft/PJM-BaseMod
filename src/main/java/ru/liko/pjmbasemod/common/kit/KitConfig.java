@@ -46,7 +46,8 @@ public final class KitConfig {
                 String key = roleId.trim().toLowerCase(Locale.ROOT);
                 KitDefinition source = definition == null ? KitDefinition.empty(key) : definition;
                 // roleId в файле не пишется — он и есть ключ карты; проставляем его здесь.
-                result.put(key, new KitDefinition(key, source.primary(), source.sidearm(), source.fixed()));
+                result.put(key, new KitDefinition(key, source.primary(), source.sidearm(),
+                        source.gear(), source.fixed()));
             });
         }
         return new KitConfig(Math.max(1, schemaVersion), result);

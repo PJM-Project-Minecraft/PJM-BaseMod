@@ -119,6 +119,55 @@ class KitConfigTest {
     }
 
     @Test
+    void parsesGearSectionAndLowercasesSlotIds() {
+        String json = """
+                { "kits": { "assault": { "gear": {
+                    "HELMET": [ { "id": "m1", "itemId": "warbornrenewed:helmet_m1" } ],
+                    "chest": [ { "id": "vest", "itemId": "warbornrenewed:vest", "minRank": "corporal" } ],
+                    "curio:back": [ { "id": "radio", "itemId": "warbornrenewed:backpack-ussr-radio",
+                                      "allowedTeams": ["team1"] } ]
+                  } } } }
+                """;
+
+        KitDefinition assault = KitConfig.fromJson(json).normalized().kits().get("assault");
+
+        assertEquals(1, assault.gearPool("helmet").size());
+        assertEquals("m1", assault.gearPool("helmet").getFirst().id());
+        assertEquals("warbornrenewed:helmet_m1", assault.gearPool("helmet").getFirst().itemId());
+        assertEquals("corporal", assault.gearPool("chest").getFirst().minRank());
+        assertEquals(List.of("team1"), assault.gearPool("curio:back").getFirst().allowedTeams());
+    }
+
+    @Test
+    void normalizeDropsGearEntriesWithBlankIdOrItemId() {
+        String json = """
+                { "kits": { "assault": { "gear": { "helmet": [
+                    { "id": "", "itemId": "warbornrenewed:helmet_m1" },
+                    { "id": "m1", "itemId": "" },
+                    { "id": "  ", "itemId": "  " },
+                    { "id": "good", "itemId": "warbornrenewed:helmet_m1" } ] } } } }
+                """;
+
+        KitDefinition assault = KitConfig.fromJson(json).normalized().kits().get("assault");
+
+        assertEquals(1, assault.gearPool("helmet").size());
+        assertEquals("good", assault.gearPool("helmet").getFirst().id());
+    }
+
+    @Test
+    void normalizeReplacesNullGearWithEmpty() {
+        String json = """
+                { "kits": { "crew": { "primary": [ { "id": "a", "gunId": "tacz:x" } ] } } }
+                """;
+
+        KitDefinition crew = KitConfig.fromJson(json).normalized().kits().get("crew");
+
+        assertNotNull(crew.gear());
+        assertTrue(crew.gear().isEmpty());
+        assertTrue(crew.gearPool("helmet").isEmpty());
+    }
+
+    @Test
     void roundTripsThroughJson() {
         KitConfig original = KitConfig.fromJson("""
                 { "kits": { "assault": { "primary": [ { "id": "ak", "gunId": "tacz:ak47",
@@ -154,7 +203,7 @@ class KitConfigTest {
 
     @Test
     void withAttachmentIgnoresNullSlot() {
-        Loadout loadout = new Loadout("ak", "pm", Map.of("scope", "tacz:pso1"), Map.of());
+        Loadout loadout = new Loadout("ak", "pm", Map.of("scope", "tacz:pso1"), Map.of(), Map.of());
 
         // Попытка установить обвес в null-слот — возвращает неизменённый loadout
         Loadout result = loadout.withAttachment("primary", null, "tacz:pso1");

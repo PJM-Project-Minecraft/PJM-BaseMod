@@ -10,8 +10,11 @@ public interface KitAccess {
     /** Проходит ли игрок по званию. Пустой id звания — ограничения нет. */
     boolean rankOk(String minRank);
 
-    /** Доступна ли запись фракции игрока. */
+    /** Доступна ли запись оружия фракции игрока. */
     boolean teamOk(KitWeapon weapon);
+
+    /** Доступна ли запись снаряжения фракции игрока. */
+    boolean teamOk(KitGearItem gear);
 
     /** Совместим ли обвес со стволом по данным ганпака. */
     boolean attachmentFits(String gunId, String attachmentId);

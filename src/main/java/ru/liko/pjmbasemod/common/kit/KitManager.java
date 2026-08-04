@@ -55,6 +55,9 @@ public final class KitManager {
             @Override public boolean teamOk(KitWeapon weapon) {
                 return weapon.allowsTeam(team);
             }
+            @Override public boolean teamOk(KitGearItem gear) {
+                return gear.allowsTeam(team);
+            }
             @Override public boolean attachmentFits(String gunId, String attachmentId) {
                 return TaczCompat.attachmentFits(gunId, attachmentId);
             }
