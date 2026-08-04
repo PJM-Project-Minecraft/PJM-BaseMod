@@ -268,6 +268,17 @@ public final class KitScreen extends Screen {
         super(Component.translatable("gui.pjmbasemod.kit.title"));
     }
 
+    /**
+     * Максимумы ганпака пересчитываются на каждое открытие экрана: игрок мог перезайти на
+     * другой сервер с другим ганпаком, а кеш «на сессию» показывал бы шкалы от прошлого.
+     * Перебор нескольких десятков стволов раз на открытие меню незаметен.
+     */
+    @Override
+    protected void init() {
+        super.init();
+        statMax = null;
+    }
+
     // -------------------------------------------------------------------------
     // Состояние
     // -------------------------------------------------------------------------
@@ -1189,7 +1200,9 @@ public final class KitScreen extends Screen {
         // На карточке класса под курсором роль, а не ствол — наведение там не читаем.
         if (card.kind() == CardKind.WEAPON) {
             List<KitSnapshot.WeaponView> pool = snapshot().pool(slot);
-            int row = hoveredRow(mouseX, mouseY);
+            // Во время вращения наведение не читаем: выпадашка лежит внутри области предпросмотра,
+            // и жест, уведённый влево, иначе подменял бы ствол под курсором и сбрасывал ракурс.
+            int row = rotating ? -1 : hoveredRow(mouseX, mouseY);
             if (row >= 0) {
                 int index = listScroll + row;
                 if (index >= 0 && index < pool.size()) view = pool.get(index);
@@ -1283,8 +1296,12 @@ public final class KitScreen extends Screen {
                 cx, top.y2() - 24, PjmGuiUtils.ACCENT);
         // Было «308 · 20» — сырой хвост id патрона и голое число без единицы. Теперь имя
         // патрона так, как его зовёт сам ганпак, и ёмкость магазина с подписью.
-        String ammoLine = ammoName(view.gunId()) + " · " + Component.translatable(
-                "gui.pjmbasemod.kit.stat.rounds", TaczCompat.magazineSize(view.gunId())).getString();
+        String rounds = Component.translatable("gui.pjmbasemod.kit.stat.rounds",
+                TaczCompat.magazineSize(view.gunId())).getString();
+        // Ганпак может не знать ни патрона, ни ствола — тогда имени нет, и разделитель повис бы
+        // в начале строки («· 0 патр.»).
+        String ammo = ammoName(view.gunId());
+        String ammoLine = ammo.isEmpty() ? rounds : ammo + " · " + rounds;
         g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, ammoLine, top.w() - 12),
                 cx, top.y2() - 12, PjmGuiUtils.TEXT_MUTED);
 
@@ -1409,9 +1426,11 @@ public final class KitScreen extends Screen {
         float damage = TaczCompat.bulletDamage(gunId);
         int pellets = Math.max(1, TaczCompat.pelletCount(gunId));
         // Дробовику пишем «7 × 8». Отдельная строка «дробин» стоила бы 12 px, а само число
-        // вне связки с уроном не значит ничего; шкала при этом считается по залпу целиком.
+        // вне связки с уроном не значит ничего. Шкала считается по одиночной пуле, а не по
+        // залпу: залп дробовика (64×8 у SPAS-12 штатного ганпака) на порядок больше любой
+        // винтовки, и по нему полоса у всего остального схлопывалась бы в пару пикселей.
         list.add(new Stat("damage", pellets > 1 ? number(damage) + " × " + pellets : number(damage),
-                share(damage * pellets, max.damage())));
+                share(damage, max.damage())));
 
         int rpm = TaczCompat.roundsPerMinute(gunId);
         list.add(new Stat("rpm", String.valueOf(rpm), share(rpm, max.rpm())));
@@ -1456,8 +1475,7 @@ public final class KitScreen extends Screen {
         if (ids.isEmpty()) return NO_STAT_MAX;
         float damage = 0f, rpm = 0f, range = 0f, recoil = 0f, spread = 0f;
         for (String gunId : ids) {
-            damage = Math.max(damage,
-                    TaczCompat.bulletDamage(gunId) * Math.max(1, TaczCompat.pelletCount(gunId)));
+            damage = Math.max(damage, TaczCompat.bulletDamage(gunId));
             rpm = Math.max(rpm, TaczCompat.roundsPerMinute(gunId));
             range = Math.max(range, TaczCompat.effectiveRange(gunId));
             recoil = Math.max(recoil, TaczCompat.recoil(gunId));

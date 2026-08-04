@@ -970,7 +970,10 @@ public final class KitAdminScreen extends PjmBaseScreen {
 
     @Override
     protected boolean mouseReleasedScaled(int mouseX, int mouseY, int button) {
-        if (button == 0) rotating = false;
+        // Флаг снимается на любую кнопку: зоны hits срабатывают не только на ЛКМ, поэтому
+        // ПКМ по рамке предпросмотра иначе оставлял бы вращение включённым навсегда, и
+        // следующее перетаскивание (выделение текста в поле, тяга ползунка) уходило бы в поворот.
+        rotating = false;
         return super.mouseReleasedScaled(mouseX, mouseY, button);
     }
 
