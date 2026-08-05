@@ -30,8 +30,6 @@ import ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket;
  * шкал. Цвет фракции живёт на имени и на подложке иконки, а не на полосе: полоса
  * должна читаться как «свои/чужие» мгновенно, независимо от того, какие цвета
  * команд выставил админ.</p>
- *
- * <p>Лента не рисуется в фазе RESULTS — там её место занимает экран итогов.</p>
  */
 public final class MatchHudOverlay {
 
@@ -68,8 +66,10 @@ public final class MatchHudOverlay {
         List<MatchSyncPacket.TeamLine> teams = ClientMatchState.teams();
         if (teams == null || teams.isEmpty()) return;
 
+        // В фазе RESULTS лента остаётся на экране: заменить её должен экран итогов
+        // (этап B), а пока его нет, скрытие давало бы пустой HUD на последние
+        // resultsSeconds раунда — хуже, чем показать финальный счёт.
         String phase = ClientMatchState.phase();
-        if ("RESULTS".equals(phase)) return;
 
         Font font = mc.font;
         String myTeamId = ClientMatchState.myTeamId();
