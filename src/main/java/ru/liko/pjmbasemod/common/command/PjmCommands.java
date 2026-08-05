@@ -1318,7 +1318,8 @@ public final class PjmCommands {
     }
 
     private static int rankAddXp(CommandSourceStack source, ServerPlayer target, int amount) {
-        RankService.addXp(target, amount, "admin");
+        // Прямой путь: выдача админом не должна превращаться в счёт раунда и ждать его конца.
+        RankService.addXpDirect(target, amount, "admin");
         RankSnapshot snapshot = RankService.snapshot(target);
         source.sendSuccess(() -> Component.literal("XP игрока " + target.getName().getString()
                 + ": " + snapshot.xp()

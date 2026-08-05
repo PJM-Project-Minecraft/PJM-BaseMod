@@ -13,6 +13,7 @@ import ru.liko.pjmbasemod.common.logging.LogCategory;
 import ru.liko.pjmbasemod.common.logging.PjmActionLogger;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
+import javax.annotation.Nullable;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -250,6 +251,55 @@ public final class MatchManager {
         }
     }
 
+    // ------------------------------------------------- статистика раунда
+
+    /**
+     * Копить статистику имеет смысл только в бою: вне его действия идут прямо в XP,
+     * а счёт раунда не существует.
+     */
+    private static boolean recording(@Nullable ServerPlayer player) {
+        return player != null && player.getServer() != null
+                && Config.isMatchEnabled() && isBattle(player.getServer());
+    }
+
+    private static String teamOf(ServerPlayer player) {
+        String team = Teams.resolvePlayerTeamId(player);
+        return team == null ? "" : team;
+    }
+
+    /** Личный счёт: вызывается из единственного гейта в {@code RankService.addXp}. */
+    public static void recordScore(ServerPlayer player, int delta) {
+        if (!recording(player) || delta == 0) return;
+        MatchSavedData.get(player.getServer()).addScore(player.getUUID(),
+                player.getGameProfile().getName(), teamOf(player), delta);
+    }
+
+    /**
+     * Учёт убийства. Считается только убийство врага: тимкилл уже наказан отрицательным
+     * счётом и раздувать им колонку убийств незачем. Живёт здесь, а не в
+     * {@code RankService}, чтобы статистика не зависела от того, включены ли ранги.
+     */
+    public static void onPlayerKill(@Nullable ServerPlayer killer, ServerPlayer victim) {
+        if (killer == null || victim == null || killer == victim || !recording(killer)) return;
+        String killerTeam = teamOf(killer);
+        String victimTeam = teamOf(victim);
+        if (killerTeam.isEmpty() || victimTeam.isEmpty() || killerTeam.equals(victimTeam)) return;
+        MatchSavedData.get(killer.getServer()).addKill(killer.getUUID(),
+                killer.getGameProfile().getName(), killerTeam);
+    }
+
+    /**
+     * Учёт захвата точки. ponytail: вызывается там же, где начисляется XP за захват,
+     * поэтому при {@code ranks.json → sectorCaptureXp = 0} колонка захватов останется
+     * нулевой. Апгрейд — собственный обход полигона в {@code CapturePointManager},
+     * если счётчик понадобится независимо от наград.
+     */
+    public static void recordCapture(ServerPlayer player) {
+        if (!recording(player)) return;
+        MatchSavedData.get(player.getServer()).addCapture(player.getUUID(),
+                player.getGameProfile().getName(), teamOf(player));
+    }
+
     // --------------------------------------------------------------- тикеты
 
     /**
@@ -364,6 +414,10 @@ public final class MatchManager {
     /** Сток 1: смерть игрока. Списывается на смерть, а не на респавн — иначе «умер и вышел» бесплатен. */
     public static void onPlayerDeath(ServerPlayer victim) {
         if (victim == null || victim.getServer() == null) return;
+        if (recording(victim)) {
+            MatchSavedData.get(victim.getServer()).addDeath(victim.getUUID(),
+                    victim.getGameProfile().getName(), teamOf(victim));
+        }
         String team = Teams.resolvePlayerTeamId(victim);
         spendTickets(victim.getServer(), team, Config.getMatchTicketsPerDeath(), "смерть");
     }
