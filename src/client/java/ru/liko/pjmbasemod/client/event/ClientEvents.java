@@ -77,7 +77,6 @@ public final class ClientEvents {
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         ru.liko.pjmbasemod.client.gui.overlay.HudOverlay.reset();
         ClientCapturePointState.reset();
-        ru.liko.pjmbasemod.client.campaign.ClientCampaignState.reset();
         ClientFactionCommanderState.reset();
         ClientRoleState.reset();
         ru.liko.pjmbasemod.client.squad.ClientSquadState.reset();
@@ -98,6 +97,7 @@ public final class ClientEvents {
         ru.liko.pjmbasemod.client.stamina.ClientStaminaState.reset();
         ru.liko.pjmbasemod.client.gui.overlay.StaminaHudOverlay.reset();
         ru.liko.pjmbasemod.client.kit.ClientKitState.reset();
+        ru.liko.pjmbasemod.client.match.ClientMatchState.reset();
     }
 
     @SubscribeEvent

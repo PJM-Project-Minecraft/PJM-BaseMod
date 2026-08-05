@@ -16,6 +16,12 @@ import java.util.UUID;
  * онлайн. Вступление в наименьшую (или равную наименьшей) команду разрешается всегда — баланс
  * остаётся достижимым, а на малом онлайне порог не действует ({@code teams.balancer.minPlayers}).
  * Игрок, уже состоящий в целевой команде (например, меняет только роль), не блокируется.
+ *
+ * <p>Выбывшие из раунда фракции в расчёте не участвуют вовсе: их всё равно не пустит гейт
+ * матча, а как «наименьшая» такая фракция забирала бы у балансера единственный аварийный
+ * выход — живые команды отбивались бы порогом, мёртвая гейтом, и игрок оставался бы заперт
+ * в лобби до конца раунда. При выключенных матчах {@code isTeamEliminated} всегда false,
+ * то есть балансер ведёт себя ровно как раньше.</p>
  */
 public final class TeamBalanceService {
 
@@ -37,8 +43,11 @@ public final class TeamBalanceService {
         }
 
         // Онлайн-состав боевых команд, исключая самого игрока (он мог быть в другой команде).
+        // Выбывшие фракции в карту не попадают — ни как кандидат на «наименьшую», ни как
+        // слагаемое знаменателя доли: их игроки сидят в лобби и в балансе не участвуют.
         Map<String, Integer> counts = new HashMap<>();
         for (Config.ConfiguredTeam team : Teams.all()) {
+            if (ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team.id())) continue;
             counts.put(team.id().toLowerCase(Locale.ROOT), 0);
         }
         UUID self = player.getUUID();
@@ -74,10 +83,15 @@ public final class TeamBalanceService {
         return new Decision(withinShare, suggested);
     }
 
-    /** Первая по порядку конфига команда с минимальным составом (стабильная подсказка). */
+    /**
+     * Первая по порядку конфига команда с минимальным составом (стабильная подсказка).
+     * Отсутствующих в {@code counts} (выбывших) пропускаем: подсказать «идите туда» про
+     * мёртвую фракцию — то же тупиковое сообщение, от которого мы её и убрали из расчёта.
+     */
     private static String smallestTeam(Map<String, Integer> counts, int minCount, String fallback) {
         for (Config.ConfiguredTeam team : Teams.all()) {
-            if (counts.getOrDefault(team.id().toLowerCase(Locale.ROOT), 0) == minCount) {
+            Integer count = counts.get(team.id().toLowerCase(Locale.ROOT));
+            if (count != null && count == minCount) {
                 return team.id();
             }
         }

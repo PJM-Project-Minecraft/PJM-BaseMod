@@ -15,14 +15,18 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
-    // 78 — обязательные предметы класса в KitAdminSnapshot.
+    // 81 — слиты киты и раундовые матчи: обе ветки независимо дошли до своих 77-80,
+    //      состав пакетов объединён, поэтому версия поднята выше обеих.
+    // 80 — обязательные предметы класса в KitAdminSnapshot (ветка китов).
+    // 79 — раундовые матчи: MatchSyncPacket, удалён CampaignSyncPacket,
+    //      флаг выбывания фракции в FactionSelectionSnapshot.TeamEntry.eliminated.
     // 77 — серверный флаг доступности HUD-подсказки меню кита.
     // 75 — пулы снаряжения в снимке редактора (KitAdminSnapshot.gearSlots/gear).
     // 74 — снаряжение в снимке кита (KitSnapshot.gear) и роль в KitApplyPacket.
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "80";
+    public static final String VERSION = "81";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -106,7 +110,6 @@ public final class PjmNetworking {
         r.playToClient(RadioCarrierSyncPacket.TYPE, RadioCarrierSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.radioCarrierSync(p)));
         r.playToClient(MapTrackSyncPacket.TYPE, MapTrackSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.mapTrackSync(p)));
         r.playToClient(CapturePointHudPacket.TYPE, CapturePointHudPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.capturePointHud(p)));
-        r.playToClient(CampaignSyncPacket.TYPE, CampaignSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.campaignSync(p)));
         r.playToClient(OpenReportsPacket.TYPE, OpenReportsPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openReports(p)));
         r.playToClient(ReportSyncPacket.TYPE, ReportSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.reportSync(p)));
         r.playToClient(PlayerReportThreadPacket.TYPE, PlayerReportThreadPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.playerReportThread(p)));
@@ -126,8 +129,10 @@ public final class PjmNetworking {
         r.playToClient(KitAdminSyncPacket.TYPE, KitAdminSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.kitAdminSync(p)));
         r.playToClient(KitMenuAvailabilityPacket.TYPE, KitMenuAvailabilityPacket.STREAM_CODEC,
                 (p, ctx) -> ctx.enqueueWork(() -> CLIENT.kitMenuAvailability(p)));
+        r.playToClient(MatchSyncPacket.TYPE, MatchSyncPacket.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> CLIENT.matchSync(p)));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 85);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 86);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

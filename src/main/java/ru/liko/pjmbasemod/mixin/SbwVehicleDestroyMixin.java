@@ -35,6 +35,7 @@ public abstract class SbwVehicleDestroyMixin {
         if (self.level().isClientSide()) return;
         PjmActionLogger.instance().logVehicleDestroyed(getLastAttacker(), self);
         RankService.handleVehicleDestroyed(getLastAttacker(), self);
+        ru.liko.pjmbasemod.common.match.MatchManager.onVehicleDestroyed(self);
         // Снимаем запись из учёта флота при уничтожении техники
         if (self.getServer() != null) {
             ru.liko.pjmbasemod.common.fleet.VehicleFleetManager.unregister(self.getServer(), self.getUUID());

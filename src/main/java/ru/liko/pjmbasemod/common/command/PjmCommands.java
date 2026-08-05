@@ -13,6 +13,7 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
@@ -81,7 +82,6 @@ public final class PjmCommands {
                 // --- игроковые подсистемы ---
                 .then(chatCommand())
                 .then(factionCommand())
-                .then(allianceCommand())
                 .then(roleCommand())
                 .then(rankCommand())
                 .then(garageCommand())
@@ -96,7 +96,7 @@ public final class PjmCommands {
                 .then(skinCommand())
                 .then(eventCommand())
                 .then(capturePointCommand())
-                .then(campaignCommand())
+                .then(matchCommand())
                 .then(inventoryCommand())
                 .then(entityCommand())
                 .then(ModerationCommands.build())
@@ -867,98 +867,6 @@ public final class PjmCommands {
                                     "gui.pjmbasemod.chat.mode_set", m.getDisplayName()), false);
                             return 1;
                         }));
-    }
-
-    // ---------------------------------------------------------------- alliance (союзы фракций)
-
-    /**
-     * {@code /pjm alliance offer <фракция> [часы]} — предложить союз (0 часов = навсегда),
-     * {@code accept|decline} — ответ на предложение, {@code break} — разрыв, {@code list} — состояние.
-     * Распоряжается союзом командир фракции; OP действует от имени своей команды.
-     */
-    private static LiteralArgumentBuilder<CommandSourceStack> allianceCommand() {
-        return Commands.literal("alliance")
-                .then(Commands.literal("offer")
-                        .then(Commands.argument("team", StringArgumentType.word())
-                                .suggests((ctx, builder) -> suggestCombatTeams(builder))
-                                .executes(ctx -> allianceOffer(ctx.getSource(),
-                                        StringArgumentType.getString(ctx, "team"), 0))
-                                .then(Commands.argument("hours", IntegerArgumentType.integer(0, 720))
-                                        .executes(ctx -> allianceOffer(ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "team"),
-                                                IntegerArgumentType.getInteger(ctx, "hours"))))))
-                .then(Commands.literal("accept")
-                        .executes(ctx -> allianceRespond(ctx.getSource(), true)))
-                .then(Commands.literal("decline")
-                        .executes(ctx -> allianceRespond(ctx.getSource(), false)))
-                .then(Commands.literal("break")
-                        .executes(ctx -> allianceBreak(ctx.getSource())))
-                .then(Commands.literal("list")
-                        .executes(ctx -> allianceList(ctx.getSource())));
-    }
-
-    /** Фракция, от чьего имени игрок распоряжается союзом, либо {@code null} с сообщением об отказе. */
-    @Nullable
-    private static String requireAllianceAuthority(CommandSourceStack source, ServerPlayer actor) {
-        String team = ru.liko.pjmbasemod.common.alliance.Alliances.authorityTeam(actor);
-        if (team == null) {
-            source.sendFailure(Component.literal("Союзами распоряжается только командир фракции."));
-        }
-        return team;
-    }
-
-    private static int allianceOffer(CommandSourceStack source, String targetTeam, int hours) {
-        ServerPlayer actor = requirePlayer(source);
-        if (actor == null) return 0;
-        String team = requireAllianceAuthority(source, actor);
-        if (team == null) return 0;
-        return report(source, ru.liko.pjmbasemod.common.alliance.Alliances.offer(
-                source.getServer(), team, targetTeam, hours * 60L));
-    }
-
-    private static int allianceRespond(CommandSourceStack source, boolean accept) {
-        ServerPlayer actor = requirePlayer(source);
-        if (actor == null) return 0;
-        String team = requireAllianceAuthority(source, actor);
-        if (team == null) return 0;
-        return report(source, accept
-                ? ru.liko.pjmbasemod.common.alliance.Alliances.accept(source.getServer(), team, null)
-                : ru.liko.pjmbasemod.common.alliance.Alliances.decline(source.getServer(), team));
-    }
-
-    private static int allianceBreak(CommandSourceStack source) {
-        ServerPlayer actor = requirePlayer(source);
-        if (actor == null) return 0;
-        String team = requireAllianceAuthority(source, actor);
-        if (team == null) return 0;
-        return report(source, ru.liko.pjmbasemod.common.alliance.Alliances.dissolve(source.getServer(), team));
-    }
-
-    private static int allianceList(CommandSourceStack source) {
-        var data = ru.liko.pjmbasemod.common.alliance.AllianceSavedData.get(source.getServer());
-        var alliances = data.alliances();
-        if (alliances.isEmpty()) {
-            source.sendSuccess(() -> Component.literal("Действующих союзов нет."), false);
-            return 1;
-        }
-        for (var alliance : alliances) {
-            long minutesLeft = alliance.expiresAt() == 0L ? 0L
-                    : Math.max(1L, (alliance.expiresAt() - System.currentTimeMillis()) / 60_000L);
-            String suffix = alliance.expiresAt() == 0L ? "навсегда" : "осталось " + minutesLeft + " мин";
-            source.sendSuccess(() -> Component.literal("· "
-                    + Teams.displayName(source.getServer(), alliance.teamA()) + " + "
-                    + Teams.displayName(source.getServer(), alliance.teamB()) + " (" + suffix + ")"), false);
-        }
-        return 1;
-    }
-
-    private static int report(CommandSourceStack source, ru.liko.pjmbasemod.common.alliance.Alliances.Result result) {
-        if (result.success()) {
-            source.sendSuccess(() -> Component.literal(result.message()), false);
-            return 1;
-        }
-        source.sendFailure(Component.literal(result.message()));
-        return 0;
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> factionCommand() {
@@ -1883,44 +1791,7 @@ public final class PjmCommands {
                 .then(Commands.literal("disable")
                         .executes(ctx -> capturePointSetEnabled(ctx.getSource(), false)))
                 .then(Commands.literal("status")
-                        .executes(ctx -> capturePointStatus(ctx.getSource())))
-                .then(Commands.literal("minplayers")
-                        .then(Commands.literal("ignore")
-                                .then(Commands.literal("clear")
-                                        .executes(ctx -> capturePointMinPlayersIgnore(ctx.getSource(), null)))
-                                .then(Commands.argument("team", StringArgumentType.word())
-                                        .suggests((ctx, builder) -> {
-                                            for (Config.ConfiguredTeam team : Teams.all()) builder.suggest(team.id());
-                                            return builder.buildFuture();
-                                        })
-                                        .executes(ctx -> capturePointMinPlayersIgnore(ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "team")))))
-                        .then(Commands.argument("count", IntegerArgumentType.integer(0, 1000))
-                                .executes(ctx -> capturePointMinPlayers(ctx.getSource(),
-                                        IntegerArgumentType.getInteger(ctx, "count")))))
-                .then(Commands.literal("schedule")
-                        .then(Commands.literal("on")
-                                .executes(ctx -> capturePointScheduleToggle(ctx.getSource(), true)))
-                        .then(Commands.literal("off")
-                                .executes(ctx -> capturePointScheduleToggle(ctx.getSource(), false)))
-                        .then(Commands.literal("list")
-                                .executes(ctx -> capturePointScheduleList(ctx.getSource())))
-                        .then(Commands.literal("clear")
-                                .executes(ctx -> capturePointScheduleClear(ctx.getSource())))
-                        .then(Commands.literal("add")
-                                .then(Commands.argument("start_hour", IntegerArgumentType.integer(0, 23))
-                                        .then(Commands.argument("start_minute", IntegerArgumentType.integer(0, 59))
-                                                .then(Commands.argument("end_hour", IntegerArgumentType.integer(0, 23))
-                                                        .then(Commands.argument("end_minute", IntegerArgumentType.integer(0, 59))
-                                                                .executes(ctx -> capturePointScheduleAdd(ctx.getSource(),
-                                                                        IntegerArgumentType.getInteger(ctx, "start_hour"),
-                                                                        IntegerArgumentType.getInteger(ctx, "start_minute"),
-                                                                        IntegerArgumentType.getInteger(ctx, "end_hour"),
-                                                                        IntegerArgumentType.getInteger(ctx, "end_minute"))))))))
-                        .then(Commands.literal("remove")
-                                .then(Commands.argument("index", IntegerArgumentType.integer(0))
-                                        .executes(ctx -> capturePointScheduleRemove(ctx.getSource(),
-                                                IntegerArgumentType.getInteger(ctx, "index"))))));
+                        .executes(ctx -> capturePointStatus(ctx.getSource())));
     }
 
     private static int capturePointSetEnabled(CommandSourceStack source, boolean enabled) {
@@ -1931,83 +1802,8 @@ public final class PjmCommands {
 
     private static int capturePointStatus(CommandSourceStack source) {
         boolean enabled = Config.isCapturePointsEnabled();
-        boolean schedule = Config.isCapturePointScheduleEnabled();
-        int windowCount = Config.getCapturePointScheduleWindows().size();
-        int minPlayers = Config.getCapturePointAutoEnableMinPlayers();
-        String ignore = Config.getCapturePointAutoEnableIgnoreTeam();
-        int online = Teams.minCombatOnline(source.getServer(), ignore);
-        source.sendSuccess(() -> Component.literal("Захват точек: " + (enabled ? "включён" : "выключен")
-                + " | расписание: " + (schedule ? "вкл (окон: " + windowCount + ")" : "выкл")
-                + " | порог онлайна во фракции: " + (minPlayers > 0 ? minPlayers + " (минимум по фракциям сейчас " + online + ")" : "выкл")
-                + (ignore.isBlank() ? "" : " | не учитывается фракция: " + ignore)), false);
+        source.sendSuccess(() -> Component.literal("Захват точек: " + (enabled ? "включён" : "выключен")), false);
         return 1;
-    }
-
-    private static int capturePointMinPlayers(CommandSourceStack source, int count) {
-        Config.setCapturePointAutoEnableMinPlayers(count);
-        source.sendSuccess(() -> Component.literal(count > 0
-                ? "Автовключение захвата при онлайне от " + count + " игроков в каждой фракции"
-                : "Автовключение захвата по онлайну выключено"), true);
-        return 1;
-    }
-
-    private static int capturePointMinPlayersIgnore(CommandSourceStack source, @Nullable String teamId) {
-        if (teamId != null && !Teams.isCombatTeam(teamId)) {
-            source.sendFailure(Component.literal("Неизвестная фракция: " + teamId));
-            return 0;
-        }
-        Config.setCapturePointAutoEnableIgnoreTeam(teamId);
-        source.sendSuccess(() -> Component.literal(teamId == null
-                ? "Порог онлайна снова учитывает все фракции"
-                : "Порог онлайна не учитывает фракцию " + Teams.normalize(teamId)), true);
-        return 1;
-    }
-
-    private static int capturePointScheduleToggle(CommandSourceStack source, boolean on) {
-        Config.setCapturePointScheduleEnabled(on);
-        source.sendSuccess(() -> Component.literal("Расписание захвата " + (on ? "включено" : "выключено")), true);
-        return 1;
-    }
-
-    private static int capturePointScheduleAdd(CommandSourceStack source, int startHour, int startMinute, int endHour, int endMinute) {
-        Config.addCapturePointScheduleWindow(startHour, startMinute, endHour, endMinute);
-        Config.setCapturePointScheduleEnabled(true);
-        source.sendSuccess(() -> Component.literal("Добавлено окно расписания: " + formatHm(startHour, startMinute)
-                + "–" + formatHm(endHour, endMinute)), true);
-        return 1;
-    }
-
-    private static String formatHm(int hour, int minute) {
-        return String.format("%02d:%02d", hour, minute);
-    }
-
-    private static int capturePointScheduleRemove(CommandSourceStack source, int index) {
-        if (!Config.removeCapturePointScheduleWindow(index)) {
-            source.sendFailure(Component.literal("Окно расписания с индексом " + index + " не найдено"));
-            return 0;
-        }
-        source.sendSuccess(() -> Component.literal("Удалено окно расписания #" + index), true);
-        return 1;
-    }
-
-    private static int capturePointScheduleClear(CommandSourceStack source) {
-        Config.clearCapturePointScheduleWindows();
-        source.sendSuccess(() -> Component.literal("Расписание захвата очищено"), true);
-        return 1;
-    }
-
-    private static int capturePointScheduleList(CommandSourceStack source) {
-        List<Config.ScheduleWindow> windows = Config.getCapturePointScheduleWindows();
-        boolean enabled = Config.isCapturePointScheduleEnabled();
-        source.sendSuccess(() -> Component.literal("Расписание захвата: " + (enabled ? "включено" : "выключено")
-                + ", окон: " + windows.size()), false);
-        for (int i = 0; i < windows.size(); i++) {
-            Config.ScheduleWindow w = windows.get(i);
-            int idx = i;
-            source.sendSuccess(() -> Component.literal(" [" + idx + "] " + formatHm(w.startHour(), w.startMinute())
-                    + "–" + formatHm(w.endHour(), w.endMinute())), false);
-        }
-        return windows.size();
     }
 
     private static int capturePointAdd(CommandSourceStack source, String id, @Nullable String displayName) {
@@ -2087,78 +1883,84 @@ public final class PjmCommands {
         return 1;
     }
 
-    // --------------------------------------------------------------- campaign (недельная кампания)
+    // --------------------------------------------------------------- match (раундовые матчи)
 
-    private static LiteralArgumentBuilder<CommandSourceStack> campaignCommand() {
-        return Commands.literal("campaign")
-                .executes(ctx -> campaignStatus(ctx.getSource()))
+    private static LiteralArgumentBuilder<CommandSourceStack> matchCommand() {
+        return Commands.literal("match")
+                .requires(source -> source.hasPermission(2))
+                .executes(ctx -> matchStatus(ctx.getSource()))
                 .then(Commands.literal("status")
-                        .executes(ctx -> campaignStatus(ctx.getSource())))
+                        .executes(ctx -> matchStatus(ctx.getSource())))
                 .then(Commands.literal("on")
-                        .requires(source -> source.hasPermission(4))
-                        .executes(ctx -> campaignToggle(ctx.getSource(), true)))
+                        .executes(ctx -> matchToggle(ctx.getSource(), true)))
                 .then(Commands.literal("off")
-                        .requires(source -> source.hasPermission(4))
-                        .executes(ctx -> campaignToggle(ctx.getSource(), false)))
-                .then(Commands.literal("restart")
-                        .requires(source -> source.hasPermission(4))
-                        .executes(ctx -> campaignRestart(ctx.getSource())))
-                .then(Commands.literal("finish")
-                        .requires(source -> source.hasPermission(4))
-                        .executes(ctx -> {
-                            ctx.getSource().sendSuccess(() -> Component.literal(
-                                    "Завершит кампанию СЕЙЧАС: победитель, полный вайп сезона, новый раунд. "
-                                            + "Подтверждение: /pjm campaign finish confirm")
-                                    .withStyle(net.minecraft.ChatFormatting.RED), false);
-                            return 1;
-                        })
-                        .then(Commands.literal("confirm")
-                                .executes(ctx -> campaignFinish(ctx.getSource()))));
+                        .executes(ctx -> matchToggle(ctx.getSource(), false)))
+                .then(Commands.literal("start")
+                        .executes(ctx -> matchStart(ctx.getSource())))
+                .then(Commands.literal("end")
+                        .executes(ctx -> matchEnd(ctx.getSource())));
     }
 
-    private static int campaignStatus(CommandSourceStack source) {
-        if (!Config.isCampaignEnabled()) {
-            source.sendSuccess(() -> Component.literal("Кампания выключена (/pjm campaign on)"), false);
-            return 0;
-        }
-        var data = ru.liko.pjmbasemod.common.campaign.CampaignSavedData.get(source.getServer());
-        if (data.startEpochMs() <= 0) {
-            source.sendSuccess(() -> Component.literal("Кампания стартует на следующем тике сервера"), false);
+    private static int matchStatus(CommandSourceStack source) {
+        if (!Config.isMatchEnabled()) {
+            source.sendSuccess(() -> Component.literal("Матчи выключены (match.enabled = false)."), false);
             return 1;
         }
-        long endMs = data.startEpochMs() + Config.getCampaignDurationDays() * 86_400_000L;
-        long left = Math.max(0, endMs - System.currentTimeMillis()) / 1000L;
-        String time = String.format("%dд %dч %dм", left / 86400, (left % 86400) / 3600, (left % 3600) / 60);
-        source.sendSuccess(() -> Component.literal("Кампания: до вайпа " + time), false);
+        MinecraftServer server = source.getServer();
+        var data = ru.liko.pjmbasemod.common.match.MatchSavedData.get(server);
+        long secondsLeft = data.phaseEndsAtMs() <= 0 ? 0
+                : Math.max(0L, (data.phaseEndsAtMs() - System.currentTimeMillis()) / 1000L);
+        source.sendSuccess(() -> Component.literal(
+                "Фаза: " + data.phase().name() + ", осталось " + secondsLeft + " сек"), false);
         for (Config.ConfiguredTeam team : Teams.all()) {
-            long vp = data.vp(team.id());
-            source.sendSuccess(() -> Component.literal(" - " + Teams.displayName(source.getServer(), team.id())
-                    + ": " + vp + " VP"), false);
+            String suffix = data.isEliminated(team.id()) ? " (выбыла)" : "";
+            source.sendSuccess(() -> Component.literal("  " + Teams.displayName(server, team.id())
+                    + ": " + data.tickets(team.id()) + " тикетов" + suffix), false);
         }
         return 1;
     }
 
-    private static int campaignToggle(CommandSourceStack source, boolean on) {
-        Config.setCampaignEnabled(on);
-        ru.liko.pjmbasemod.common.campaign.CampaignManager.syncAll(source.getServer());
-        source.sendSuccess(() -> Component.literal("Кампания " + (on ? "включена" : "выключена")), true);
+    private static int matchToggle(CommandSourceStack source, boolean enabled) {
+        Config.setMatchEnabled(enabled);
+        if (enabled) {
+            // Фаза и дедлайн переживают выключение в MatchSavedData. Без сброса включение
+            // через час после `/pjm match off` попадает в tickBattle с просроченным дедлайном:
+            // мгновенный finishRound и следом resetRound снесли бы поле боя — ровно то, ради
+            // чего матчи и выключали. Цикл начинается с чистого лобби.
+            //
+            // Выбывание и тикеты — прогресс раунда, а не фазы: setPhase их не трогает, и без
+            // явной чистки весь новый LOBBY фракция, выбывшая час назад, остаётся «выбыла»
+            // (заперта на экране выбора, выкинута из балансера), а HUD/`/pjm match status`
+            // показывают тикеты прошлого раунда до ближайшего startRound.
+            ru.liko.pjmbasemod.common.match.MatchSavedData data =
+                    ru.liko.pjmbasemod.common.match.MatchSavedData.get(source.getServer());
+            data.setPhase(ru.liko.pjmbasemod.common.match.MatchPhase.LOBBY, 0L);
+            data.clearEliminated();
+            data.clearTickets();
+        }
+        ru.liko.pjmbasemod.common.match.MatchManager.syncAll(source.getServer());
+        source.sendSuccess(() -> Component.literal(
+                enabled ? "Матчи включены." : "Матчи выключены."), true);
         return 1;
     }
 
-    private static int campaignRestart(CommandSourceStack source) {
-        ru.liko.pjmbasemod.common.campaign.CampaignSavedData.get(source.getServer())
-                .restart(System.currentTimeMillis());
-        ru.liko.pjmbasemod.common.campaign.CampaignManager.syncAll(source.getServer());
-        source.sendSuccess(() -> Component.literal("Кампания перезапущена: VP в ноль, отсчёт недели заново (без вайпа)"), true);
-        return 1;
-    }
-
-    private static int campaignFinish(CommandSourceStack source) {
-        if (!Config.isCampaignEnabled()) {
-            source.sendFailure(Component.literal("Кампания выключена"));
+    private static int matchStart(CommandSourceStack source) {
+        if (!Config.isMatchEnabled()) {
+            source.sendFailure(Component.literal("Матчи выключены — сначала /pjm match on."));
             return 0;
         }
-        ru.liko.pjmbasemod.common.campaign.CampaignManager.finish(source.getServer(), "принудительно");
+        ru.liko.pjmbasemod.common.match.MatchManager.startRound(source.getServer(), "команда админа");
+        source.sendSuccess(() -> Component.literal("Раунд запущен принудительно."), true);
+        return 1;
+    }
+
+    private static int matchEnd(CommandSourceStack source) {
+        if (!Config.isMatchEnabled()) {
+            source.sendFailure(Component.literal("Матчи выключены — сначала /pjm match on."));
+            return 0;
+        }
+        ru.liko.pjmbasemod.common.match.MatchManager.endRoundByCommand(source.getServer());
+        source.sendSuccess(() -> Component.literal("Раунд завершён принудительно."), true);
         return 1;
     }
 

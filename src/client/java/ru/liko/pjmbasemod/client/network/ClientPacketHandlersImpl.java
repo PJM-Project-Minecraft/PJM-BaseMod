@@ -184,11 +184,6 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     }
 
     @Override
-    public void campaignSync(ru.liko.pjmbasemod.common.network.packet.CampaignSyncPacket payload) {
-        ru.liko.pjmbasemod.client.campaign.ClientCampaignState.update(payload);
-    }
-
-    @Override
     public void openModeration(OpenModerationPacket payload) {
         ModerationScreen.open(payload.snapshot());
     }
@@ -328,7 +323,8 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
 
     @Override
     public void deathScreen(DeathScreenPacket payload) {
-        PjmDeathScreen.trigger(payload.message(), payload.icon(), payload.vehicleId(), payload.distance());
+        PjmDeathScreen.trigger(payload.message(), payload.icon(), payload.vehicleId(), payload.distance(),
+                payload.baseDelaySeconds(), payload.radioDelaySeconds());
         // Резкий кат в чёрное сразу в момент смерти: не ждём ванильный
         // ClientboundPlayerCombatKillPacket (он приходит позже и мир успевает мелькнуть).
         Minecraft mc = Minecraft.getInstance();
@@ -359,5 +355,10 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     @Override
     public void kitAdminSync(ru.liko.pjmbasemod.common.network.packet.KitAdminSyncPacket payload) {
         ru.liko.pjmbasemod.client.gui.screen.KitAdminScreen.openOrUpdate(payload.snapshot());
+    }
+
+    @Override
+    public void matchSync(ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket payload) {
+        ru.liko.pjmbasemod.client.match.ClientMatchState.update(payload);
     }
 }

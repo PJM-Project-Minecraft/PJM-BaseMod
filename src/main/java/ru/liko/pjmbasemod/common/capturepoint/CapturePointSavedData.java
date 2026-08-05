@@ -191,49 +191,6 @@ public final class CapturePointSavedData extends SavedData {
         setDirty();
     }
 
-    /**
-     * Сброс к новому сезону: все точки нейтральные, прогресс в ноль. Базовые точки
-     * сохраняют владельца с полным контролем: при {@code sequential=true} полностью
-     * нейтральная карта заблокировала бы захват (гейт цепочки требует владения
-     * соседней точкой), а базы — админ-разметка.
-     * База: точка, привязанная к зоне базы ({@link Entry#baseZone}); если в измерении
-     * привязок нет — старая эвристика: у графа связей владеемый лист/изолят (степень ≤ 1:
-     * концы веток Y-топологии при трёх фракциях), иначе крайняя по order в измерении.
-     */
-    public void resetForNewSeason() {
-        java.util.Set<String> baseZoneDims = new java.util.HashSet<>();
-        for (Entry e : points.values()) {
-            if (!e.baseZone.isBlank()) baseZoneDims.add(e.dimension);
-        }
-        Map<String, Entry> minByDim = new LinkedHashMap<>();
-        Map<String, Entry> maxByDim = new LinkedHashMap<>();
-        for (Entry e : points.values()) {
-            minByDim.merge(e.dimension, e, (a, b) -> b.order < a.order ? b : a);
-            maxByDim.merge(e.dimension, e, (a, b) -> b.order > a.order ? b : a);
-        }
-        java.util.Set<String> linkedDims = new java.util.HashSet<>();
-        for (Entry e : points.values()) {
-            if (!e.links.isEmpty()) linkedDims.add(e.dimension);
-        }
-        for (Entry e : points.values()) {
-            boolean base = baseZoneDims.contains(e.dimension)
-                    ? !e.baseZone.isBlank()
-                    : (linkedDims.contains(e.dimension)
-                            ? e.links.size() <= 1
-                            : e == minByDim.get(e.dimension) || e == maxByDim.get(e.dimension))
-                            && !e.ownerTeamId.isEmpty();
-            e.captureTeamId = "";
-            if (base) {
-                e.progressTicks = Integer.MAX_VALUE; // полный контроль, как после setowner
-            } else {
-                e.ownerTeamId = "";
-                e.ownerColor = 0x9B9B9B;
-                e.progressTicks = 0;
-            }
-        }
-        setDirty();
-    }
-
     private static String key(String id) {
         return id == null ? "" : id.toLowerCase(Locale.ROOT);
     }

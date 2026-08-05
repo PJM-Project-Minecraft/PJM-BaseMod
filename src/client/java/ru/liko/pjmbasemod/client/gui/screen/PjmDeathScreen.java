@@ -47,6 +47,8 @@ public class PjmDeathScreen extends Screen {
     private static ItemStack iconStack = ItemStack.EMPTY;
     private static String vehicleId = "";
     private static float distance = 0f;
+    private static int baseDelaySeconds = 0;
+    private static int radioDelaySeconds = 0;
     private static Entity previewEntity;
     private static String cachedVehicleId = "";
     // Радио-рюкзаки команды (мобильные точки возрождения), приходят RadioSpawnListPacket.
@@ -60,15 +62,29 @@ public class PjmDeathScreen extends Screen {
     }
 
     /** Принимает данные о смерти. Вызывается из {@code ClientPacketHandlersImpl}. */
-    public static void trigger(Component deathMessage, ItemStack weaponIcon, String vehicle, float killDistance) {
+    public static void trigger(Component deathMessage, ItemStack weaponIcon, String vehicle, float killDistance,
+                               int baseDelay, int radioDelay) {
         message = deathMessage == null ? Component.empty() : deathMessage;
         iconStack = weaponIcon == null ? ItemStack.EMPTY : weaponIcon;
         vehicleId = vehicle == null ? "" : vehicle;
         distance = killDistance;
         previewEntity = null;
         cachedVehicleId = "";
+        // Задержки — до triggerTime: иначе между установкой времени и задержек мог бы
+        // попасть кадр рендера DeploymentMapScreen со старыми значениями.
+        baseDelaySeconds = Math.max(0, baseDelay);
+        radioDelaySeconds = Math.max(0, radioDelay);
         triggerTime = Util.getMillis();
     }
+
+    /** Момент смерти (появления экрана), мс — база отсчёта задержки респавна. */
+    public static long deathAtMs() { return triggerTime; }
+
+    /** Секунд задержки перед возрождением на базе; 0 — не блокирует. */
+    public static int baseRespawnDelaySeconds() { return baseDelaySeconds; }
+
+    /** Секунд задержки перед возрождением на рации; 0 — не блокирует. */
+    public static int radioRespawnDelaySeconds() { return radioDelaySeconds; }
 
     /** Список радио-рюкзаков команды. Вызывается из {@code ClientPacketHandlersImpl}. */
     public static void setRadioOptions(List<RadioSpawnListPacket.Entry> options) {
@@ -229,7 +245,13 @@ public class PjmDeathScreen extends Screen {
     public void removed() {
         // Иначе следующая смерть без пакета показала бы оружие и сообщение от прошлой.
         // Не вызывается при resize (там только init()), так что ролик не сбрасывается.
-        triggerTime = 0L;
+        //
+        // triggerTime и задержки НЕ сбрасываются здесь: removed() срабатывает уже при переходе
+        // на DeploymentMapScreen (Minecraft.setScreen вызывает removed() старого экрана до init()
+        // нового) — а respawnDelayLeft() на карте развёртывания читает именно deathAtMs()/задержки
+        // этого класса всё то время, что игрок выбирает точку. Обнулить их здесь — значит погасить
+        // гейт задержки респавна сразу же после кинематики. trigger() всё равно перезапишет их
+        // свежими значениями на следующей смерти.
         message = Component.empty();
         iconStack = ItemStack.EMPTY;
         vehicleId = "";

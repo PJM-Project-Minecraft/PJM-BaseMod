@@ -17,7 +17,6 @@ import ru.liko.pjmbasemod.common.network.packet.PlayerReportThreadPacket;
 import ru.liko.pjmbasemod.common.network.packet.ReportSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.EventMapSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.SignalHuntHudPacket;
-import ru.liko.pjmbasemod.common.network.packet.CampaignSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointMapSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointHudPacket;
 import ru.liko.pjmbasemod.common.network.packet.BaseZoneMapSyncPacket;
@@ -41,6 +40,7 @@ import ru.liko.pjmbasemod.common.network.packet.MissileAudioSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileCatalogSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileImpactPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileTrackPacket;
+import ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket;
 
 public interface ClientPacketProxy {
 
@@ -77,7 +77,6 @@ public interface ClientPacketProxy {
     default void baseZoneMapSync(BaseZoneMapSyncPacket payload) {}
     default void radioCarrierSync(RadioCarrierSyncPacket payload) {}
     default void mapTrackSync(ru.liko.pjmbasemod.common.network.packet.MapTrackSyncPacket payload) {}
-    default void campaignSync(CampaignSyncPacket payload) {}
     default void openReports(OpenReportsPacket payload) {}
     default void reportSync(ReportSyncPacket payload) {}
     default void playerReportThread(PlayerReportThreadPacket payload) {}
@@ -111,4 +110,7 @@ public interface ClientPacketProxy {
 
     /** Состояние редактора китов: открыть экран либо обновить уже открытый. */
     default void kitAdminSync(ru.liko.pjmbasemod.common.network.packet.KitAdminSyncPacket payload) {}
+
+    /** Снимок раундового матча (фаза, таймер, счёт фракций) для HUD. */
+    default void matchSync(MatchSyncPacket payload) {}
 }

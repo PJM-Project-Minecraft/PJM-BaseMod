@@ -107,6 +107,7 @@
   "gui.pjmbasemod.faction.manage.deputy.perm.set_order": "Задавати наказ",
   "gui.pjmbasemod.faction.manage.deputy.perm.open_gui": "Доступ до меню",
   "gui.pjmbasemod.faction.selection.invite_only": "За запрошенням",
+  "gui.pjmbasemod.faction.selection.eliminated": "Вибула з раунду",
   "gui.pjmbasemod.faction.selection.invite_required": "Фракція %s — лише за запрошенням",
   "gui.pjmbasemod.faction.manage.tab.invite": "Запрошення",
   "gui.pjmbasemod.faction.manage.deputy.perm.invite": "Запрошувати гравців",
@@ -156,7 +157,6 @@
   "gui.pjmbasemod.faction.order.remaining_permanent": "безстроково",
   "gui.pjmbasemod.faction.order.notify_title": "Наказ фракції",
   "gui.pjmbasemod.faction.order.hud_prefix": "НАКАЗ",
-  "gui.pjmbasemod.campaign.time_left": "до вайпу %s",
   "gui.pjmbasemod.faction.manage.members": "Бійці онлайн",
   "gui.pjmbasemod.tab.title": "Список гравців",
   "gui.pjmbasemod.tab.no_faction": "Без фракції",
@@ -723,5 +723,11 @@
   "gui.pjmbasemod.kit.admin.field.count": "Кількість",
   "gui.pjmbasemod.kit.admin.field.ammo": "Боєзапас",
   "gui.pjmbasemod.kit.admin.field.teams": "Фракції",
-  "overlay.pjmbasemod.kit_hint": "Відкрити вибір спорядження"
+  "overlay.pjmbasemod.kit_hint": "Відкрити вибір спорядження",
+  "gui.pjmbasemod.match.phase.lobby": "Лобі",
+  "gui.pjmbasemod.match.phase.staging": "Підготовка",
+  "gui.pjmbasemod.match.phase.battle": "Бій",
+  "gui.pjmbasemod.match.phase.results": "Підсумки",
+  "gui.pjmbasemod.match.staging_locked": "Підготовка: вихід з бази закрито",
+  "gui.pjmbasemod.match.faction_eliminated": "Фракція %s вибула з раунду"
 }

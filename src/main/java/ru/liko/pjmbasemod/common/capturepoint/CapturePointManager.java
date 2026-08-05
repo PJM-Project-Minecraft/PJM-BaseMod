@@ -5,7 +5,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import ru.liko.pjmbasemod.Config;
-import ru.liko.pjmbasemod.common.alliance.Alliances;
 import ru.liko.pjmbasemod.common.basezone.BaseZone;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneSavedData;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
@@ -44,7 +43,6 @@ public final class CapturePointManager {
 
     public static void onServerTick(MinecraftServer server) {
         if (server == null) return;
-        evaluateSchedule(server);
         if (!Config.isCapturePointsEnabled()) return;
         int interval = Math.max(1, Config.getCapturePointTickIntervalTicks());
         tickCounter++;
@@ -74,20 +72,22 @@ public final class CapturePointManager {
             contestedFlags.put(entry.id, teamsInside);
 
             String leader = leader(teamCounts, minAdvantage);
-            // Союзник владельца держит точку за него: дальше по коду сравнение с ownerTeamId
-            // идёт по строке, поэтому подменяем лидера — иначе союзник нейтрализовал бы точку союзника.
-            if (leader != null && Alliances.friendly(server, leader, entry.ownerTeamId)) {
-                leader = entry.ownerTeamId;
-            }
             // Последовательный захват: атакующий (не владелец) может брать точку,
             // только владея order-соседней точкой на линии фронта. Иначе — гейт.
             if (leader != null && !leader.equals(entry.ownerTeamId)
                     && Config.isCapturePointSequential() && !canAttack(server, data, entry, leader)) {
                 leader = null;
             }
+            // Владельца надо запомнить ДО тика: нейтрализация обнуляет ownerTeamId прямо
+            // в applyTick, и к handleCaptureComplete прежний владелец уже неизвестен.
+            String ownerBefore = entry.ownerTeamId;
             boolean changed = applyTick(entry, leader, teamsInside >= 2, contestedFreeze, interval, decayTicks, requiredTicks);
             if (changed) {
                 anyChanged = true;
+                if (!ownerBefore.isEmpty() && entry.ownerTeamId.isEmpty()) {
+                    ru.liko.pjmbasemod.common.match.MatchManager.onPointLost(
+                            server, ownerBefore, entry.displayName);
+                }
                 handleCaptureComplete(server, entry, requiredTicks);
             }
         }
@@ -100,64 +100,6 @@ public final class CapturePointManager {
             data.setDirty();
             broadcastMapSync(server, data, "capturepoint_data_changed");
         }
-    }
-
-    /**
-     * Автопереключение {@code capturePoints.enabled} по расписанию (час:минута, серверное
-     * локальное время) и/или порогу онлайна ({@code autoEnableMinPlayers}, 0 — не учитывается;
-     * считается по наименьшей боевой фракции, а не по всему серверу; фракция из
-     * {@code autoEnableIgnoreTeam} в подсчёте не участвует).
-     * Активные условия объединяются по И: захват включён, когда все выполнены. Реагирует
-     * только на смену итогового состояния — ручной {@code /pjm capturepoint enable|disable}
-     * не перебивается до следующей смены условий.
-     */
-    private static void evaluateSchedule(MinecraftServer server) {
-        List<Config.ScheduleWindow> windows = Config.isCapturePointScheduleEnabled()
-                ? Config.getCapturePointScheduleWindows() : List.of();
-        int minPlayers = Config.getCapturePointAutoEnableMinPlayers();
-        if (windows.isEmpty() && minPlayers <= 0) return;
-
-        boolean scheduleOk = windows.isEmpty();
-        java.time.LocalTime now = java.time.LocalTime.now();
-        int nowMinutes = now.getHour() * 60 + now.getMinute();
-        for (Config.ScheduleWindow w : windows) {
-            if (withinScheduleWindow(nowMinutes, w.startTotalMinutes(), w.endTotalMinutes())) {
-                scheduleOk = true;
-                break;
-            }
-        }
-        // Порог считается по командам: нужен онлайн от minPlayers в КАЖДОЙ боевой фракции,
-        // кроме исключённой (autoEnableIgnoreTeam).
-        int online = Teams.minCombatOnline(server, Config.getCapturePointAutoEnableIgnoreTeam());
-        boolean playersOk = minPlayers <= 0 || online >= minPlayers;
-        boolean shouldBeActive = scheduleOk && playersOk;
-        // Состояние хранится в конфиге, а не в памяти: иначе рестарт сервера внутри
-        // окна сбрасывал бы его и автоматика перебивала бы ручной enable/disable заново.
-        Boolean previous = Config.getCapturePointScheduleLastState();
-        if (previous != null && previous == shouldBeActive) return;
-        Config.setCapturePointScheduleLastState(shouldBeActive);
-        if (Config.isCapturePointsEnabled() == shouldBeActive) return;
-
-        setEnabled(server, shouldBeActive);
-        Component title = Component.literal("Точки захвата");
-        String reason;
-        if (shouldBeActive) {
-            reason = minPlayers > 0 && windows.isEmpty()
-                    ? "Захват включён: в каждой фракции онлайн " + online + "/" + minPlayers
-                    : "Захват включён по расписанию";
-        } else {
-            reason = !playersOk
-                    ? "Захват выключен: недостаточно игроков в фракции (" + online + "/" + minPlayers + ")"
-                    : "Захват выключен по расписанию";
-        }
-        PjmNetworking.sendToAll(server, new NotificationPacket(title, Component.literal(reason), shouldBeActive ? 0x4CAF50 : 0x9B9B9B, 4000));
-    }
-
-    /** @param nowMinutes, startMinutes, endMinutes — минуты от полуночи (0-1439). */
-    private static boolean withinScheduleWindow(int nowMinutes, int startMinutes, int endMinutes) {
-        if (startMinutes == endMinutes) return true;
-        if (startMinutes < endMinutes) return nowMinutes >= startMinutes && nowMinutes < endMinutes;
-        return nowMinutes >= startMinutes || nowMinutes < endMinutes;
     }
 
     /**
@@ -246,7 +188,7 @@ public final class CapturePointManager {
         if (!target.links.isEmpty()) {
             for (String linkId : target.links) {
                 CapturePointSavedData.Entry neighbor = data.entry(linkId);
-                if (neighbor != null && Alliances.friendly(server, team, neighbor.ownerTeamId)) return true;
+                if (neighbor != null && team.equals(neighbor.ownerTeamId)) return true;
             }
             return false;
         }
@@ -257,9 +199,8 @@ public final class CapturePointManager {
             if (e.order > target.order && (next == null || e.order < next.order)) next = e;
         }
         if (prev == null && next == null) return true;
-        // Точка союзника на линии открывает цепочку так же, как своя.
-        return (prev != null && Alliances.friendly(server, team, prev.ownerTeamId))
-                || (next != null && Alliances.friendly(server, team, next.ownerTeamId));
+        return (prev != null && team.equals(prev.ownerTeamId))
+                || (next != null && team.equals(next.ownerTeamId));
     }
 
     /**
@@ -290,11 +231,11 @@ public final class CapturePointManager {
         return true;
     }
 
-    /** Есть ли у стороны (фракция + союзник) хоть одна точка в измерении. */
+    /** Есть ли у фракции хоть одна точка в измерении. */
     private static boolean ownsAnyPoint(MinecraftServer server, CapturePointSavedData data,
                                         String dimension, String team) {
         for (CapturePointSavedData.Entry e : data.entries()) {
-            if (e.dimension.equals(dimension) && Alliances.friendly(server, team, e.ownerTeamId)) return true;
+            if (e.dimension.equals(dimension) && team.equals(e.ownerTeamId)) return true;
         }
         return false;
     }
@@ -370,8 +311,7 @@ public final class CapturePointManager {
             entry.ownerColor = Teams.color(server, entry.ownerTeamId);
             entry.captureTeamId = "";
             entry.progressTicks = requiredTicks;
-            // Точка достаётся стороне целиком: у фракции в союзе это «Союз A + B».
-            String teamName = Alliances.sideName(server, entry.ownerTeamId);
+            String teamName = Teams.displayName(server, entry.ownerTeamId);
             int color = Teams.color(server, entry.ownerTeamId);
             Component title = Component.literal("Точка захвата");
             Component subtitle = Component.literal(entry.displayName + " → " + teamName);
@@ -411,7 +351,7 @@ public final class CapturePointManager {
                 : Math.max(0, Math.min(100, inside.progressTicks * 100 / requiredTicks));
         String playerTeam = Teams.resolvePlayerTeamId(player);
         boolean locked = Config.isCapturePointSequential() && playerTeam != null
-                && !Alliances.friendly(server, playerTeam, inside.ownerTeamId)
+                && !playerTeam.equals(inside.ownerTeamId)
                 && !canAttack(server, data, inside, playerTeam);
         PjmNetworking.sendToPlayer(player, new CapturePointHudPacket(
                 inside.id, inside.displayName,

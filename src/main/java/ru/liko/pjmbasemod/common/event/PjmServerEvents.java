@@ -85,8 +85,8 @@ public final class PjmServerEvents {
         ServerPacketHandlers.sendHudConfig(sp);
         RankService.sync(sp);
         CapturePointManager.sendInitialSync(sp);
+        ru.liko.pjmbasemod.common.match.MatchManager.sendInitialSync(sp);
         ru.liko.pjmbasemod.common.basezone.BaseZoneManager.sendTo(sp);
-        ru.liko.pjmbasemod.common.campaign.CampaignManager.sendInitialSync(sp);
         FactionCommanderService.onPlayerLogin(sp);
         RoleService.onPlayerLogin(sp);
         ru.liko.pjmbasemod.common.squad.SquadManager.onPlayerLogin(sp);
@@ -144,6 +144,7 @@ public final class PjmServerEvents {
         }
         sendDeathScreen(victim, event.getSource());
         ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager.sendDeathOptions(victim);
+        ru.liko.pjmbasemod.common.match.MatchManager.onPlayerDeath(victim);
     }
 
     /** Кинематографичный экран смерти: ванильное сообщение + иконка оружия или 3D-модель техники SBW. */
@@ -160,7 +161,10 @@ public final class PjmServerEvents {
         // Дистанция до убийцы на момент смерти; своя смерть/стихия — 0, тогда клиент строку не рисует.
         Entity attacker = source.getEntity();
         float distance = attacker != null && attacker != victim ? victim.distanceTo(attacker) : 0f;
-        PjmNetworking.sendToPlayer(victim, new DeathScreenPacket(message, icon, vehicleId, distance));
+        int baseDelay = Config.isMatchEnabled() ? Config.getMatchRespawnDelaySecondsBase() : 0;
+        int radioDelay = Config.isMatchEnabled() ? Config.getMatchRespawnDelaySecondsRadio() : 0;
+        PjmNetworking.sendToPlayer(victim,
+                new DeathScreenPacket(message, icon, vehicleId, distance, baseDelay, radioDelay));
     }
 
     /**
@@ -289,6 +293,9 @@ public final class PjmServerEvents {
         RoleService.onPlayerTick(player);
         SkinService.onPlayerTick(player);
         LobbyService.onPlayerTick(player);
+        // Сразу после LobbyService: тот держит в лобби только невыбравших фракцию, гейт
+        // матча — игроков выбывшей фракции (у них фракция намеренно оставлена).
+        ru.liko.pjmbasemod.common.match.MatchManager.onPlayerTick(player);
         FactionMenuService.onPlayerTick(player);
         BaseZoneManager.onPlayerTick(player);
         BrigService.onPlayerTick(player);
@@ -319,14 +326,6 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer victim)) return;
-        // Союзники не бьют друг друга: фракции разные, поэтому ванильный friendlyFire
-        // scoreboard-команды тут не срабатывает — гейт обязан быть здесь. Урон внутри
-        // одной фракции не трогаем: им по-прежнему заведует ванильный friendlyFire.
-        if (event.getSource().getEntity() instanceof ServerPlayer attacker && attacker != victim
-                && ru.liko.pjmbasemod.common.alliance.Alliances.allied(attacker, victim)) {
-            event.setCanceled(true);
-            return;
-        }
         if (BaseZoneManager.shouldCancelPlayerDamage(event.getSource().getEntity(), victim)) {
             event.setCanceled(true);
             return;
@@ -457,9 +456,8 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.maptrack.MapTrackService.onServerTick(event.getServer());
         ServerEventManager.onServerTick(event.getServer());
         CapturePointManager.onServerTick(event.getServer());
+        ru.liko.pjmbasemod.common.match.MatchManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.basezone.BaseZoneManager.broadcastIfChanged(event.getServer());
-        ru.liko.pjmbasemod.common.campaign.CampaignManager.onServerTick(event.getServer());
-        ru.liko.pjmbasemod.common.alliance.Alliances.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.garage.GarageManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.missile.MissileStrikeManager.onServerTick(event.getServer());
         tickDayCycle(event.getServer());

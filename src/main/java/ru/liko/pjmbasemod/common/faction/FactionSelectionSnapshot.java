@@ -12,8 +12,18 @@ public record FactionSelectionSnapshot(
         boolean required
 ) {
 
-    /** {@code locked} — фракция «по приглашению», а у зрителя приглашения нет: выбрать нельзя. */
-    public record TeamEntry(String id, String displayName, int color, boolean locked, List<RoleEntry> roles) {
+    /**
+     * {@code locked} — фракция «по приглашению», а у зрителя приглашения нет;
+     * {@code eliminated} — фракция выбыла из текущего раунда матча. Оба состояния закрывают
+     * выбор одинаково (серая строка с замком), различается только подпись — иначе игрок
+     * узнаёт об отказе лишь после клика.
+     */
+    public record TeamEntry(String id, String displayName, int color, boolean locked,
+                            boolean eliminated, List<RoleEntry> roles) {
+        /** Выбрать нельзя по любой причине — единственная проверка для всей логики экрана. */
+        public boolean unavailable() {
+            return locked || eliminated;
+        }
     }
 
     /**
@@ -57,6 +67,7 @@ public record FactionSelectionSnapshot(
             buf.writeUtf(team.displayName());
             buf.writeVarInt(team.color());
             buf.writeBoolean(team.locked());
+            buf.writeBoolean(team.eliminated());
             buf.writeVarInt(team.roles().size());
             for (RoleEntry role : team.roles()) {
                 buf.writeUtf(role.id());
@@ -82,13 +93,14 @@ public record FactionSelectionSnapshot(
             String displayName = buf.readUtf();
             int color = buf.readVarInt();
             boolean locked = buf.readBoolean();
+            boolean eliminated = buf.readBoolean();
             int roleCount = buf.readVarInt();
             List<RoleEntry> roles = new ArrayList<>(roleCount);
             for (int j = 0; j < roleCount; j++) {
                 roles.add(new RoleEntry(buf.readUtf(), buf.readUtf(), buf.readVarInt(), buf.readInt(),
                         buf.readVarInt(), buf.readBoolean(), buf.readBoolean(), buf.readUtf()));
             }
-            teams.add(new TeamEntry(id, displayName, color, locked, List.copyOf(roles)));
+            teams.add(new TeamEntry(id, displayName, color, locked, eliminated, List.copyOf(roles)));
         }
         return new FactionSelectionSnapshot(List.copyOf(teams), currentTeam, currentRole, required);
     }

@@ -117,7 +117,10 @@ public final class WipeCommands {
             src.sendFailure(Component.translatable("pjmbasemod.wipe.expired"));
             return 0;
         }
-        WipeService.wipeAll(server);
+        // Команда обещает админу вайп рангов вместе с полем боя (pjmbasemod.wipe.warn.all) —
+        // resetForRound ранги не трогает, поэтому вызываем оба метода.
+        WipeService.wipeRanks(server);
+        WipeService.resetForRound(server);
         src.sendSuccess(() -> Component.translatable("pjmbasemod.wipe.success.all"), true);
         return 1;
     }

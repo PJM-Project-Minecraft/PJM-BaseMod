@@ -24,8 +24,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Оркестратор вайпа сезонного прогресса игроков. Не трогает админ-разметку
- * (регионы, зоны базы, терминалы, скины, баны).
+ * Оркестратор сброса поля боя между раундами матча ({@link #resetForRound}) и точечного
+ * сброса званий админскими командами. Сезонного вайпа больше нет: недельную кампанию
+ * заменили раундовые матчи, и ранги с XP раунд переживают. Админ-разметку (зоны базы,
+ * терминалы, скины, баны) не трогает ни один из методов.
  */
 public final class WipeService {
 
@@ -44,11 +46,11 @@ public final class WipeService {
     }
 
     /**
-     * Полный вайп прогресса игроков. Админ-разметка сохраняется.
-     *
+     * Сброс поля боя между раундами. Ранги и XP НЕ трогаются: прогресс игрока
+     * персистентен и раунды переживает — этим сброс раунда отличается от вайпа сезона.
+     * Админ-разметка (зоны, терминалы, скины, баны) сохраняется.
      */
-    public static void wipeAll(MinecraftServer server) {
-        RankSavedData.get(server).clearAll();
+    public static void resetForRound(MinecraftServer server) {
         GarageSavedData.get(server).clearVehicles();
         VehicleFleetSavedData.get(server).clearAll();
         FactionSelectionSavedData.get(server).clearAll();

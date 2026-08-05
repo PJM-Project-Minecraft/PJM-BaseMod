@@ -36,7 +36,7 @@ public final class ClientOverlays {
         e.registerAbove(VanillaGuiLayers.HOTBAR, id("stamina_hud"),       StaminaHudOverlay.OVERLAY);
         e.registerAbove(VanillaGuiLayers.HOTBAR, id("kit_hint"),          KitHintOverlay.OVERLAY);
         e.registerAbove(VanillaGuiLayers.HOTBAR, id("faction_order_hud"), FactionOrderHudOverlay.OVERLAY);
-        e.registerAbove(VanillaGuiLayers.HOTBAR, id("campaign_hud"),      CampaignHudOverlay.OVERLAY);
+        e.registerAbove(VanillaGuiLayers.HOTBAR, id("match_hud"), MatchHudOverlay.OVERLAY);
         e.registerAbove(VanillaGuiLayers.HOTBAR, id("notifications"),     NotificationOverlay.OVERLAY);
         e.registerAbove(VanillaGuiLayers.HOTBAR, id("beta_watermark"),    BetaWatermarkOverlay.OVERLAY);
         e.registerAbove(VanillaGuiLayers.TAB_LIST, id("tactical_tab"), TacticalTabOverlay.LAYER);

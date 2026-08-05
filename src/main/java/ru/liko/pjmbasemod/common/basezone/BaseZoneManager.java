@@ -21,7 +21,6 @@ import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.item.ItemStack;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
-import ru.liko.pjmbasemod.common.alliance.Alliances;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
@@ -65,8 +64,8 @@ public final class BaseZoneManager {
         if (zone == null) { clear(player); return; }
 
         String team = Teams.resolvePlayerTeamId(player);
-        // Союзник ходит по базе союзника как по своей — отсчёта и смерти нет.
-        if (Alliances.friendly(server, zone.owner(), team)) { clear(player); return; }
+        // Свой ходит по своей базе — отсчёта и смерти нет.
+        if (!zone.owner().isBlank() && zone.owner().equals(team)) { clear(player); return; }
 
         // Игрок-враг внутри чужой зоны — ведём отсчёт.
         UUID id = player.getUUID();
@@ -91,7 +90,7 @@ public final class BaseZoneManager {
     }
 
     /**
-     * Находится ли игрок внутри зоны базы своей фракции (или союзной).
+     * Находится ли игрок внутри зоны базы своей фракции.
      *
      * <p>Проверка вхождения нужна не только защите зоны: на ней держится гейт меню кита.
      * Спектейтор и creative считаются внутри, если координаты внутри — экран им не запрещаем.</p>
@@ -104,7 +103,7 @@ public final class BaseZoneManager {
         BaseZone zone = BaseZoneSavedData.get(server).findZoneAt(dimension, player.blockPosition());
         if (zone == null) return false;
         String team = Teams.resolvePlayerTeamId(player);
-        return Alliances.friendly(server, zone.owner(), team);
+        return !zone.owner().isBlank() && zone.owner().equals(team);
     }
 
     // --- Синхронизация зон на карту (S→C) ---
@@ -164,7 +163,7 @@ public final class BaseZoneManager {
         if (server == null) return false;
         String dimension = victim.serverLevel().dimension().location().toString();
         BaseZone zone = BaseZoneSavedData.get(server).findZoneAt(dimension, victim.blockPosition());
-        return zone != null && Alliances.friendly(server, zone.owner(), victimTeam);
+        return zone != null && !zone.owner().isBlank() && zone.owner().equals(victimTeam);
     }
 
     /**

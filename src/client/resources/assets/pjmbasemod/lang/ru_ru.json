@@ -107,6 +107,7 @@
   "gui.pjmbasemod.faction.manage.deputy.perm.set_order": "Задавать приказ",
   "gui.pjmbasemod.faction.manage.deputy.perm.open_gui": "Доступ к меню",
   "gui.pjmbasemod.faction.selection.invite_only": "По приглашению",
+  "gui.pjmbasemod.faction.selection.eliminated": "Выбыла из раунда",
   "gui.pjmbasemod.faction.selection.invite_required": "Фракция %s — только по приглашению",
   "gui.pjmbasemod.faction.manage.tab.invite": "Приглашения",
   "gui.pjmbasemod.faction.manage.deputy.perm.invite": "Приглашать игроков",
@@ -156,7 +157,6 @@
   "gui.pjmbasemod.faction.order.remaining_permanent": "бессрочно",
   "gui.pjmbasemod.faction.order.notify_title": "Приказ фракции",
   "gui.pjmbasemod.faction.order.hud_prefix": "ПРИКАЗ",
-  "gui.pjmbasemod.campaign.time_left": "до вайпа %s",
   "gui.pjmbasemod.faction.manage.members": "Бойцы онлайн",
   "gui.pjmbasemod.tab.title": "Список игроков",
   "gui.pjmbasemod.tab.no_faction": "Без фракции",
@@ -723,5 +723,11 @@
   "gui.pjmbasemod.kit.admin.field.count": "Количество",
   "gui.pjmbasemod.kit.admin.field.ammo": "Боезапас",
   "gui.pjmbasemod.kit.admin.field.teams": "Фракции",
-  "overlay.pjmbasemod.kit_hint": "Открыть выбор снаряжения"
+  "overlay.pjmbasemod.kit_hint": "Открыть выбор снаряжения",
+  "gui.pjmbasemod.match.phase.lobby": "Лобби",
+  "gui.pjmbasemod.match.phase.staging": "Подготовка",
+  "gui.pjmbasemod.match.phase.battle": "Бой",
+  "gui.pjmbasemod.match.phase.results": "Итоги",
+  "gui.pjmbasemod.match.staging_locked": "Подготовка: выход с базы закрыт",
+  "gui.pjmbasemod.match.faction_eliminated": "Фракция %s выбыла из раунда"
 }

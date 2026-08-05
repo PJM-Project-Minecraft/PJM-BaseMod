@@ -107,6 +107,7 @@
   "gui.pjmbasemod.faction.manage.deputy.perm.set_order": "Befehl setzen",
   "gui.pjmbasemod.faction.manage.deputy.perm.open_gui": "Dieses Menü öffnen",
   "gui.pjmbasemod.faction.selection.invite_only": "Nur auf Einladung",
+  "gui.pjmbasemod.faction.selection.eliminated": "Ausgeschieden",
   "gui.pjmbasemod.faction.selection.invite_required": "Fraktion %s ist nur auf Einladung zugänglich",
   "gui.pjmbasemod.faction.manage.tab.invite": "Einladungen",
   "gui.pjmbasemod.faction.manage.deputy.perm.invite": "Spieler einladen",
@@ -156,7 +157,6 @@
   "gui.pjmbasemod.faction.order.remaining_permanent": "dauerhaft",
   "gui.pjmbasemod.faction.order.notify_title": "Fraktionsbefehl",
   "gui.pjmbasemod.faction.order.hud_prefix": "BEFEHL",
-  "gui.pjmbasemod.campaign.time_left": "Wipe in %s",
   "gui.pjmbasemod.faction.manage.members": "Mitglieder online",
   "gui.pjmbasemod.tab.title": "Spielerliste",
   "gui.pjmbasemod.tab.no_faction": "Ohne Fraktion",
@@ -723,5 +723,11 @@
   "gui.pjmbasemod.kit.admin.field.count": "Anzahl",
   "gui.pjmbasemod.kit.admin.field.ammo": "Munition",
   "gui.pjmbasemod.kit.admin.field.teams": "Fraktionen",
-  "overlay.pjmbasemod.kit_hint": "Ausrüstungsauswahl öffnen"
+  "overlay.pjmbasemod.kit_hint": "Ausrüstungsauswahl öffnen",
+  "gui.pjmbasemod.match.phase.lobby": "Lobby",
+  "gui.pjmbasemod.match.phase.staging": "Vorbereitung",
+  "gui.pjmbasemod.match.phase.battle": "Gefecht",
+  "gui.pjmbasemod.match.phase.results": "Ergebnisse",
+  "gui.pjmbasemod.match.staging_locked": "Vorbereitung: Verlassen der Basis gesperrt",
+  "gui.pjmbasemod.match.faction_eliminated": "Fraktion %s ist aus der Runde ausgeschieden"
 }
