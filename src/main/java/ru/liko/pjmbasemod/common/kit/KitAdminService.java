@@ -274,7 +274,7 @@ public final class KitAdminService {
                     if (itemId == null) return refuseEmptyHand(player, selected);
                     KitGearItem item = pool.get(index);
                     pool.set(index, new KitGearItem(item.id(), itemId, item.displayName(),
-                            item.minRank(), item.allowedTeams(), item.permission(), item.ammoCount()));
+                            item.minRank(), item.allowedTeams(), item.permission(), 0));
                 }
             }
             // Обвесы, режим огня и магазины снаряжению не применимы — молча ничего не делаем,
@@ -396,7 +396,7 @@ public final class KitAdminService {
             case "id" -> new KitGearItem(value, item.itemId(), item.displayName(), item.minRank(),
                     item.allowedTeams(), item.permission(), item.ammoCount());
             case "itemId" -> new KitGearItem(item.id(), value, item.displayName(), item.minRank(),
-                    item.allowedTeams(), item.permission(), item.ammoCount());
+                    item.allowedTeams(), item.permission(), 0);
             case "displayName" -> new KitGearItem(item.id(), item.itemId(), value, item.minRank(),
                     item.allowedTeams(), item.permission(), item.ammoCount());
             case "minRank" -> new KitGearItem(item.id(), item.itemId(), item.displayName(), value,
@@ -405,8 +405,13 @@ public final class KitAdminService {
                     item.minRank(), item.allowedTeams(), value, item.ammoCount());
             case "teams" -> new KitGearItem(item.id(), item.itemId(), item.displayName(),
                     item.minRank(), toggleTeam(item.allowedTeams(), value), item.permission(), item.ammoCount());
-            case "ammoCount" -> new KitGearItem(item.id(), item.itemId(), item.displayName(),
-                    item.minRank(), item.allowedTeams(), item.permission(), parseInt(value));
+            case "ammoCount" -> {
+                ItemStack gun = KitManager.resolveItem(item.itemId(), 1);
+                ItemStack ammo = SbwGunCompat.ammoForGun(gun);
+                int count = Math.min(parseInt(value), KitManager.maxAmmoCount(ammo));
+                yield new KitGearItem(item.id(), item.itemId(), item.displayName(),
+                        item.minRank(), item.allowedTeams(), item.permission(), count);
+            }
             default -> item;
         };
     }
@@ -522,7 +527,8 @@ public final class KitAdminService {
             ItemStack ammo = SbwGunCompat.ammoForGun(stack);
             ResourceLocation ammoId = ammo.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(ammo.getItem());
             rows.add(new KitAdminSnapshot.GearRow(item.id(), item.itemId(), item.displayName(),
-                    item.minRank(), item.permission(), item.allowedTeams(), item.ammoCount(),
+                    item.minRank(), item.permission(), item.allowedTeams(),
+                    KitManager.effectiveAmmoCount(item, ammo),
                     ammoId == null ? "" : ammoId.toString()));
         }
         return rows;

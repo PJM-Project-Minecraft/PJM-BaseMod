@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.common.compat;
 
 import com.atsuishio.superbwarfare.data.gun.GunData;
+import com.atsuishio.superbwarfare.data.gun.GunProp;
 import com.atsuishio.superbwarfare.item.gun.GunItem;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
@@ -28,8 +29,14 @@ final class SbwGunIntegration {
         if (stack == null || stack.isEmpty()) return false;
         for (Item item : BuiltInRegistries.ITEM) {
             if (!(item instanceof GunItem)) continue;
-            ItemStack ammo = ammoForGun(new ItemStack(item));
-            if (!ammo.isEmpty() && ItemStack.isSameItemSameComponents(stack, ammo)) return true;
+            GunData data = GunData.from(new ItemStack(item));
+            // У одного ствола могут быть альтернативные AmmoType. Проверка только
+            // selectedAmmoConsumer() пропускала невыбранную ракету и разрешала ей hotbar.
+            for (var consumer : data.get(GunProp.AMMO_CONSUMER)) {
+                ItemStack ammo = consumer.stack();
+                if (ammo != null && !ammo.isEmpty()
+                        && ItemStack.isSameItemSameComponents(stack, ammo)) return true;
+            }
         }
         return false;
     }

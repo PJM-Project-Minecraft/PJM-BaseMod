@@ -15,4 +15,10 @@ class KitInventoryPlacementTest {
     void regularItemsMayUseHotbar() {
         assertEquals(0, KitInventoryPlacement.firstSlot(false));
     }
+
+    @Test
+    void ammoCountCannotExceedMainInventoryCapacity() {
+        assertEquals(27, KitInventoryPlacement.maxAmmoCount(1));
+        assertEquals(1728, KitInventoryPlacement.maxAmmoCount(64));
+    }
 }

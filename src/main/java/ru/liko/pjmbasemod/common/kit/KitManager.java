@@ -292,7 +292,8 @@ public final class KitManager {
             // SuperbWarfare хранит тип боеприпаса в данных самого оружия. Админ задаёт только
             // количество, поэтому ракета Javelin не сможет случайно получить патроны автомата.
             if (item != null && item.ammoCount() > 0 && !stack.isEmpty()) {
-                addSplitStacks(extras, SbwGunCompat.ammoForGun(stack), item.ammoCount());
+                ItemStack ammo = SbwGunCompat.ammoForGun(stack);
+                addSplitStacks(extras, ammo, effectiveAmmoCount(item, ammo));
             }
 
             if (curio) {
@@ -399,6 +400,21 @@ public final class KitManager {
     /** Боеприпас поддерживаемых оружейных систем; никогда не получает слот hotbar. */
     private static boolean isAmmo(ItemStack stack) {
         return TaczCompat.isAmmo(stack) || SbwGunCompat.isAmmo(stack);
+    }
+
+    /**
+     * Боезапас ограничен вместимостью 27 слотов основного инвентаря. Для ракет со stack size 1
+     * это не более 27 сущностей даже при ошибке в JSON; обычных патронов помещается больше.
+     */
+    static int effectiveAmmoCount(KitGearItem item, ItemStack ammo) {
+        if (item == null || ammo == null || ammo.isEmpty()) return 0;
+        return Math.min(item.ammoCount(), maxAmmoCount(ammo));
+    }
+
+    static int maxAmmoCount(ItemStack ammo) {
+        if (ammo == null || ammo.isEmpty()) return 0;
+        int capacity = KitInventoryPlacement.maxAmmoCount(ammo.getMaxStackSize());
+        return Math.min(KitGearItem.MAX_AMMO, capacity);
     }
 
     /**
@@ -569,7 +585,7 @@ public final class KitManager {
                         ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(ammo.getItem());
                 views.add(new KitSnapshot.GearView(slotId, item.id(), item.itemId(),
                         item.displayName(), !(rank && team && permission), reason, requiredRank,
-                        item.ammoCount(), ammoId == null ? "" : ammoId.toString()));
+                        effectiveAmmoCount(item, ammo), ammoId == null ? "" : ammoId.toString()));
             }
             result.put(slotId, views);
         }
