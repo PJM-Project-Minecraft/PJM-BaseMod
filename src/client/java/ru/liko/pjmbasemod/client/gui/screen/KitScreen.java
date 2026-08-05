@@ -1099,7 +1099,7 @@ public final class KitScreen extends Screen {
      */
     private boolean canApply() {
         return roleChanged() || !snapshot().primary().isEmpty() || !snapshot().sidearm().isEmpty()
-                || !snapshot().gear().isEmpty();
+                || !snapshot().gear().isEmpty() || snapshot().hasFixed();
     }
 
     // -------------------------------------------------------------------------

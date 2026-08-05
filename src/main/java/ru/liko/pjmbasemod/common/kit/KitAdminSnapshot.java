@@ -49,7 +49,7 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
     public record GearRow(String id, String itemId, String displayName, String minRank,
                           String permission, List<String> allowedTeams) {}
 
-    /** Обязательный предмет класса; {@code id} — стабильный для текущего снимка индекс строки. */
+    /** Обязательный предмет класса с постоянным id из {@link KitFixedItem}. */
     public record FixedRow(String id, String itemId, int count) {}
 
     public record AttachmentRow(String id, boolean allowed, String minRank) {}
@@ -206,7 +206,8 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
         if (count < 0 || count > MAX_ROWS) throw new IllegalArgumentException("Предметов класса: " + count);
         List<FixedRow> rows = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            rows.add(new FixedRow(buf.readUtf(64), buf.readUtf(128), buf.readVarInt()));
+            rows.add(new FixedRow(buf.readUtf(64), buf.readUtf(128),
+                    Math.max(1, Math.min(64, buf.readVarInt()))));
         }
         return rows;
     }

@@ -700,6 +700,7 @@
   "gui.pjmbasemod.kit.admin.no_item_in_hand": "§cHold an item in your main hand (a gun does not belong here).",
   "gui.pjmbasemod.kit.admin.unknown_slot": "§cUnknown slot: %s",
   "gui.pjmbasemod.kit.admin.bad_id": "§cThe identifier is empty or already taken.",
+  "gui.pjmbasemod.kit.admin.bad_item_id": "§cThat item does not exist in the registry.",
   "gui.pjmbasemod.kit.admin.no_rank_limit": "no limit",
   "gui.pjmbasemod.kit.admin.default": "default",
   "gui.pjmbasemod.kit.admin.filter": "filter…",

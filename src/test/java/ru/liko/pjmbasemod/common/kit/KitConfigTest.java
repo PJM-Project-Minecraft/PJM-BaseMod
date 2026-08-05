@@ -38,6 +38,7 @@ class KitConfigTest {
         assertEquals(4, sniper.primary().getFirst().magazines());
         assertEquals("pm", sniper.sidearm().getFirst().id());
         assertEquals(2, sniper.fixed().getFirst().count());
+        assertFalse(sniper.fixed().getFirst().id().isBlank());
     }
 
     @Test

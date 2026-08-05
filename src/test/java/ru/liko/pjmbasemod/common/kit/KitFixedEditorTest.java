@@ -17,50 +17,68 @@ class KitFixedEditorTest {
                 new KitFixedItem("pjmbasemod:drone", 3));
 
         assertTrue(result.changed());
-        assertEquals(List.of(new KitFixedItem("pjmbasemod:drone", 3)), result.items());
-        assertEquals("fixed:0", result.selectedId());
+        assertEquals("pjmbasemod:drone", result.items().getFirst().itemId());
+        assertEquals(3, result.items().getFirst().count());
+        assertFalse(result.items().getFirst().id().isBlank());
+        assertEquals(result.items().getFirst().id(), result.selectedId());
     }
 
     @Test
     void movingSelectedRowKeepsSameItemSelected() {
         List<KitFixedItem> items = List.of(
-                new KitFixedItem("minecraft:bread", 2),
-                new KitFixedItem("pjmbasemod:jammer", 1),
-                new KitFixedItem("minecraft:compass", 1));
+                new KitFixedItem("bread", "minecraft:bread", 2),
+                new KitFixedItem("jammer", "pjmbasemod:jammer", 1),
+                new KitFixedItem("compass", "minecraft:compass", 1));
 
         KitFixedEditor.Result result = KitFixedEditor.apply(items,
-                KitFixedEditor.Operation.MOVE, "fixed:1", "", "", 1,
-                "fixed:1", null);
+                KitFixedEditor.Operation.MOVE, "jammer", "", "", 1,
+                "jammer", null);
 
         assertEquals("pjmbasemod:jammer", result.items().get(2).itemId());
-        assertEquals("fixed:2", result.selectedId());
+        assertEquals("jammer", result.selectedId());
     }
 
     @Test
     void removingEarlierRowShiftsSelectionWithItsItem() {
         List<KitFixedItem> items = List.of(
-                new KitFixedItem("minecraft:bread", 2),
-                new KitFixedItem("pjmbasemod:jammer", 1),
-                new KitFixedItem("minecraft:compass", 1));
+                new KitFixedItem("bread", "minecraft:bread", 2),
+                new KitFixedItem("jammer", "pjmbasemod:jammer", 1),
+                new KitFixedItem("compass", "minecraft:compass", 1));
 
         KitFixedEditor.Result result = KitFixedEditor.apply(items,
-                KitFixedEditor.Operation.REMOVE, "fixed:0", "", "", 0,
-                "fixed:2", null);
+                KitFixedEditor.Operation.REMOVE, "bread", "", "", 0,
+                "compass", null);
 
         assertEquals(2, result.items().size());
         assertEquals("minecraft:compass", result.items().get(1).itemId());
-        assertEquals("fixed:1", result.selectedId());
+        assertEquals("compass", result.selectedId());
+    }
+
+    @Test
+    void staleStableIdCannotDeleteNewNeighbour() {
+        List<KitFixedItem> items = List.of(
+                new KitFixedItem("bread", "minecraft:bread", 2),
+                new KitFixedItem("jammer", "pjmbasemod:jammer", 1));
+        KitFixedEditor.Result first = KitFixedEditor.apply(items,
+                KitFixedEditor.Operation.REMOVE, "bread", "", "", 0, "jammer", null);
+
+        KitFixedEditor.Result stale = KitFixedEditor.apply(first.items(),
+                KitFixedEditor.Operation.REMOVE, "bread", "", "", 0, first.selectedId(), null);
+
+        assertFalse(stale.changed());
+        assertEquals(1, stale.items().size());
+        assertEquals("jammer", stale.items().getFirst().id());
     }
 
     @Test
     void editsItemAndClampsCountThroughFixedItemRules() {
-        List<KitFixedItem> items = List.of(new KitFixedItem("minecraft:bread", 2));
+        List<KitFixedItem> items = List.of(new KitFixedItem("bread", "minecraft:bread", 2));
 
         KitFixedEditor.Result renamed = KitFixedEditor.apply(items,
-                KitFixedEditor.Operation.SET_FIELD, "fixed:0", "itemId", " PJMBASEMOD:UAV ",
-                0, "fixed:0", null);
+                KitFixedEditor.Operation.SET_FIELD, "bread", "itemId", " PJMBASEMOD:UAV ",
+                0, "bread", null);
         KitFixedEditor.Result counted = KitFixedEditor.apply(renamed.items(),
-                KitFixedEditor.Operation.SET_FIELD, "fixed:0", "count", "99", 0,
+                KitFixedEditor.Operation.SET_FIELD, "bread", "count", "99", 0,
                 renamed.selectedId(), null);
 
         assertEquals("pjmbasemod:uav", counted.items().getFirst().itemId());
@@ -68,12 +86,25 @@ class KitFixedEditorTest {
     }
 
     @Test
+    void capturingSameItemKeepsStableRowUnchanged() {
+        List<KitFixedItem> items = List.of(new KitFixedItem("drone", "pjmbasemod:uav", 2));
+
+        KitFixedEditor.Result result = KitFixedEditor.apply(items,
+                KitFixedEditor.Operation.CAPTURE, "drone", "", "", 0, "drone",
+                new KitFixedItem("pjmbasemod:uav", 2));
+
+        assertFalse(result.changed());
+        assertEquals(items, result.items());
+        assertEquals("drone", result.selectedId());
+    }
+
+    @Test
     void addWithoutHeldItemDoesNotMutateList() {
         KitFixedEditor.Result result = KitFixedEditor.apply(
                 List.of(new KitFixedItem("minecraft:bread", 1)),
-                KitFixedEditor.Operation.ADD, "", "", "", 0, "fixed:0", null);
+                KitFixedEditor.Operation.ADD, "", "", "", 0, "", null);
 
         assertFalse(result.changed());
-        assertEquals("fixed:0", result.selectedId());
+        assertEquals("", result.selectedId());
     }
 }

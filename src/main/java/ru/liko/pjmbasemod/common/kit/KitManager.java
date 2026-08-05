@@ -417,6 +417,7 @@ public final class KitManager {
                 buildPool(kit.primary(), access),
                 buildPool(kit.sidearm(), access),
                 buildGear(player, kit, access),
+                !kit.fixed().isEmpty(),
                 KitPermissions.can(player, KitPermissions.ADMIN));
     }
 

@@ -700,6 +700,7 @@
   "gui.pjmbasemod.kit.admin.no_item_in_hand": "§cВозьми в основную руку предмет (ствол сюда не кладётся).",
   "gui.pjmbasemod.kit.admin.unknown_slot": "§cНеизвестный слот: %s",
   "gui.pjmbasemod.kit.admin.bad_id": "§cИдентификатор пуст или уже занят.",
+  "gui.pjmbasemod.kit.admin.bad_item_id": "§cТакого предмета нет в реестре.",
   "gui.pjmbasemod.kit.admin.no_rank_limit": "без ограничения",
   "gui.pjmbasemod.kit.admin.default": "по умолчанию",
   "gui.pjmbasemod.kit.admin.filter": "фильтр…",

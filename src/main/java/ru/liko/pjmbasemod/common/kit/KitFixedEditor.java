@@ -3,15 +3,14 @@ package ru.liko.pjmbasemod.common.kit;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
- * Чистая логика редактора обязательных предметов класса. Индекс строки является только
- * UI-идентификатором: при перестановке и удалении выбор пересчитывается так, чтобы оставаться
- * на том же предмете, а не перескакивать на соседа.
+ * Чистая логика редактора обязательных предметов класса. Каждая запись имеет
+ * постоянный id: перестановка не меняет цель быстрого следующего запроса, а устаревший id
+ * удалённой записи не попадёт в её соседа.
  */
 final class KitFixedEditor {
-    static final String ID_PREFIX = "fixed:";
-
     enum Operation { ADD, REMOVE, MOVE, SET_FIELD, CAPTURE }
 
     record Result(List<KitFixedItem> items, String selectedId, boolean changed) {
@@ -28,14 +27,16 @@ final class KitFixedEditor {
                         String field, String value, int amount, String selectedId,
                         @Nullable KitFixedItem heldItem) {
         List<KitFixedItem> items = new ArrayList<>(source == null ? List.of() : source);
-        int target = index(targetId, items.size());
-        int selected = index(selectedId, items.size());
+        int target = index(items, targetId);
+        int selected = index(items, selectedId);
         boolean changed = false;
 
         switch (operation) {
             case ADD -> {
                 if (heldItem != null && heldItem.isValid()) {
-                    items.add(heldItem);
+                    KitFixedItem added = new KitFixedItem("entry-" + UUID.randomUUID(),
+                            heldItem.itemId(), heldItem.count());
+                    items.add(added);
                     selected = items.size() - 1;
                     changed = true;
                 }
@@ -63,8 +64,8 @@ final class KitFixedEditor {
                 if (target >= 0) {
                     KitFixedItem current = items.get(target);
                     KitFixedItem updated = switch (field == null ? "" : field) {
-                        case "itemId" -> new KitFixedItem(value, current.count());
-                        case "count" -> new KitFixedItem(current.itemId(), parseInt(value));
+                        case "itemId" -> new KitFixedItem(current.id(), value, current.count());
+                        case "count" -> new KitFixedItem(current.id(), current.itemId(), parseInt(value));
                         default -> current;
                     };
                     if (updated.isValid() && !updated.equals(current)) {
@@ -74,29 +75,25 @@ final class KitFixedEditor {
                 }
             }
             case CAPTURE -> {
-                if (target >= 0 && heldItem != null && heldItem.isValid()
-                        && !heldItem.equals(items.get(target))) {
-                    items.set(target, heldItem);
-                    changed = true;
+                if (target >= 0 && heldItem != null && heldItem.isValid()) {
+                    KitFixedItem current = items.get(target);
+                    if (!current.itemId().equals(heldItem.itemId()) || current.count() != heldItem.count()) {
+                        items.set(target, new KitFixedItem(current.id(), heldItem.itemId(), heldItem.count()));
+                        changed = true;
+                    }
                 }
             }
         }
 
-        return new Result(items, id(selected), changed);
+        return new Result(items, selected < 0 ? "" : items.get(selected).id(), changed);
     }
 
-    static String id(int index) {
-        return index < 0 ? "" : ID_PREFIX + index;
-    }
-
-    private static int index(String id, int size) {
-        if (id == null || !id.startsWith(ID_PREFIX)) return -1;
-        try {
-            int parsed = Integer.parseInt(id.substring(ID_PREFIX.length()));
-            return parsed >= 0 && parsed < size ? parsed : -1;
-        } catch (NumberFormatException ignored) {
-            return -1;
+    private static int index(List<KitFixedItem> items, String id) {
+        if (id == null || id.isBlank()) return -1;
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).id().equalsIgnoreCase(id)) return i;
         }
+        return -1;
     }
 
     private static int parseInt(String value) {

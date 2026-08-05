@@ -179,6 +179,12 @@ public final class KitAdminService {
             default -> null;
         };
         if (operation == null) return packet.selectedId();
+        if (operation == KitFixedEditor.Operation.SET_FIELD && "itemId".equals(packet.field())
+                && !isValidFixedItemId(packet.value())) {
+            player.displayClientMessage(
+                    Component.translatable("gui.pjmbasemod.kit.admin.bad_item_id"), true);
+            return packet.selectedId();
+        }
 
         KitFixedItem held = null;
         if (operation == KitFixedEditor.Operation.ADD || operation == KitFixedEditor.Operation.CAPTURE) {
@@ -309,6 +315,11 @@ public final class KitAdminService {
         ItemStack held = player.getItemInHand(InteractionHand.MAIN_HAND);
         String itemId = heldItemId(player);
         return itemId == null ? null : new KitFixedItem(itemId, held.getCount());
+    }
+
+    private static boolean isValidFixedItemId(String itemId) {
+        ItemStack resolved = KitManager.resolveItem(itemId, 1);
+        return !resolved.isEmpty() && !TaczCompat.isGun(resolved);
     }
 
     private static List<String> weaponIds(List<KitWeapon> pool) {
@@ -510,15 +521,14 @@ public final class KitAdminService {
 
     private static List<String> fixedIds(List<KitFixedItem> items) {
         List<String> ids = new ArrayList<>(items.size());
-        for (int i = 0; i < items.size(); i++) ids.add(KitFixedEditor.id(i));
+        for (KitFixedItem item : items) ids.add(item.id());
         return ids;
     }
 
     private static List<KitAdminSnapshot.FixedRow> fixedRows(List<KitFixedItem> items) {
         List<KitAdminSnapshot.FixedRow> rows = new ArrayList<>(items.size());
-        for (int i = 0; i < items.size(); i++) {
-            KitFixedItem item = items.get(i);
-            rows.add(new KitAdminSnapshot.FixedRow(KitFixedEditor.id(i), item.itemId(), item.count()));
+        for (KitFixedItem item : items) {
+            rows.add(new KitAdminSnapshot.FixedRow(item.id(), item.itemId(), item.count()));
         }
         return rows;
     }

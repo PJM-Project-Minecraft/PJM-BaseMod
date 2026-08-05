@@ -28,12 +28,27 @@ public record KitDefinition(String roleId, List<KitWeapon> primary, List<KitWeap
         gear = normalizeGear(gear);
 
         List<KitFixedItem> items = new ArrayList<>();
+        Set<String> fixedIds = new LinkedHashSet<>();
         if (fixed != null) {
             for (KitFixedItem item : fixed) {
-                if (item != null && item.isValid()) items.add(item);
+                if (item == null || !item.isValid()) continue;
+                String id = item.id();
+                if (id.isBlank() || !fixedIds.add(id)) {
+                    id = nextFixedId(fixedIds);
+                    fixedIds.add(id);
+                }
+                items.add(new KitFixedItem(id, item.itemId(), item.count()));
             }
         }
         fixed = List.copyOf(items);
+    }
+
+    private static String nextFixedId(Set<String> taken) {
+        for (int i = 1; i < 100_000; i++) {
+            String candidate = "fixed" + i;
+            if (!taken.contains(candidate)) return candidate;
+        }
+        return "fixed" + taken.size();
     }
 
     /** Выкидывает невалидные записи и повторяющиеся id, сохраняя первое вхождение. */

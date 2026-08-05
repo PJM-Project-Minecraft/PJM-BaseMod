@@ -17,6 +17,7 @@ import java.util.Map;
 public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
                           List<WeaponView> primary, List<WeaponView> sidearm,
                           Map<String, List<GearView>> gear,
+                          boolean hasFixed,
                           boolean canEdit) {
 
     /**
@@ -66,7 +67,7 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
     public record RoleView(String roleId, int taken, int limit, boolean locked, String lockReason) {}
 
     public static KitSnapshot empty() {
-        return new KitSnapshot("", List.of(), Loadout.empty(), List.of(), List.of(), Map.of(), false);
+        return new KitSnapshot("", List.of(), Loadout.empty(), List.of(), List.of(), Map.of(), false, false);
     }
 
     public List<WeaponView> pool(String slot) {
@@ -80,6 +81,7 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
         writePool(buf, snapshot.primary);
         writePool(buf, snapshot.sidearm);
         writeGear(buf, snapshot.gear);
+        buf.writeBoolean(snapshot.hasFixed);
         buf.writeBoolean(snapshot.canEdit);
     }
 
@@ -90,8 +92,9 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
         List<WeaponView> primary = readPool(buf);
         List<WeaponView> sidearm = readPool(buf);
         Map<String, List<GearView>> gear = readGear(buf);
+        boolean hasFixed = buf.readBoolean();
         boolean canEdit = buf.readBoolean();
-        return new KitSnapshot(roleId, roles, current, primary, sidearm, gear, canEdit);
+        return new KitSnapshot(roleId, roles, current, primary, sidearm, gear, hasFixed, canEdit);
     }
 
     private static void writeRoles(RegistryFriendlyByteBuf buf, List<RoleView> roles) {
