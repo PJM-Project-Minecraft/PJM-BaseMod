@@ -231,6 +231,7 @@ public final class Config {
     public static int     getMatchRespawnDelaySecondsBase()  { return data().match.respawnDelaySecondsBase; }
     public static int     getMatchRespawnDelaySecondsRadio() { return data().match.respawnDelaySecondsRadio; }
     public static int     getMatchWinnerXpBonus()          { return data().match.winnerXpBonus; }
+    public static double  getMatchScoreToXpMultiplier()    { return data().match.scoreToXpMultiplier; }
     public static boolean isMatchClearEntitiesOnReset()    { return data().match.clearEntitiesOnReset; }
 
     public static synchronized void setMatchEnabled(boolean enabled) {
@@ -897,6 +898,11 @@ public final class Config {
         int respawnDelaySecondsRadio = 20;
         /** XP каждому члену победившей фракции; складывается с накопленным (ранги персистентны). */
         int winnerXpBonus = 500;
+        /**
+         * Множитель личного счёта раунда при конвертации в XP. При 1.0 суммарный XP за
+         * раунд ровно такой же, как давала мгновенная модель — меняется только момент выдачи.
+         */
+        double scoreToXpMultiplier = 1.0;
         /** Удалять технику и лежащие предметы при сбросе раунда. */
         boolean clearEntitiesOnReset = true;
 
@@ -915,6 +921,8 @@ public final class Config {
             respawnDelaySecondsBase = clamp(respawnDelaySecondsBase, 0, 300);
             respawnDelaySecondsRadio = clamp(respawnDelaySecondsRadio, 0, 300);
             winnerXpBonus = clamp(winnerXpBonus, 0, 1_000_000);
+            scoreToXpMultiplier = scoreToXpMultiplier < 0.0
+                    ? 0.0 : Math.min(scoreToXpMultiplier, 100.0);
         }
     }
 }

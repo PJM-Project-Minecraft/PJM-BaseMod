@@ -82,4 +82,34 @@ public final class MatchRules {
         if (index < 0 || index > 25) return "";
         return String.valueOf((char) ('A' + index));
     }
+
+    /**
+     * Личный счёт раунда → XP. Отрицательный итог (тимкиллы, штраф {@code raid_loss})
+     * клампится к нулю: раунд может не дать ничего, но не может съесть накопленное
+     * звание — ранги персистентны и раунд их не трогает.
+     */
+    public static int scoreToXp(int score, double multiplier) {
+        if (score <= 0 || multiplier <= 0.0) return 0;
+        return (int) Math.round(score * multiplier);
+    }
+
+    /**
+     * Индекс ступени звания для набранного XP — последняя ступень, чей порог не выше
+     * {@code xp}. Пороги обязаны идти по возрастанию, именно так их отдаёт
+     * {@code ranks.json} после нормализации.
+     *
+     * <p>Нужен анимации на экране итогов: полоса едет от старого XP к новому и обязана
+     * менять иконку и название прямо в кадре, когда пересекает порог.</p>
+     *
+     * @return индекс ступени или {@code -1}, если лестница пуста либо {@code xp} ниже первого порога
+     */
+    public static int rankStepIndex(int[] stepMinXp, int xp) {
+        if (stepMinXp == null || stepMinXp.length == 0) return -1;
+        int found = -1;
+        for (int i = 0; i < stepMinXp.length; i++) {
+            if (stepMinXp[i] > xp) break;
+            found = i;
+        }
+        return found;
+    }
 }

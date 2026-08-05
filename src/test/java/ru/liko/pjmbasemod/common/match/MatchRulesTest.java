@@ -122,4 +122,47 @@ class MatchRulesTest {
         assertEquals("", MatchRules.pointLetter(26));
         assertEquals("", MatchRules.pointLetter(-1));
     }
+
+    // ------------------------------------------------------- счёт раунда → XP
+
+    @Test
+    void scoreToXpKeepsValueAtUnitMultiplier() {
+        assertEquals(137, MatchRules.scoreToXp(137, 1.0));
+    }
+
+    @Test
+    void scoreToXpRoundsHalfUp() {
+        assertEquals(69, MatchRules.scoreToXp(137, 0.5));
+    }
+
+    @Test
+    void scoreToXpClampsNegativeToZero() {
+        // Тимкиллы и штраф raid_loss могут увести счёт в минус: раунд имеет право
+        // не дать ничего, но не имеет права съесть накопленное звание.
+        assertEquals(0, MatchRules.scoreToXp(-500, 1.0));
+    }
+
+    @Test
+    void scoreToXpZeroMultiplierDisablesConversion() {
+        assertEquals(0, MatchRules.scoreToXp(1000, 0.0));
+    }
+
+    // ------------------------------------------------------- ступень звания
+
+    @Test
+    void rankStepIndexFindsLastReachedStep() {
+        int[] steps = {0, 500, 1500, 4000};
+        assertEquals(0, MatchRules.rankStepIndex(steps, 0));
+        assertEquals(1, MatchRules.rankStepIndex(steps, 500));
+        assertEquals(1, MatchRules.rankStepIndex(steps, 1499));
+        assertEquals(3, MatchRules.rankStepIndex(steps, 999_999));
+    }
+
+    @Test
+    void rankStepIndexHandlesEmptyAndBelowFirst() {
+        assertEquals(-1, MatchRules.rankStepIndex(new int[0], 100));
+        assertEquals(-1, MatchRules.rankStepIndex(null, 100));
+        // Лестница может начинаться не с нуля — тогда ниже первого порога ступени нет.
+        assertEquals(-1, MatchRules.rankStepIndex(new int[]{100, 200}, 50));
+    }
 }
