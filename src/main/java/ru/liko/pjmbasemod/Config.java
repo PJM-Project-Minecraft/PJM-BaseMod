@@ -378,20 +378,6 @@ public final class Config {
         return id.replaceAll("[^a-z0-9_\\-]", "_");
     }
 
-    public static int parseTimeToMinute(String raw) {
-        if (raw == null) return -1;
-        String[] parts = raw.trim().split(":");
-        if (parts.length != 2) return -1;
-        try {
-            int hour = Integer.parseInt(parts[0]);
-            int minute = Integer.parseInt(parts[1]);
-            if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return -1;
-            return hour * 60 + minute;
-        } catch (NumberFormatException ignored) {
-            return -1;
-        }
-    }
-
     public record ConfiguredTeam(String id) {}
 
     // ---------------------------------------------------------------- модель данных (Gson)
