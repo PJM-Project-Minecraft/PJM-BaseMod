@@ -18,6 +18,12 @@
 - Новые ключи локализации добавляются **во все пять** языков: `ru_ru`, `en_us`, `uk_ua`, `de_de`, `zh_cn`.
 - `PjmNetworking.VERSION` — сейчас `"76"`, бампается до `"77"` ровно один раз (задача 7).
 - Спецификация: `docs/superpowers/specs/2026-08-05-match-round-system-design.md`.
+- **Никогда `git add -A` и `git add .`.** В рабочем дереве лежит чужой незакоммиченный WIP
+  (`TacticalTabOverlay.java`, `ChatService.java`, `MapMarkerManager.java`,
+  `META-INF/neoforge.mods.toml`, удалённые `textures/icon/*.png`, `textures/skins/skin_emr_desert.png`,
+  два спека в `docs/superpowers/specs/`). Стадия 1 ни один из этих файлов не трогает —
+  стейджить строго пути из блока **Files:** своей задачи. Чужие изменения не коммитить,
+  не откатывать и не «чинить».
 
 ## File Structure
 
@@ -497,7 +503,7 @@ Expected: BUILD SUCCESSFUL.
 - [ ] **Step 10: Коммит**
 
 ```bash
-git add -A
+git add <только пути из блока **Files:** этой задачи>
 git commit -m "refactor: удалить систему союзов фракций"
 ```
 
@@ -703,7 +709,7 @@ Expected: BUILD SUCCESSFUL.
 - [ ] **Step 12: Коммит**
 
 ```bash
-git add -A
+git add <только пути из блока **Files:** этой задачи>
 git commit -m "feat(match): секция конфига match, удалить недельную кампанию
 
 Расписание и порог онлайна переехали из capturePoints в match.
@@ -1412,7 +1418,7 @@ Expected: BUILD SUCCESSFUL, тесты `MatchRulesTest`/`MatchPhaseTest` зел�
 - [ ] **Step 9: Коммит**
 
 ```bash
-git add -A
+git add <только пути из блока **Files:** этой задачи>
 git commit -m "feat(match): тикеты, выбывание фракции и конец раунда
 
 Четыре стока: смерть, потеря точки, уничтожение техники, дренаж
@@ -1562,7 +1568,7 @@ Expected: BUILD SUCCESSFUL.
 - [ ] **Step 6: Коммит**
 
 ```bash
-git add -A
+git add <только пути из блока **Files:** этой задачи>
 git commit -m "feat(match): сброс раунда, ранги переживают его
 
 WipeService.wipeAll -> resetForRound без сброса рангов: прогресс
@@ -1962,7 +1968,7 @@ Expected: BUILD SUCCESSFUL.
 - [ ] **Step 13: Коммит**
 
 ```bash
-git add -A
+git add <только пути из блока **Files:** этой задачи>
 git commit -m "feat(match): пакет синхронизации и HUD матча
 
 MatchSyncPacket несёт фазу, таймер и построчный счёт фракций
@@ -2101,7 +2107,7 @@ Expected: BUILD SUCCESSFUL.
 - [ ] **Step 6: Коммит**
 
 ```bash
-git add -A
+git add <только пути из блока **Files:** этой задачи>
 git commit -m "feat(match): команды /pjm match и документация подсистемы"
 ```
 
@@ -2206,7 +2212,7 @@ Expected: BUILD SUCCESSFUL и пять строк `OK`.
 - [ ] **Step 5: Коммит**
 
 ```bash
-git add -A
+git add <только пути из блока **Files:** этой задачи>
 git commit -m "feat(match): гейт базы в подготовке и блокировка выбывшей фракции"
 ```
 
@@ -2369,7 +2375,7 @@ Expected: BUILD SUCCESSFUL.
 - [ ] **Step 9: Коммит**
 
 ```bash
-git add -A
+git add <только пути из блока **Files:** этой задачи>
 git commit -m "feat(match): задержка респавна на базе и на рации
 
 Дедлайн едет в DeathScreenPacket, кнопки гаснут на карте
