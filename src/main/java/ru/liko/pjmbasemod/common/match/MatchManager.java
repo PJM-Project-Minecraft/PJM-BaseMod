@@ -13,7 +13,6 @@ import ru.liko.pjmbasemod.common.logging.LogCategory;
 import ru.liko.pjmbasemod.common.logging.PjmActionLogger;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
-import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,21 +68,15 @@ public final class MatchManager {
     // ------------------------------------------------------------------ фазы
 
     /**
-     * Лобби ждёт три условия сразу: окно расписания, порог онлайна и собственный отсчёт.
-     * Отсчёт запускается только когда первые два выполнены, и сбрасывается, если условия
-     * отвалились — иначе раунд стартовал бы на опустевшем сервере.
+     * Лобби просто ведёт отсчёт {@code match.lobbySeconds}: при первом заходе в фазу
+     * (дедлайн ещё не выставлен) запускает его с нуля, по истечении стартует раунд.
      */
     private static void tickLobby(MinecraftServer server, MatchSavedData data, long now) {
-        boolean ready = withinSchedule() && combatOnline(server) >= Config.getMatchMinPlayers();
-        if (!ready) {
-            if (data.phaseEndsAtMs() != 0L) data.setPhase(MatchPhase.LOBBY, 0L);
-            return;
-        }
         if (data.phaseEndsAtMs() == 0L) {
             data.setPhase(MatchPhase.LOBBY, now + Config.getMatchLobbySeconds() * 1000L);
             return;
         }
-        if (now >= data.phaseEndsAtMs()) startRound(server, "условия лобби выполнены");
+        if (now >= data.phaseEndsAtMs()) startRound(server, "истёк отсчёт лобби");
     }
 
     private static void tickStaging(MinecraftServer server, MatchSavedData data, long now) {
@@ -444,35 +437,6 @@ public final class MatchManager {
             owners.put(entry.id, entry.ownerTeamId);
         }
         data.captureStartingOwners(owners);
-    }
-
-    /** Онлайн боевых игроков всего сервера (спектейторы не в счёт). */
-    private static int combatOnline(MinecraftServer server) {
-        int count = 0;
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (player.isSpectator()) continue;
-            String team = Teams.resolvePlayerTeamId(player);
-            if (team != null && Teams.isCombatTeam(team)) count++;
-        }
-        return count;
-    }
-
-    /** Пустой список окон означает «расписания нет» — раунды идут круглосуточно. */
-    private static boolean withinSchedule() {
-        List<Config.ScheduleWindow> windows = Config.getMatchScheduleWindows();
-        if (windows.isEmpty()) return true;
-        LocalTime now = LocalTime.now();
-        int nowMinutes = now.getHour() * 60 + now.getMinute();
-        for (Config.ScheduleWindow w : windows) {
-            int start = w.startTotalMinutes();
-            int end = w.endTotalMinutes();
-            if (start == end) return true;
-            boolean inside = start < end
-                    ? nowMinutes >= start && nowMinutes < end
-                    : nowMinutes >= start || nowMinutes < end;
-            if (inside) return true;
-        }
-        return false;
     }
 
     /** Телепорт в центр зоны базы своей фракции; без зоны или без фракции — не трогаем. */

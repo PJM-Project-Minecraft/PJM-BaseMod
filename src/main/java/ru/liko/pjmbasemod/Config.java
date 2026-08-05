@@ -225,7 +225,6 @@ public final class Config {
     public static int     getMatchStagingSeconds()         { return data().match.stagingSeconds; }
     public static int     getMatchBattleMinutes()          { return data().match.battleMinutes; }
     public static int     getMatchResultsSeconds()         { return data().match.resultsSeconds; }
-    public static int     getMatchMinPlayers()             { return data().match.minPlayers; }
     public static int     getMatchStartTickets()           { return data().match.startTickets; }
     public static int     getMatchTicketsPerDeath()        { return data().match.ticketsPerDeath; }
     public static int     getMatchTicketsPerPointLoss()    { return data().match.ticketsPerPointLoss; }
@@ -240,15 +239,6 @@ public final class Config {
     public static synchronized void setMatchEnabled(boolean enabled) {
         data().match.enabled = enabled;
         persist();
-    }
-
-    /** Окна расписания матчей в неизменяемом виде (внутренняя модель наружу не отдаётся). */
-    public static List<ScheduleWindow> getMatchScheduleWindows() {
-        List<ScheduleWindow> result = new ArrayList<>();
-        for (ScheduleWindowData w : data().match.scheduleWindows) {
-            result.add(new ScheduleWindow(w.startHour, w.startMinute, w.endHour, w.endMinute));
-        }
-        return result;
     }
 
     // Сеттеры пишут файл сразу: правки приходят из команд/веб-панели, а не из редактирования JSON
@@ -888,8 +878,6 @@ public final class Config {
     /**
      * Раундовые матчи: LOBBY → STAGING → BATTLE → RESULTS. Тикеты — ресурс респавнов
      * фракции; на нуле фракция выбывает. Заменяет недельную вайповую кампанию.
-     * Расписание переехало сюда из {@code capturePoints}: вне окон раунд не стартует,
-     * матч сидит в лобби.
      */
     static final class Match {
         boolean enabled = false;
@@ -898,8 +886,6 @@ public final class Config {
         /** Длительность боя; сценарии этапа 2 смогут переопределять её на раунд. */
         int battleMinutes = 60;
         int resultsSeconds = 20;
-        /** Всего боевых игроков онлайн, ниже которого раунд не стартует. 0 — не ждать. */
-        int minPlayers = 0;
         /** Стартовый пул тикетов стороны. */
         int startTickets = 300;
         int ticketsPerDeath = 1;
@@ -918,14 +904,12 @@ public final class Config {
         int winnerXpBonus = 500;
         /** Удалять технику и лежащие предметы при сбросе раунда. */
         boolean clearEntitiesOnReset = true;
-        List<ScheduleWindowData> scheduleWindows = new ArrayList<>();
 
         void normalize() {
             lobbySeconds = clamp(lobbySeconds, 0, 3600);
             stagingSeconds = clamp(stagingSeconds, 0, 3600);
             battleMinutes = clamp(battleMinutes, 1, 1440);
             resultsSeconds = clamp(resultsSeconds, 1, 300);
-            minPlayers = clamp(minPlayers, 0, 1000);
             startTickets = clamp(startTickets, 1, 100_000);
             ticketsPerDeath = clamp(ticketsPerDeath, 0, 10_000);
             ticketsPerPointLoss = clamp(ticketsPerPointLoss, 0, 10_000);
@@ -936,28 +920,6 @@ public final class Config {
             respawnDelaySecondsBase = clamp(respawnDelaySecondsBase, 0, 300);
             respawnDelaySecondsRadio = clamp(respawnDelaySecondsRadio, 0, 300);
             winnerXpBonus = clamp(winnerXpBonus, 0, 1_000_000);
-            if (scheduleWindows == null) scheduleWindows = new ArrayList<>();
-            for (ScheduleWindowData w : scheduleWindows) w.normalize();
-        }
-    }
-
-    /** Окно расписания матчей, отдаётся наружу вместо внутренней модели. */
-    public record ScheduleWindow(int startHour, int startMinute, int endHour, int endMinute) {
-        public int startTotalMinutes() { return startHour * 60 + startMinute; }
-        public int endTotalMinutes()   { return endHour * 60 + endMinute; }
-    }
-
-    static final class ScheduleWindowData {
-        int startHour = 18;
-        int startMinute = 0;
-        int endHour = 23;
-        int endMinute = 0;
-
-        void normalize() {
-            startHour = clamp(startHour, 0, 23);
-            startMinute = clamp(startMinute, 0, 59);
-            endHour = clamp(endHour, 0, 23);
-            endMinute = clamp(endMinute, 0, 59);
         }
     }
 }
