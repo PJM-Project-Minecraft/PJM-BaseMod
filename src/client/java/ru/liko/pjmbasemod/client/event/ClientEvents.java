@@ -97,6 +97,7 @@ public final class ClientEvents {
         ru.liko.pjmbasemod.client.stamina.ClientStaminaState.reset();
         ru.liko.pjmbasemod.client.gui.overlay.StaminaHudOverlay.reset();
         ru.liko.pjmbasemod.client.kit.ClientKitState.reset();
+        ru.liko.pjmbasemod.client.match.ClientMatchState.reset();
     }
 
     @SubscribeEvent

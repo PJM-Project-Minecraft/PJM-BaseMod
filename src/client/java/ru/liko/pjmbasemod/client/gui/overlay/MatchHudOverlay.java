@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.client.gui.overlay;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
@@ -25,6 +26,9 @@ public final class MatchHudOverlay {
     private static final int HEIGHT = 14;
     private static final String SEP = " · ";
     private static final int ELIMINATED_COLOR = 0xFF6B6B6B;
+    // Отступ от краёв экрана: плашка центрированная, три фракции — основной режим, поэтому
+    // имена фракций обрезаются по бюджету ширины, а не растягивают плашку за экран.
+    private static final int SCREEN_MARGIN = 12;
 
     private MatchHudOverlay() {}
 
@@ -39,9 +43,19 @@ public final class MatchHudOverlay {
         String phaseText = Component.translatable(phaseKey(ClientMatchState.phase())).getString()
                 + " " + formatTime(ClientMatchState.secondsRemaining());
 
+        // Бюджет по ширине текущего экрана: тикеты/точки/сепараторы/фаза не режутся,
+        // под обрезку многоточием (см. fit()) попадает только имя фракции.
+        int maxContentW = Math.max(60, graphics.guiWidth() - SCREEN_MARGIN * 2 - PAD_X * 2);
+        int fixedW = font.width(phaseText) + font.width(SEP) * teams.size();
+        for (MatchSyncPacket.TeamLine line : teams) fixedW += font.width(scoreSuffix(line));
+        int nameBudget = Math.max(20, (maxContentW - fixedW) / teams.size());
+
+        List<String> labels = new ArrayList<>(teams.size());
         int contentW = font.width(phaseText);
         for (MatchSyncPacket.TeamLine line : teams) {
-            contentW += font.width(label(line)) + font.width(SEP);
+            String label = fit(font, line.displayName(), nameBudget) + scoreSuffix(line);
+            labels.add(label);
+            contentW += font.width(label) + font.width(SEP);
         }
         int width = PAD_X + contentW + PAD_X;
         int x = (graphics.guiWidth() - width) / 2;
@@ -54,8 +68,9 @@ public final class MatchHudOverlay {
 
             int textX = x + PAD_X;
             int textY = TOP + 3;
-            for (MatchSyncPacket.TeamLine line : teams) {
-                String label = label(line);
+            for (int i = 0; i < teams.size(); i++) {
+                MatchSyncPacket.TeamLine line = teams.get(i);
+                String label = labels.get(i);
                 int color = line.eliminated()
                         ? ELIMINATED_COLOR
                         : 0xFF000000 | (line.color() & 0xFFFFFF);
@@ -71,8 +86,18 @@ public final class MatchHudOverlay {
         }
     }
 
-    private static String label(MatchSyncPacket.TeamLine line) {
-        return line.displayName() + " " + line.tickets() + "·" + line.points();
+    private static String scoreSuffix(MatchSyncPacket.TeamLine line) {
+        return " " + line.tickets() + "·" + line.points();
+    }
+
+    /** Обрезает строку по ширине, добавляя многоточие — как {@code CapturePointHudOverlay.fit}. */
+    private static String fit(Font font, String text, int maxWidth) {
+        if (maxWidth <= 0 || font.width(text) <= maxWidth) return text;
+        String cut = text;
+        while (cut.length() > 1 && font.width(cut + "…") > maxWidth) {
+            cut = cut.substring(0, cut.length() - 1);
+        }
+        return cut + "…";
     }
 
     private static String phaseKey(String phase) {
