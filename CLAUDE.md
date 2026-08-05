@@ -61,7 +61,22 @@
 ### faction
 `FactionSelectionSavedData`, `FactionSelectionSnapshot` — выбор фракции (scoreboard-команда).
 `FactionMenuService` — управляет открытием GUI выбора фракции.
-`FactionCommanderService`, `FactionCommanderSavedData` — роль командира.
+`FactionCommanderService`, `FactionCommanderSavedData`, `CommanderElection`, `CommanderVote` —
+**выборный** командир фракции (модель Squad): заявиться вправе только лидер отряда; единственный
+лидер онлайн получает пост сразу, иначе первая заявка открывает окно `commander.voteSeconds`, в
+котором заявляются и голосуют лидеры отрядов. Победитель — большинство голосов, при равенстве
+(и при нуле голосов) заявившийся раньше. Пост снимается тиком раз в секунду, как только командир
+перестал вести отряд (распустил/вышел/передал лидерство/вышел с сервера). Снятие голосованием —
+строгое большинство лидеров онлайн, снятому кулдаун `commander.reapplyCooldownMinutes`;
+добровольный отказ кулдауна не даёт. Подсчёт голосов — в `CommanderVote`, чистом классе **без
+импортов Minecraft**, покрытом юнит-тестами (образец — `common/match/MatchRules`). Состояние
+выборов (`CommanderElection`) непeрсистентно, живёт в памяти. Точки входа: пункт «Командование»
+радиалки (виден только лидерам отрядов) и `/pjm commander apply|vote|resign|votekick|status`;
+`/pjm faction commander set` остался аварийным путём и отказывает не-лидеру отряда.
+Ракетный удар (`MissileStrikeManager`) гейтится «командир или OP» и сидит на общем на фракцию
+кулдауне `commander.strikeCooldownMinutes` (ключ `команда|@commander` в `MissileStrikeSavedData`).
+Конфиг-секция `commander` (voteSeconds, reapplyCooldownMinutes, strikeCooldownMinutes) —
+[`docs/FACTION_COMMANDER.md`](./docs/FACTION_COMMANDER.md).
 `FactionJoinActions` — действия при вступлении в фракцию.
 `FactionPermissions` — права.
 `FactionInviteSavedData` — приглашения в закрытые фракции (`teams.inviteOnly` в конфиге): teamId → (ник → срок, TTL `faction.inviteTtlMinutes`). Выдаёт командир/зам с правом INVITE/админ — вкладка «Приглашения» в GUI управления или `/pjm faction invite|uninvite|invites` (OP может указать фракцию явно). Закрытая фракция на экране выбора рисуется с замком; серверная проверка — в `FactionMenuService.handleSelection`, приглашение одноразовое. Помимо приглашений — постоянный whitelist в конфиге (`teams.whitelist`: id фракции → список ников): вписанные игроки вступают без приглашения (переживает вайп кампании).
