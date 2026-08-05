@@ -12,7 +12,6 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import ru.liko.pjmbasemod.Pjmbasemod;
-import ru.liko.pjmbasemod.common.alliance.Alliances;
 import ru.liko.pjmbasemod.common.basezone.BaseZone;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneSavedData;
 import ru.liko.pjmbasemod.common.faction.BrigService;
@@ -163,14 +162,14 @@ public final class RadioSpawnManager {
         return result;
     }
 
-    /** Есть ли живой противник (не союзник) в {@link #ENEMY_BLOCK_RADIUS} блоках от носителя. */
+    /** Есть ли живой противник в {@link #ENEMY_BLOCK_RADIUS} блоках от носителя. */
     private static boolean enemyNearby(ServerPlayer carrier, String team) {
         double r2 = ENEMY_BLOCK_RADIUS * ENEMY_BLOCK_RADIUS;
         for (ServerPlayer other : carrier.serverLevel().players()) {
             if (other == carrier || other.isSpectator() || other.isDeadOrDying()) continue;
             String otherTeam = Teams.resolvePlayerTeamId(other);
             if (otherTeam == null || otherTeam.isBlank()) continue;
-            if (otherTeam.equals(team) || Alliances.friendly(carrier.server, otherTeam, team)) continue;
+            if (otherTeam.equals(team)) continue;
             if (other.distanceToSqr(carrier) <= r2) return true;
         }
         return false;
@@ -233,7 +232,7 @@ public final class RadioSpawnManager {
 
         String dim = player.serverLevel().dimension().location().toString();
         BaseZone zone = BaseZoneSavedData.get(server).findZoneAt(dim, player.blockPosition());
-        if (zone == null || !(zone.owner().equals(team) || Alliances.friendly(server, zone.owner(), team))) {
+        if (zone == null || !zone.owner().equals(team)) {
             player.sendSystemMessage(Component.literal("Десант доступен только из своей базы.")
                     .withStyle(ChatFormatting.RED));
             return;

@@ -5,7 +5,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import ru.liko.pjmbasemod.Config;
-import ru.liko.pjmbasemod.common.alliance.Alliances;
 import ru.liko.pjmbasemod.common.basezone.BaseZone;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneSavedData;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
@@ -74,11 +73,6 @@ public final class CapturePointManager {
             contestedFlags.put(entry.id, teamsInside);
 
             String leader = leader(teamCounts, minAdvantage);
-            // Союзник владельца держит точку за него: дальше по коду сравнение с ownerTeamId
-            // идёт по строке, поэтому подменяем лидера — иначе союзник нейтрализовал бы точку союзника.
-            if (leader != null && Alliances.friendly(server, leader, entry.ownerTeamId)) {
-                leader = entry.ownerTeamId;
-            }
             // Последовательный захват: атакующий (не владелец) может брать точку,
             // только владея order-соседней точкой на линии фронта. Иначе — гейт.
             if (leader != null && !leader.equals(entry.ownerTeamId)
@@ -246,7 +240,7 @@ public final class CapturePointManager {
         if (!target.links.isEmpty()) {
             for (String linkId : target.links) {
                 CapturePointSavedData.Entry neighbor = data.entry(linkId);
-                if (neighbor != null && Alliances.friendly(server, team, neighbor.ownerTeamId)) return true;
+                if (neighbor != null && team.equals(neighbor.ownerTeamId)) return true;
             }
             return false;
         }
@@ -257,9 +251,8 @@ public final class CapturePointManager {
             if (e.order > target.order && (next == null || e.order < next.order)) next = e;
         }
         if (prev == null && next == null) return true;
-        // Точка союзника на линии открывает цепочку так же, как своя.
-        return (prev != null && Alliances.friendly(server, team, prev.ownerTeamId))
-                || (next != null && Alliances.friendly(server, team, next.ownerTeamId));
+        return (prev != null && team.equals(prev.ownerTeamId))
+                || (next != null && team.equals(next.ownerTeamId));
     }
 
     /**
@@ -290,11 +283,11 @@ public final class CapturePointManager {
         return true;
     }
 
-    /** Есть ли у стороны (фракция + союзник) хоть одна точка в измерении. */
+    /** Есть ли у фракции хоть одна точка в измерении. */
     private static boolean ownsAnyPoint(MinecraftServer server, CapturePointSavedData data,
                                         String dimension, String team) {
         for (CapturePointSavedData.Entry e : data.entries()) {
-            if (e.dimension.equals(dimension) && Alliances.friendly(server, team, e.ownerTeamId)) return true;
+            if (e.dimension.equals(dimension) && team.equals(e.ownerTeamId)) return true;
         }
         return false;
     }
@@ -370,8 +363,7 @@ public final class CapturePointManager {
             entry.ownerColor = Teams.color(server, entry.ownerTeamId);
             entry.captureTeamId = "";
             entry.progressTicks = requiredTicks;
-            // Точка достаётся стороне целиком: у фракции в союзе это «Союз A + B».
-            String teamName = Alliances.sideName(server, entry.ownerTeamId);
+            String teamName = Teams.displayName(server, entry.ownerTeamId);
             int color = Teams.color(server, entry.ownerTeamId);
             Component title = Component.literal("Точка захвата");
             Component subtitle = Component.literal(entry.displayName + " → " + teamName);
@@ -411,7 +403,7 @@ public final class CapturePointManager {
                 : Math.max(0, Math.min(100, inside.progressTicks * 100 / requiredTicks));
         String playerTeam = Teams.resolvePlayerTeamId(player);
         boolean locked = Config.isCapturePointSequential() && playerTeam != null
-                && !Alliances.friendly(server, playerTeam, inside.ownerTeamId)
+                && !playerTeam.equals(inside.ownerTeamId)
                 && !canAttack(server, data, inside, playerTeam);
         PjmNetworking.sendToPlayer(player, new CapturePointHudPacket(
                 inside.id, inside.displayName,

@@ -9,7 +9,6 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.scores.PlayerTeam;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
-import ru.liko.pjmbasemod.common.alliance.Alliances;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePointManager;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePointSavedData;
 import ru.liko.pjmbasemod.common.compat.SbwVehicleClassifier;
@@ -94,12 +93,9 @@ public final class CampaignManager {
         String winner = winner(scores);
         String scoreLine = scoreLine(server, scores);
 
-        // Победа принадлежит союзу целиком: союзник победителя получает и упоминание в
-        // объявлении, и XP-фору. UUID резолвим ДО вайпа — он снимает игроков со scoreboard-команд.
-        String winnerAlly = winner == null ? null : Alliances.allyOf(server, winner);
+        // UUID резолвим ДО вайпа — он снимает игроков со scoreboard-команд.
         Set<UUID> winnerMembers = new java.util.HashSet<>(winner == null ? Set.of()
                 : WipeService.resolveTeamMemberUuids(server, winner));
-        if (winnerAlly != null) winnerMembers.addAll(WipeService.resolveTeamMemberUuids(server, winnerAlly));
 
         // Итоги должны провисеть целиком: вайп ниже снимает всех со scoreboard-команд,
         // и без этой паузы экран выбора фракции открылся бы сразу и погасил уведомление.
@@ -108,7 +104,7 @@ public final class CampaignManager {
         FactionMenuService.suppressSelectionFor(RESULTS_DURATION_MS + 5000L);
 
         if (winner != null) {
-            String winnerName = Alliances.sideName(server, winner);
+            String winnerName = Teams.displayName(server, winner);
             int color = Teams.color(server, winner);
             PjmNetworking.sendToAll(server, new NotificationPacket(
                     Component.literal("Кампания окончена · Победа: " + winnerName),
@@ -123,7 +119,6 @@ public final class CampaignManager {
         }
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
                 "кампания окончена (" + reason + "), победитель: " + (winner == null ? "нет" : winner)
-                        + (winnerAlly == null ? "" : " (союзник: " + winnerAlly + ")")
                         + ", счёт: " + scoreLine);
 
         String wipeSummary = wipeSeason(server);
@@ -156,8 +151,6 @@ public final class CampaignManager {
      */
     private static String wipeSeason(MinecraftServer server) {
         WipeService.wipeAll(server);
-        // Союзы — часть сезона: новый раунд начинается со всеми против всех.
-        ru.liko.pjmbasemod.common.alliance.AllianceSavedData.get(server).clearAll();
 
         CapturePointSavedData points = CapturePointSavedData.get(server);
         int pointCount = points.entries().size();
@@ -178,7 +171,7 @@ public final class CampaignManager {
         if (Config.isCampaignWipeClearEntities()) {
             entities = String.valueOf(clearBattlefieldEntities(server));
         }
-        return "прогресс игроков и союзы сброшены, точек пересобрано: " + pointCount
+        return "прогресс игроков сброшен, точек пересобрано: " + pointCount
                 + ", снято со scoreboard-команд: " + unteamed
                 + ", удалено entity (техника/предметы): " + entities;
     }
