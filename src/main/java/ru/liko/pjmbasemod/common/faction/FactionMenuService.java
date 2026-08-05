@@ -715,6 +715,17 @@ public final class FactionMenuService {
             return;
         }
 
+        // Та же проверка, что и в handleSelection: командир/зам выбывшей фракции сохраняет
+        // право INVITE (eliminateTeam со scoreboard-команды не снимает), иначе приглашением
+        // можно было бы усилить мёртвую фракцию посреди боя. Приглашение НЕ гасится —
+        // примут, когда фракция снова станет живой в новом раунде.
+        if (ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team)) {
+            player.displayClientMessage(Component.translatable(
+                    "gui.pjmbasemod.match.faction_eliminated",
+                    Teams.displayName(server, team)), false);
+            return;
+        }
+
         // Автобаланс проверяем и здесь: иначе приглашениями можно было бы обойти ограничение
         // на перекос составов. Приглашение при отказе НЕ гасится — примут, когда баланс позволит.
         TeamBalanceService.Decision balance = TeamBalanceService.check(server, player, team);

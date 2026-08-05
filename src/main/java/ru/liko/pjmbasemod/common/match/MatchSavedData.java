@@ -124,6 +124,20 @@ public final class MatchSavedData extends SavedData {
 
     public Set<String> eliminated() { return Set.copyOf(eliminated); }
 
+    /**
+     * Сброс выбывания на границе раунда — вызывается из {@code MatchManager.resetRound}
+     * (RESULTS → LOBBY), а не из {@link #beginRound}: между окончанием одного раунда и
+     * стартом следующего фракция не должна оставаться заперта гейтом выбора фракции, хотя
+     * новый раунд ещё не начался (LOBBY/STAGING — не бой, выбывать там некому).
+     * {@link #beginRound} тоже чистит выбывание — защита на случай ручного
+     * {@code /pjm match start} в обход {@code resetRound}, что делает этот метод идемпотентным.
+     */
+    public void clearEliminated() {
+        if (eliminated.isEmpty()) return;
+        eliminated.clear();
+        setDirty();
+    }
+
     // ------------------------------------------------- стартовая расстановка
 
     public Map<String, String> startingOwners() { return Map.copyOf(startingOwners); }

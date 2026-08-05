@@ -135,6 +135,11 @@ public final class MatchManager {
      */
     private static void resetRound(MinecraftServer server, MatchSavedData data) {
         ru.liko.pjmbasemod.common.wipe.WipeService.resetForRound(server);
+        // Выбывание — состояние закончившегося раунда, не всего поля боя (WipeService про
+        // MatchSavedData не знает и им не пользуется общий /pjm wipe all confirm). Чистим
+        // здесь, а не только в beginRound: иначе гейт handleSelection запирал бы фракцию
+        // ещё весь LOBBY следующего раунда, до фактического старта STAGING.
+        data.clearEliminated();
 
         CapturePointSavedData points = CapturePointSavedData.get(server);
         Map<String, String> startingOwners = data.startingOwners();
