@@ -17,7 +17,9 @@ import ru.liko.pjmbasemod.client.worldmap.data.MapConstants;
 import ru.liko.pjmbasemod.client.worldmap.gui.MapRenderer;
 import ru.liko.pjmbasemod.client.worldmap.overlay.MapOverlays;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneView;
+import ru.liko.pjmbasemod.common.deploy.DeploymentKind;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
+import ru.liko.pjmbasemod.common.network.packet.DeploymentSelectPacket;
 import ru.liko.pjmbasemod.common.network.packet.MapMarkerActionPacket;
 import ru.liko.pjmbasemod.common.network.packet.RadioSpawnListPacket;
 import ru.liko.pjmbasemod.common.network.packet.RadioSpawnSelectPacket;
@@ -222,11 +224,18 @@ public final class DeploymentMapScreen extends Screen {
         if (deployed || minecraft == null || minecraft.player == null) return;
         if (respawnDelayLeft(p) > 0) return;
         if (p.radio() != null) {
+            // Рация пока идёт прежним путём: клиентский respawn() + RadioSpawnSelectPacket.
+            // Задача 3 переносит её на DeploymentService вместе с остальным.
             if (cooldownLeft(p.radio()) > 0) return;
             PjmNetworking.sendToServer(new RadioSpawnSelectPacket(p.radio().id()));
+            deployed = true;
+            minecraft.player.respawn();
+            return;
         }
+        // База — уже через сервер: только он знает, истекла ли задержка.
+        PjmNetworking.sendToServer(new DeploymentSelectPacket(
+                DeploymentKind.BASE.id(), DeploymentSelectPacket.NONE));
         deployed = true;
-        minecraft.player.respawn();
     }
 
     // ─── ввод ───

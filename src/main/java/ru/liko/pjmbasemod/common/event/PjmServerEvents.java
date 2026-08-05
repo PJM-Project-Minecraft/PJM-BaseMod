@@ -141,6 +141,7 @@ public final class PjmServerEvents {
         sendDeathScreen(victim, event.getSource());
         ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager.sendDeathOptions(victim);
         ru.liko.pjmbasemod.common.match.MatchManager.onPlayerDeath(victim);
+        ru.liko.pjmbasemod.common.deploy.DeploymentService.markDeath(victim);
     }
 
     /** Кинематографичный экран смерти: ванильное сообщение + иконка оружия или 3D-модель техники SBW. */
@@ -452,6 +453,7 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.basezone.BaseZoneManager.broadcastIfChanged(event.getServer());
         ru.liko.pjmbasemod.common.garage.GarageManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.missile.MissileStrikeManager.onServerTick(event.getServer());
+        ru.liko.pjmbasemod.common.deploy.DeploymentService.onServerTick(event.getServer());
         tickDayCycle(event.getServer());
     }
 

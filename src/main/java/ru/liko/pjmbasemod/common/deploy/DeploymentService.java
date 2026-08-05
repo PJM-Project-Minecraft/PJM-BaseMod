@@ -1,0 +1,159 @@
+package ru.liko.pjmbasemod.common.deploy;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import ru.liko.pjmbasemod.Config;
+import ru.liko.pjmbasemod.Pjmbasemod;
+import ru.liko.pjmbasemod.common.basezone.BaseZoneManager;
+import ru.liko.pjmbasemod.common.network.packet.DeploymentSelectPacket;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Единая точка развёртывания: игрок выбирает источник возрождения на экране смерти,
+ * сервер проверяет задержку, сам инициирует респавн и в {@link PlayerEvent.PlayerRespawnEvent}
+ * ставит игрока туда, куда тот выбрал.
+ *
+ * <p>Респавн инициирует именно сервер — иначе задержку возрождения на базе нельзя
+ * проверить авторитетно: ванильный путь идёт от клиентского {@code player.respawn()},
+ * и модифицированный клиент проходит его без ожидания.</p>
+ *
+ * <p>Состояние сессионное: выбор живёт от смерти до респавна, момент смерти — до него же.
+ * Переживать рестарт тут нечему.</p>
+ */
+@EventBusSubscriber(modid = Pjmbasemod.MODID)
+public final class DeploymentService {
+
+    /** Через сколько секунд после смерти сервер возрождает сам, если игрок ничего не выбрал. */
+    private static final int AUTO_RESPAWN_SECONDS = 60;
+
+    /** Выбранная точка: игрок → (вид, идентификатор). Живёт до респавна. */
+    private static final Map<UUID, Choice> PENDING = new ConcurrentHashMap<>();
+
+    /** Момент смерти, мс — база отсчёта задержки возрождения. */
+    private static final Map<UUID, Long> DEATH_AT = new ConcurrentHashMap<>();
+
+    private static int tickCounter;
+
+    private DeploymentService() {}
+
+    private record Choice(DeploymentKind kind, UUID id) {}
+
+    // ---------------------------------------------------------------- жизненный цикл
+
+    /**
+     * Вызывается из {@code PjmServerEvents.onLivingDeath}. {@code putIfAbsent}, не {@code put}:
+     * список вариантов пересылается раз в секунду, пока игрок мёртв, и безусловная запись
+     * сдвигала бы момент смерти на каждой рассылке — гейт задержки не открылся бы никогда.
+     */
+    public static void markDeath(ServerPlayer victim) {
+        if (victim == null) return;
+        DEATH_AT.putIfAbsent(victim.getUUID(), System.currentTimeMillis());
+    }
+
+    /** Задержка возрождения для источника, секунды; 0 — не блокирует. */
+    public static int delaySecondsFor(DeploymentKind kind) {
+        if (!Config.isMatchEnabled()) return 0;
+        return kind == DeploymentKind.BASE
+                ? Config.getMatchRespawnDelaySecondsBase()
+                : Config.getMatchRespawnDelaySecondsRadio();
+    }
+
+    /** Прошла ли задержка с момента смерти. Нет записи о смерти — считаем, что прошла. */
+    private static boolean delayElapsed(ServerPlayer player, DeploymentKind kind) {
+        int delay = delaySecondsFor(kind);
+        if (delay <= 0) return true;
+        Long diedAt = DEATH_AT.get(player.getUUID());
+        return diedAt == null || System.currentTimeMillis() - diedAt >= delay * 1000L;
+    }
+
+    /**
+     * Обработчик {@code DeploymentSelectPacket}. Ранний выбор молча отбрасывается —
+     * клиент гасит кнопку сам, и повторный клик придёт, когда отсчёт истечёт.
+     */
+    public static void select(ServerPlayer player, DeploymentKind kind, UUID id) {
+        if (player == null || player.getServer() == null) return;
+        if (!player.isDeadOrDying()) return;
+        if (!delayElapsed(player, kind)) return;
+        PENDING.put(player.getUUID(), new Choice(kind, id));
+        respawnNow(player);
+    }
+
+    /**
+     * Серверный респавн. {@code PlayerList.respawn} возвращает НОВОГО {@code ServerPlayer} —
+     * переданная ссылка после вызова невалидна, поэтому её тут больше не используют.
+     * Телепорт делает {@link #onRespawn}, который сработает внутри этого же вызова
+     * уже с новым игроком.
+     */
+    private static void respawnNow(ServerPlayer player) {
+        MinecraftServer server = player.getServer();
+        if (server == null) return;
+        server.getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
+    }
+
+    /**
+     * Страховка от зависания на экране смерти: пакет с выбором мог не дойти, а без респавна
+     * игрок заперт навсегда. Через {@value #AUTO_RESPAWN_SECONDS} секунд сервер возрождает
+     * на базе сам. Вызывается раз в секунду из {@code PjmServerEvents.onServerTick}.
+     */
+    public static void onServerTick(MinecraftServer server) {
+        if (server == null) return;
+        if (++tickCounter % 20 != 0) return;
+        long now = System.currentTimeMillis();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (!player.isDeadOrDying()) continue;
+            Long diedAt = DEATH_AT.get(player.getUUID());
+            if (diedAt == null || now - diedAt < AUTO_RESPAWN_SECONDS * 1000L) continue;
+            PENDING.put(player.getUUID(), new Choice(DeploymentKind.BASE, DeploymentSelectPacket.NONE));
+            respawnNow(player);
+        }
+    }
+
+    /** Приоритет NORMAL: кит выдаётся в {@code PjmServerEvents.onRespawn} с LOWEST, уже на месте. */
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        // Момент смерти отработан: следующая смерть должна запомнить свой собственный,
+        // а не унаследовать этот через putIfAbsent. Снимается до любых проверок ниже.
+        DEATH_AT.remove(player.getUUID());
+        Choice choice = PENDING.remove(player.getUUID());
+        if (choice == null) return;
+        if (choice.kind() != DeploymentKind.BASE) {
+            // RADIO подключается в задаче 3, RALLY — в задаче 7.
+            deployToBase(player);
+            return;
+        }
+        deployToBase(player);
+    }
+
+    /** Возрождение на базе. Нет зоны у фракции — оставляем ванильную точку. */
+    private static void deployToBase(ServerPlayer player) {
+        MinecraftServer server = player.getServer();
+        if (server == null) return;
+        if (!BaseZoneManager.teleportToOwnBase(server, player)) {
+            player.sendSystemMessage(Component.literal(
+                    "У вашей фракции нет зоны базы — возрождение на точке мира.")
+                    .withStyle(ChatFormatting.YELLOW));
+        }
+    }
+
+    /** Сброс сессии между раундами. */
+    public static void clearSession() {
+        PENDING.clear();
+        DEATH_AT.clear();
+    }
+
+    @SubscribeEvent
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        PENDING.remove(event.getEntity().getUUID());
+        DEATH_AT.remove(event.getEntity().getUUID());
+    }
+}
