@@ -57,7 +57,8 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
      * {@code itemId} нужен клиенту, чтобы нарисовать иконку самого предмета.
      */
     public record GearView(String slotId, String id, String itemId, String displayName,
-                           boolean locked, String lockReason, String requiredRank) {}
+                           boolean locked, String lockReason, String requiredRank,
+                           int ammoCount, String ammoItemId) {}
 
     /**
      * Роль в списке выбора. {@code limit} = -1 — без ограничения; {@code taken} — сколько
@@ -193,6 +194,8 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
                 buf.writeBoolean(view.locked());
                 buf.writeUtf(view.lockReason(), 128);
                 buf.writeUtf(view.requiredRank(), 64);
+                buf.writeVarInt(Math.max(0, Math.min(KitGearItem.MAX_AMMO, view.ammoCount())));
+                buf.writeUtf(view.ammoItemId(), 128);
             }
         }
     }
@@ -212,7 +215,8 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
             List<GearView> list = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
                 list.add(new GearView(slotId, buf.readUtf(64), buf.readUtf(128), buf.readUtf(128),
-                        buf.readBoolean(), buf.readUtf(128), buf.readUtf(64)));
+                        buf.readBoolean(), buf.readUtf(128), buf.readUtf(64),
+                        Math.max(0, Math.min(KitGearItem.MAX_AMMO, buf.readVarInt())), buf.readUtf(128)));
             }
             gear.put(slotId, list);
         }

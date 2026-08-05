@@ -221,6 +221,20 @@ class LoadoutValidationTest {
     }
 
     @Test
+    void selectableClassItemUsesSameRankGateAsEquipment() {
+        KitDefinition definition = kitWithGear(Map.of("class_item", List.of(
+                gear("rpg7", ""), gear("javelin", "lieutenant"))));
+        Loadout saved = Loadout.empty().withGear("class_item", "javelin");
+
+        Loadout locked = LoadoutValidator.validate(definition, saved,
+                access(Set.of("lieutenant"), Set.of()));
+        Loadout allowed = LoadoutValidator.validate(definition, saved, allowAll());
+
+        assertTrue(locked.gearId("class_item").isEmpty());
+        assertEquals("javelin", allowed.gearId("class_item"));
+    }
+
+    @Test
     void gearLockedByTeamResetsToEmptyInsteadOfFallback() {
         KitGearItem foreign = new KitGearItem("radio", "warbornrenewed:radio", "", "", List.of("team2"));
         KitDefinition definition = kitWithGear(Map.of("curio:back", List.of(foreign)));

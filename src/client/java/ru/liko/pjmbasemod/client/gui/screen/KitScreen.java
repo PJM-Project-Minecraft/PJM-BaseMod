@@ -1420,6 +1420,11 @@ public final class KitScreen extends Screen {
         return stack.isEmpty() ? view.itemId() : stack.getHoverName().getString();
     }
 
+    private static String itemName(String itemId) {
+        ItemStack stack = KitManager.resolveItem(itemId, 1);
+        return stack.isEmpty() ? itemId : stack.getHoverName().getString();
+    }
+
     // -------------------------------------------------------------------------
     // Центр — кукла и предмет с кроссфейдом
     // -------------------------------------------------------------------------
@@ -1919,14 +1924,22 @@ public final class KitScreen extends Screen {
         int cx = top.x() + top.w() / 2;
         g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, gearName(view), top.w() - 12),
                 cx, top.y2() - 24, PjmGuiUtils.ACCENT);
-        g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, gearSlotLabel(slot), top.w() - 12),
+        String subtitle = view.ammoItemId().isBlank()
+                ? gearSlotLabel(slot)
+                : Component.translatable("gui.pjmbasemod.kit.ammo_line",
+                        itemName(view.ammoItemId()), view.ammoCount()).getString();
+        g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, subtitle, top.w() - 12),
                 cx, top.y2() - 12, PjmGuiUtils.TEXT_MUTED);
 
         if (card.h() <= 0) return;
         g.enableScissor(card.x(), card.y(), card.x2(), card.y2());
         int sx = card.x() + 8;
         int sw = card.w() - 16;
-        List<Stat> stats = gearStats(icon);
+        List<Stat> stats = new ArrayList<>();
+        if (!view.ammoItemId().isBlank()) {
+            stats.add(new Stat("ammo", Integer.toString(view.ammoCount()), -1f));
+        }
+        stats.addAll(gearStats(icon));
         if (stats.isEmpty()) {
             g.drawString(font, PjmGuiUtils.ellipsize(font, shortId(view.itemId()), sw),
                     sx, card.y() + 8, PjmGuiUtils.TEXT_DIM, false);

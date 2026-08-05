@@ -35,6 +35,11 @@ public final class TaczCompat {
         return isLoaded() && TaczIntegration.isGun(stack);
     }
 
+    /** true, если TACZ загружен и стек является патроном ганпака. */
+    public static boolean isAmmo(ItemStack stack) {
+        return isLoaded() && TaczIntegration.isAmmo(stack);
+    }
+
     /**
      * Тип TACZ-ствола в нижнем регистре ({@code pistol}, {@code smg}, {@code rifle}, {@code sniper},
      * {@code shotgun}, {@code rpg}, {@code mg} — или произвольный тип из стороннего ганпака).

@@ -642,7 +642,7 @@
   "gui.pjmbasemod.kit.title": "Снаряжение",
   "gui.pjmbasemod.kit.slot.primary": "Основное",
   "gui.pjmbasemod.kit.slot.sidearm": "Пистолет",
-  "gui.pjmbasemod.kit.slot.fixed": "Предметы класса",
+  "gui.pjmbasemod.kit.slot.fixed": "Обязательные предметы",
   "gui.pjmbasemod.kit.slot.role": "Класс",
   "gui.pjmbasemod.kit.role.full": "Все места заняты",
   "gui.pjmbasemod.kit.role.cooldown": "Смена на кулдауне",
@@ -667,6 +667,8 @@
   "gui.pjmbasemod.kit.gear.chest": "Бронежилет",
   "gui.pjmbasemod.kit.gear.legs": "Штаны",
   "gui.pjmbasemod.kit.gear.boots": "Обувь",
+  "gui.pjmbasemod.kit.gear.class_item": "Предмет специалиста",
+  "gui.pjmbasemod.kit.ammo_line": "%s · %s шт.",
   "gui.pjmbasemod.kit.equip": "Экипировать",
   "gui.pjmbasemod.kit.close": "Закрыть",
   "gui.pjmbasemod.kit.editor": "Редактор",
@@ -679,6 +681,7 @@
   "gui.pjmbasemod.kit.stat.blast_resistance": "Защита от взрывов",
   "gui.pjmbasemod.kit.stat.movement_speed": "Скорость движения",
   "gui.pjmbasemod.kit.stat.magazines": "Запасных магазинов",
+  "gui.pjmbasemod.kit.stat.ammo": "Боезапас",
   "gui.pjmbasemod.kit.stat.firemode": "Режимы",
   "gui.pjmbasemod.kit.stat.damage": "Урон",
   "gui.pjmbasemod.kit.stat.rpm": "Скорострельность",
@@ -716,6 +719,7 @@
   "gui.pjmbasemod.kit.admin.field.firemode": "Режим огня",
   "gui.pjmbasemod.kit.admin.field.magazines": "Магазинов",
   "gui.pjmbasemod.kit.admin.field.count": "Количество",
+  "gui.pjmbasemod.kit.admin.field.ammo": "Боезапас",
   "gui.pjmbasemod.kit.admin.field.teams": "Фракции",
   "overlay.pjmbasemod.kit_hint": "Открыть выбор снаряжения"
 }

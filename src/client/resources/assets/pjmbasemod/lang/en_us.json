@@ -642,7 +642,7 @@
   "gui.pjmbasemod.kit.title": "Loadout",
   "gui.pjmbasemod.kit.slot.primary": "Primary",
   "gui.pjmbasemod.kit.slot.sidearm": "Sidearm",
-  "gui.pjmbasemod.kit.slot.fixed": "Class items",
+  "gui.pjmbasemod.kit.slot.fixed": "Mandatory items",
   "gui.pjmbasemod.kit.slot.role": "Class",
   "gui.pjmbasemod.kit.role.full": "All slots taken",
   "gui.pjmbasemod.kit.role.cooldown": "Change on cooldown",
@@ -667,6 +667,8 @@
   "gui.pjmbasemod.kit.gear.chest": "Body armor",
   "gui.pjmbasemod.kit.gear.legs": "Legs",
   "gui.pjmbasemod.kit.gear.boots": "Boots",
+  "gui.pjmbasemod.kit.gear.class_item": "Specialist item",
+  "gui.pjmbasemod.kit.ammo_line": "%s · %s pcs.",
   "gui.pjmbasemod.kit.equip": "Equip",
   "gui.pjmbasemod.kit.close": "Close",
   "gui.pjmbasemod.kit.editor": "Editor",
@@ -679,6 +681,7 @@
   "gui.pjmbasemod.kit.stat.blast_resistance": "Blast resistance",
   "gui.pjmbasemod.kit.stat.movement_speed": "Movement speed",
   "gui.pjmbasemod.kit.stat.magazines": "Spare magazines",
+  "gui.pjmbasemod.kit.stat.ammo": "Ammunition",
   "gui.pjmbasemod.kit.stat.firemode": "Fire modes",
   "gui.pjmbasemod.kit.stat.damage": "Damage",
   "gui.pjmbasemod.kit.stat.rpm": "Rate of fire",
@@ -716,6 +719,7 @@
   "gui.pjmbasemod.kit.admin.field.firemode": "Fire mode",
   "gui.pjmbasemod.kit.admin.field.magazines": "Magazines",
   "gui.pjmbasemod.kit.admin.field.count": "Count",
+  "gui.pjmbasemod.kit.admin.field.ammo": "Ammunition",
   "gui.pjmbasemod.kit.admin.field.teams": "Factions",
   "overlay.pjmbasemod.kit_hint": "Open loadout selection"
 }

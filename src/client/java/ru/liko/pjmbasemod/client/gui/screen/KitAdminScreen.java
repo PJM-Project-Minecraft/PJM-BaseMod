@@ -474,6 +474,16 @@ public final class KitAdminScreen extends PjmBaseScreen {
         hit(x, y, 14, 14, action);
     }
 
+    private void miniButton(GuiGraphics g, int x, int y, int w, String text,
+                            int mouseX, int mouseY, Runnable action) {
+        boolean hovered = inRect(mouseX, mouseY, x, y, w, FIELD_H);
+        g.fill(x, y, x + w, y + FIELD_H,
+                hovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW_LOCKED);
+        g.drawCenteredString(font, text, x + w / 2, y + 3,
+                hovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM);
+        hit(x, y, w, FIELD_H, action);
+    }
+
     /** Карточка выбранной записи: поля без ручного ввода там, где есть справочник. */
     private void drawCard(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY) {
         PjmGuiUtils.drawAccentLine(g, x, y, w);
@@ -528,10 +538,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
         drawTeams(g, x, y, w, mouseX, mouseY, rowId, row.allowedTeams());
     }
 
-    /**
-     * Карточка записи снаряжения: те же поля, что у оружия, минус ствол, режим огня и
-     * магазины. Предмет задаётся кнопкой «Из руки» либо вводом registry-id.
-     */
+    /** Карточка выбираемого предмета. Тип боеприпаса SBW вычисляет сервер по самому оружию. */
     private void drawGearCard(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY) {
         PjmGuiUtils.drawAccentLine(g, x, y, w);
         y += 5;
@@ -564,6 +571,17 @@ public final class KitAdminScreen extends PjmBaseScreen {
         label(g, x, y, "gui.pjmbasemod.kit.admin.field.rank");
         dropdownButton(g, cx, y, cw, rankLabel(row.minRank()), mouseX, mouseY, DropKind.RANK, null);
         y += ROW_H;
+
+        if (!row.ammoItemId().isBlank()) {
+            label(g, x, y, "gui.pjmbasemod.kit.admin.field.ammo");
+            int ammo = row.ammoCount();
+            miniButton(g, cx, y, 24, "−10", mouseX, mouseY, () -> setGearAmmo(rowId, ammo - 10));
+            iconButton(g, cx + 27, y, "−", mouseX, mouseY, () -> setGearAmmo(rowId, ammo - 1));
+            g.drawCenteredString(font, String.valueOf(ammo), cx + 68, y + 3, PjmGuiUtils.TEXT_PRIMARY);
+            iconButton(g, cx + 94, y, "+", mouseX, mouseY, () -> setGearAmmo(rowId, ammo + 1));
+            miniButton(g, cx + 111, y, 30, "+10", mouseX, mouseY, () -> setGearAmmo(rowId, ammo + 10));
+            y += ROW_H;
+        }
 
         label(g, x, y, "gui.pjmbasemod.kit.admin.field.permission");
         editBox(g, permissionBox, cx, y, cw, mouseX, mouseY, row.permission());
@@ -667,6 +685,11 @@ public final class KitAdminScreen extends PjmBaseScreen {
     private void setFixedCount(String rowId, int value) {
         send(KitAdminActionPacket.setField(state.roleId(), slotName(), rowId,
                 "count", String.valueOf(Mth.clamp(value, 1, 64))));
+    }
+
+    private void setGearAmmo(String rowId, int value) {
+        send(KitAdminActionPacket.setField(state.roleId(), slotName(), rowId,
+                "ammoCount", String.valueOf(Mth.clamp(value, 0, 4096))));
     }
 
     private void label(GuiGraphics g, int x, int y, String key) {
@@ -864,6 +887,14 @@ public final class KitAdminScreen extends PjmBaseScreen {
                 PjmGuiUtils.TEXT_PRIMARY);
         g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, row.itemId(), w), x + w / 2, y + 12,
                 stack.isEmpty() ? PjmGuiUtils.TEXT_GOLD : PjmGuiUtils.TEXT_MUTED);
+        if (!row.ammoItemId().isBlank()) {
+            ItemStack ammo = KitManager.resolveItem(row.ammoItemId(), 1);
+            String ammoName = ammo.isEmpty() ? row.ammoItemId() : ammo.getHoverName().getString();
+            String line = Component.translatable("gui.pjmbasemod.kit.ammo_line",
+                    ammoName, row.ammoCount()).getString();
+            g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, line, w), x + w / 2, y + 24,
+                    PjmGuiUtils.ACCENT);
+        }
     }
 
     /** Предпросмотр обязательного предмета и количества, которое получит класс. */

@@ -642,7 +642,7 @@
   "gui.pjmbasemod.kit.title": "Спорядження",
   "gui.pjmbasemod.kit.slot.primary": "Основне",
   "gui.pjmbasemod.kit.slot.sidearm": "Пістолет",
-  "gui.pjmbasemod.kit.slot.fixed": "Предмети класу",
+  "gui.pjmbasemod.kit.slot.fixed": "Обов'язкові предмети",
   "gui.pjmbasemod.kit.slot.role": "Клас",
   "gui.pjmbasemod.kit.role.full": "Усі місця зайняті",
   "gui.pjmbasemod.kit.role.cooldown": "Зміна на кулдауні",
@@ -667,6 +667,8 @@
   "gui.pjmbasemod.kit.gear.chest": "Бронежилет",
   "gui.pjmbasemod.kit.gear.legs": "Штани",
   "gui.pjmbasemod.kit.gear.boots": "Взуття",
+  "gui.pjmbasemod.kit.gear.class_item": "Предмет спеціаліста",
+  "gui.pjmbasemod.kit.ammo_line": "%s · %s шт.",
   "gui.pjmbasemod.kit.equip": "Спорядити",
   "gui.pjmbasemod.kit.close": "Закрити",
   "gui.pjmbasemod.kit.editor": "Редактор",
@@ -679,6 +681,7 @@
   "gui.pjmbasemod.kit.stat.blast_resistance": "Захист від вибухів",
   "gui.pjmbasemod.kit.stat.movement_speed": "Швидкість руху",
   "gui.pjmbasemod.kit.stat.magazines": "Запасних магазинів",
+  "gui.pjmbasemod.kit.stat.ammo": "Боєзапас",
   "gui.pjmbasemod.kit.stat.firemode": "Режими",
   "gui.pjmbasemod.kit.stat.damage": "Шкода",
   "gui.pjmbasemod.kit.stat.rpm": "Скорострільність",
@@ -716,6 +719,7 @@
   "gui.pjmbasemod.kit.admin.field.firemode": "Режим вогню",
   "gui.pjmbasemod.kit.admin.field.magazines": "Магазинів",
   "gui.pjmbasemod.kit.admin.field.count": "Кількість",
+  "gui.pjmbasemod.kit.admin.field.ammo": "Боєзапас",
   "gui.pjmbasemod.kit.admin.field.teams": "Фракції",
   "overlay.pjmbasemod.kit_hint": "Відкрити вибір спорядження"
 }

@@ -128,7 +128,9 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 ### kit
 `KitRegistry`, `KitConfig`, `KitDefinition`, `KitWeapon`, `KitAttachment`, `KitFixedItem` — киты ролей
 из `config/pjmbasemod/kits/kits.json`. Кит = снаряжение `CombatRole`, отдельной системы классов нет.
-Слоты v1: основное оружие + пистолет (выбираются игроком), остальное — фиксированный список роли.
+Слоты: основное оружие + пистолет, броня/curios и `class_item` специалиста выбираются игроком;
+остальное — фиксированный список роли. У оружия SuperbWarfare в `class_item` тип боеприпаса
+определяется автоматически, настраивается только `ammoCount`; все боеприпасы выдаются вне hotbar.
 `Loadout` + `KitLoadoutStore` — выбор игрока в `config/pjmbasemod/kits/loadouts.json` (**JSON, не SavedData**),
 свой лоадаут на каждую роль. `LoadoutValidator` + `KitAccess` — ревалидация против пула, звания и фракции:
 недоступная запись не отказывает в выдаче, а падает на первую доступную.

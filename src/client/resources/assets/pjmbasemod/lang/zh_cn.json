@@ -642,7 +642,7 @@
   "gui.pjmbasemod.kit.title": "装备",
   "gui.pjmbasemod.kit.slot.primary": "主武器",
   "gui.pjmbasemod.kit.slot.sidearm": "副武器",
-  "gui.pjmbasemod.kit.slot.fixed": "职业物品",
+  "gui.pjmbasemod.kit.slot.fixed": "必备物品",
   "gui.pjmbasemod.kit.slot.role": "职业",
   "gui.pjmbasemod.kit.role.full": "名额已满",
   "gui.pjmbasemod.kit.role.cooldown": "切换冷却中",
@@ -667,6 +667,8 @@
   "gui.pjmbasemod.kit.gear.chest": "护甲",
   "gui.pjmbasemod.kit.gear.legs": "护腿",
   "gui.pjmbasemod.kit.gear.boots": "靴子",
+  "gui.pjmbasemod.kit.gear.class_item": "专长物品",
+  "gui.pjmbasemod.kit.ammo_line": "%s · %s 件",
   "gui.pjmbasemod.kit.equip": "装备",
   "gui.pjmbasemod.kit.close": "关闭",
   "gui.pjmbasemod.kit.editor": "编辑器",
@@ -679,6 +681,7 @@
   "gui.pjmbasemod.kit.stat.blast_resistance": "爆炸抗性",
   "gui.pjmbasemod.kit.stat.movement_speed": "移动速度",
   "gui.pjmbasemod.kit.stat.magazines": "备用弹匣",
+  "gui.pjmbasemod.kit.stat.ammo": "弹药",
   "gui.pjmbasemod.kit.stat.firemode": "射击模式",
   "gui.pjmbasemod.kit.stat.damage": "伤害",
   "gui.pjmbasemod.kit.stat.rpm": "射速",
@@ -716,6 +719,7 @@
   "gui.pjmbasemod.kit.admin.field.firemode": "射击模式",
   "gui.pjmbasemod.kit.admin.field.magazines": "弹匣数",
   "gui.pjmbasemod.kit.admin.field.count": "数量",
+  "gui.pjmbasemod.kit.admin.field.ammo": "弹药",
   "gui.pjmbasemod.kit.admin.field.teams": "阵营",
   "overlay.pjmbasemod.kit_hint": "打开装备选择"
 }

@@ -11,6 +11,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneManager;
 import ru.liko.pjmbasemod.common.compat.CuriosCompat;
+import ru.liko.pjmbasemod.common.compat.SbwGunCompat;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.death.DeathKeepService;
 import ru.liko.pjmbasemod.common.faction.BrigService;
@@ -73,6 +74,9 @@ public final class KitManager {
      * жила бы в двух местах и молча разъехалась бы.
      */
     public static final String CURIO_PREFIX = "curio:";
+
+    /** Выбираемый предмет, специфичный для роли: ПТУР, ПЗРК, БПЛА, РЭБ-комплекс и т.п. */
+    public static final String CLASS_ITEM_SLOT = "class_item";
 
     private KitManager() {}
 
@@ -285,6 +289,12 @@ public final class KitManager {
             KitGearItem item = kit.gearItem(slotId, loadout.gearId(slotId));
             ItemStack stack = item == null ? ItemStack.EMPTY : resolveItem(item.itemId(), 1);
 
+            // SuperbWarfare хранит тип боеприпаса в данных самого оружия. Админ задаёт только
+            // количество, поэтому ракета Javelin не сможет случайно получить патроны автомата.
+            if (item != null && item.ammoCount() > 0 && !stack.isEmpty()) {
+                addSplitStacks(extras, SbwGunCompat.ammoForGun(stack), item.ammoCount());
+            }
+
             if (curio) {
                 // Тот же предмет уже надет — не трогаем слот вовсе. Пересборка выбросила бы NBT:
                 // в curio-слоте носят рюкзак, и в нём лежат вещи игрока.
@@ -339,10 +349,25 @@ public final class KitManager {
      * пул deathKeep мог сам забить все свободные слоты. Возвращает число уроненных предметов.
      */
     private static int distribute(ServerPlayer player, Inventory inventory, Set<Integer> locked, List<ItemStack> stacks) {
+        // Боеприпасы раскладываем первыми: обычный предмет может занять любой слот, а патрону
+        // разрешён только основной инвентарь. Так при тесном инвентаре граната/аптечка не
+        // вытеснит весь боезапас под ноги, оставив свободный hotbar, куда патроны класть нельзя.
+        List<ItemStack> ammo = new ArrayList<>();
+        List<ItemStack> other = new ArrayList<>();
+        for (ItemStack stack : stacks) {
+            (isAmmo(stack) ? ammo : other).add(stack);
+        }
+        return distributeRange(player, inventory, locked, ammo, true)
+                + distributeRange(player, inventory, locked, other, false);
+    }
+
+    private static int distributeRange(ServerPlayer player, Inventory inventory, Set<Integer> locked,
+                                       List<ItemStack> stacks, boolean ammo) {
         int dropped = 0;
         for (ItemStack stack : stacks) {
             boolean placed = false;
-            for (int slot = 0; slot < inventory.items.size(); slot++) {
+            int firstSlot = KitInventoryPlacement.firstSlot(ammo);
+            for (int slot = firstSlot; slot < inventory.items.size(); slot++) {
                 if (locked.contains(slot)) continue;
                 if (!inventory.getItem(slot).isEmpty()) continue;
                 inventory.setItem(slot, stack);
@@ -355,6 +380,25 @@ public final class KitManager {
             }
         }
         return dropped;
+    }
+
+    /** Делит большой боезапас на легальные стаки, сохраняя компоненты шаблона SBW. */
+    private static void addSplitStacks(List<ItemStack> target, ItemStack template, int count) {
+        if (template == null || template.isEmpty() || count <= 0) return;
+        int left = count;
+        int maxStack = Math.max(1, template.getMaxStackSize());
+        while (left > 0) {
+            ItemStack part = template.copy();
+            int size = Math.min(left, maxStack);
+            part.setCount(size);
+            target.add(part);
+            left -= size;
+        }
+    }
+
+    /** Боеприпас поддерживаемых оружейных систем; никогда не получает слот hotbar. */
+    private static boolean isAmmo(ItemStack stack) {
+        return TaczCompat.isAmmo(stack) || SbwGunCompat.isAmmo(stack);
     }
 
     /**
@@ -519,8 +563,13 @@ public final class KitManager {
                         : (!team ? "gui.pjmbasemod.kit.lock.team"
                         : (!permission ? "gui.pjmbasemod.donate.required" : ""));
                 String requiredRank = RankService.rankDisplayName(item.minRank());
+                ItemStack stack = resolveItem(item.itemId(), 1);
+                ItemStack ammo = SbwGunCompat.ammoForGun(stack);
+                ResourceLocation ammoId = ammo.isEmpty()
+                        ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(ammo.getItem());
                 views.add(new KitSnapshot.GearView(slotId, item.id(), item.itemId(),
-                        item.displayName(), !(rank && team && permission), reason, requiredRank));
+                        item.displayName(), !(rank && team && permission), reason, requiredRank,
+                        item.ammoCount(), ammoId == null ? "" : ammoId.toString()));
             }
             result.put(slotId, views);
         }

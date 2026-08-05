@@ -141,6 +141,32 @@ class KitConfigTest {
         assertEquals(List.of("team1"), assault.gearPool("curio:back").getFirst().allowedTeams());
     }
 
+    @Test
+    void parsesSelectableClassItemWithAmmoCount() {
+        KitConfig config = KitConfig.fromJson("""
+                { "kits": { "anti_tank": { "gear": { "class_item": [
+                    { "id": "javelin", "itemId": "superbwarfare:javelin",
+                      "displayName": "Javelin", "minRank": "sergeant", "ammoCount": 6 }
+                ] } } } }
+                """).normalized();
+
+        KitGearItem item = config.kits().get("anti_tank").gearPool("class_item").getFirst();
+        assertEquals("javelin", item.id());
+        assertEquals("sergeant", item.minRank());
+        assertEquals(6, item.ammoCount());
+    }
+
+    @Test
+    void gearAmmoCountIsClamped() {
+        KitGearItem negative = new KitGearItem("igla", "superbwarfare:igla_9k38", "", "",
+                List.of(), "", -1);
+        KitGearItem excessive = new KitGearItem("igla", "superbwarfare:igla_9k38", "", "",
+                List.of(), "", KitGearItem.MAX_AMMO + 1);
+
+        assertEquals(0, negative.ammoCount());
+        assertEquals(KitGearItem.MAX_AMMO, excessive.ammoCount());
+    }
+
     /**
      * Слот снаряжения не должен опознаваться как слот оружия: прежняя развилка
      * «всё, что не sidearm — это primary» отдавала бы для {@code helmet} пул основного

@@ -187,6 +187,10 @@ final class TaczIntegration {
         return !stack.isEmpty() && stack.getItem() instanceof IGun;
     }
 
+    static boolean isAmmo(ItemStack stack) {
+        return !stack.isEmpty() && stack.getItem() instanceof IAmmo;
+    }
+
     /**
      * Тип ствола из индекса ганпака ({@code CommonGunIndex.getType()}): {@code pistol}, {@code smg},
      * {@code rifle}, {@code sniper}, {@code shotgun}, {@code rpg}, {@code mg}. Это произвольная

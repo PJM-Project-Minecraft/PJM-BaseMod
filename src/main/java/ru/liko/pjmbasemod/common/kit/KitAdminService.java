@@ -8,6 +8,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.common.compat.CuriosCompat;
+import ru.liko.pjmbasemod.common.compat.SbwGunCompat;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.KitAdminActionPacket;
@@ -59,7 +60,9 @@ public final class KitAdminService {
      * сортировки переключатель слотов тасовался бы между запусками.
      */
     public static List<String> gearSlots(ServerPlayer admin) {
-        List<String> slots = new ArrayList<>(KitManager.ARMOR_ORDER);
+        List<String> slots = new ArrayList<>();
+        slots.add(KitManager.CLASS_ITEM_SLOT);
+        slots.addAll(KitManager.ARMOR_ORDER);
         List<String> curios = new ArrayList<>(CuriosCompat.slotIds(admin));
         curios.sort(Comparator.naturalOrder());
         for (String id : curios) slots.add(KitManager.CURIO_PREFIX + id);
@@ -271,7 +274,7 @@ public final class KitAdminService {
                     if (itemId == null) return refuseEmptyHand(player, selected);
                     KitGearItem item = pool.get(index);
                     pool.set(index, new KitGearItem(item.id(), itemId, item.displayName(),
-                            item.minRank(), item.allowedTeams(), item.permission()));
+                            item.minRank(), item.allowedTeams(), item.permission(), item.ammoCount()));
                 }
             }
             // Обвесы, режим огня и магазины снаряжению не применимы — молча ничего не делаем,
@@ -391,17 +394,19 @@ public final class KitAdminService {
     private static KitGearItem withGearField(KitGearItem item, String field, String value) {
         return switch (field) {
             case "id" -> new KitGearItem(value, item.itemId(), item.displayName(), item.minRank(),
-                    item.allowedTeams(), item.permission());
+                    item.allowedTeams(), item.permission(), item.ammoCount());
             case "itemId" -> new KitGearItem(item.id(), value, item.displayName(), item.minRank(),
-                    item.allowedTeams(), item.permission());
+                    item.allowedTeams(), item.permission(), item.ammoCount());
             case "displayName" -> new KitGearItem(item.id(), item.itemId(), value, item.minRank(),
-                    item.allowedTeams(), item.permission());
+                    item.allowedTeams(), item.permission(), item.ammoCount());
             case "minRank" -> new KitGearItem(item.id(), item.itemId(), item.displayName(), value,
-                    item.allowedTeams(), item.permission());
+                    item.allowedTeams(), item.permission(), item.ammoCount());
             case "permission" -> new KitGearItem(item.id(), item.itemId(), item.displayName(),
-                    item.minRank(), item.allowedTeams(), value);
+                    item.minRank(), item.allowedTeams(), value, item.ammoCount());
             case "teams" -> new KitGearItem(item.id(), item.itemId(), item.displayName(),
-                    item.minRank(), toggleTeam(item.allowedTeams(), value), item.permission());
+                    item.minRank(), toggleTeam(item.allowedTeams(), value), item.permission(), item.ammoCount());
+            case "ammoCount" -> new KitGearItem(item.id(), item.itemId(), item.displayName(),
+                    item.minRank(), item.allowedTeams(), item.permission(), parseInt(value));
             default -> item;
         };
     }
@@ -513,8 +518,12 @@ public final class KitAdminService {
     private static List<KitAdminSnapshot.GearRow> gearRows(List<KitGearItem> pool) {
         List<KitAdminSnapshot.GearRow> rows = new ArrayList<>();
         for (KitGearItem item : pool) {
+            ItemStack stack = KitManager.resolveItem(item.itemId(), 1);
+            ItemStack ammo = SbwGunCompat.ammoForGun(stack);
+            ResourceLocation ammoId = ammo.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(ammo.getItem());
             rows.add(new KitAdminSnapshot.GearRow(item.id(), item.itemId(), item.displayName(),
-                    item.minRank(), item.permission(), item.allowedTeams()));
+                    item.minRank(), item.permission(), item.allowedTeams(), item.ammoCount(),
+                    ammoId == null ? "" : ammoId.toString()));
         }
         return rows;
     }

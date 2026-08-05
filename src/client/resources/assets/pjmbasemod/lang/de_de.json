@@ -642,7 +642,7 @@
   "gui.pjmbasemod.kit.title": "Ausrüstung",
   "gui.pjmbasemod.kit.slot.primary": "Primärwaffe",
   "gui.pjmbasemod.kit.slot.sidearm": "Pistole",
-  "gui.pjmbasemod.kit.slot.fixed": "Klassengegenstände",
+  "gui.pjmbasemod.kit.slot.fixed": "Pflichtgegenstände",
   "gui.pjmbasemod.kit.slot.role": "Klasse",
   "gui.pjmbasemod.kit.role.full": "Alle Plätze belegt",
   "gui.pjmbasemod.kit.role.cooldown": "Wechsel im Cooldown",
@@ -667,6 +667,8 @@
   "gui.pjmbasemod.kit.gear.chest": "Schutzweste",
   "gui.pjmbasemod.kit.gear.legs": "Hose",
   "gui.pjmbasemod.kit.gear.boots": "Stiefel",
+  "gui.pjmbasemod.kit.gear.class_item": "Spezialistengegenstand",
+  "gui.pjmbasemod.kit.ammo_line": "%s · %s Stk.",
   "gui.pjmbasemod.kit.equip": "Ausrüsten",
   "gui.pjmbasemod.kit.close": "Schließen",
   "gui.pjmbasemod.kit.editor": "Editor",
@@ -679,6 +681,7 @@
   "gui.pjmbasemod.kit.stat.blast_resistance": "Explosionsschutz",
   "gui.pjmbasemod.kit.stat.movement_speed": "Bewegungstempo",
   "gui.pjmbasemod.kit.stat.magazines": "Ersatzmagazine",
+  "gui.pjmbasemod.kit.stat.ammo": "Munition",
   "gui.pjmbasemod.kit.stat.firemode": "Feuermodi",
   "gui.pjmbasemod.kit.stat.damage": "Schaden",
   "gui.pjmbasemod.kit.stat.rpm": "Feuerrate",
@@ -716,6 +719,7 @@
   "gui.pjmbasemod.kit.admin.field.firemode": "Feuermodus",
   "gui.pjmbasemod.kit.admin.field.magazines": "Magazine",
   "gui.pjmbasemod.kit.admin.field.count": "Anzahl",
+  "gui.pjmbasemod.kit.admin.field.ammo": "Munition",
   "gui.pjmbasemod.kit.admin.field.teams": "Fraktionen",
   "overlay.pjmbasemod.kit_hint": "Ausrüstungsauswahl öffnen"
 }

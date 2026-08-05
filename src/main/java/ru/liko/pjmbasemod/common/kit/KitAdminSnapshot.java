@@ -47,7 +47,8 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
 
     /** Запись пула снаряжения. Обвесов, режима огня и магазинов у снаряжения нет. */
     public record GearRow(String id, String itemId, String displayName, String minRank,
-                          String permission, List<String> allowedTeams) {}
+                          String permission, List<String> allowedTeams, int ammoCount,
+                          String ammoItemId) {}
 
     /** Обязательный предмет класса с постоянным id из {@link KitFixedItem}. */
     public record FixedRow(String id, String itemId, int count) {}
@@ -168,6 +169,8 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
                 buf.writeUtf(row.minRank(), 64);
                 buf.writeUtf(row.permission(), 64);
                 writeStrings(buf, row.allowedTeams());
+                buf.writeVarInt(Math.max(0, Math.min(KitGearItem.MAX_AMMO, row.ammoCount())));
+                buf.writeUtf(row.ammoItemId(), 128);
             }
         }
     }
@@ -184,7 +187,8 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
             for (int i = 0; i < count; i++) {
                 // Аргументы вычисляются слева направо — порядок совпадает с writeGear.
                 rows.add(new GearRow(buf.readUtf(64), buf.readUtf(128), buf.readUtf(128),
-                        buf.readUtf(64), buf.readUtf(64), readStrings(buf)));
+                        buf.readUtf(64), buf.readUtf(64), readStrings(buf),
+                        Math.max(0, Math.min(KitGearItem.MAX_AMMO, buf.readVarInt())), buf.readUtf(128)));
             }
             gear.put(slot, rows);
         }

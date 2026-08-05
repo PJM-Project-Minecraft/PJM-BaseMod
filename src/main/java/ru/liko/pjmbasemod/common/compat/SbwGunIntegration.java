@@ -1,0 +1,36 @@
+package ru.liko.pjmbasemod.common.compat;
+
+import com.atsuishio.superbwarfare.data.gun.GunData;
+import com.atsuishio.superbwarfare.item.gun.GunItem;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+
+/** Прямые compileOnly-вызовы SuperbWarfare. Использовать только через {@link SbwGunCompat}. */
+final class SbwGunIntegration {
+
+    private SbwGunIntegration() {}
+
+    static boolean isGun(ItemStack stack) {
+        return stack != null && !stack.isEmpty() && stack.getItem() instanceof GunItem;
+    }
+
+    static ItemStack ammoForGun(ItemStack gun) {
+        if (!isGun(gun)) return ItemStack.EMPTY;
+        ItemStack ammo = GunData.from(gun).selectedAmmoConsumer().stack();
+        if (ammo == null || ammo.isEmpty()) return ItemStack.EMPTY;
+        ItemStack copy = ammo.copy();
+        copy.setCount(1);
+        return copy;
+    }
+
+    static boolean isAmmo(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (!(item instanceof GunItem)) continue;
+            ItemStack ammo = ammoForGun(new ItemStack(item));
+            if (!ammo.isEmpty() && ItemStack.isSameItemSameComponents(stack, ammo)) return true;
+        }
+        return false;
+    }
+}
