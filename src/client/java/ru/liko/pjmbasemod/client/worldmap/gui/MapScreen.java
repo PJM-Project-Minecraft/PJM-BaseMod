@@ -406,11 +406,11 @@ public final class MapScreen extends Screen {
 
     /**
      * Пункты «Приказ: Захватить/Защитить», если ПКМ пришёлся по точке захвата,
-     * а зритель — командир фракции или зам. Право повторно проверяет сервер.
+     * а зритель — командир фракции или админ. Право повторно проверяет сервер.
      */
     private void addOrderEntries(List<MapContextMenu.Entry> items, BlockPos wb) {
         var commander = ru.liko.pjmbasemod.client.faction.ClientFactionCommanderState.state();
-        if (!commander.active() && !commander.canManage()) return;
+        if (!commander.active() && !commander.canCommand()) return;
         String dim = dimStr();
         for (ru.liko.pjmbasemod.common.capturepoint.CapturePoint cp
                 : ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState.points()) {

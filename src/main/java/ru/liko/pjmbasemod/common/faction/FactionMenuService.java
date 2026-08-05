@@ -11,9 +11,7 @@ import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.common.dimension.LobbyService;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
-import ru.liko.pjmbasemod.common.network.packet.FactionManagementSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenFactionInvitePacket;
-import ru.liko.pjmbasemod.common.network.packet.OpenFactionManagementPacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenFactionSelectionPacket;
 import ru.liko.pjmbasemod.common.role.CombatRole;
 import ru.liko.pjmbasemod.common.role.RoleLimitRegistry;
@@ -23,9 +21,7 @@ import ru.liko.pjmbasemod.common.role.RoleService;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 public final class FactionMenuService {
@@ -46,13 +42,6 @@ public final class FactionMenuService {
 
     public static void onPlayerTick(ServerPlayer player) {
         if (player == null || player.getServer() == null) return;
-        if (player.serverLevel().getGameTime() % 40L == 0L) {
-            FactionDeputySavedData data = FactionDeputySavedData.get(player.getServer());
-            String deputyTeam = data.deputyTeamOf(player.getUUID());
-            if (deputyTeam != null && !deputyTeam.equals(Teams.resolvePlayerTeamId(player))) {
-                data.removeDeputy(deputyTeam, player.getUUID());
-            }
-        }
         if (!needsFirstJoinSelection(player)) return;
         if (player.serverLevel().getGameTime() % REOPEN_INTERVAL_TICKS == 20L) {
             openSelection(player);
@@ -73,22 +62,6 @@ public final class FactionMenuService {
     public static void debugOpenSelection(ServerPlayer target) {
         if (target == null || target.getServer() == null) return;
         PjmNetworking.sendToPlayer(target, new OpenFactionSelectionPacket(selectionSnapshot(target, false)));
-    }
-
-    /**
-     * Debug: открыть экран управления фракцией у цели, минуя проверку прав.
-     * Команда резолвится напрямую по scoreboard цели.
-     *
-     * @return {@code false}, если у цели нет боевой команды.
-     */
-    public static boolean debugOpenManagement(ServerPlayer target) {
-        if (target == null || target.getServer() == null) return false;
-        String team = Teams.resolvePlayerTeamId(target);
-        if (team == null || team.isBlank()) return false;
-        // Debug всегда открывает с полными правами, минуя проверки прав.
-        Authority full = new Authority(team, true, true, true, true, true, true, true);
-        PjmNetworking.sendToPlayer(target, new OpenFactionManagementPacket(managementSnapshot(target, full)));
-        return true;
     }
 
     public static void handleSelection(ServerPlayer player, String rawTeamId, String rawRoleId) {
@@ -181,138 +154,17 @@ public final class FactionMenuService {
         FactionJoinActions.run(player, team);
     }
 
-    public static boolean openManagement(ServerPlayer actor) {
-        if (actor == null || actor.getServer() == null) return false;
-        Authority authority = authority(actor);
-        if (!authority.valid() || !authority.canOpen()) {
-            actor.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.manage.no_access"), true);
-            return false;
-        }
-        PjmNetworking.sendToPlayer(actor, new OpenFactionManagementPacket(managementSnapshot(actor, authority)));
-        return true;
-    }
-
-    public static void handleManageRole(ServerPlayer actor, UUID targetId, String roleId) {
-        if (actor == null || actor.getServer() == null || targetId == null) return;
-        Authority authority = authority(actor);
-        if (!authority.valid() || !authority.canAssignRoles()) {
-            actor.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.manage.no_access"), true);
-            return;
-        }
-        String team = authority.teamId();
-
-        ManagedTarget target = resolveTarget(actor.getServer(), targetId);
-        if (target == null) {
-            actor.displayClientMessage(Component.translatable("gui.pjmbasemod.role.target_missing"), true);
-            resync(actor);
-            return;
-        }
-
-        if (!team.equals(target.teamId())) {
-            actor.displayClientMessage(Component.translatable("gui.pjmbasemod.role.target_wrong_faction"), true);
-            resync(actor);
-            return;
-        }
-
-        CombatRole role = roleId == null || roleId.isBlank() ? null : CombatRole.byIdOrAlias(roleId);
-        if (role == null && roleId != null && !roleId.isBlank()) {
-            actor.displayClientMessage(Component.translatable("gui.pjmbasemod.role.unknown", roleId), true);
-            resync(actor);
-            return;
-        }
-
-        RoleService.AssignmentResult result = RoleService.assignRoleTo(actor, actor.getServer(),
-                target.id(), target.name(), target.teamId(), role);
-        actor.displayClientMessage(result.message(), true);
-        resync(actor);
-    }
-
-    public static void handleManageDeputy(ServerPlayer actor, UUID targetId, boolean deputy, int perms) {
-        if (actor == null || actor.getServer() == null || targetId == null) return;
-        Authority authority = authority(actor);
-        if (!authority.valid() || !authority.canManageDeputies()) {
-            actor.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.manage.no_access"), true);
-            return;
-        }
-        String team = authority.teamId();
-        MinecraftServer server = actor.getServer();
-
-        ManagedTarget target = resolveTarget(server, targetId);
-        if (target == null) {
-            actor.displayClientMessage(Component.translatable("gui.pjmbasemod.role.target_missing"), true);
-            resync(actor);
-            return;
-        }
-        if (!team.equals(target.teamId())) {
-            actor.displayClientMessage(Component.translatable("gui.pjmbasemod.role.target_wrong_faction"), true);
-            resync(actor);
-            return;
-        }
-
-        FactionDeputySavedData data = FactionDeputySavedData.get(server);
-        if (deputy) {
-            boolean already = data.isDeputy(team, targetId);
-            if (!already && data.deputyCount(team) >= Config.getFactionMaxDeputies()) {
-                actor.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.manage.deputy.limit_reached"), true);
-                resync(actor);
-                return;
-            }
-            data.setDeputy(team, targetId, DeputyPermission.sanitize(perms));
-            actor.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.manage.deputy.added",
-                    target.name()), true);
-        } else {
-            data.removeDeputy(team, targetId);
-            actor.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.manage.deputy.removed",
-                    target.name()), true);
-        }
-        // Оффлайн-цели рассылать нечего: статус зама лежит в SavedData, а тег в TAB, право на
-        // радиалку и дерево команд она получит при входе (FactionCommanderService.onPlayerLogin).
-        if (target.online() != null) {
-            FactionCommanderService.refreshTabName(target.online());
-            // Синхронизируем цели её право открыть управление (кнопка радиалки) и обновляем
-            // дерево команд, чтобы /pjm faction manage стал доступен/недоступен без релога.
-            FactionCommanderService.sync(target.online());
-            server.getCommands().sendCommands(target.online());
-        }
-        resync(actor);
-    }
-
-    public static void resync(ServerPlayer actor) {
-        if (actor == null || actor.getServer() == null) return;
-        Authority authority = authority(actor);
-        if (!authority.valid() || !authority.canOpen()) return;
-        PjmNetworking.sendToPlayer(actor, new FactionManagementSyncPacket(managementSnapshot(actor, authority)));
-    }
-
-    /** Что текущий игрок вправе делать в управлении своей фракцией. */
-    public static Authority authority(ServerPlayer actor) {
-        if (actor == null || actor.getServer() == null) return Authority.NONE;
+    /**
+     * Фракция, которой игрок вправе командовать: своя команда, если он её командир или админ.
+     * Иначе {@code null}. Единственная проверка прав фракции — заместителей больше нет.
+     */
+    @Nullable
+    public static String managedTeam(ServerPlayer actor) {
+        if (actor == null || actor.getServer() == null) return null;
         String team = Teams.resolvePlayerTeamId(actor);
-        if (team == null || team.isBlank()) return Authority.NONE;
-
-        boolean admin = RolePermissions.can(actor, RolePermissions.ADMIN);
-        boolean commander = team.equals(FactionCommanderService.activeCommanderTeam(actor));
-        boolean full = admin || commander;
-        int perms = FactionDeputySavedData.get(actor.getServer()).permissions(team, actor.getUUID());
-
-        boolean open = full || DeputyPermission.has(perms, DeputyPermission.OPEN_GUI);
-        boolean roles = full || DeputyPermission.has(perms, DeputyPermission.ASSIGN_ROLES);
-        boolean order = full || DeputyPermission.has(perms, DeputyPermission.SET_ORDER);
-        boolean invite = full || DeputyPermission.has(perms, DeputyPermission.INVITE);
-        boolean kick = full || DeputyPermission.has(perms, DeputyPermission.KICK);
-        boolean approveSupply = full || DeputyPermission.has(perms, DeputyPermission.APPROVE_SUPPLY);
-        return new Authority(team, open, roles, order, full, invite, kick, approveSupply);
-    }
-
-    public record Authority(String teamId, boolean canOpen, boolean canAssignRoles,
-                            boolean canSetOrder, boolean canManageDeputies, boolean canInvite,
-                            boolean canKick, boolean canApproveSupply) {
-        public static final Authority NONE =
-                new Authority("", false, false, false, false, false, false, false);
-
-        public boolean valid() {
-            return teamId != null && !teamId.isBlank();
-        }
+        if (team == null || team.isBlank()) return null;
+        if (RolePermissions.can(actor, RolePermissions.ADMIN)) return team;
+        return team.equals(FactionCommanderService.activeCommanderTeam(actor)) ? team : null;
     }
 
     private static FactionSelectionSnapshot selectionSnapshot(ServerPlayer player, boolean required) {
@@ -330,80 +182,6 @@ public final class FactionMenuService {
         if (RolePermissions.can(player, RolePermissions.ADMIN)) return false;
         if (Config.isTeamWhitelisted(teamId, player.getScoreboardName())) return false;
         return !FactionInviteSavedData.get(player.getServer()).isInvited(teamId, player.getScoreboardName());
-    }
-
-    private static FactionManagementSnapshot managementSnapshot(ServerPlayer actor, Authority authority) {
-        MinecraftServer server = actor.getServer();
-        String team = authority.teamId();
-        FactionDeputySavedData deputies = FactionDeputySavedData.get(server);
-
-        List<FactionManagementSnapshot.MemberEntry> members = memberEntries(server, team, deputies);
-
-        FactionOrderSavedData.OrderEntry order = FactionOrderSavedData.get(server).order(team);
-        long now = server.overworld().getGameTime();
-        String orderText = "";
-        String orderAuthor = "";
-        int orderSeconds = 0;
-        if (order != null && !(order.expiresAtGameTime() >= 0 && now >= order.expiresAtGameTime())) {
-            orderText = order.text();
-            orderAuthor = order.author();
-            orderSeconds = order.expiresAtGameTime() < 0 ? -1
-                    : (int) Math.max(1, (order.expiresAtGameTime() - now) / 20);
-        }
-
-        boolean inviteOnly = Config.isTeamInviteOnly(team);
-        List<FactionManagementSnapshot.InviteEntry> invites = new ArrayList<>();
-        if (inviteOnly && authority.canInvite()) {
-            long nowMs = System.currentTimeMillis();
-            for (Map.Entry<String, FactionInviteSavedData.Invite> invite
-                    : FactionInviteSavedData.get(server).invites(team).entrySet()) {
-                long expiresAt = invite.getValue().expiresAt();
-                int minutes = expiresAt == 0L ? -1
-                        : (int) Math.max(1, (expiresAt - nowMs) / 60_000L);
-                invites.add(new FactionManagementSnapshot.InviteEntry(invite.getKey(), minutes));
-            }
-            invites.sort(Comparator.comparing(FactionManagementSnapshot.InviteEntry::name));
-        }
-
-        List<FactionManagementSnapshot.RequestEntry> requests = new ArrayList<>();
-        if (authority.canApproveSupply()) {
-            long approvalNowMs = System.currentTimeMillis();
-            long ttlMs = (long) Config.getFactionApprovalTtlMinutes() * 60_000L;
-            for (SupplyApprovalManager.Request request : SupplyApprovalManager.forTeam(authority.teamId())) {
-                int left = (int) Math.max(0, (ttlMs - (approvalNowMs - request.createdMs())) / 1000L);
-                requests.add(new FactionManagementSnapshot.RequestEntry(request.id(),
-                        request.playerName(), request.displayName(), request.cost(), left));
-            }
-        }
-
-        return new FactionManagementSnapshot(team,
-                Teams.displayName(server, team),
-                Teams.color(server, team),
-                true,
-                List.copyOf(members),
-                roleEntries(server, team, null),
-                authority.canAssignRoles(),
-                authority.canManageDeputies(),
-                authority.canSetOrder(),
-                Config.getFactionMaxDeputies(),
-                deputies.deputyCount(team),
-                orderText, orderAuthor, orderSeconds,
-                inviteOnly, authority.canInvite(), List.copyOf(invites), authority.canKick(),
-                List.copyOf(requests), authority.canApproveSupply());
-    }
-
-    /** Выдать/отозвать приглашение в закрытую фракцию. Доступно командиру, заму с правом INVITE и админу. */
-    public static void handleManageInvite(ServerPlayer actor, String playerName, boolean invite) {
-        if (actor == null || actor.getServer() == null) return;
-        String name = playerName == null ? "" : playerName.trim();
-        if (name.isBlank() || name.length() > 16) return;
-        Authority authority = authority(actor);
-        if (!authority.valid() || !authority.canInvite()) {
-            actor.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.manage.no_access"), true);
-            return;
-        }
-        applyInvite(actor, authority.teamId(), name, invite);
-        resync(actor);
     }
 
     /** Общий низ выдачи приглашения — используется и GUI, и командой (в т.ч. админской с явной фракцией). */
@@ -439,47 +217,9 @@ public final class FactionMenuService {
 
     // ---------------------------------------------------------------- кик из фракции
 
-    /** Обработчик {@code ManageFactionKickPacket}: кик из GUI по праву {@code KICK} (командир/зам/админ). */
-    public static void handleManageKick(ServerPlayer actor, UUID targetId) {
-        if (actor == null || actor.getServer() == null || targetId == null) return;
-        Authority authority = authority(actor);
-        if (!authority.valid() || !authority.canKick()) {
-            actor.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.manage.no_access"), true);
-            return;
-        }
-        ManagedTarget target = resolveTarget(actor.getServer(), targetId);
-        if (target == null) {
-            actor.displayClientMessage(Component.translatable("gui.pjmbasemod.role.target_missing"), true);
-            resync(actor);
-            return;
-        }
-        if (!authority.teamId().equals(target.teamId())) {
-            actor.displayClientMessage(Component.translatable("gui.pjmbasemod.role.target_wrong_faction"), true);
-            resync(actor);
-            return;
-        }
-        kickCore(actor, authority.teamId(), targetId, target.name(), target.online());
-        resync(actor);
-    }
-
-    // ---------------------------------------------------------------- заявки на снабжение
-
-    /** Решение по заявке на снабжение из вкладки «Заявки». Права проверяет менеджер. */
-    public static void handleSupplyDecision(ServerPlayer actor, UUID requestId, boolean approve) {
-        if (actor == null || actor.getServer() == null) return;
-        boolean ok = approve
-                ? SupplyApprovalManager.approve(actor.getServer(), requestId, actor)
-                : SupplyApprovalManager.deny(actor.getServer(), requestId, actor);
-        if (!ok) {
-            actor.displayClientMessage(
-                    Component.translatable("gui.pjmbasemod.faction.manage.no_access"), true);
-        }
-        resync(actor);
-    }
-
     /**
      * Исключает игрока (в т.ч. оффлайн) из фракции по имени — для команды {@code /pjm faction kick}.
-     * Право проверяет вызывающий (командир/зам с {@code MANAGE}/админ через resolve-фракции).
+     * Право проверяет вызывающий ({@link #managedTeam}).
      * Возвращает {@code true}, если кто-то реально исключён.
      */
     public static boolean kickByName(ServerPlayer actor, String team, String playerName) {
@@ -500,7 +240,7 @@ public final class FactionMenuService {
     }
 
     /**
-     * Общее ядро кика: снимает игрока со scoreboard-команды фракции, чистит роль, статус зама,
+     * Общее ядро кика: снимает игрока со scoreboard-команды фракции, чистит роль,
      * запись выбора (чтобы закрытая фракция снова заперлась) и гасит его приглашение туда же.
      * Командира и самого себя исключить нельзя.
      */
@@ -523,7 +263,6 @@ public final class FactionMenuService {
         if (pt != null) scoreboard.removePlayerFromTeam(targetName, pt);
         ru.liko.pjmbasemod.common.mapmarker.MapMarkerManager.removeByOwner(server, targetName);
         RoleSavedData.get(server).clearRole(targetId);
-        FactionDeputySavedData.get(server).removeDeputy(team, targetId);
         ru.liko.pjmbasemod.common.squad.SquadManager.removeFromSquad(server, targetId);
         FactionSelectionSavedData.get(server).clear(targetId);
         FactionInviteSavedData.get(server).revoke(team, targetName);
@@ -716,57 +455,10 @@ public final class FactionMenuService {
         }
     }
 
-    /**
-     * Члены фракции по scoreboard-команде — включая оффлайн: членство хранится по имени и
-     * переживает выход. UUID берём у живого игрока, иначе из кэша профилей; запись без
-     * профиля (в команду можно добавить и не-игрока) пропускаем.
-     */
-    private static List<FactionManagementSnapshot.MemberEntry> memberEntries(MinecraftServer server, String team,
-                                                                            FactionDeputySavedData deputies) {
-        FactionCommanderSavedData.CommanderEntry commander = FactionCommanderSavedData.get(server).commander(team);
-        List<FactionManagementSnapshot.MemberEntry> members = new ArrayList<>();
-        for (String name : Teams.memberNames(server, team)) {
-            ServerPlayer online = server.getPlayerList().getPlayerByName(name);
-            UUID id = online != null ? online.getUUID() : profileId(server, name);
-            if (id == null) continue;
-            String roleId = online != null ? RoleService.currentRoleId(online)
-                    : RoleService.storedRoleId(server, id, team);
-            members.add(new FactionManagementSnapshot.MemberEntry(id, name, roleId,
-                    commander != null && commander.playerId().equals(id),
-                    deputies.isDeputy(team, id), deputies.permissions(team, id),
-                    online != null));
-        }
-        // Командир → замы → онлайн выше оффлайна → по имени.
-        members.sort(Comparator.comparing(FactionManagementSnapshot.MemberEntry::commander).reversed()
-                .thenComparing(FactionManagementSnapshot.MemberEntry::deputy, Comparator.reverseOrder())
-                .thenComparing(FactionManagementSnapshot.MemberEntry::online, Comparator.reverseOrder())
-                .thenComparing(FactionManagementSnapshot.MemberEntry::name, String.CASE_INSENSITIVE_ORDER));
-        return members;
-    }
-
     @Nullable
     private static UUID profileId(MinecraftServer server, String name) {
         GameProfileCache cache = server.getProfileCache();
         return cache == null ? null : cache.get(name).map(GameProfile::getId).orElse(null);
-    }
-
-    /** Цель действия управления: работает и для оффлайн-игрока — имя и команда берутся из scoreboard. */
-    @Nullable
-    private static ManagedTarget resolveTarget(MinecraftServer server, UUID targetId) {
-        ServerPlayer online = server.getPlayerList().getPlayer(targetId);
-        if (online != null) {
-            return new ManagedTarget(targetId, online.getName().getString(),
-                    Teams.resolvePlayerTeamId(online), online);
-        }
-        GameProfileCache cache = server.getProfileCache();
-        if (cache == null) return null;
-        return cache.get(targetId)
-                .map(profile -> new ManagedTarget(targetId, profile.getName(),
-                        Teams.resolveTeamIdByName(server, profile.getName()), null))
-                .orElse(null);
-    }
-
-    private record ManagedTarget(UUID id, String name, @Nullable String teamId, @Nullable ServerPlayer online) {
     }
 
     private static List<FactionSelectionSnapshot.TeamEntry> teamEntries(ServerPlayer viewer) {

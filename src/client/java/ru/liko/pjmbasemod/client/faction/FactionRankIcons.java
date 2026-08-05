@@ -6,7 +6,7 @@ import net.minecraft.resources.ResourceLocation;
 import ru.liko.pjmbasemod.Pjmbasemod;
 
 /**
- * Иконки командного состава фракции, рисуемые рядом с именем командира/зама во всех UI.
+ * Иконки командного состава фракции, рисуемые рядом с именем командира во всех UI.
  * Текстуры 32×32; blit с textureWidth==width нормализует UV в 0..1 и рисует их целиком в любой размер.
  */
 public final class FactionRankIcons {
@@ -14,10 +14,6 @@ public final class FactionRankIcons {
     /** Погоны — командир фракции (КМД). */
     public static final ResourceLocation COMMANDER =
             ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "textures/rangs/colonel.png");
-
-    /** Три звезды — заместитель командира (ЗАМ). */
-    public static final ResourceLocation DEPUTY =
-            ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "textures/rangs/general.png");
 
     private FactionRankIcons() {
     }

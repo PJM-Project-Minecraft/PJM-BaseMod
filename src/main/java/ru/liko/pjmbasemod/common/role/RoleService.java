@@ -4,9 +4,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import ru.liko.pjmbasemod.Config;
-import ru.liko.pjmbasemod.common.faction.DeputyPermission;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
-import ru.liko.pjmbasemod.common.faction.FactionDeputySavedData;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.RoleSyncPacket;
@@ -60,29 +58,19 @@ public final class RoleService {
 
     public static boolean canAssignAny(ServerPlayer actor) {
         return RolePermissions.can(actor, RolePermissions.ADMIN)
-                || FactionCommanderService.isActiveCommander(actor)
-                || isRoleDeputy(actor, Teams.resolvePlayerTeamId(actor));
+                || FactionCommanderService.isActiveCommander(actor);
     }
 
     public static boolean canAssign(@Nullable ServerPlayer actor, ServerPlayer target) {
         if (actor == null) return true;
         if (RolePermissions.can(actor, RolePermissions.ADMIN)) return true;
-        String targetTeam = Teams.resolvePlayerTeamId(target);
         String commanderTeam = FactionCommanderService.activeCommanderTeam(actor);
-        if (commanderTeam != null && commanderTeam.equals(targetTeam)) return true;
-        return isRoleDeputy(actor, targetTeam);
-    }
-
-    /** Заместитель фракции с правом {@link DeputyPermission#ASSIGN_ROLES} на указанной команде. */
-    public static boolean isRoleDeputy(@Nullable ServerPlayer actor, @Nullable String teamId) {
-        if (actor == null || actor.getServer() == null || teamId == null || teamId.isBlank()) return false;
-        int perms = FactionDeputySavedData.get(actor.getServer()).permissions(teamId, actor.getUUID());
-        return DeputyPermission.has(perms, DeputyPermission.ASSIGN_ROLES);
+        return commanderTeam != null && commanderTeam.equals(Teams.resolvePlayerTeamId(target));
     }
 
     /**
      * Самовыбор роли игроком. Прав не требует — в отличие от {@link #assignRole}, где роль
-     * выдаёт командир, зам или админ. Но лимит занятости роли в команде и кулдаун смены
+     * выдаёт командир или админ. Но лимит занятости роли в команде и кулдаун смены
      * обязательны: иначе игрок брал бы любую роль в обход настроек фракции.
      *
      * <p>Реализовано через {@link #assignRoleTo} с {@code actor == null}: этот путь пропускает
@@ -139,15 +127,12 @@ public final class RoleService {
             return AssignmentResult.failure(Component.translatable("gui.pjmbasemod.role.target_no_team"));
         }
 
-        // Боевую роль назначает только ADMIN | командир целевой фракции | заместитель с ASSIGN_ROLES.
+        // Боевую роль назначает только ADMIN | командир целевой фракции.
         // Блок ниже проверяет права только у выдачи роли ДРУГОМУ игроку: самовыбор идёт сюда же
         // через assignRoleTo с actor == null (см. selfAssign) и этот блок пропускает целиком.
         if (actor != null && !RolePermissions.can(actor, RolePermissions.ADMIN)) {
             String commanderTeam = FactionCommanderService.activeCommanderTeam(actor);
-            boolean commanderOfTarget = commanderTeam != null && commanderTeam.equals(targetTeam);
-            // Заместитель с правом ASSIGN_ROLES выдаёт роли своей фракции наравне с командиром.
-            boolean deputyOfTarget = isRoleDeputy(actor, targetTeam);
-            if (!commanderOfTarget && !deputyOfTarget) {
+            if (commanderTeam == null || !commanderTeam.equals(targetTeam)) {
                 // Командир чужой фракции — уточняем причину; иначе прав на выдачу нет вовсе.
                 if (commanderTeam != null) {
                     return AssignmentResult.failure(Component.translatable("gui.pjmbasemod.role.target_wrong_faction"));
@@ -178,7 +163,7 @@ public final class RoleService {
                     Component.translatable(role.translationKey())));
         }
 
-        // OP/ADMIN выдаёт любую роль в обход лимитов команды; командир/зам — строго в пределах лимита.
+        // OP/ADMIN выдаёт любую роль в обход лимитов команды; командир — строго в пределах лимита.
         if (!adminBypass) {
             AssignmentResult rank = validateRank(online, role);
             if (!rank.success()) {

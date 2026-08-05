@@ -23,7 +23,6 @@ public final class FactionCommanderService {
     public static final String ROLE_SHORT_NAME = "КМД";
     public static final String ROLE_DISPLAY_NAME = "КОМАНДИР ФРАКЦИИ";
     public static final int ROLE_COLOR = 0xF0B43A;
-    public static final String DEPUTY_SHORT_NAME = "ЗАМ";
 
     private FactionCommanderService() {
     }
@@ -101,20 +100,13 @@ public final class FactionCommanderService {
     public static Component tabListName(ServerPlayer player) {
         String commanderTeam = activeCommanderTeam(player);
         boolean commander = commanderTeam != null;
-        String playerTeam = Teams.resolvePlayerTeamId(player);
-        boolean deputy = !commander && playerTeam != null && player.getServer() != null
-                && FactionDeputySavedData.get(player.getServer()).isDeputy(playerTeam, player.getUUID());
         boolean rank = RankService.shouldShowTabPrefix();
-        if (!commander && !deputy && !rank) return null;
+        if (!commander && !rank) return null;
 
         MutableComponent name = Component.empty();
         if (commander) {
             int color = Teams.color(player.getServer(), commanderTeam);
             name.append(Component.literal("[" + ROLE_SHORT_NAME + "] ")
-                    .withStyle(style -> style.withColor(TextColor.fromRgb(color))));
-        } else if (deputy) {
-            int color = Teams.color(player.getServer(), playerTeam);
-            name.append(Component.literal("[" + DEPUTY_SHORT_NAME + "] ")
                     .withStyle(style -> style.withColor(TextColor.fromRgb(color))));
         }
         if (rank) {
@@ -128,8 +120,9 @@ public final class FactionCommanderService {
     public static void sync(ServerPlayer player) {
         if (player == null || player.getServer() == null) return;
         String team = activeCommanderTeam(player);
-        boolean canManage = FactionMenuService.authority(player).canOpen();
-        PjmNetworking.sendToPlayer(player, FactionCommanderSyncPacket.from(player, team, canManage));
+        // Командовать (приказ на карте) вправе командир своей фракции и админ.
+        boolean canCommand = FactionMenuService.managedTeam(player) != null;
+        PjmNetworking.sendToPlayer(player, FactionCommanderSyncPacket.from(player, team, canCommand));
     }
 
     public static void syncAll(MinecraftServer server) {

@@ -22,15 +22,9 @@ import ru.liko.pjmbasemod.common.network.packet.ModerationSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenModerationPacket;
 import ru.liko.pjmbasemod.common.network.packet.RequestModerationPacket;
 import ru.liko.pjmbasemod.common.network.packet.HudConfigPacket;
-import ru.liko.pjmbasemod.common.network.packet.ManageFactionDeputyPacket;
-import ru.liko.pjmbasemod.common.network.packet.ManageFactionInvitePacket;
-import ru.liko.pjmbasemod.common.network.packet.ManageFactionKickPacket;
-import ru.liko.pjmbasemod.common.network.packet.ManageFactionRolePacket;
-import ru.liko.pjmbasemod.common.network.packet.ManageFactionSupplyPacket;
 import ru.liko.pjmbasemod.common.network.packet.RadioSwitchPacket;
 import ru.liko.pjmbasemod.common.network.packet.SquadActionPacket;
 import ru.liko.pjmbasemod.common.squad.SquadManager;
-import ru.liko.pjmbasemod.common.network.packet.RequestFactionManagementPacket;
 import ru.liko.pjmbasemod.common.network.packet.SelectRolePacket;
 import ru.liko.pjmbasemod.common.network.packet.SelectCustomizationPacket;
 import ru.liko.pjmbasemod.common.network.packet.SetFactionOrderPacket;
@@ -92,40 +86,9 @@ public final class ServerPacketHandlers {
         player.displayClientMessage(result.message(), true);
     }
 
-    public static void handleRequestFactionManagement(RequestFactionManagementPacket p, ServerPlayer player) {
-        if (player == null) return;
-        // Права (командир/зам) проверяет сам сервис; при отказе шлёт игроку сообщение.
-        FactionMenuService.openManagement(player);
-    }
-
     public static void handleSubmitFactionSelection(SubmitFactionSelectionPacket p, ServerPlayer player) {
         if (player == null) return;
         FactionMenuService.handleSelection(player, p.teamId(), p.roleId());
-    }
-
-    public static void handleManageFactionRole(ManageFactionRolePacket p, ServerPlayer player) {
-        if (player == null) return;
-        FactionMenuService.handleManageRole(player, p.targetId(), p.roleId());
-    }
-
-    public static void handleManageFactionDeputy(ManageFactionDeputyPacket p, ServerPlayer player) {
-        if (player == null) return;
-        FactionMenuService.handleManageDeputy(player, p.targetId(), p.deputy(), p.perms());
-    }
-
-    public static void handleManageFactionInvite(ManageFactionInvitePacket p, ServerPlayer player) {
-        if (player == null) return;
-        FactionMenuService.handleManageInvite(player, p.playerName(), p.invite());
-    }
-
-    public static void handleManageFactionKick(ManageFactionKickPacket p, ServerPlayer player) {
-        if (player == null) return;
-        FactionMenuService.handleManageKick(player, p.targetId());
-    }
-
-    public static void handleManageFactionSupply(ManageFactionSupplyPacket p, ServerPlayer player) {
-        if (player == null) return;
-        FactionMenuService.handleSupplyDecision(player, p.requestId(), p.approve());
     }
 
     public static void handleSetFactionOrder(SetFactionOrderPacket p, ServerPlayer player) {

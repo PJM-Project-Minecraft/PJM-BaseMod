@@ -8,7 +8,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
-import ru.liko.pjmbasemod.common.faction.FactionDeputySavedData;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.SquadSyncPacket;
 import ru.liko.pjmbasemod.common.teams.Teams;
@@ -43,15 +42,14 @@ public final class SquadManager {
     }
 
     /**
-     * Право вещать в командной сети: лидеры сквадов, командир фракции и его замы.
-     * При выключенных сквадах остаются командир и замы.
+     * Право вещать в командной сети: командир фракции и лидеры отрядов.
+     * При выключенных сквадах остаётся один командир.
      */
     public static boolean canUseCommandChannel(ServerPlayer player) {
         if (player == null || player.getServer() == null) return false;
         String team = Teams.resolvePlayerTeamId(player);
         if (team == null) return false;
         if (FactionCommanderService.isActiveCommander(player)) return true;
-        if (FactionDeputySavedData.get(player.getServer()).isDeputy(team, player.getUUID())) return true;
         return isSquadLeader(player);
     }
 

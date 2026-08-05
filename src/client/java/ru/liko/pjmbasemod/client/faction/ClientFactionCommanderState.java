@@ -12,7 +12,7 @@ public final class ClientFactionCommanderState {
     public static void update(FactionCommanderSyncPacket packet) {
         state = new State(
                 packet.active(),
-                packet.canManage(),
+                packet.canCommand(),
                 packet.teamId(),
                 packet.teamName(),
                 packet.teamColor(),
@@ -31,7 +31,7 @@ public final class ClientFactionCommanderState {
 
     public record State(
             boolean active,
-            boolean canManage,
+            boolean canCommand,
             String teamId,
             String teamName,
             int teamColor,

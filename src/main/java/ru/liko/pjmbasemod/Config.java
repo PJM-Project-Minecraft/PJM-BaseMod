@@ -119,7 +119,6 @@ public final class Config {
     public static int getFleetSpawnCooldownSeconds()       { return data().fleet.spawnCooldownSeconds; }
     public static int getFleetAbandonTimeoutSeconds()      { return data().fleet.abandonTimeoutSeconds; }
     public static int getFleetAbandonWarningSeconds()      { return data().fleet.abandonWarningSeconds; }
-    public static int getFactionMaxDeputies()            { return data().faction.maxDeputies; }
     public static int getFactionOrderMaxLength()         { return data().faction.orderMaxLength; }
     public static int getFactionOrderDefaultTtlMinutes() { return data().faction.orderDefaultTtlMinutes; }
     public static int getFactionOrderMaxTtlMinutes()     { return data().faction.orderMaxTtlMinutes; }
@@ -128,9 +127,6 @@ public final class Config {
     public static int getFactionOrderZoneRadius()        { return data().faction.orderZoneRadius; }
     public static int getFactionOrderCompleteXp()        { return data().faction.orderCompleteXp; }
     public static double getFactionOrderZoneXpMultiplier()  { return data().faction.orderZoneXpMultiplier; }
-    public static int getFactionApprovalCostThreshold()     { return data().faction.approvalCostThreshold; }
-    public static int getFactionApprovalTtlMinutes()        { return data().faction.approvalTtlMinutes; }
-    public static int getFactionApprovalAutoMinutes()       { return data().faction.approvalAutoMinutes; }
 
     /** Ник в {@code faction.missileDeniedPlayers}: ракетные удары запрещены, даже с опкой. */
     public static boolean isMissileLaunchDenied(String playerName) {
@@ -419,7 +415,6 @@ public final class Config {
             fleet.abandonTimeoutSeconds = clamp(fleet.abandonTimeoutSeconds, 5, 86_400);
             fleet.abandonWarningSeconds = clamp(fleet.abandonWarningSeconds, 0, 3_600);
             if (faction == null) faction = new Faction();
-            faction.maxDeputies = clamp(faction.maxDeputies, 0, 64);
             faction.orderMaxLength = clamp(faction.orderMaxLength, 1, 256);
             faction.orderMaxTtlMinutes = clamp(faction.orderMaxTtlMinutes, 0, 10_080);
             faction.orderDefaultTtlMinutes = clamp(faction.orderDefaultTtlMinutes, 0, faction.orderMaxTtlMinutes);
@@ -428,9 +423,6 @@ public final class Config {
             faction.orderZoneRadius = clamp(faction.orderZoneRadius, 0, 512);
             faction.orderCompleteXp = clamp(faction.orderCompleteXp, 0, 100_000);
             faction.orderZoneXpMultiplier = Math.max(1.0, Math.min(10.0, faction.orderZoneXpMultiplier));
-            faction.approvalCostThreshold = clamp(faction.approvalCostThreshold, 0, 1_000_000);
-            faction.approvalTtlMinutes = clamp(faction.approvalTtlMinutes, 1, 120);
-            faction.approvalAutoMinutes = clamp(faction.approvalAutoMinutes, 0, 120);
             if (faction.missileDeniedPlayers == null) faction.missileDeniedPlayers = new ArrayList<>();
             if (squad == null) squad = new SquadCfg();
             squad.maxSize = clamp(squad.maxSize, 1, 64);
@@ -584,7 +576,6 @@ public final class Config {
     }
 
     static final class Faction {
-        int maxDeputies = 3;
         int orderMaxLength = 120;
         int orderDefaultTtlMinutes = 30;
         int orderMaxTtlMinutes = 240;
@@ -598,15 +589,9 @@ public final class Config {
         int orderCompleteXp = 100;
         /** Множитель XP, пока игрок в зоне активного боевого приказа своей фракции; 1.0 = выключено. */
         double orderZoneXpMultiplier = 1.5;
-        /** Цена, начиная с которой снабжение требует санкции командира; 0 = проверка по цене выключена. */
-        int approvalCostThreshold = 0;
-        /** Сколько живёт неотвеченная заявка на снабжение, минуты. */
-        int approvalTtlMinutes = 10;
-        /** Авто-одобрение заявки, если никого с правом нет онлайн, минуты; 0 = никогда. */
-        int approvalAutoMinutes = 5;
         /**
          * Ники игроков, которым запрещены ракетные удары, даже если у них есть опка
-         * или роль командира/зама. Регистр не важен.
+         * или роль командира фракции. Регистр не важен.
          */
         List<String> missileDeniedPlayers = new ArrayList<>();
     }

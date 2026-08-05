@@ -251,17 +251,7 @@ public final class MissileStrikeManager {
         if (denied(player)) return null;
         String commanderTeam = FactionCommanderService.activeCommanderTeam(player);
         if (commanderTeam != null) return commanderTeam;
-        // Заместитель фракции с правом LAUNCH_MISSILE.
-        String teamId = Teams.resolvePlayerTeamId(player);
-        if (teamId != null && !teamId.isBlank()) {
-            int perms = ru.liko.pjmbasemod.common.faction.FactionDeputySavedData
-                    .get(player.server).permissions(teamId, player.getUUID());
-            if (ru.liko.pjmbasemod.common.faction.DeputyPermission.has(perms,
-                    ru.liko.pjmbasemod.common.faction.DeputyPermission.LAUNCH_MISSILE)) {
-                return teamId;
-            }
-        }
-        return isAdmin(player) ? teamId : null;
+        return isAdmin(player) ? Teams.resolvePlayerTeamId(player) : null;
     }
 
     /** OP-привилегия на ракеты: доступ без роли, без цены, кулдауна и наблюдателя. */

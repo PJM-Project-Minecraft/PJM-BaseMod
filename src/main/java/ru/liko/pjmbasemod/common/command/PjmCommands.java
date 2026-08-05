@@ -36,6 +36,7 @@ import ru.liko.pjmbasemod.common.entity.NotebookEntity;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderSavedData;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
 import ru.liko.pjmbasemod.common.faction.FactionMenuService;
+import ru.liko.pjmbasemod.common.faction.FactionOrderManager;
 import ru.liko.pjmbasemod.common.faction.FactionPermissions;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.report.ReportManager;
@@ -215,11 +216,6 @@ public final class PjmCommands {
                                 .then(Commands.argument("target", EntityArgument.player())
                                         .executes(ctx -> debugOpenSelection(ctx.getSource(),
                                                 EntityArgument.getPlayer(ctx, "target")))))
-                        .then(Commands.literal("faction_management")
-                                .executes(ctx -> debugOpenManagement(ctx.getSource(), requirePlayer(ctx.getSource())))
-                                .then(Commands.argument("target", EntityArgument.player())
-                                        .executes(ctx -> debugOpenManagement(ctx.getSource(),
-                                                EntityArgument.getPlayer(ctx, "target")))))
                         .then(Commands.literal("garage")
                                 .executes(ctx -> debugOpenGarage(ctx.getSource(), requirePlayer(ctx.getSource()), null))
                                 .then(Commands.argument("target", EntityArgument.player())
@@ -242,18 +238,6 @@ public final class PjmCommands {
         FactionMenuService.debugOpenSelection(target);
         source.sendSuccess(() -> Component.literal(
                 "Открыт экран выбора фракции у игрока " + target.getName().getString()), false);
-        return 1;
-    }
-
-    private static int debugOpenManagement(CommandSourceStack source, @Nullable ServerPlayer target) {
-        if (target == null) return 0;
-        if (!FactionMenuService.debugOpenManagement(target)) {
-            source.sendFailure(Component.literal(
-                    "У игрока " + target.getName().getString() + " нет боевой команды"));
-            return 0;
-        }
-        source.sendSuccess(() -> Component.literal(
-                "Открыт экран управления фракцией у игрока " + target.getName().getString()), false);
         return 1;
     }
 
@@ -868,9 +852,6 @@ public final class PjmCommands {
 
     private static LiteralArgumentBuilder<CommandSourceStack> factionCommand() {
         return Commands.literal("faction")
-                .then(Commands.literal("manage")
-                        .requires(PjmCommands::canOpenFactionManagement)
-                        .executes(ctx -> factionManage(ctx.getSource())))
                 .then(Commands.literal("invite")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
@@ -912,6 +893,13 @@ public final class PjmCommands {
                                         .executes(ctx -> factionKick(ctx.getSource(),
                                                 StringArgumentType.getString(ctx, "player"),
                                                 StringArgumentType.getString(ctx, "team"))))))
+                .then(Commands.literal("order")
+                        .then(Commands.literal("clear")
+                                .executes(ctx -> factionOrderClear(ctx.getSource())))
+                        // greedyString: свободный текст приказа может содержать пробелы и кириллицу.
+                        .then(Commands.argument("text", StringArgumentType.greedyString())
+                                .executes(ctx -> factionOrderSet(ctx.getSource(),
+                                        StringArgumentType.getString(ctx, "text")))))
                 .then(Commands.literal("commander")
                         .then(Commands.literal("set")
                                 .requires(PjmCommands::canManageFactionCommanders)
@@ -937,14 +925,9 @@ public final class PjmCommands {
                         .executes(ctx -> factionCommanderList(ctx.getSource()))));
     }
 
-    private static int factionManage(CommandSourceStack source) {
-        ServerPlayer player = requirePlayer(source);
-        return player != null && FactionMenuService.openManagement(player) ? 1 : 0;
-    }
-
     /**
      * Резолв фракции для команд приглашений: явный аргумент (только OP) или фракция игрока,
-     * если у него есть право приглашать (командир / зам с правом INVITE / админ).
+     * если он ею командует (командир или админ).
      */
     @Nullable
     private static String resolveInviteTeam(CommandSourceStack source, ServerPlayer actor, @Nullable String teamArg) {
@@ -956,17 +939,17 @@ public final class PjmCommands {
             }
             return team;
         }
-        FactionMenuService.Authority authority = FactionMenuService.authority(actor);
-        if (!authority.valid() || !authority.canInvite()) {
+        String team = FactionMenuService.managedTeam(actor);
+        if (team == null) {
             source.sendFailure(Component.translatable("gui.pjmbasemod.faction.manage.no_access"));
             return null;
         }
-        return authority.teamId();
+        return team;
     }
 
     /**
-     * Резолв фракции для кика: явный аргумент (только OP) или своя фракция, если у игрока есть
-     * право кикать (командир / зам с правом KICK / админ).
+     * Резолв фракции для кика: явный аргумент (только OP) или своя фракция, если игрок ею
+     * командует (командир или админ).
      */
     @Nullable
     private static String resolveKickTeam(CommandSourceStack source, ServerPlayer actor, @Nullable String teamArg) {
@@ -978,12 +961,12 @@ public final class PjmCommands {
             }
             return team;
         }
-        FactionMenuService.Authority authority = FactionMenuService.authority(actor);
-        if (!authority.valid() || !authority.canKick()) {
+        String team = FactionMenuService.managedTeam(actor);
+        if (team == null) {
             source.sendFailure(Component.translatable("gui.pjmbasemod.faction.manage.no_access"));
             return null;
         }
-        return authority.teamId();
+        return team;
     }
 
     private static int factionKick(CommandSourceStack source, String playerName, @Nullable String teamArg) {
@@ -992,6 +975,40 @@ public final class PjmCommands {
         String team = resolveKickTeam(source, actor, teamArg);
         if (team == null) return 0;
         return FactionMenuService.kickByName(actor, team, playerName) ? 1 : 0;
+    }
+
+    /**
+     * Свободнотекстовый приказ фракции из командной строки — второй вход рядом с боевым
+     * приказом по ПКМ на карте. Права и TTL те же, что у карты: {@link FactionMenuService#managedTeam}
+     * и {@code faction.orderDefaultTtlMinutes}. В отличие от {@link FactionOrderManager#setOrder},
+     * слишком длинный текст не обрезается молча, а отклоняется явно.
+     */
+    private static int factionOrderSet(CommandSourceStack source, String text) {
+        ServerPlayer actor = requirePlayer(source);
+        if (actor == null) return 0;
+        if (FactionMenuService.managedTeam(actor) == null) {
+            source.sendFailure(Component.translatable("gui.pjmbasemod.faction.manage.no_access"));
+            return 0;
+        }
+        int maxLen = Config.getFactionOrderMaxLength();
+        if (text.length() > maxLen) {
+            source.sendFailure(Component.translatable("gui.pjmbasemod.faction.order.too_long", maxLen));
+            return 0;
+        }
+        FactionOrderManager.setOrder(actor, text, Config.getFactionOrderDefaultTtlMinutes());
+        return 1;
+    }
+
+    /** Снятие действующего приказа фракции — права те же, что у выдачи. */
+    private static int factionOrderClear(CommandSourceStack source) {
+        ServerPlayer actor = requirePlayer(source);
+        if (actor == null) return 0;
+        if (FactionMenuService.managedTeam(actor) == null) {
+            source.sendFailure(Component.translatable("gui.pjmbasemod.faction.manage.no_access"));
+            return 0;
+        }
+        FactionOrderManager.clearOrder(actor);
+        return 1;
     }
 
     private static int factionInvite(CommandSourceStack source, String playerName, @Nullable String teamArg, boolean invite) {
@@ -1547,14 +1564,6 @@ public final class PjmCommands {
         if (source.getEntity() instanceof ServerPlayer player) {
             return RolePermissions.can(player, RolePermissions.ADMIN)
                     || FactionCommanderService.isActiveCommander(player);
-        }
-        return source.hasPermission(2);
-    }
-
-    /** Открыть экран управления фракцией вправе админ, командир и заместитель с правом OPEN_GUI. */
-    private static boolean canOpenFactionManagement(CommandSourceStack source) {
-        if (source.getEntity() instanceof ServerPlayer player) {
-            return FactionMenuService.authority(player).canOpen();
         }
         return source.hasPermission(2);
     }

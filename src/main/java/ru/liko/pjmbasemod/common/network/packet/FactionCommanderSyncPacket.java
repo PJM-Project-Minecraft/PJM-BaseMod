@@ -15,7 +15,7 @@ import java.util.UUID;
 public record FactionCommanderSyncPacket(
         UUID playerId,
         boolean active,
-        boolean canManage,
+        boolean canCommand,
         String teamId,
         String teamName,
         int teamColor,
@@ -30,7 +30,7 @@ public record FactionCommanderSyncPacket(
             (buf, packet) -> {
                 buf.writeUUID(packet.playerId());
                 buf.writeBoolean(packet.active());
-                buf.writeBoolean(packet.canManage());
+                buf.writeBoolean(packet.canCommand());
                 buf.writeUtf(packet.teamId());
                 buf.writeUtf(packet.teamName());
                 buf.writeVarInt(packet.teamColor());
@@ -49,13 +49,13 @@ public record FactionCommanderSyncPacket(
             )
     );
 
-    public static FactionCommanderSyncPacket from(ServerPlayer player, @Nullable String teamId, boolean canManage) {
+    public static FactionCommanderSyncPacket from(ServerPlayer player, @Nullable String teamId, boolean canCommand) {
         boolean active = teamId != null && !teamId.isBlank();
         String team = active ? teamId : "";
         return new FactionCommanderSyncPacket(
                 player.getUUID(),
                 active,
-                canManage,
+                canCommand,
                 team,
                 active ? Teams.displayName(player.getServer(), team) : "",
                 active ? Teams.color(player.getServer(), team) : FactionCommanderService.ROLE_COLOR,
