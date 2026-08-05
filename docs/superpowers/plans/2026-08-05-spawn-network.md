@@ -455,7 +455,11 @@ public final class DeploymentService {
         ru.liko.pjmbasemod.common.deploy.DeploymentService.onServerTick(event.getServer());
 ```
 
-- [ ] **Step 5: Клиент перестаёт звать `respawn()` для базы**
+- [ ] **Step 5: Через сервер идёт ТОЛЬКО база; путь рации не трогать**
+
+Ветка рации остаётся ровно как была — иначе эта задача оставила бы мод в состоянии, где
+возрождение на рации молча вырождается в возрождение на базе (сервер задачи 2 знает только
+`BASE`). Промежуточный коммит не должен ломать работающую механику; рацию переносит задача 3.
 
 В `DeploymentMapScreen.deploy()` (`:221-230`) заменить тело:
 
@@ -479,23 +483,27 @@ public final class DeploymentService {
         if (deployed || minecraft == null || minecraft.player == null) return;
         if (respawnDelayLeft(p) > 0) return;
         if (p.radio() != null) {
+            // Рация пока идёт прежним путём: клиентский respawn() + RadioSpawnSelectPacket.
+            // Задача 3 переносит её на DeploymentService вместе с остальным.
             if (cooldownLeft(p.radio()) > 0) return;
-            PjmNetworking.sendToServer(new DeploymentSelectPacket(
-                    DeploymentKind.RADIO.id(), p.radio().id()));
-        } else {
-            PjmNetworking.sendToServer(new DeploymentSelectPacket(
-                    DeploymentKind.BASE.id(), DeploymentSelectPacket.NONE));
+            PjmNetworking.sendToServer(new RadioSpawnSelectPacket(p.radio().id()));
+            deployed = true;
+            minecraft.player.respawn();
+            return;
         }
-        // Респавн инициирует сервер: только он знает, истекла ли задержка.
+        // База — уже через сервер: только он знает, истекла ли задержка.
+        PjmNetworking.sendToServer(new DeploymentSelectPacket(
+                DeploymentKind.BASE.id(), DeploymentSelectPacket.NONE));
         deployed = true;
     }
 ```
 
-Импорты в `DeploymentMapScreen`: заменить `import ru.liko.pjmbasemod.common.network.packet.RadioSpawnSelectPacket;` на
+Импорты в `DeploymentMapScreen`: **добавить** (не заменять — `RadioSpawnSelectPacket` ещё нужен)
 `import ru.liko.pjmbasemod.common.deploy.DeploymentKind;` и
 `import ru.liko.pjmbasemod.common.network.packet.DeploymentSelectPacket;`.
 
-Ветка RADIO пока попадёт в `deployToBase` — это временно, задача 3 её достраивает.
+Соответственно в `DeploymentService.onRespawn` ветка «не BASE» недостижима с клиента этой
+задачи, но оставлена как защита от чужого пакета — она откатывает на базу, а не падает.
 
 - [ ] **Step 6: Собрать**
 
@@ -1409,14 +1417,18 @@ git commit -m "feat(rally): персистентность точек сбора
 
 ---
 
-### Task 6: Сущность ралли, звук, рендерер
+### Task 6: Регистрация подсистемы — сущность, звук, рендерер, конфиг
 
 Ассеты уже лежат в репозитории: `geo/entity/rally_point.geo.json`, `animations/entity/rally_point.animation.json` (единственная анимация `animation.rally_point.static`, loop), `textures/entity/rally_point.png`, `sounds.json:169` → `rally.place`. Java к ним нет.
+
+Конфиг спавн-сети заводится в этой же задаче, потому что задача 7 (`RallyManager`) читает его геттеры с первой строки.
 
 **Files:**
 - Create: `src/main/java/ru/liko/pjmbasemod/common/entity/RallyEntity.java`
 - Modify: `src/main/java/ru/liko/pjmbasemod/common/init/PjmEntities.java`
 - Modify: `src/main/java/ru/liko/pjmbasemod/common/init/PjmSounds.java`
+- Modify: `src/main/java/ru/liko/pjmbasemod/Config.java`
+- Modify: `src/main/java/ru/liko/pjmbasemod/common/radiospawn/RadioSpawnManager.java:54-59` (три константы → конфиг)
 - Create: `src/client/java/ru/liko/pjmbasemod/client/renderer/entity/RallyModel.java`
 - Create: `src/client/java/ru/liko/pjmbasemod/client/renderer/entity/RallyRenderer.java`
 - Modify: `src/client/java/ru/liko/pjmbasemod/client/renderer/PjmEntityRenderers.java`
@@ -1429,6 +1441,8 @@ git commit -m "feat(rally): персистентность точек сбора
   - `RallyEntity` — публичных методов не добавляет: связь с записью держится равенством `Rally.id() == entity.getUUID()`.
   - `PjmEntities.RALLY` — `DeferredHolder<EntityType<?>, EntityType<RallyEntity>>`.
   - `PjmSounds.RALLY_PLACE` — `DeferredHolder<SoundEvent, SoundEvent>`.
+  - `Config.isRallyEnabled()`, `getRallySpawns()`, `getRallyCooldownSeconds()`, `getRallyEnemyBlockRadius()`, `getRallyEnemyDestroySeconds()`, `getRallyMinDistance()`.
+  - `Config.getRadioSpawnMaxActive()`, `getRadioSpawnCooldownSeconds()`, `getRadioSpawnEnemyBlockRadius()`.
 
 - [ ] **Step 1: Создать `RallyEntity`**
 
@@ -1635,7 +1649,112 @@ public class RallyRenderer extends GeoEntityRenderer<RallyEntity> {
 | `de_de.json` | `"Sammelpunkt"` |
 | `zh_cn.json` | `"集结点"` |
 
-- [ ] **Step 5: Собрать и проверить JSON**
+- [ ] **Step 5: Секции конфига `rally` и `radioSpawn`**
+
+Конфиг заводится здесь, **до** `RallyManager` (задача 7): иначе тот пришлось бы писать на
+литералах и менять их обратно, а магические числа в промежуточном коммите — дефект, который
+ревью справедливо поймает.
+
+Добавить два класса секций рядом с классом `Match` (`Config.java:873`):
+
+```java
+    /**
+     * Точки сбора отрядов. {@code enabled=false} прячет пункт радиалки, отбивает
+     * постановку на сервере и сносит уже стоящие точки — путь отката подсистемы.
+     */
+    static final class Rally {
+        boolean enabled = true;
+        /** Возрождений на одну точку; исчерпалась — исчезает. */
+        int spawns = 9;
+        /** Кулдаун между возрождениями на одной точке, секунды. */
+        int cooldownSeconds = 20;
+        /** Радиус, в котором живой противник блокирует возрождение и постановку. */
+        double enemyBlockRadius = 15.0;
+        /** Сколько секунд НЕПРЕРЫВНО противник должен простоять рядом, чтобы снести точку; 0 — не сносится. */
+        int enemyDestroySeconds = 30;
+        /** Минимум между двумя точками одной фракции, блоки. */
+        int minDistance = 100;
+
+        void normalize() {
+            spawns = clamp(spawns, 1, 1000);
+            cooldownSeconds = clamp(cooldownSeconds, 0, 3600);
+            enemyBlockRadius = Math.min(Math.max(enemyBlockRadius, 0.0), 512.0);
+            enemyDestroySeconds = clamp(enemyDestroySeconds, 0, 3600);
+            minDistance = clamp(minDistance, 0, 10_000);
+        }
+    }
+
+    /**
+     * Спавн на радио-рюкзаках. Значения раньше были константами в {@code RadioSpawnManager};
+     * рядом с настраиваемым ралли хардкод выглядел бы произволом.
+     */
+    static final class RadioSpawn {
+        /** Максимум активных раций на фракцию. */
+        int maxActive = 3;
+        /** Перезарядка рации после возрождения на ней, секунды. */
+        int cooldownSeconds = 20;
+        /** Радиус, в котором противник блокирует возрождение на рации. */
+        double enemyBlockRadius = 15.0;
+
+        void normalize() {
+            maxActive = clamp(maxActive, 0, 64);
+            cooldownSeconds = clamp(cooldownSeconds, 0, 3600);
+            enemyBlockRadius = Math.min(Math.max(enemyBlockRadius, 0.0), 512.0);
+        }
+    }
+```
+
+В `ConfigData` (`Config.java:384-407`) добавить после `Match match = new Match();`:
+
+```java
+        Rally rally = new Rally();
+        RadioSpawn radioSpawn = new RadioSpawn();
+```
+
+В `ConfigData.normalize()` рядом с `match.normalize();` (`:492-493`):
+
+```java
+            if (rally == null) rally = new Rally();
+            rally.normalize();
+
+            if (radioSpawn == null) radioSpawn = new RadioSpawn();
+            radioSpawn.normalize();
+```
+
+Геттеры — в блок рядом с match-группой (`Config.java:220-234`):
+
+```java
+    public static boolean isRallyEnabled()                 { return data().rally.enabled; }
+    public static int     getRallySpawns()                 { return data().rally.spawns; }
+    public static int     getRallyCooldownSeconds()        { return data().rally.cooldownSeconds; }
+    public static double  getRallyEnemyBlockRadius()       { return data().rally.enemyBlockRadius; }
+    public static int     getRallyEnemyDestroySeconds()    { return data().rally.enemyDestroySeconds; }
+    public static int     getRallyMinDistance()            { return data().rally.minDistance; }
+
+    public static int     getRadioSpawnMaxActive()         { return data().radioSpawn.maxActive; }
+    public static int     getRadioSpawnCooldownSeconds()   { return data().radioSpawn.cooldownSeconds; }
+    public static double  getRadioSpawnEnemyBlockRadius()  { return data().radioSpawn.enemyBlockRadius; }
+```
+
+Чтения JSON руками писать не надо: Gson десериализует `ConfigData` целиком, новые секции
+домёрдживаются в существующий файл при следующей загрузке.
+
+- [ ] **Step 6: Убрать хардкод из `RadioSpawnManager`**
+
+Удалить константы `MAX_ACTIVE`, `SPAWN_COOLDOWN_SECONDS`, `ENEMY_BLOCK_RADIUS` (`:54-59`) и
+заменить каждое употребление геттером: `MAX_ACTIVE` → `Config.getRadioSpawnMaxActive()`,
+`SPAWN_COOLDOWN_SECONDS` → `Config.getRadioSpawnCooldownSeconds()`, `ENEMY_BLOCK_RADIUS` →
+`Config.getRadioSpawnEnemyBlockRadius()`.
+
+Найти все:
+```bash
+grep -n "MAX_ACTIVE\|SPAWN_COOLDOWN_SECONDS\|ENEMY_BLOCK_RADIUS" src/main/java/ru/liko/pjmbasemod/common/radiospawn/RadioSpawnManager.java
+```
+
+Строка actionbar вытесненным носителям подставляет `MAX_ACTIVE` в текст — там тоже геттер.
+Импорт `ru.liko.pjmbasemod.Config` в `RadioSpawnManager` уже есть.
+
+- [ ] **Step 7: Собрать и проверить JSON**
 
 Run:
 ```bash
@@ -1644,11 +1763,11 @@ for f in src/client/resources/assets/pjmbasemod/lang/*.json; do python3 -m json.
 ```
 Expected: BUILD SUCCESSFUL и пять строк `OK`.
 
-- [ ] **Step 6: Коммит**
+- [ ] **Step 8: Коммит**
 
 ```bash
-git add src/main/java/ru/liko/pjmbasemod/common/entity/RallyEntity.java src/main/java/ru/liko/pjmbasemod/common/init src/client/java/ru/liko/pjmbasemod/client/renderer src/client/resources/assets/pjmbasemod/lang
-git commit -m "feat(rally): сущность точки сбора на готовых ассетах"
+git add src/main/java/ru/liko/pjmbasemod/common/entity/RallyEntity.java src/main/java/ru/liko/pjmbasemod/common/init src/main/java/ru/liko/pjmbasemod/Config.java src/main/java/ru/liko/pjmbasemod/common/radiospawn/RadioSpawnManager.java src/client/java/ru/liko/pjmbasemod/client/renderer src/client/resources/assets/pjmbasemod/lang
+git commit -m "feat(rally): сущность точки сбора и конфиг спавн-сети"
 ```
 
 ---
@@ -1664,7 +1783,7 @@ git commit -m "feat(rally): сущность точки сбора на гото
 - Test: нет (`RallyRules` уже покрыт задачей 4).
 
 **Interfaces:**
-- Consumes: `RallyRules` (Task 4), `Rally`/`RallySavedData` (Task 5), `RallyEntity`/`PjmEntities.RALLY`/`PjmSounds.RALLY_PLACE` (Task 6), `DeploymentKind`/`DeploymentService` (Tasks 2-3), `SquadManager.squadOf`/`isSquadLeader`, `BaseZoneSavedData.findZoneAt`, `Config` (геттеры из задачи 8 — до неё использовать литералы, см. шаг 1).
+- Consumes: `RallyRules` (Task 4), `Rally`/`RallySavedData` (Task 5), `RallyEntity`/`PjmEntities.RALLY`/`PjmSounds.RALLY_PLACE`/конфиг-геттеры `Config.getRally*` (Task 6), `DeploymentKind`/`DeploymentService` (Tasks 2-3), `SquadManager.squadOf`/`isSquadLeader`, `BaseZoneSavedData.findZoneAt`.
 - Produces:
   - `RallyManager.handlePlace(ServerPlayer)` — обработчик C→S.
   - `RallyManager.onServerTick(MinecraftServer)`.
@@ -1701,7 +1820,9 @@ public record PlaceRallyPacket() implements CustomPacketPayload {
 
 - [ ] **Step 2: Создать `RallyManager`**
 
-Конфиг-геттеры появляются в задаче 8. Здесь они уже используются — если задача 8 ещё не выполнена, временно подставить литералы `9 / 20 / 15.0 / 30 / 100` и заменить их на геттеры в задаче 8.
+Конфиг-геттеры (`Config.isRallyEnabled`, `getRallySpawns`, `getRallyCooldownSeconds`,
+`getRallyEnemyBlockRadius`, `getRallyEnemyDestroySeconds`, `getRallyMinDistance`) заведены
+задачей 6 и уже существуют — литералов в коде быть не должно.
 
 ```java
 package ru.liko.pjmbasemod.common.rally;
@@ -2040,121 +2161,19 @@ git commit -m "feat(rally): постановка лидером отряда, с
 
 ---
 
-### Task 8: Конфиг, сброс раунда, документация
+### Task 8: Сброс раунда и документация
 
 **Files:**
-- Modify: `src/main/java/ru/liko/pjmbasemod/Config.java`
 - Modify: `src/main/java/ru/liko/pjmbasemod/common/wipe/WipeService.java:46-66`
-- Modify: `src/main/java/ru/liko/pjmbasemod/common/radiospawn/RadioSpawnManager.java` (константы → конфиг)
 - Create: `docs/SPAWN_NETWORK.md`
 - Modify: `docs/BASE_ZONE.md`, `docs/MATCH.md`, `CLAUDE.md`
 - Test: нет.
 
 **Interfaces:**
 - Consumes: `RallyManager.clearAll` (Task 7), `RadioSpawnManager.clearSession` (Task 3), `DeploymentService.clearSession` (Task 2).
-- Produces: `Config.isRallyEnabled()`, `getRallySpawns()`, `getRallyCooldownSeconds()`, `getRallyEnemyBlockRadius()`, `getRallyEnemyDestroySeconds()`, `getRallyMinDistance()`, `getRadioSpawnMaxActive()`, `getRadioSpawnCooldownSeconds()`, `getRadioSpawnEnemyBlockRadius()`.
+- Produces: ничего — это завершающая задача, кода наружу не отдаёт.
 
-- [ ] **Step 1: Классы секций в `Config.java`**
-
-Добавить рядом с классом `Match` (`Config.java:873`):
-
-```java
-    /**
-     * Точки сбора отрядов. {@code enabled=false} прячет пункт радиалки, отбивает
-     * постановку на сервере и сносит уже стоящие точки — путь отката подсистемы.
-     */
-    static final class Rally {
-        boolean enabled = true;
-        /** Возрождений на одну точку; исчерпалась — исчезает. */
-        int spawns = 9;
-        /** Кулдаун между возрождениями на одной точке, секунды. */
-        int cooldownSeconds = 20;
-        /** Радиус, в котором живой противник блокирует возрождение и постановку. */
-        double enemyBlockRadius = 15.0;
-        /** Сколько секунд НЕПРЕРЫВНО противник должен простоять рядом, чтобы снести точку; 0 — не сносится. */
-        int enemyDestroySeconds = 30;
-        /** Минимум между двумя точками одной фракции, блоки. */
-        int minDistance = 100;
-
-        void normalize() {
-            spawns = clamp(spawns, 1, 1000);
-            cooldownSeconds = clamp(cooldownSeconds, 0, 3600);
-            enemyBlockRadius = Math.min(Math.max(enemyBlockRadius, 0.0), 512.0);
-            enemyDestroySeconds = clamp(enemyDestroySeconds, 0, 3600);
-            minDistance = clamp(minDistance, 0, 10_000);
-        }
-    }
-
-    /**
-     * Спавн на радио-рюкзаках. Значения раньше были константами в {@code RadioSpawnManager};
-     * рядом с настраиваемым ралли хардкод выглядел бы произволом.
-     */
-    static final class RadioSpawn {
-        /** Максимум активных раций на фракцию. */
-        int maxActive = 3;
-        /** Перезарядка рации после возрождения на ней, секунды. */
-        int cooldownSeconds = 20;
-        /** Радиус, в котором противник блокирует возрождение на рации. */
-        double enemyBlockRadius = 15.0;
-
-        void normalize() {
-            maxActive = clamp(maxActive, 0, 64);
-            cooldownSeconds = clamp(cooldownSeconds, 0, 3600);
-            enemyBlockRadius = Math.min(Math.max(enemyBlockRadius, 0.0), 512.0);
-        }
-    }
-```
-
-- [ ] **Step 2: Поля и нормализация**
-
-В `ConfigData` (`Config.java:384-407`) добавить после `Match match = new Match();`:
-
-```java
-        Rally rally = new Rally();
-        RadioSpawn radioSpawn = new RadioSpawn();
-```
-
-В `ConfigData.normalize()` рядом с `match.normalize();` (`:492-493`):
-
-```java
-            if (rally == null) rally = new Rally();
-            rally.normalize();
-
-            if (radioSpawn == null) radioSpawn = new RadioSpawn();
-            radioSpawn.normalize();
-```
-
-- [ ] **Step 3: Геттеры**
-
-Добавить в блок геттеров рядом с match-группой (`Config.java:220-234`):
-
-```java
-    public static boolean isRallyEnabled()                 { return data().rally.enabled; }
-    public static int     getRallySpawns()                 { return data().rally.spawns; }
-    public static int     getRallyCooldownSeconds()        { return data().rally.cooldownSeconds; }
-    public static double  getRallyEnemyBlockRadius()       { return data().rally.enemyBlockRadius; }
-    public static int     getRallyEnemyDestroySeconds()    { return data().rally.enemyDestroySeconds; }
-    public static int     getRallyMinDistance()            { return data().rally.minDistance; }
-
-    public static int     getRadioSpawnMaxActive()         { return data().radioSpawn.maxActive; }
-    public static int     getRadioSpawnCooldownSeconds()   { return data().radioSpawn.cooldownSeconds; }
-    public static double  getRadioSpawnEnemyBlockRadius()  { return data().radioSpawn.enemyBlockRadius; }
-```
-
-- [ ] **Step 4: Убрать хардкод из `RadioSpawnManager`**
-
-Удалить константы `MAX_ACTIVE`, `SPAWN_COOLDOWN_SECONDS`, `ENEMY_BLOCK_RADIUS` (`:54-59`) и заменить каждое употребление на геттер: `MAX_ACTIVE` → `Config.getRadioSpawnMaxActive()`, `SPAWN_COOLDOWN_SECONDS` → `Config.getRadioSpawnCooldownSeconds()`, `ENEMY_BLOCK_RADIUS` → `Config.getRadioSpawnEnemyBlockRadius()`.
-
-Найти все:
-```bash
-grep -n "MAX_ACTIVE\|SPAWN_COOLDOWN_SECONDS\|ENEMY_BLOCK_RADIUS" src/main/java/ru/liko/pjmbasemod/common/radiospawn/RadioSpawnManager.java
-```
-
-Строка actionbar вытесненным носителям использует `MAX_ACTIVE` в тексте — там тоже подставить геттер.
-
-Если `RallyManager` в задаче 7 писался с литералами — заменить их на геттеры сейчас.
-
-- [ ] **Step 5: Сброс раунда**
+- [ ] **Step 1: Сброс раунда**
 
 В `WipeService.resetForRound` (`:55-69`) добавить перед `resyncAll(server);`:
 
@@ -2165,7 +2184,7 @@ grep -n "MAX_ACTIVE\|SPAWN_COOLDOWN_SECONDS\|ENEMY_BLOCK_RADIUS" src/main/java/r
         ru.liko.pjmbasemod.common.deploy.DeploymentService.clearSession();
 ```
 
-- [ ] **Step 6: Документация**
+- [ ] **Step 2: Документация**
 
 Создать `docs/SPAWN_NETWORK.md` с разделами: три источника и общий механизм `DeploymentService`; почему респавн инициирует сервер (авторитетная задержка) и страховка `AUTO_RESPAWN_SECONDS`; таблица правил ралли; секции конфига `rally` и `radioSpawn`; что делает сброс раунда.
 
@@ -2175,7 +2194,7 @@ grep -n "MAX_ACTIVE\|SPAWN_COOLDOWN_SECONDS\|ENEMY_BLOCK_RADIUS" src/main/java/r
 
 В `CLAUDE.md` заменить раздел `### radiospawn` на `### deploy` с описанием трёх источников и ссылкой на `docs/SPAWN_NETWORK.md`; добавить `docs/SPAWN_NETWORK.md` в таблицу документации; в разделе «Сетевой слой» обновить номер `VERSION`.
 
-- [ ] **Step 7: Полная верификация**
+- [ ] **Step 3: Полная верификация**
 
 Run:
 ```bash
@@ -2184,7 +2203,7 @@ for f in src/client/resources/assets/pjmbasemod/lang/*.json; do python3 -m json.
 ```
 Expected: BUILD SUCCESSFUL, все тесты зелёные, пять строк `OK`.
 
-- [ ] **Step 8: Коммит**
+- [ ] **Step 4: Коммит**
 
 ```bash
 git add -A
@@ -2237,4 +2256,18 @@ UUID вместо int — чтобы `DeploymentOptionsPacket.Entry` держа�
 
 **Согласованность типов.** `DeploymentOptionsPacket.Entry` объявлен в задаче 3 и используется в задачах 3 и 7 в одном составе полей. `BaseZoneManager.SpawnPos` объявлен в задаче 1, потребляется в задачах 2 и 3. `RallyRules` (задача 4) потребляется только `RallyManager` (задача 7) — сигнатуры совпадают. `RadioSpawnManager.activeCarriers` переписан в задаче 3 и там же единственный потребитель.
 
-**Известная зависимость по порядку.** Задача 7 использует конфиг-геттеры из задачи 8. Шаг 2 задачи 7 это оговаривает и даёт литералы как временную подстановку, шаг 4 задачи 8 — обратную замену. Порядок можно и поменять местами (8 перед 7), но тогда задача 8 сломает шаг 4 у себя же — оставлено как есть.
+**Правки после пред-полётного скана (перед запуском исполнения).** Две задачи мандатили то,
+что ревью справедливо назвало бы дефектом:
+
+- Задача 7 читала конфиг-геттеры, которых на её момент не существовало, и предлагала
+  временные литералы с обратной заменой в задаче 8. Магические числа в промежуточном коммите —
+  дефект, а не компромисс. Обе секции конфига (`rally`, `radioSpawn`) и снятие хардкода
+  из `RadioSpawnManager` переехали в задачу 6, до первого их чтения; задача 8 осталась
+  сбросом раунда и документацией.
+- Задача 2 переводила на новый серверный путь **обе** кнопки, но её сервер знал только `BASE`:
+  промежуточный коммит вырождал возрождение на рации в возрождение на базе. Теперь задача 2
+  трогает только базу, а путь рации остаётся прежним до задачи 3, которая переносит его целиком.
+
+**Порядок задач жёсткий:** 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8. Задача 3 опирается на
+`DeploymentService` из задачи 2, задача 7 — на конфиг и сущность из задачи 6, задача 8 — на
+`RallyManager.clearAll` из задачи 7.
