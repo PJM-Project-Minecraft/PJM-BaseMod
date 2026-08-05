@@ -13,6 +13,8 @@ import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneManager;
 import ru.liko.pjmbasemod.common.network.packet.DeploymentSelectPacket;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,8 +34,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @EventBusSubscriber(modid = Pjmbasemod.MODID)
 public final class DeploymentService {
 
-    /** Через сколько секунд после смерти сервер возрождает сам, если игрок ничего не выбрал. */
-    private static final int AUTO_RESPAWN_SECONDS = 60;
+    /** Запас поверх задержки возрождения перед авто-респавном, секунды. */
+    private static final int AUTO_RESPAWN_GRACE_SECONDS = 30;
 
     /** Выбранная точка: игрок → (вид, идентификатор). Живёт до респавна. */
     private static final Map<UUID, Choice> PENDING = new ConcurrentHashMap<>();
@@ -76,6 +78,18 @@ public final class DeploymentService {
     }
 
     /**
+     * Через сколько после смерти сервер возрождает сам, если игрок ничего не выбрал.
+     * Считается от задержки возрождения, а не константой: при
+     * {@code respawnDelaySeconds*} больше порога страховка срабатывала бы раньше,
+     * чем игрок вообще получает право выбрать точку, и отменяла бы задержку.
+     */
+    private static long autoRespawnMillis() {
+        int delay = Math.max(delaySecondsFor(DeploymentKind.BASE),
+                delaySecondsFor(DeploymentKind.RADIO));
+        return (Math.max(delay, 30) + AUTO_RESPAWN_GRACE_SECONDS) * 1000L;
+    }
+
+    /**
      * Обработчик {@code DeploymentSelectPacket}. Ранний выбор молча отбрасывается —
      * клиент гасит кнопку сам, и повторный клик придёт, когда отсчёт истечёт.
      */
@@ -101,17 +115,26 @@ public final class DeploymentService {
 
     /**
      * Страховка от зависания на экране смерти: пакет с выбором мог не дойти, а без респавна
-     * игрок заперт навсегда. Через {@value #AUTO_RESPAWN_SECONDS} секунд сервер возрождает
-     * на базе сам. Вызывается раз в секунду из {@code PjmServerEvents.onServerTick}.
+     * игрок заперт навсегда. Через {@link #autoRespawnMillis()} сервер возрождает на базе сам.
+     * Вызывается раз в секунду из {@code PjmServerEvents.onServerTick}.
      */
     public static void onServerTick(MinecraftServer server) {
         if (server == null) return;
         if (++tickCounter % 20 != 0) return;
         long now = System.currentTimeMillis();
+        long autoRespawnMillis = autoRespawnMillis();
+        List<ServerPlayer> stuck = null;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (!player.isDeadOrDying()) continue;
             Long diedAt = DEATH_AT.get(player.getUUID());
-            if (diedAt == null || now - diedAt < AUTO_RESPAWN_SECONDS * 1000L) continue;
+            if (diedAt == null || now - diedAt < autoRespawnMillis) continue;
+            if (stuck == null) stuck = new ArrayList<>();
+            stuck.add(player);
+        }
+        if (stuck == null) return;
+        // Респавн вне обхода: PlayerList.respawn мутирует список игроков,
+        // а getPlayers() отдаёт обёртку над ним — итератор бросил бы CME.
+        for (ServerPlayer player : stuck) {
             PENDING.put(player.getUUID(), new Choice(DeploymentKind.BASE, DeploymentSelectPacket.NONE));
             respawnNow(player);
         }
