@@ -1,8 +1,10 @@
 package ru.liko.pjmbasemod.common.kit;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Запись выбираемого снаряжения в пуле слота кита: броня, предмет curios-слота
@@ -17,10 +19,14 @@ import java.util.Locale;
  * @param minRank      минимальное звание; пусто — без ограничения
  * @param allowedTeams id фракций, которым доступна запись; пусто — всем
  * @param permission   ключ донат-доступа; пусто — отдельный permission не нужен
- * @param ammoCount    запас боеприпасов для оружия SuperbWarfare; тип определяется по оружию
+ * @param ammoCount    запас боеприпасов для оружия SuperbWarfare
+ * @param ammo         белый список типов боеприпаса со своим {@code minRank} у каждого —
+ *                     ровно как обвесы у ствола, поэтому запись та же ({@link KitAttachment}).
+ *                     Пустой список — выбора нет, выдаётся тип, выбранный у самого оружия.
  */
 public record KitGearItem(String id, String itemId, String displayName, String minRank,
-                          List<String> allowedTeams, String permission, int ammoCount) {
+                          List<String> allowedTeams, String permission, int ammoCount,
+                          List<KitAttachment> ammo) {
 
     public static final int MAX_AMMO = 4096;
 
@@ -40,18 +46,44 @@ public record KitGearItem(String id, String itemId, String displayName, String m
             }
         }
         allowedTeams = List.copyOf(teams);
+
+        List<KitAttachment> options = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        if (ammo != null) {
+            for (KitAttachment option : ammo) {
+                if (option == null || !option.isValid() || !seen.add(option.id())) continue;
+                options.add(option);
+            }
+        }
+        ammo = List.copyOf(options);
+    }
+
+    /** Совместимость старых вызовов и конфигов без белого списка боеприпасов. */
+    public KitGearItem(String id, String itemId, String displayName, String minRank,
+                       List<String> allowedTeams, String permission, int ammoCount) {
+        this(id, itemId, displayName, minRank, allowedTeams, permission, ammoCount, List.of());
     }
 
     /** Совместимость старых вызовов и конфигов без донат-ограничения. */
     public KitGearItem(String id, String itemId, String displayName, String minRank,
                        List<String> allowedTeams, String permission) {
-        this(id, itemId, displayName, minRank, allowedTeams, permission, 0);
+        this(id, itemId, displayName, minRank, allowedTeams, permission, 0, List.of());
     }
 
     /** Совместимость старых вызовов и конфигов без донат-ограничения и боезапаса. */
     public KitGearItem(String id, String itemId, String displayName, String minRank,
                        List<String> allowedTeams) {
-        this(id, itemId, displayName, minRank, allowedTeams, "", 0);
+        this(id, itemId, displayName, minRank, allowedTeams, "", 0, List.of());
+    }
+
+    /** Разрешённый тип боеприпаса по registry-id; {@code null} — не разрешён. */
+    public KitAttachment ammoOption(String itemId) {
+        if (itemId == null) return null;
+        String needle = itemId.trim().toLowerCase(Locale.ROOT);
+        for (KitAttachment option : ammo) {
+            if (option.id().equals(needle)) return option;
+        }
+        return null;
     }
 
     public boolean isValid() {

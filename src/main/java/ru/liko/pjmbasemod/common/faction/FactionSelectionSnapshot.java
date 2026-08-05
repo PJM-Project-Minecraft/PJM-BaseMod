@@ -16,8 +16,20 @@ public record FactionSelectionSnapshot(
     public record TeamEntry(String id, String displayName, int color, boolean locked, List<RoleEntry> roles) {
     }
 
+    /**
+     * {@code requiredRank} — отображаемое имя минимального звания роли; пусто, если порога нет.
+     * Едет отдельно от {@code donateLocked}, потому что причина другая и подпись в списке
+     * должна называть звание, а не отправлять игрока за донатом.
+     */
     public record RoleEntry(String id, String displayName, int color, int limit, int current,
-                            boolean donateLocked) {
+                            boolean donateLocked, boolean rankLocked, String requiredRank) {
+
+        /** Совместимость вызовов без порога звания. */
+        public RoleEntry(String id, String displayName, int color, int limit, int current,
+                         boolean donateLocked) {
+            this(id, displayName, color, limit, current, donateLocked, false, "");
+        }
+
         public boolean unlimited() {
             return limit < 0;
         }
@@ -31,7 +43,7 @@ public record FactionSelectionSnapshot(
         }
 
         public boolean available() {
-            return !donateLocked && !disabled() && !full();
+            return !donateLocked && !rankLocked && !disabled() && !full();
         }
     }
 
@@ -53,6 +65,8 @@ public record FactionSelectionSnapshot(
                 buf.writeInt(role.limit());
                 buf.writeVarInt(role.current());
                 buf.writeBoolean(role.donateLocked());
+                buf.writeBoolean(role.rankLocked());
+                buf.writeUtf(role.requiredRank());
             }
         }
     }
@@ -72,7 +86,7 @@ public record FactionSelectionSnapshot(
             List<RoleEntry> roles = new ArrayList<>(roleCount);
             for (int j = 0; j < roleCount; j++) {
                 roles.add(new RoleEntry(buf.readUtf(), buf.readUtf(), buf.readVarInt(), buf.readInt(),
-                        buf.readVarInt(), buf.readBoolean()));
+                        buf.readVarInt(), buf.readBoolean(), buf.readBoolean(), buf.readUtf()));
             }
             teams.add(new TeamEntry(id, displayName, color, locked, List.copyOf(roles)));
         }

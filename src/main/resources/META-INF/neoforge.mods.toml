@@ -21,6 +21,16 @@ config = "pjmbasemod.mixins.json"
 [[mixins]]
 config = "pjmbasemod.sbw.mixins.json"
 
+# Опциональный миксин в TACZ (несъёмные обвесы на выданном оружии). required=false —
+# без TACZ классы-таргеты не загружаются и миксин просто не применяется.
+[[mixins]]
+config = "pjmbasemod.tacz.mixins.json"
+
+# Опциональный миксин в Trauma (XP медику за подъём сокомандника из нока). required=false —
+# без Trauma класс-таргет не загружается и миксин просто не применяется.
+[[mixins]]
+config = "pjmbasemod.trauma.mixins.json"
+
 [[dependencies.${mod_id}]]
 modId = "neoforge"
 type = "required"
@@ -61,6 +71,13 @@ side = "BOTH"
 
 [[dependencies.${mod_id}]]
 modId = "tacz"
+type = "optional"
+versionRange = "*"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "trauma"
 type = "optional"
 versionRange = "*"
 ordering = "AFTER"

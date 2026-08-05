@@ -289,10 +289,11 @@ public final class KitManager {
             KitGearItem item = kit.gearItem(slotId, loadout.gearId(slotId));
             ItemStack stack = item == null ? ItemStack.EMPTY : resolveItem(item.itemId(), 1);
 
-            // SuperbWarfare хранит тип боеприпаса в данных самого оружия. Админ задаёт только
-            // количество, поэтому ракета Javelin не сможет случайно получить патроны автомата.
+            // SuperbWarfare хранит типы боеприпаса в данных самого оружия. Админ задаёт
+            // количество и (необязательно) белый список типов со званием у каждого, поэтому
+            // ракета Javelin не сможет случайно получить патроны автомата.
             if (item != null && item.ammoCount() > 0 && !stack.isEmpty()) {
-                ItemStack ammo = SbwGunCompat.ammoForGun(stack);
+                ItemStack ammo = ammoStack(item, stack, loadout.ammoId(slotId));
                 addSplitStacks(extras, ammo, effectiveAmmoCount(item, ammo));
             }
 
@@ -319,6 +320,22 @@ public final class KitManager {
                 extras.add(stack);
             }
         }
+    }
+
+    /**
+     * Шаблон боеприпаса для выдачи. Без белого списка — тип, выбранный у самого оружия
+     * (прежнее поведение). С белым списком берём выбор игрока, но не на слово: искать его
+     * приходится среди типов, которые ствол реально принимает, иначе правка {@code loadouts.json}
+     * руками выдавала бы произвольный предмет.
+     */
+    private static ItemStack ammoStack(KitGearItem item, ItemStack gun, String chosenId) {
+        if (item.ammo().isEmpty() || chosenId.isBlank()) return SbwGunCompat.ammoForGun(gun);
+        for (ItemStack option : SbwGunCompat.ammoOptions(gun)) {
+            ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getKey(option.getItem());
+            if (id != null && id.toString().equals(chosenId)) return option;
+        }
+        return SbwGunCompat.ammoForGun(gun);
     }
 
     /**
@@ -495,10 +512,14 @@ public final class KitManager {
 
             boolean locked = false;
             String reason = "";
+            String requiredRank = RankService.rankDisplayName(RoleLimitRegistry.get().minRankFor(role));
             if (role != currentRole) {
                 if (!RolePermissions.hasRoleAccess(player, role)) {
                     locked = true;
                     reason = "gui.pjmbasemod.donate.required";
+                } else if (!RoleService.meetsRoleRank(player, role)) {
+                    locked = true;
+                    reason = "gui.pjmbasemod.kit.lock.rank";
                 } else {
                     AssignmentResult cap = RoleService.validateRoleCap(server, player.getUUID(), team, role);
                     if (!cap.success()) {
@@ -514,7 +535,7 @@ public final class KitManager {
                     }
                 }
             }
-            views.add(new KitSnapshot.RoleView(role.id(), taken, limit, locked, reason));
+            views.add(new KitSnapshot.RoleView(role.id(), taken, limit, locked, reason, requiredRank));
         }
         return views;
     }
@@ -583,9 +604,17 @@ public final class KitManager {
                 ItemStack ammo = SbwGunCompat.ammoForGun(stack);
                 ResourceLocation ammoId = ammo.isEmpty()
                         ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(ammo.getItem());
+                List<KitSnapshot.AttachmentView> ammoOptions = new ArrayList<>();
+                for (KitAttachment option : item.ammo()) {
+                    boolean ok = access.rankOk(option.minRank());
+                    ammoOptions.add(new KitSnapshot.AttachmentView(option.id(), option.displayName(),
+                            !ok, ok ? "" : "gui.pjmbasemod.kit.lock.rank",
+                            RankService.rankDisplayName(option.minRank())));
+                }
                 views.add(new KitSnapshot.GearView(slotId, item.id(), item.itemId(),
                         item.displayName(), !(rank && team && permission), reason, requiredRank,
-                        effectiveAmmoCount(item, ammo), ammoId == null ? "" : ammoId.toString()));
+                        effectiveAmmoCount(item, ammo), ammoId == null ? "" : ammoId.toString(),
+                        ammoOptions));
             }
             result.put(slotId, views);
         }

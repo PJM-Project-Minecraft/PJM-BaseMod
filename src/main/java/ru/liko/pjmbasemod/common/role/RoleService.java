@@ -11,6 +11,7 @@ import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.RoleSyncPacket;
 import ru.liko.pjmbasemod.common.permission.PermissionReady;
+import ru.liko.pjmbasemod.common.rank.RankService;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -179,6 +180,10 @@ public final class RoleService {
 
         // OP/ADMIN выдаёт любую роль в обход лимитов команды; командир/зам — строго в пределах лимита.
         if (!adminBypass) {
+            AssignmentResult rank = validateRank(online, role);
+            if (!rank.success()) {
+                return rank;
+            }
             AssignmentResult cooldown = validateChangeCooldown(server, targetId, targetTeam, role);
             if (!cooldown.success()) {
                 return cooldown;
@@ -301,6 +306,27 @@ public final class RoleService {
         long leftMinutes = Math.max(1L, (cooldownMs - elapsed + 59_999L) / 60_000L);
         return AssignmentResult.failure(Component.translatable(
                 "gui.pjmbasemod.role.change_cooldown", leftMinutes));
+    }
+
+    /**
+     * Порог звания роли ({@code roles/limits.json} → {@code ranks}). Проверяется у живого
+     * игрока: у оффлайн-цели звание не спросить, и такой отказ был бы отказом «на всякий
+     * случай». Это тот же компромисс, что у донат-ролей (см. {@code assignRoleTo}) — при
+     * следующем входе роль всё равно пересчитается.
+     */
+    public static AssignmentResult validateRank(@Nullable ServerPlayer target, CombatRole role) {
+        if (target == null || role == null || meetsRoleRank(target, role)) {
+            return AssignmentResult.success(Component.empty());
+        }
+        return AssignmentResult.failure(Component.translatable("gui.pjmbasemod.role.rank_required",
+                Component.translatable(role.translationKey()),
+                RankService.rankDisplayName(RoleLimitRegistry.get().minRankFor(role))));
+    }
+
+    /** Проходит ли игрок по званию для этой роли; без настроенного порога — всегда да. */
+    public static boolean meetsRoleRank(@Nullable ServerPlayer player, CombatRole role) {
+        if (player == null || role == null) return true;
+        return RankService.meetsMinRank(player, RoleLimitRegistry.get().minRankFor(role));
     }
 
     public static AssignmentResult validateRoleCap(MinecraftServer server, UUID targetId,

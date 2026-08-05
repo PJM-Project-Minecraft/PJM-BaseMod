@@ -7,6 +7,11 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
 /** Прямые compileOnly-вызовы SuperbWarfare. Использовать только через {@link SbwGunCompat}. */
 final class SbwGunIntegration {
 
@@ -23,6 +28,20 @@ final class SbwGunIntegration {
         ItemStack copy = ammo.copy();
         copy.setCount(1);
         return copy;
+    }
+
+    static List<ItemStack> ammoOptions(ItemStack gun) {
+        if (!isGun(gun)) return List.of();
+        List<ItemStack> options = new ArrayList<>();
+        Set<Item> seen = new LinkedHashSet<>();
+        for (var consumer : GunData.from(gun).get(GunProp.AMMO_CONSUMER)) {
+            ItemStack ammo = consumer.stack();
+            if (ammo == null || ammo.isEmpty() || !seen.add(ammo.getItem())) continue;
+            ItemStack copy = ammo.copy();
+            copy.setCount(1);
+            options.add(copy);
+        }
+        return options;
     }
 
     static boolean isAmmo(ItemStack stack) {

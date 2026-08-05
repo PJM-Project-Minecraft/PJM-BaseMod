@@ -292,4 +292,59 @@ class LoadoutValidationTest {
         assertTrue(result.gearId("boots").isEmpty());
         assertTrue(result.gear().isEmpty());
     }
+
+    /** Запись специалиста с белым списком типов боеприпаса: сам предмет доступен всем. */
+    private static KitGearItem gearWithAmmo(String id, KitAttachment... ammo) {
+        return new KitGearItem(id, "superbwarfare:rpg", "", "", List.of(), "", 20, List.of(ammo));
+    }
+
+    private static KitDefinition kitWithClassItem(KitGearItem item) {
+        return new KitDefinition("sniper", List.of(), List.of(),
+                Map.of("class_item", List.of(item)), List.of());
+    }
+
+    @Test
+    void keepsAvailableAmmoChoice() {
+        KitDefinition definition = kitWithClassItem(gearWithAmmo("rpg",
+                new KitAttachment("superbwarfare:rocket", "", ""),
+                new KitAttachment("superbwarfare:tandem_rocket", "", "sergeant")));
+        Loadout saved = new Loadout("", "", Map.of(), Map.of(),
+                Map.of("class_item", "rpg"), Map.of("class_item", "superbwarfare:tandem_rocket"));
+
+        Loadout result = LoadoutValidator.validate(definition, saved, allowAll());
+
+        assertEquals("superbwarfare:tandem_rocket", result.ammoId("class_item"));
+    }
+
+    @Test
+    void fallsBackToFirstAvailableAmmoWhenRankIsTooLow() {
+        KitDefinition definition = kitWithClassItem(gearWithAmmo("rpg",
+                new KitAttachment("superbwarfare:rocket", "", ""),
+                new KitAttachment("superbwarfare:tandem_rocket", "", "sergeant")));
+        Loadout saved = new Loadout("", "", Map.of(), Map.of(),
+                Map.of("class_item", "rpg"), Map.of("class_item", "superbwarfare:tandem_rocket"));
+
+        Loadout result = LoadoutValidator.validate(definition, saved, access(Set.of("sergeant"), Set.of()));
+
+        assertEquals("superbwarfare:rocket", result.ammoId("class_item"));
+    }
+
+    @Test
+    void ammoChoiceIsDroppedWithoutWhitelist() {
+        KitDefinition definition = kitWithClassItem(gearWithAmmo("rpg"));
+        Loadout saved = new Loadout("", "", Map.of(), Map.of(),
+                Map.of("class_item", "rpg"), Map.of("class_item", "superbwarfare:rocket"));
+
+        Loadout result = LoadoutValidator.validate(definition, saved, allowAll());
+
+        assertTrue(result.ammoId("class_item").isEmpty());
+    }
+
+    @Test
+    void changingGearResetsAmmoChoice() {
+        Loadout saved = new Loadout("", "", Map.of(), Map.of(),
+                Map.of("class_item", "rpg"), Map.of("class_item", "superbwarfare:rocket"));
+
+        assertTrue(saved.withGear("class_item", "igla").ammoId("class_item").isEmpty());
+    }
 }

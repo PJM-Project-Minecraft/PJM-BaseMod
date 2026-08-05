@@ -97,6 +97,8 @@ public final class KitScreen extends Screen {
     private static final int BUILD_BUTTON_GAP = 4;
     /** Линия, заголовок, кнопки обмена и отступ до первой строки обвеса. */
     private static final int ATTACH_SECTION_H = 36;
+    /** Акцентная линия, заголовок «Боеприпас» и отступ до первой строки списка типов. */
+    private static final int AMMO_ROWS_TOP = 20;
     /** Выпадающие окна растут по содержимому, но не забирают половину экрана. */
     private static final int DROPDOWN_MIN_W = 112;
     private static final int DROPDOWN_MAX_W = 210;
@@ -161,6 +163,8 @@ public final class KitScreen extends Screen {
     private static final float WEAPON_VIEWPORT_MS = 140f;
     private static final int WEAPON_VIEWPORT_GAP = 8;
     private static final int WEAPON_VIEWPORT_MIN_H = 48;
+    /** Уже этого свободная полоса бессмысленна: ствол в ней не читается, лучше не переезжать. */
+    private static final int WEAPON_VIEWPORT_MIN_W = 72;
     /**
      * Градусов поворота предпросмотра ствола на пиксель перетаскивания: полный оборот
      * укладывается в 360 px — примерно треть ширины окна, жест не выматывает руку.
@@ -283,6 +287,8 @@ public final class KitScreen extends Screen {
     private int railScroll;
     /** Прокрутка ТТХ снаряжения на низком GUI scale, где все строки не помещаются сразу. */
     private int gearStatsScroll;
+    /** Прокрутка списка типов боеприпаса: у ПТУР их больше, чем строк в карточке. */
+    private int ammoScroll;
     /**
      * Роль, назначенная сервером на момент открытия экрана. Захватывается один раз в поле:
      * {@code init()} перезапускается при смене размера окна, и захват там принял бы за
@@ -342,7 +348,9 @@ public final class KitScreen extends Screen {
     private float dollFocusY = 0.9f;
     private float dollExtraYaw;
     /** Сглаженная геометрия отдельного оружейного viewport. */
+    private float weaponViewportCenterX;
     private float weaponViewportCenterY = Float.NaN;
+    private float weaponViewportWidth;
     private float weaponViewportHeight;
     /** Ключ предмета, для которого накручен ракурс, — по его смене ракурс и сбрасывается. */
     private String previewKey = "";
@@ -822,7 +830,9 @@ public final class KitScreen extends Screen {
     /** Занятость либо причина блокировки роли — единое правило для замера и рендера. */
     private String roleRight(KitSnapshot.RoleView role) {
         if (role.locked() && !role.lockReason().isBlank()) {
-            return Component.translatable(role.lockReason()).getString();
+            // requiredRank подставляется в %s ключа блокировки по званию; остальные ключи
+            // аргумента не имеют и лишний просто игнорируют.
+            return Component.translatable(role.lockReason(), role.requiredRank()).getString();
         }
         return role.limit() < 0
                 ? role.taken() + " · " + Component.translatable("gui.pjmbasemod.kit.role.unlimited").getString()
@@ -971,6 +981,38 @@ public final class KitScreen extends Screen {
         return Math.min(attachSlots().size(), fits);
     }
 
+    /**
+     * Типы боеприпаса выбранного снаряжения активной карточки. Пустой список — белого
+     * списка у записи нет, тип определяет само оружие, и выбирать игроку нечего: тогда
+     * нижняя карточка показывает обычный блок ТТХ.
+     */
+    private List<KitSnapshot.AttachmentView> ammoOptions() {
+        Card card = card(activeCard());
+        if (card.kind() != CardKind.GEAR) return List.of();
+        KitSnapshot.GearView view = selectedGear(card.slot());
+        return view == null ? List.of() : view.ammoOptions();
+    }
+
+    private Rect ammoRow(int index) {
+        Rect card = rightBottomCard();
+        return new Rect(card.x() + 8, card.y() + AMMO_ROWS_TOP + index * ATTACH_ROW_H,
+                card.w() - 16, ATTACH_ROW_H - 2);
+    }
+
+    /**
+     * Сколько строк списка боеприпасов помещается в карточку — общий предел отрисовки и
+     * хит-теста: иначе клик ниже карточки выбирал бы невидимую строку. Остаток даёт прокрутка.
+     */
+    private int visibleAmmoRows() {
+        Rect card = rightBottomCard();
+        int fits = Math.max(0, (card.y2() - card.y() - AMMO_ROWS_TOP) / ATTACH_ROW_H);
+        return Math.min(ammoOptions().size(), fits);
+    }
+
+    private int maxAmmoScroll() {
+        return Math.max(0, ammoOptions().size() - visibleAmmoRows());
+    }
+
     /** Всего строк в списке обвесов: +1 на «без обвеса» — снять надетый прицел иначе нечем. */
     private int attachListSize(String attachmentSlot) {
         String slot = activeWeaponSlot();
@@ -1040,9 +1082,15 @@ public final class KitScreen extends Screen {
     }
 
     /**
-     * Крупнейший вертикальный промежуток центра, не занятый открытыми выпадающими окнами.
-     * Сами панели остаются выше по depth, но оружие заранее переезжает в свободное место и
-     * больше не выглядит «провалившимся» под них.
+     * Крупнейший свободный прямоугольник центра, не занятый открытыми выпадающими окнами.
+     *
+     * <p>Окна лежат выше по depth ({@code OVERLAY_RENDER_Z}) и всегда накрывают предпросмотр,
+     * поэтому единственный способ его не потерять — увести оружие из-под них. Раньше здесь
+     * искалась только свободная полоса <b>по вертикали</b>, а список выбора оружия занимает
+     * как раз середину центра по высоте: полосы в {@link #WEAPON_VIEWPORT_MIN_H} не
+     * оставалось, метод падал на всю область, и ствол оказывался ровно под открытым меню.
+     * Теперь кандидатов четыре — полосы справа, слева, снизу и сверху от объединяющего
+     * прямоугольника всех окон; берётся самая большая по площади.</p>
      */
     private Rect weaponPreviewTargetBox() {
         Rect base = dollBox();
@@ -1051,44 +1099,58 @@ public final class KitScreen extends Screen {
         for (String slot : attachmentPanels.keySet()) blockers.add(attachDropdown(slot));
         if (blockers.isEmpty()) return base;
 
-        blockers.sort((left, right) -> Integer.compare(left.y(), right.y()));
-        int cursor = base.y();
-        int bestY = base.y();
-        int bestH = 0;
+        int left = Integer.MAX_VALUE;
+        int top = Integer.MAX_VALUE;
+        int right = Integer.MIN_VALUE;
+        int bottom = Integer.MIN_VALUE;
         for (Rect blocker : blockers) {
-            int start = Math.max(base.y(), blocker.y() - WEAPON_VIEWPORT_GAP);
-            int end = Math.min(base.y2(), blocker.y2() + WEAPON_VIEWPORT_GAP);
-            if (end <= base.y() || start >= base.y2()) continue;
-            if (start > cursor && start - cursor > bestH) {
-                bestY = cursor;
-                bestH = start - cursor;
-            }
-            cursor = Math.max(cursor, end);
+            left = Math.min(left, blocker.x() - WEAPON_VIEWPORT_GAP);
+            top = Math.min(top, blocker.y() - WEAPON_VIEWPORT_GAP);
+            right = Math.max(right, blocker.x2() + WEAPON_VIEWPORT_GAP);
+            bottom = Math.max(bottom, blocker.y2() + WEAPON_VIEWPORT_GAP);
         }
-        if (base.y2() - cursor > bestH) {
-            bestY = cursor;
-            bestH = base.y2() - cursor;
+        // Границы окон зажимаются по области: окно может выходить за её край, и без зажима
+        // кандидат получил бы отрицательную ширину либо вылез за центр.
+        left = Mth.clamp(left, base.x(), base.x2());
+        right = Mth.clamp(right, base.x(), base.x2());
+        top = Mth.clamp(top, base.y(), base.y2());
+        bottom = Mth.clamp(bottom, base.y(), base.y2());
+
+        Rect best = null;
+        for (Rect candidate : List.of(
+                new Rect(right, base.y(), base.x2() - right, base.h()),
+                new Rect(base.x(), base.y(), left - base.x(), base.h()),
+                new Rect(base.x(), bottom, base.w(), base.y2() - bottom),
+                new Rect(base.x(), base.y(), base.w(), top - base.y()))) {
+            if (candidate.w() < WEAPON_VIEWPORT_MIN_W || candidate.h() < WEAPON_VIEWPORT_MIN_H) continue;
+            if (best == null || candidate.w() * candidate.h() > best.w() * best.h()) best = candidate;
         }
-        return bestH >= WEAPON_VIEWPORT_MIN_H
-                ? new Rect(base.x(), bestY, base.w(), bestH) : base;
+        return best == null ? base : best;
     }
 
     /** Переезд viewport сглажен отдельно от раскрытия окон, чтобы ствол не телепортировался. */
     private Rect weaponPreviewBox() {
         Rect base = dollBox();
         Rect target = weaponPreviewTargetBox();
-        float targetCenter = (target.y() + target.y2()) / 2f;
+        float targetCenterX = (target.x() + target.x2()) / 2f;
+        float targetCenterY = (target.y() + target.y2()) / 2f;
         if (Float.isNaN(weaponViewportCenterY)) {
-            weaponViewportCenterY = targetCenter;
+            weaponViewportCenterX = targetCenterX;
+            weaponViewportCenterY = targetCenterY;
+            weaponViewportWidth = target.w();
             weaponViewportHeight = target.h();
         } else {
             float step = Mth.clamp(frameDelta / WEAPON_VIEWPORT_MS, 0f, 1f);
-            weaponViewportCenterY = Mth.lerp(step, weaponViewportCenterY, targetCenter);
+            weaponViewportCenterX = Mth.lerp(step, weaponViewportCenterX, targetCenterX);
+            weaponViewportCenterY = Mth.lerp(step, weaponViewportCenterY, targetCenterY);
+            weaponViewportWidth = Mth.lerp(step, weaponViewportWidth, target.w());
             weaponViewportHeight = Mth.lerp(step, weaponViewportHeight, target.h());
         }
+        int w = Mth.clamp(Math.round(weaponViewportWidth), 1, base.w());
         int h = Mth.clamp(Math.round(weaponViewportHeight), 1, base.h());
+        int x = Mth.clamp(Math.round(weaponViewportCenterX - w / 2f), base.x(), base.x2() - w);
         int y = Mth.clamp(Math.round(weaponViewportCenterY - h / 2f), base.y(), base.y2() - h);
-        return new Rect(base.x(), y, base.w(), h);
+        return new Rect(x, y, w, h);
     }
 
     /**
@@ -1476,6 +1538,10 @@ public final class KitScreen extends Screen {
      * Так же поступает и редактор ({@code KitAdminScreen.drawPreview}).</p>
      */
     private void drawItemPreview(GuiGraphics g, Rect box, ItemStack stack) {
+        // Размер модели считается от ВСЕЙ центральной области, а не от свободного прямоугольника:
+        // раскрытие меню передвигает ствол, но не должно его уменьшать. Скиссора здесь нет —
+        // в глубину модель теперь заперта в своём слое (см. TaczClientCompat.renderGun),
+        // а обрезка ради этого делала бы предпросмотр мельче без всякой пользы.
         Rect scaleReference = dollBox();
         if (TaczClientCompat.renderGun(g, stack,
                 (box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f,
@@ -1486,7 +1552,7 @@ public final class KitScreen extends Screen {
         pose.pushPose();
         pose.translate((box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f, ITEM_RENDER_Z);
         // Предмет вписывается в область — на узком центре 6× вылезал бы за края.
-        float itemScale = Mth.clamp(Math.min(box.w(), box.h()) / 24f, 2f, 6f);
+        float itemScale = Mth.clamp(Math.min(scaleReference.w(), scaleReference.h()) / 24f, 2f, 6f);
         pose.scale(itemScale, itemScale, 1f);
         // Наклон снаружи поворота: получается обычный «поворотный стол», а не кувыркание.
         pose.mulPose(Axis.XP.rotationDegrees(previewPitch));
@@ -1776,7 +1842,7 @@ public final class KitScreen extends Screen {
         if (card.h() > 0) g.fill(card.x(), card.y(), card.x2(), card.y2(), PjmGuiUtils.SCREEN_ROW);
 
         if (slot == null) {
-            drawGearColumn(g, active.slot(), top, card);
+            drawGearColumn(g, active.slot(), top, card, mouseX, mouseY);
             return;
         }
 
@@ -1899,10 +1965,12 @@ public final class KitScreen extends Screen {
     }
 
     /**
-     * Правая колонка слота снаряжения: предмет и его описание. Обвесов у снаряжения нет,
-     * поэтому здесь нет ни строк слотов, ни кликабельных зон — только текст.
+     * Правая колонка слота снаряжения: предмет и его описание. Обвесов у снаряжения нет, зато
+     * у оружия специалиста бывает белый список типов боеприпаса — он и занимает нижнюю
+     * карточку вместо блока ТТХ (у ствола SBW ванильных характеристик брони всё равно нет).
      */
-    private void drawGearColumn(GuiGraphics g, String slot, Rect top, Rect card) {
+    private void drawGearColumn(GuiGraphics g, String slot, Rect top, Rect card,
+                                int mouseX, int mouseY) {
         KitSnapshot.GearView view = selectedGear(slot);
         if (view == null) {
             g.drawCenteredString(font, Component.translatable("gui.pjmbasemod.kit.empty_slot").getString(),
@@ -1924,14 +1992,22 @@ public final class KitScreen extends Screen {
         int cx = top.x() + top.w() / 2;
         g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, gearName(view), top.w() - 12),
                 cx, top.y2() - 24, PjmGuiUtils.ACCENT);
-        String subtitle = view.ammoItemId().isBlank()
+        // При выборе типа боеприпаса подпись показывает выбранный, а не тот, что стоит у ствола.
+        String chosenAmmo = draft().ammoId(slot);
+        String ammoItemId = view.ammoOptions().isEmpty() || chosenAmmo.isBlank()
+                ? view.ammoItemId() : chosenAmmo;
+        String subtitle = ammoItemId.isBlank()
                 ? gearSlotLabel(slot)
                 : Component.translatable("gui.pjmbasemod.kit.ammo_line",
-                        itemName(view.ammoItemId()), view.ammoCount()).getString();
+                        itemName(ammoItemId), view.ammoCount()).getString();
         g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, subtitle, top.w() - 12),
                 cx, top.y2() - 12, PjmGuiUtils.TEXT_MUTED);
 
         if (card.h() <= 0) return;
+        if (!view.ammoOptions().isEmpty()) {
+            drawAmmoRows(g, slot, view, card, mouseX, mouseY);
+            return;
+        }
         g.enableScissor(card.x(), card.y(), card.x2(), card.y2());
         int sx = card.x() + 8;
         int sw = card.w() - 16;
@@ -1976,6 +2052,51 @@ public final class KitScreen extends Screen {
             String reason = Component.translatable(view.lockReason(), view.requiredRank()).getString();
             g.drawString(font, PjmGuiUtils.ellipsize(font, reason, sw),
                     sx, card.y2() - 14, PjmGuiUtils.TEXT_MUTED, false);
+        }
+        g.disableScissor();
+    }
+
+    /**
+     * Список типов боеприпаса: строка на тип, выбранный отмечен акцентной полосой, недоступный
+     * по званию — приглушён и с порогом справа. Строк бывает больше, чем влезает в карточку,
+     * поэтому список прокручивается колесом, а видимый диапазон один и для отрисовки, и для клика.
+     */
+    private void drawAmmoRows(GuiGraphics g, String slot, KitSnapshot.GearView view,
+                             Rect card, int mouseX, int mouseY) {
+        g.enableScissor(card.x(), card.y(), card.x2(), card.y2());
+        int sx = card.x() + 8;
+        int sw = card.w() - 16;
+        PjmGuiUtils.drawAccentLine(g, sx, card.y() + 4, sw);
+        g.drawString(font, Component.translatable("gui.pjmbasemod.kit.ammo_type").getString()
+                .toUpperCase(Locale.ROOT), sx, card.y() + 8, PjmGuiUtils.TEXT_LABEL, false);
+
+        List<KitSnapshot.AttachmentView> options = view.ammoOptions();
+        int visible = visibleAmmoRows();
+        ammoScroll = Mth.clamp(ammoScroll, 0, maxAmmoScroll());
+        String chosen = draft().ammoId(slot);
+        for (int i = 0; i < visible; i++) {
+            KitSnapshot.AttachmentView option = options.get(ammoScroll + i);
+            Rect row = ammoRow(i);
+            boolean hovered = row.contains(mouseX, mouseY);
+            boolean active = option.id().equals(chosen);
+            g.fill(row.x(), row.y(), row.x2(), row.y2(), active ? PjmGuiUtils.SCREEN_SELECT
+                    : rowColor("ammo" + option.id(), hovered, PjmGuiUtils.SCREEN_ROW_LOCKED));
+            if (active) g.fill(row.x(), row.y(), row.x() + 2, row.y2(), PjmGuiUtils.ACCENT);
+
+            String right = availability(option.locked(), option.lockReason(), option.requiredRank());
+            int rightWidth = right.isBlank() ? 0 : font.width(right) + 6;
+            String name = option.displayName().isBlank() ? itemName(option.id()) : option.displayName();
+            g.drawString(font, PjmGuiUtils.ellipsize(font, name, row.w() - 12 - rightWidth),
+                    row.x() + 6, row.y() + 3,
+                    option.locked() ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_PRIMARY, false);
+            if (rightWidth > 0) {
+                g.drawString(font, right, row.x2() - rightWidth + 2, row.y() + 3,
+                        option.locked() ? PjmGuiUtils.TEXT_GOLD : PjmGuiUtils.TEXT_DIM, false);
+            }
+        }
+        if (maxAmmoScroll() > 0 && visible > 0) {
+            PjmGuiUtils.drawScrollbar(g, card.x2() - 4, card.y() + AMMO_ROWS_TOP,
+                    visible * ATTACH_ROW_H, options.size(), visible, ammoScroll);
         }
         g.disableScissor();
     }
@@ -2532,6 +2653,7 @@ public final class KitScreen extends Screen {
                 listClosing = false;
                 discardAttachmentPanels();
                 gearStatsScroll = 0;
+                ammoScroll = 0;
             }
             activeCard = i;
             // Пустой пул выпадашку не открывает — иначе игрок получает пустую чёрную коробку.
@@ -2550,6 +2672,21 @@ public final class KitScreen extends Screen {
             if (!attachRow(i).contains(mouseX, mouseY)) continue;
             PjmUiSounds.playClick();
             toggleAttachmentPanel(slots.get(i));
+            return true;
+        }
+
+        // Диапазон тот же, что в drawAmmoRows: невидимая строка не кликается.
+        List<KitSnapshot.AttachmentView> ammo = ammoOptions();
+        ammoScroll = Mth.clamp(ammoScroll, 0, maxAmmoScroll());
+        for (int i = 0; i < visibleAmmoRows(); i++) {
+            if (!ammoRow(i).contains(mouseX, mouseY)) continue;
+            KitSnapshot.AttachmentView option = ammo.get(ammoScroll + i);
+            if (option.locked()) {
+                PjmUiSounds.playDenied();
+                return true;
+            }
+            PjmUiSounds.playClick();
+            ClientKitState.setDraft(draft().withAmmo(card(activeCard()).slot(), option.id()));
             return true;
         }
 
@@ -2650,6 +2787,7 @@ public final class KitScreen extends Screen {
             PjmUiSounds.playClick();
             ClientKitState.setDraft(draft().withGear(slot, null));
             gearStatsScroll = 0;
+            ammoScroll = 0;
             closeLists();
             return true;
         }
@@ -2665,6 +2803,7 @@ public final class KitScreen extends Screen {
         PjmUiSounds.playClick();
         ClientKitState.setDraft(draft().withGear(slot, view.id()));
         gearStatsScroll = 0;
+        ammoScroll = 0;
         closeLists();
         return true;
     }
@@ -2767,6 +2906,11 @@ public final class KitScreen extends Screen {
         if (listOpen && dropdown().contains(mouseX, mouseY)) {
             listScroll = Mth.clamp(listScroll - (int) Math.signum(deltaY),
                     0, Math.max(0, listSize() - MAX_ROWS));
+            return true;
+        }
+        if (activeKind() == CardKind.GEAR && rightBottomCard().contains(mouseX, mouseY)
+                && !ammoOptions().isEmpty()) {
+            ammoScroll = Mth.clamp(ammoScroll - (int) Math.signum(deltaY), 0, maxAmmoScroll());
             return true;
         }
         if (activeKind() == CardKind.GEAR && rightBottomCard().contains(mouseX, mouseY)) {

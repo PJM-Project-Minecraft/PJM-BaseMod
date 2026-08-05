@@ -40,7 +40,7 @@
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 72) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 80) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
 - **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
@@ -76,7 +76,9 @@
 без роли не бывает: нет записи (новичок, сброс, смена фракции) → `CombatRole.DEFAULT` = штурмовик.
 Дефолт виртуальный (в `RoleSavedData` не пишется) — не занимает слот лимита и не запускает
 кулдаун смены роли; вне фракции роли нет вовсе (`currentRole` → `null`).
-`RoleLimitRegistry` — JSON-лимиты ролей из `config/pjmbasemod/roles/`.
+`RoleLimitRegistry` — `config/pjmbasemod/roles/limits.json`: лимит мест на фракцию (`teams`)
+и минимальное звание роли (`ranks`, общее для всех фракций). Гейт по званию — в
+`RoleService.assignRoleTo`, единственной точке назначения роли; OP его обходит, командир нет.
 `RolePermissions` — проверки прав роли.
 
 ### rank
@@ -131,6 +133,10 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 Слоты: основное оружие + пистолет, броня/curios и `class_item` специалиста выбираются игроком;
 остальное — фиксированный список роли. У оружия SuperbWarfare в `class_item` тип боеприпаса
 определяется автоматически, настраивается только `ammoCount`; все боеприпасы выдаются вне hotbar.
+У многозарядных систем (РПГ, ПТУР) тип боеприпаса можно открывать **по званию** — поле `ammo`
+записи снаряжения: белый список типов (`KitAttachment`, тот же record, что у обвесов) с `minRank`
+у каждого; кандидаты берутся у самого ствола (`SbwGunCompat.ammoOptions`), выбор игрока лежит
+в `Loadout.ammo` и ревалидируется фоллбэком на первый доступный.
 `Loadout` + `KitLoadoutStore` — выбор игрока в `config/pjmbasemod/kits/loadouts.json` (**JSON, не SavedData**),
 свой лоадаут на каждую роль. `LoadoutValidator` + `KitAccess` — ревалидация против пула, звания и фракции:
 недоступная запись не отказывает в выдаче, а падает на первую доступную.

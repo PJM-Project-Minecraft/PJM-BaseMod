@@ -15,6 +15,7 @@ import ru.liko.pjmbasemod.client.faction.FactionRankIcons;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.common.rank.RankDefinition;
 import ru.liko.pjmbasemod.common.rank.RankRegistry;
+import ru.liko.pjmbasemod.common.rank.RankService;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -39,6 +40,10 @@ public class TacticalTabOverlay {
     private static final int TEAM_HEADER_HEIGHT = 14;
     private static final int PADDING = 6;
     private static final int TOP = 28;
+
+    /** Бейдж администрации — та же текстура, что стоит за глифом админа в шрифте {@code rank_icons}. */
+    private static final ResourceLocation ADMIN_ICON =
+            ResourceLocation.fromNamespaceAndPath("pjmbasemod", "textures/rangs/admin.png");
 
     /** Полупрозрачный тёмный фон списка поверх blur-эффекта (читаемость текста). */
     private static final int BG_COLOR = 0xA80E1014;
@@ -213,6 +218,13 @@ public class TacticalTabOverlay {
         String rawText = tabText(info);
 
         int currentX = colLeft + PADDING;
+
+        // Иконка администрации: сервер шлёт глиф в display name, но строку тут собираем свою —
+        // рисуем ту же текстуру, что стоит за глифом в шрифте rank_icons.
+        if (rawText.contains(RankService.ADMIN_GLYPH)) {
+            graphics.blit(ADMIN_ICON, currentX, y + 1, 0, 0, 10, 10, 10, 10);
+            currentX += 14;
+        }
 
         // Иконка командира (погоны) или зама (звёзды).
         if (rawText.contains("[КМД]")) {

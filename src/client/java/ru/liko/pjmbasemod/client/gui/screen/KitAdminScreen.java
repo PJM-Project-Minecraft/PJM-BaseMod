@@ -91,7 +91,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
     private static final List<String> WEAPON_SLOTS = List.of("primary", "sidearm");
 
     /** Что редактирует открытая выпадашка. */
-    private enum DropKind { SLOT, GUN, RANK, FIREMODE, ATTACH_RANK }
+    private enum DropKind { SLOT, GUN, RANK, FIREMODE, ATTACH_RANK, AMMO_RANK }
 
     /** Присланное сервером состояние. Статическое — снапшот приходит и до создания экрана. */
     private static KitAdminSnapshot state = KitAdminSnapshot.empty();
@@ -125,6 +125,8 @@ public final class KitAdminScreen extends PjmBaseScreen {
 
     private int weaponScroll;
     private int attachScroll;
+    /** Прокрутка белого списка типов боеприпаса — у ПТУР их больше, чем строк в колонке. */
+    private int ammoScroll;
     /** Выбор прошлого кадра — по нему сбрасываются прокрутка обвесов и ракурс при смене записи. */
     private String renderedSelection = "";
 
@@ -293,6 +295,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
         if (!renderedSelection.equals(state.selectedId())) {
             renderedSelection = state.selectedId();
             attachScroll = 0;
+            ammoScroll = 0;
             previewYaw = 0f;
             previewPitch = 0f;
         }
@@ -744,7 +747,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
             return;
         }
         if (gearSlot()) {
-            drawGearColumn(g, x, y, w);
+            drawGearColumn(g, top, x, y, w, mouseX, mouseY);
             return;
         }
 
@@ -871,10 +874,11 @@ public final class KitAdminScreen extends PjmBaseScreen {
     }
 
     /**
-     * Правая колонка слота снаряжения: предпросмотр предмета и его id. Кликабельных строк
-     * здесь нет вовсе — обвесов у снаряжения не бывает.
+     * Правая колонка слота снаряжения: предпросмотр предмета, его id и — у оружия
+     * SuperbWarfare — белый список типов боеприпаса со званием у каждого. Обвесов у снаряжения
+     * не бывает, а вот типы патрона ведут себя ровно как обвесы, поэтому и строки те же.
      */
-    private void drawGearColumn(GuiGraphics g, int x, int y, int w) {
+    private void drawGearColumn(GuiGraphics g, int top, int x, int y, int w, int mouseX, int mouseY) {
         KitAdminSnapshot.GearRow row = selectedGearRow();
         ItemStack stack = row == null ? ItemStack.EMPTY : KitManager.resolveItem(row.itemId(), 1);
         y = drawEquipmentPreview(g, x, y, w, stack, slotName());
@@ -894,6 +898,54 @@ public final class KitAdminScreen extends PjmBaseScreen {
                     ammoName, row.ammoCount()).getString();
             g.drawCenteredString(font, PjmGuiUtils.ellipsize(font, line, w), x + w / 2, y + 24,
                     PjmGuiUtils.ACCENT);
+        }
+
+        List<KitAdminSnapshot.AttachmentRow> options = row.ammoOptions();
+        if (options.isEmpty()) return;
+        int listY = y + (row.ammoItemId().isBlank() ? 26 : 38);
+        g.drawString(font, Component.translatable("gui.pjmbasemod.kit.ammo_type").getString()
+                .toUpperCase(Locale.ROOT), x, listY, PjmGuiUtils.TEXT_LABEL, false);
+        listY += 12;
+
+        // Тот же приём, что у списка обвесов: видимое число строк считается по остатку панели,
+        // остаток отдаётся прокрутке — иначе строки уезжали бы за нижнюю кромку редактора.
+        int listH = Math.max(0, top + GUI_HEIGHT - 8 - listY);
+        int visible = listH / ATTACH_ROW_H;
+        int maxScroll = Math.max(0, options.size() - visible);
+        ammoScroll = Mth.clamp(ammoScroll, 0, maxScroll);
+        for (int i = 0; i < visible; i++) {
+            int index = ammoScroll + i;
+            if (index >= options.size()) break;
+            drawAmmoRow(g, x, listY + i * ATTACH_ROW_H, w, options.get(index), row.id(), mouseX, mouseY);
+        }
+        PjmGuiUtils.drawScrollbar(g, x + w - 3, listY, listH, options.size(), visible, ammoScroll);
+        int limit = maxScroll;
+        wheel(x, listY, w, listH, dir -> ammoScroll = Mth.clamp(ammoScroll - dir, 0, limit));
+    }
+
+    /** Строка кандидата боеприпаса: галочка белого списка, имя предмета и порог звания. */
+    private void drawAmmoRow(GuiGraphics g, int x, int y, int w, KitAdminSnapshot.AttachmentRow ammo,
+                             String gearId, int mouseX, int mouseY) {
+        boolean hovered = inRect(mouseX, mouseY, x, y, w, ATTACH_ROW_H);
+        if (hovered) g.fill(x, y, x + w, y + ATTACH_ROW_H - 1, PjmGuiUtils.SCREEN_ROW_HOVER);
+
+        g.fill(x + 2, y + 2, x + 11, y + 11, ammo.allowed()
+                ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW);
+        PjmGuiUtils.drawBorder(g, x + 2, y + 2, 9, 9, PjmGuiUtils.SCREEN_BORDER);
+        if (ammo.allowed()) g.drawString(font, "✔", x + 3, y + 3, PjmGuiUtils.ACCENT, false);
+
+        int rankW = ammo.allowed() ? 56 : 0;
+        ItemStack stack = KitManager.resolveItem(ammo.id(), 1);
+        String name = stack.isEmpty() ? shortId(ammo.id()) : stack.getHoverName().getString();
+        g.drawString(font, PjmGuiUtils.ellipsize(font, name, w - 16 - rankW), x + 14, y + 3,
+                ammo.allowed() ? PjmGuiUtils.TEXT_PRIMARY : PjmGuiUtils.TEXT_MUTED, false);
+
+        String ammoId = ammo.id();
+        hit(x, y, w - rankW, ATTACH_ROW_H, () -> send(KitAdminActionPacket.toggleAmmo(
+                state.roleId(), slotName(), gearId, ammoId)));
+        if (ammo.allowed()) {
+            dropdownButton(g, x + w - rankW, y, rankW, rankLabel(ammo.minRank()),
+                    mouseX, mouseY, DropKind.AMMO_RANK, ammoId);
         }
     }
 
@@ -1034,7 +1086,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
             }
             // Пустая строка первой — «без ограничения» / «по умолчанию»: снять уже
             // выставленное значение иначе нечем.
-            case RANK, ATTACH_RANK -> withBlankFirst(state.allRankIds());
+            case RANK, ATTACH_RANK, AMMO_RANK -> withBlankFirst(state.allRankIds());
             case FIREMODE -> withBlankFirst(row == null ? List.of() : TaczCompat.fireModes(row.gunId()));
         };
     }
@@ -1145,6 +1197,8 @@ public final class KitAdminScreen extends PjmBaseScreen {
             case FIREMODE -> { if (weapon) send(KitAdminActionPacket.setField(roleId, slot, selected, "fireMode", option)); }
             case ATTACH_RANK -> { if (weapon) send(KitAdminActionPacket.setAttachmentRank(roleId, slot, selected,
                     dropAttachmentId == null ? "" : dropAttachmentId, option)); }
+            case AMMO_RANK -> send(KitAdminActionPacket.setAmmoRank(roleId, slot, selected,
+                    dropAttachmentId == null ? "" : dropAttachmentId, option));
         }
         closeDrop();
     }

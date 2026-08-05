@@ -33,12 +33,40 @@ public final class LoadoutValidator {
         boolean primaryKept = primary != null && primary.id().equals(source.primaryId());
         boolean sidearmKept = sidearm != null && sidearm.id().equals(source.sidearmId());
 
+        Map<String, String> gear = validGear(definition, source.gear(), access);
         return new Loadout(
                 primary == null ? "" : primary.id(),
                 sidearm == null ? "" : sidearm.id(),
                 primaryKept ? validAttachments(primary, source.primaryAttachments(), access) : Map.of(),
                 sidearmKept ? validAttachments(sidearm, source.sidearmAttachments(), access) : Map.of(),
-                validGear(definition, source.gear(), access));
+                gear,
+                validAmmo(definition, gear, source.ammo(), access));
+    }
+
+    /**
+     * Тип боеприпаса выбранного снаряжения. В отличие от снаряжения фоллбэк здесь есть, как у
+     * оружия: пустой слот патрона означал бы ствол без боезапаса, а это не выбор игрока, а
+     * поломка. Недоступный по званию или исчезнувший из белого списка тип падает на первый
+     * доступный; слоты без белого списка сюда не попадают вовсе — там патрон определяет оружие.
+     */
+    private static Map<String, String> validAmmo(KitDefinition kit, Map<String, String> gear,
+                                                 Map<String, String> chosen, KitAccess access) {
+        Map<String, String> result = new LinkedHashMap<>();
+        gear.forEach((slot, itemId) -> {
+            KitGearItem item = kit.gearItem(slot, itemId);
+            if (item == null || item.ammo().isEmpty()) return;
+            KitAttachment saved = item.ammoOption(chosen.get(slot));
+            if (saved != null && access.rankOk(saved.minRank())) {
+                result.put(slot, saved.id());
+                return;
+            }
+            for (KitAttachment option : item.ammo()) {
+                if (!access.rankOk(option.minRank())) continue;
+                result.put(slot, option.id());
+                return;
+            }
+        });
+        return Map.copyOf(result);
     }
 
     /** Сохранённая запись, если она ещё доступна; иначе первая доступная в пуле. */

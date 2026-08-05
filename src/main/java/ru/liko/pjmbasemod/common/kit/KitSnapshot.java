@@ -36,6 +36,8 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
     static final int MAX_GEAR_SLOTS = 32;
     /** Записей в пуле одного слота снаряжения. */
     static final int MAX_GEAR_ITEMS = 128;
+    /** Типов боеприпаса в белом списке одной записи снаряжения. */
+    static final int MAX_AMMO_OPTIONS = 32;
     /** Выбранных слотов снаряжения в лоадауте — столько же, сколько слотов в снапшоте. */
     static final int MAX_LOADOUT_GEAR = MAX_GEAR_SLOTS;
 
@@ -58,14 +60,31 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
      */
     public record GearView(String slotId, String id, String itemId, String displayName,
                            boolean locked, String lockReason, String requiredRank,
-                           int ammoCount, String ammoItemId) {}
+                           int ammoCount, String ammoItemId,
+                           List<AttachmentView> ammoOptions) {
+
+        /** Совместимость вызовов без белого списка боеприпасов. */
+        public GearView(String slotId, String id, String itemId, String displayName,
+                        boolean locked, String lockReason, String requiredRank,
+                        int ammoCount, String ammoItemId) {
+            this(slotId, id, itemId, displayName, locked, lockReason, requiredRank,
+                    ammoCount, ammoItemId, List.of());
+        }
+    }
 
     /**
      * Роль в списке выбора. {@code limit} = -1 — без ограничения; {@code taken} — сколько
      * игроков команды уже держат роль (по сохранённым записям, включая оффлайн).
      * {@code lockReason} — ключ локализации либо пустая строка.
      */
-    public record RoleView(String roleId, int taken, int limit, boolean locked, String lockReason) {}
+    public record RoleView(String roleId, int taken, int limit, boolean locked, String lockReason,
+                           String requiredRank) {
+
+        /** Совместимость вызовов без порога звания роли. */
+        public RoleView(String roleId, int taken, int limit, boolean locked, String lockReason) {
+            this(roleId, taken, limit, locked, lockReason, "");
+        }
+    }
 
     public static KitSnapshot empty() {
         return new KitSnapshot("", List.of(), Loadout.empty(), List.of(), List.of(), Map.of(), false, false);
@@ -107,6 +126,7 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
             buf.writeVarInt(Math.max(-1, role.limit()) + 1);   // -1 (безлимит) едет как 0
             buf.writeBoolean(role.locked());
             buf.writeUtf(role.lockReason(), 128);
+            buf.writeUtf(role.requiredRank(), 64);
         }
     }
 
@@ -116,7 +136,7 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
         List<RoleView> roles = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             roles.add(new RoleView(buf.readUtf(64), buf.readVarInt(), buf.readVarInt() - 1,
-                    buf.readBoolean(), buf.readUtf(128)));
+                    buf.readBoolean(), buf.readUtf(128), buf.readUtf(64)));
         }
         return roles;
     }
@@ -129,6 +149,8 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
         // Ключ — id слота (у curios это "curio:<id>", он длиннее ключа обвеса), значение —
         // id записи пула: те же 64 символа, что и у id в самом пуле снаряжения.
         writeStringMap(buf, loadout.gear(), MAX_LOADOUT_GEAR, 64, 64, "снаряжение лоадаута");
+        // Значение здесь — registry-id патрона, а не id записи пула: длина как у itemId.
+        writeStringMap(buf, loadout.ammo(), MAX_LOADOUT_GEAR, 64, 128, "боеприпасы лоадаута");
     }
 
     public static Loadout readLoadout(RegistryFriendlyByteBuf buf) {
@@ -137,7 +159,8 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
         Map<String, String> primaryAttachments = readStringMap(buf, MAX_LOADOUT_ATTACHMENTS, 32, 128);
         Map<String, String> sidearmAttachments = readStringMap(buf, MAX_LOADOUT_ATTACHMENTS, 32, 128);
         Map<String, String> gear = readStringMap(buf, MAX_LOADOUT_GEAR, 64, 64);
-        return new Loadout(primaryId, sidearmId, primaryAttachments, sidearmAttachments, gear);
+        Map<String, String> ammo = readStringMap(buf, MAX_LOADOUT_GEAR, 64, 128);
+        return new Loadout(primaryId, sidearmId, primaryAttachments, sidearmAttachments, gear, ammo);
     }
 
     /**
@@ -196,6 +219,16 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
                 buf.writeUtf(view.requiredRank(), 64);
                 buf.writeVarInt(Math.max(0, Math.min(KitGearItem.MAX_AMMO, view.ammoCount())));
                 buf.writeUtf(view.ammoItemId(), 128);
+                List<AttachmentView> options =
+                        clamp(view.ammoOptions(), MAX_AMMO_OPTIONS, "белый список боеприпасов");
+                buf.writeVarInt(options.size());
+                for (AttachmentView option : options) {
+                    buf.writeUtf(option.id(), 128);
+                    buf.writeUtf(option.displayName(), 128);
+                    buf.writeBoolean(option.locked());
+                    buf.writeUtf(option.lockReason(), 128);
+                    buf.writeUtf(option.requiredRank(), 64);
+                }
             }
         }
     }
@@ -214,9 +247,26 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
             }
             List<GearView> list = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
-                list.add(new GearView(slotId, buf.readUtf(64), buf.readUtf(128), buf.readUtf(128),
-                        buf.readBoolean(), buf.readUtf(128), buf.readUtf(64),
-                        Math.max(0, Math.min(KitGearItem.MAX_AMMO, buf.readVarInt())), buf.readUtf(128)));
+                // Аргументы вычисляются слева направо — порядок совпадает с writeGear.
+                String id = buf.readUtf(64);
+                String itemId = buf.readUtf(128);
+                String displayName = buf.readUtf(128);
+                boolean locked = buf.readBoolean();
+                String lockReason = buf.readUtf(128);
+                String requiredRank = buf.readUtf(64);
+                int ammoCount = Math.max(0, Math.min(KitGearItem.MAX_AMMO, buf.readVarInt()));
+                String ammoItemId = buf.readUtf(128);
+                int optionCount = buf.readVarInt();
+                if (optionCount < 0 || optionCount > MAX_AMMO_OPTIONS) {
+                    throw new IllegalArgumentException("Типов боеприпаса: " + optionCount);
+                }
+                List<AttachmentView> options = new ArrayList<>(optionCount);
+                for (int a = 0; a < optionCount; a++) {
+                    options.add(new AttachmentView(buf.readUtf(128), buf.readUtf(128),
+                            buf.readBoolean(), buf.readUtf(128), buf.readUtf(64)));
+                }
+                list.add(new GearView(slotId, id, itemId, displayName, locked, lockReason,
+                        requiredRank, ammoCount, ammoItemId, options));
             }
             gear.put(slotId, list);
         }

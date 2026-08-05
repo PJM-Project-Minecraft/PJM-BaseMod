@@ -3,6 +3,8 @@ package ru.liko.pjmbasemod.common.compat;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
 
+import java.util.List;
+
 /**
  * Безопасный опциональный мост к ручному оружию SuperbWarfare.
  * Все сигнатуры состоят только из ванильных типов, а прямые ссылки на классы SBW
@@ -27,6 +29,15 @@ public final class SbwGunCompat {
      */
     public static ItemStack ammoForGun(ItemStack gun) {
         return isLoaded() ? SbwGunIntegration.ammoForGun(gun) : ItemStack.EMPTY;
+    }
+
+    /**
+     * Все типы боеприпаса, которые принимает этот ствол — по одному шаблонному стеку на тип,
+     * без повторов. У РПГ и ПТУР их несколько, и белый список кита строится именно по ним:
+     * ввести id ракеты руками админ не может, а несовместимый тип ствол просто не примет.
+     */
+    public static List<ItemStack> ammoOptions(ItemStack gun) {
+        return isLoaded() ? SbwGunIntegration.ammoOptions(gun) : List.of();
     }
 
     /** Является ли стек боеприпасом хотя бы одного зарегистрированного оружия SBW. */

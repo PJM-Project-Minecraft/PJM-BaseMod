@@ -64,6 +64,10 @@ public final class ChatService {
         };
         MutableComponent line = Component.literal(tag + " ")
                 .withStyle(s -> s.withColor(m.getColor()));
+        Component adminBadge = RankService.adminBadge(sender);
+        if (adminBadge != null) {
+            line.append(adminBadge);
+        }
         Component rankBadge = RankService.chatBadge(sender);
         if (rankBadge != null) {
             line.append(rankBadge);

@@ -22,7 +22,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "79";
+    public static final String VERSION = "80";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 

@@ -45,10 +45,15 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
                             String fireMode, int magazines, String permission, List<String> allowedTeams,
                             Map<String, List<AttachmentRow>> attachments) {}
 
-    /** Запись пула снаряжения. Обвесов, режима огня и магазинов у снаряжения нет. */
+    /**
+     * Запись пула снаряжения. Обвесов, режима огня и магазинов у снаряжения нет, а вот типы
+     * боеприпаса ведут себя ровно как обвесы: {@code ammoOptions} — кандидаты, которые
+     * принимает само оружие SBW, отмеченные {@code allowed} и со своим {@code minRank}.
+     * Список заполнен только у выбранной записи — как и кандидаты обвесов.
+     */
     public record GearRow(String id, String itemId, String displayName, String minRank,
                           String permission, List<String> allowedTeams, int ammoCount,
-                          String ammoItemId) {}
+                          String ammoItemId, List<AttachmentRow> ammoOptions) {}
 
     /** Обязательный предмет класса с постоянным id из {@link KitFixedItem}. */
     public record FixedRow(String id, String itemId, int count) {}
@@ -171,6 +176,14 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
                 writeStrings(buf, row.allowedTeams());
                 buf.writeVarInt(Math.max(0, Math.min(KitGearItem.MAX_AMMO, row.ammoCount())));
                 buf.writeUtf(row.ammoItemId(), 128);
+                List<AttachmentRow> options =
+                        KitSnapshot.clamp(row.ammoOptions(), MAX_CANDIDATES, "кандидаты боеприпасов");
+                buf.writeVarInt(options.size());
+                for (AttachmentRow option : options) {
+                    buf.writeUtf(option.id(), 128);
+                    buf.writeBoolean(option.allowed());
+                    buf.writeUtf(option.minRank(), 64);
+                }
             }
         }
     }
@@ -186,9 +199,24 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
             List<GearRow> rows = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
                 // Аргументы вычисляются слева направо — порядок совпадает с writeGear.
-                rows.add(new GearRow(buf.readUtf(64), buf.readUtf(128), buf.readUtf(128),
-                        buf.readUtf(64), buf.readUtf(64), readStrings(buf),
-                        Math.max(0, Math.min(KitGearItem.MAX_AMMO, buf.readVarInt())), buf.readUtf(128)));
+                String id = buf.readUtf(64);
+                String itemId = buf.readUtf(128);
+                String displayName = buf.readUtf(128);
+                String minRank = buf.readUtf(64);
+                String permission = buf.readUtf(64);
+                List<String> teams = readStrings(buf);
+                int ammoCount = Math.max(0, Math.min(KitGearItem.MAX_AMMO, buf.readVarInt()));
+                String ammoItemId = buf.readUtf(128);
+                int optionCount = buf.readVarInt();
+                if (optionCount < 0 || optionCount > MAX_CANDIDATES) {
+                    throw new IllegalArgumentException("Кандидатов боеприпаса: " + optionCount);
+                }
+                List<AttachmentRow> options = new ArrayList<>(optionCount);
+                for (int a = 0; a < optionCount; a++) {
+                    options.add(new AttachmentRow(buf.readUtf(128), buf.readBoolean(), buf.readUtf(64)));
+                }
+                rows.add(new GearRow(id, itemId, displayName, minRank, permission, teams,
+                        ammoCount, ammoItemId, options));
             }
             gear.put(slot, rows);
         }

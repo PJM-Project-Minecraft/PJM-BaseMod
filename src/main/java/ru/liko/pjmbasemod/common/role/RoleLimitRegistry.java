@@ -18,7 +18,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Per-team role caps loaded from config/pjmbasemod/roles/limits.json.
+ * Ограничения ролей из {@code config/pjmbasemod/roles/limits.json}: лимит мест на фракцию
+ * ({@code teams}) и минимальное звание на роль ({@code ranks}). Звание общее для всех фракций —
+ * порог квалификации, а не квота, и делить его по командам смысла нет.
  */
 public final class RoleLimitRegistry {
 
@@ -28,6 +30,7 @@ public final class RoleLimitRegistry {
     private static final RoleLimitRegistry INSTANCE = new RoleLimitRegistry();
 
     private final Map<String, Map<String, Integer>> limitsByTeam = new LinkedHashMap<>();
+    private final Map<String, String> minRankByRole = new LinkedHashMap<>();
 
     private RoleLimitRegistry() {
     }
@@ -46,6 +49,7 @@ public final class RoleLimitRegistry {
 
     public synchronized int reload() {
         limitsByTeam.clear();
+        minRankByRole.clear();
         Path dir = directory();
         Path file = configFile();
         try {
@@ -73,6 +77,15 @@ public final class RoleLimitRegistry {
         return teamLimits.getOrDefault(role.id(), UNLIMITED);
     }
 
+    /**
+     * Минимальное звание роли; пусто — роль доступна с любого звания. Пустая строка в файле
+     * значит ровно это, поэтому неизвестное звание в конфиге не открывает роль всем молча:
+     * его отбрасывает {@code RankService.meetsMinRank}, который и решает по своему реестру.
+     */
+    public synchronized String minRankFor(CombatRole role) {
+        return role == null ? "" : minRankByRole.getOrDefault(role.id(), "");
+    }
+
     private void loadConfigFile(Path file) {
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             JsonElement root = GSON.fromJson(reader, JsonElement.class);
@@ -80,6 +93,8 @@ public final class RoleLimitRegistry {
                 Pjmbasemod.LOGGER.warn("Roles: {} должен быть JSON-объектом", file.getFileName());
                 return;
             }
+
+            loadMinRanks(root.getAsJsonObject().getAsJsonObject("ranks"), file);
 
             JsonObject teams = root.getAsJsonObject().getAsJsonObject("teams");
             if (teams == null) {
@@ -117,6 +132,26 @@ public final class RoleLimitRegistry {
         }
     }
 
+    /** Секция {@code ranks} необязательна: её отсутствие — старый файл, все роли открыты. */
+    private void loadMinRanks(JsonObject ranks, Path file) {
+        if (ranks == null) return;
+        for (Map.Entry<String, JsonElement> entry : ranks.entrySet()) {
+            CombatRole role = CombatRole.byIdOrAlias(entry.getKey());
+            if (role == null) {
+                Pjmbasemod.LOGGER.warn("Roles: в ranks пропущена неизвестная роль '{}' ({})",
+                        entry.getKey(), file.getFileName());
+                continue;
+            }
+            JsonElement value = entry.getValue();
+            if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+                Pjmbasemod.LOGGER.warn("Roles: звание роли '{}' должно быть строкой", role.id());
+                continue;
+            }
+            String rankId = value.getAsString().trim().toLowerCase(java.util.Locale.ROOT);
+            if (!rankId.isBlank()) minRankByRole.put(role.id(), rankId);
+        }
+    }
+
     private int parseLimit(JsonElement element, String teamId, CombatRole role) {
         if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
             Pjmbasemod.LOGGER.warn("Roles: лимит {}:{} должен быть числом, использую unlimited", teamId, role.id());
@@ -148,6 +183,11 @@ public final class RoleLimitRegistry {
             teams.add(team.id(), roles);
         }
         root.add("teams", teams);
+
+        // Пустая строка — «доступна с любого звания»; сюда админ вписывает id из ranks.json.
+        JsonObject ranks = new JsonObject();
+        for (CombatRole role : CombatRole.values()) ranks.addProperty(role.id(), "");
+        root.add("ranks", ranks);
 
         try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             GSON.toJson(root, writer);

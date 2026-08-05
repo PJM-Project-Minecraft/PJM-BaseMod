@@ -294,9 +294,12 @@ public class FactionSelectionScreen extends PjmBaseScreen {
 
             String limit = role.donateLocked()
                     ? Component.translatable("gui.pjmbasemod.donate.required").getString()
-                    : roleLimitText(role);
+                    : (role.rankLocked()
+                        ? Component.translatable("gui.pjmbasemod.kit.lock.rank", role.requiredRank()).getString()
+                        : roleLimitText(role));
             graphics.drawString(font, limit, x + w - font.width(limit) - 8, y + 8,
-                    role.donateLocked() || role.disabled() || role.full() ? COLOR_GOLD : COLOR_LABEL, false);
+                    role.donateLocked() || role.rankLocked() || role.disabled() || role.full()
+                            ? COLOR_GOLD : COLOR_LABEL, false);
             y += ROLE_ROW_HEIGHT;
         }
 

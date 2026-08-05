@@ -157,6 +157,15 @@ public final class FactionMenuService {
             return;
         }
 
+        // Звание проверяем ДО вступления в команду: assignRole ниже проверит его повторно, но
+        // там отказ уже застал бы игрока в scoreboard-команде и без роли.
+        RoleService.AssignmentResult rankResult = RoleService.validateRank(player, role);
+        if (!rankResult.success()) {
+            player.displayClientMessage(rankResult.message(), true);
+            openSelection(player);
+            return;
+        }
+
         ensureScoreboardTeam(server, team);
         ru.liko.pjmbasemod.common.mapmarker.MapMarkerManager.removeByOwner(server, player.getScoreboardName());
         server.getScoreboard().addPlayerToTeam(player.getScoreboardName(), server.getScoreboard().getPlayerTeam(team));
@@ -860,7 +869,10 @@ public final class FactionMenuService {
             roles.add(new FactionSelectionSnapshot.RoleEntry(role.id(), role.displayName(), role.color(),
                     RoleLimitRegistry.get().limitFor(teamId, role),
                     RoleService.roleCount(server, teamId, role),
-                    accessPlayer != null && !RolePermissions.hasRoleAccess(accessPlayer, role)));
+                    accessPlayer != null && !RolePermissions.hasRoleAccess(accessPlayer, role),
+                    accessPlayer != null && !RoleService.meetsRoleRank(accessPlayer, role),
+                    ru.liko.pjmbasemod.common.rank.RankService.rankDisplayName(
+                            RoleLimitRegistry.get().minRankFor(role))));
         }
         return List.copyOf(roles);
     }

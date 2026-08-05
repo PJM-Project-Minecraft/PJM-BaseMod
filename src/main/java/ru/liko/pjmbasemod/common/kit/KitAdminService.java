@@ -274,8 +274,14 @@ public final class KitAdminService {
                     if (itemId == null) return refuseEmptyHand(player, selected);
                     KitGearItem item = pool.get(index);
                     pool.set(index, new KitGearItem(item.id(), itemId, item.displayName(),
-                            item.minRank(), item.allowedTeams(), item.permission(), 0));
+                            item.minRank(), item.allowedTeams(), item.permission(), 0, List.of()));
                 }
+            }
+            case TOGGLE_AMMO -> {
+                if (index >= 0) pool.set(index, toggleAmmo(pool.get(index), packet.field()));
+            }
+            case SET_AMMO_RANK -> {
+                if (index >= 0) pool.set(index, setAmmoRank(pool.get(index), packet.field(), packet.value()));
             }
             // Обвесы, режим огня и магазины снаряжению не применимы — молча ничего не делаем,
             // экран таких действий для слота снаряжения не рисует.
@@ -394,26 +400,47 @@ public final class KitAdminService {
     private static KitGearItem withGearField(KitGearItem item, String field, String value) {
         return switch (field) {
             case "id" -> new KitGearItem(value, item.itemId(), item.displayName(), item.minRank(),
-                    item.allowedTeams(), item.permission(), item.ammoCount());
+                    item.allowedTeams(), item.permission(), item.ammoCount(), item.ammo());
+            // Предмет сменился — прежний белый список патронов к нему не относится.
             case "itemId" -> new KitGearItem(item.id(), value, item.displayName(), item.minRank(),
-                    item.allowedTeams(), item.permission(), 0);
+                    item.allowedTeams(), item.permission(), 0, List.of());
             case "displayName" -> new KitGearItem(item.id(), item.itemId(), value, item.minRank(),
-                    item.allowedTeams(), item.permission(), item.ammoCount());
+                    item.allowedTeams(), item.permission(), item.ammoCount(), item.ammo());
             case "minRank" -> new KitGearItem(item.id(), item.itemId(), item.displayName(), value,
-                    item.allowedTeams(), item.permission(), item.ammoCount());
+                    item.allowedTeams(), item.permission(), item.ammoCount(), item.ammo());
             case "permission" -> new KitGearItem(item.id(), item.itemId(), item.displayName(),
-                    item.minRank(), item.allowedTeams(), value, item.ammoCount());
+                    item.minRank(), item.allowedTeams(), value, item.ammoCount(), item.ammo());
             case "teams" -> new KitGearItem(item.id(), item.itemId(), item.displayName(),
-                    item.minRank(), toggleTeam(item.allowedTeams(), value), item.permission(), item.ammoCount());
+                    item.minRank(), toggleTeam(item.allowedTeams(), value), item.permission(),
+                    item.ammoCount(), item.ammo());
             case "ammoCount" -> {
                 ItemStack gun = KitManager.resolveItem(item.itemId(), 1);
                 ItemStack ammo = SbwGunCompat.ammoForGun(gun);
                 int count = Math.min(parseInt(value), KitManager.maxAmmoCount(ammo));
                 yield new KitGearItem(item.id(), item.itemId(), item.displayName(),
-                        item.minRank(), item.allowedTeams(), item.permission(), count);
+                        item.minRank(), item.allowedTeams(), item.permission(), count, item.ammo());
             }
             default -> item;
         };
+    }
+
+    private static KitGearItem toggleAmmo(KitGearItem item, String ammoItemId) {
+        List<KitAttachment> options = new ArrayList<>(item.ammo());
+        if (!options.removeIf(option -> option.id().equalsIgnoreCase(ammoItemId))) {
+            options.add(new KitAttachment(ammoItemId, "", ""));
+        }
+        return new KitGearItem(item.id(), item.itemId(), item.displayName(), item.minRank(),
+                item.allowedTeams(), item.permission(), item.ammoCount(), options);
+    }
+
+    private static KitGearItem setAmmoRank(KitGearItem item, String ammoItemId, String rankId) {
+        List<KitAttachment> options = new ArrayList<>();
+        for (KitAttachment option : item.ammo()) {
+            options.add(option.id().equalsIgnoreCase(ammoItemId)
+                    ? new KitAttachment(option.id(), option.displayName(), rankId) : option);
+        }
+        return new KitGearItem(item.id(), item.itemId(), item.displayName(), item.minRank(),
+                item.allowedTeams(), item.permission(), item.ammoCount(), options);
     }
 
     private static int parseInt(String value) {
@@ -500,7 +527,10 @@ public final class KitAdminService {
         for (Config.ConfiguredTeam team : Teams.all()) teams.add(team.id());
 
         Map<String, List<KitAdminSnapshot.GearRow>> gear = new LinkedHashMap<>();
-        for (String gearSlotId : gearSlots) gear.put(gearSlotId, gearRows(kit.gearPool(gearSlotId)));
+        for (String gearSlotId : gearSlots) {
+            gear.put(gearSlotId, gearRows(kit.gearPool(gearSlotId),
+                    gearSlot && gearSlotId.equals(open) ? selectedId : ""));
+        }
 
         return new KitAdminSnapshot(roleId, open, selectedId, roles,
                 rows(kit.primary(), !fixedSlot && !gearSlot && !sidearm ? selectedId : ""),
@@ -520,7 +550,11 @@ public final class KitAdminService {
         return index >= 0 ? ids.get(index) : ids.get(ids.size() - 1);
     }
 
-    private static List<KitAdminSnapshot.GearRow> gearRows(List<KitGearItem> pool) {
+    /**
+     * Строки пула снаряжения. Кандидаты боеприпасов, как и кандидаты обвесов, собираются
+     * только для {@code expandId}: у РПГ их немного, но правило одно на всю подсистему.
+     */
+    private static List<KitAdminSnapshot.GearRow> gearRows(List<KitGearItem> pool, String expandId) {
         List<KitAdminSnapshot.GearRow> rows = new ArrayList<>();
         for (KitGearItem item : pool) {
             ItemStack stack = KitManager.resolveItem(item.itemId(), 1);
@@ -529,7 +563,27 @@ public final class KitAdminService {
             rows.add(new KitAdminSnapshot.GearRow(item.id(), item.itemId(), item.displayName(),
                     item.minRank(), item.permission(), item.allowedTeams(),
                     KitManager.effectiveAmmoCount(item, ammo),
-                    ammoId == null ? "" : ammoId.toString()));
+                    ammoId == null ? "" : ammoId.toString(),
+                    item.id().equals(expandId) ? ammoCandidates(item, stack) : List.of()));
+        }
+        return rows;
+    }
+
+    /**
+     * Типы боеприпаса, которые принимает сам ствол SBW, с отметкой белого списка. Список
+     * кандидатов берётся у оружия, а не вводится руками: несовместимая ракета в конфиг
+     * тогда просто не попадёт.
+     */
+    private static List<KitAdminSnapshot.AttachmentRow> ammoCandidates(KitGearItem item, ItemStack gun) {
+        List<ItemStack> options = SbwGunCompat.ammoOptions(gun);
+        if (options.isEmpty()) return List.of();
+        List<KitAdminSnapshot.AttachmentRow> rows = new ArrayList<>(options.size());
+        for (ItemStack option : options) {
+            ResourceLocation id = BuiltInRegistries.ITEM.getKey(option.getItem());
+            if (id == null) continue;
+            KitAttachment allowed = item.ammoOption(id.toString());
+            rows.add(new KitAdminSnapshot.AttachmentRow(id.toString(),
+                    allowed != null, allowed == null ? "" : allowed.minRank()));
         }
         return rows;
     }

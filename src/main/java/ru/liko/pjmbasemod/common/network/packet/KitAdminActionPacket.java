@@ -30,7 +30,9 @@ public record KitAdminActionPacket(Action action, String roleId, String slot,
         /** Записать поле записи. */                SET_FIELD,
         /** Взять ствол из руки в запись. */        CAPTURE_FROM_HAND,
         /** Включить/выключить обвес в белом списке. */ TOGGLE_ATTACHMENT,
-        /** Звание для обвеса. */                   SET_ATTACHMENT_RANK
+        /** Звание для обвеса. */                   SET_ATTACHMENT_RANK,
+        /** Включить/выключить тип боеприпаса. */   TOGGLE_AMMO,
+        /** Звание для типа боеприпаса. */          SET_AMMO_RANK
     }
 
     public static final Type<KitAdminActionPacket> TYPE = new Type<>(
@@ -106,6 +108,19 @@ public record KitAdminActionPacket(Action action, String roleId, String slot,
                                                          String attachmentId, String rankId) {
         return new KitAdminActionPacket(Action.SET_ATTACHMENT_RANK, roleId, slot, weaponId,
                 attachmentId, rankId, 0, "");
+    }
+
+    /** Тот же белый список, что у обвесов, но для типов боеприпаса записи снаряжения. */
+    public static KitAdminActionPacket toggleAmmo(String roleId, String slot, String gearId,
+                                                  String ammoItemId) {
+        return new KitAdminActionPacket(Action.TOGGLE_AMMO, roleId, slot, gearId,
+                ammoItemId, "", 0, "");
+    }
+
+    public static KitAdminActionPacket setAmmoRank(String roleId, String slot, String gearId,
+                                                   String ammoItemId, String rankId) {
+        return new KitAdminActionPacket(Action.SET_AMMO_RANK, roleId, slot, gearId,
+                ammoItemId, rankId, 0, "");
     }
 
     @Override
