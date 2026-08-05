@@ -277,7 +277,9 @@ public final class FactionCommanderService {
 
     /**
      * Голос за снятие действующего командира. Снимает при строгом большинстве от числа
-     * лидеров отрядов онлайн; снятый уходит на {@code commander.reapplyCooldownMinutes}.
+     * лидеров отрядов онлайн, **кроме самого командира** — он не входит в электорат
+     * и не может проголосовать за собственное снятие; снятый уходит на
+     * {@code commander.reapplyCooldownMinutes}.
      */
     public static void voteOut(ServerPlayer player) {
         MinecraftServer server = player == null ? null : player.getServer();
@@ -307,14 +309,15 @@ public final class FactionCommanderService {
             error(player, "already_voted_out");
             return;
         }
-        int electorate = squadLeaders(server, team).size();
-        if (CommanderVote.strictMajority(recall.size(), electorate)) {
+        List<UUID> leaderIds = squadLeaders(server, team).stream().map(ServerPlayer::getUUID).toList();
+        if (CommanderVote.recallPasses(recall, leaderIds, entry.playerId())) {
             clearCommander(server, team);
             CommanderElection.clearRecall(team);
             data.startReapplyCooldown(entry.playerId(),
                     Config.getCommanderReapplyCooldownMinutes(), System.currentTimeMillis());
             announce(server, team, "recalled.title", "recalled.subtitle", entry.lastKnownName());
         } else {
+            int electorate = CommanderVote.recallElectorate(leaderIds, entry.playerId());
             announce(server, team, "recall.progress.title", "recall.progress.subtitle",
                     recall.size(), CommanderVote.votesNeeded(electorate));
         }

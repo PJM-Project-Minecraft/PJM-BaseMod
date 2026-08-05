@@ -107,4 +107,42 @@ class CommanderVoteTest {
         assertFalse(CommanderVote.strictMajority(0, 0));
         assertFalse(CommanderVote.strictMajority(5, 0));
     }
+
+    // -------------------------------------------------------------- электорат снятия
+
+    @Test
+    void recallElectorateExcludesTheCommander() {
+        // ALPHA — командир и при этом лидер отряда, но в электорат снятия не входит
+        assertEquals(2, CommanderVote.recallElectorate(List.of(ALPHA, BRAVO, CHARLIE), ALPHA));
+    }
+
+    @Test
+    void recallElectorateOfLoneLeaderCommanderIsEmpty() {
+        // Единственный лидер онлайн — это сам командир: снимать некому
+        assertEquals(0, CommanderVote.recallElectorate(List.of(ALPHA), ALPHA));
+    }
+
+    @Test
+    void twoLeadersOneOfThemCommanderRecallPossibleByTheOther() {
+        // ALPHA — командир, BRAVO — единственный другой лидер онлайн: электорат — 1,
+        // и голоса BRAVO одного достаточно для строгого большинства.
+        assertTrue(CommanderVote.recallPasses(List.of(BRAVO), List.of(ALPHA, BRAVO), ALPHA));
+    }
+
+    @Test
+    void commanderCannotVoteForOwnRecall() {
+        // Даже если голос командира каким-то образом попал в набор — в подсчёт он не идёт,
+        // и снятия не происходит (второго голосующего нет).
+        assertFalse(CommanderVote.recallPasses(List.of(ALPHA), List.of(ALPHA, BRAVO), ALPHA));
+    }
+
+    @Test
+    void recallStillNeedsStrictMajorityOfTheRemainingLeaders() {
+        // ALPHA — командир, электорат без него — 3 (BRAVO, CHARLIE, OUTSIDER):
+        // одного голоса мало, двух — строгое большинство (2*2 > 3).
+        assertFalse(CommanderVote.recallPasses(List.of(BRAVO),
+                List.of(ALPHA, BRAVO, CHARLIE, OUTSIDER), ALPHA));
+        assertTrue(CommanderVote.recallPasses(List.of(BRAVO, CHARLIE),
+                List.of(ALPHA, BRAVO, CHARLIE, OUTSIDER), ALPHA));
+    }
 }

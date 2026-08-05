@@ -70,4 +70,33 @@ public final class CommanderVote {
     public static int votesNeeded(int electorate) {
         return electorate <= 0 ? 0 : electorate / 2 + 1;
     }
+
+    /**
+     * Электорат снятия командира: лидеры отрядов онлайн без самого действующего
+     * командира. В Squad снимают лидеры, а не тот, кого снимают, — иначе командир
+     * голосовал бы за собственное сохранение и при двух лидерах (он и ещё один)
+     * снятие было бы недостижимо в принципе.
+     */
+    public static int recallElectorate(Collection<UUID> leadersOnline, UUID commander) {
+        int count = 0;
+        for (UUID leader : leadersOnline) {
+            if (!leader.equals(commander)) count++;
+        }
+        return count;
+    }
+
+    /**
+     * Итог голосования за снятие: строгое большинство от {@link #recallElectorate},
+     * то есть без самого командира. Его голос (если бы просочился мимо серверной
+     * проверки «нельзя голосовать за своё снятие») в подсчёт тоже не идёт —
+     * командира нет ни в знаменателе, ни в числителе.
+     */
+    public static boolean recallPasses(Collection<UUID> votes, Collection<UUID> leadersOnline, UUID commander) {
+        int electorate = recallElectorate(leadersOnline, commander);
+        int count = 0;
+        for (UUID vote : votes) {
+            if (!vote.equals(commander)) count++;
+        }
+        return strictMajority(count, electorate);
+    }
 }
