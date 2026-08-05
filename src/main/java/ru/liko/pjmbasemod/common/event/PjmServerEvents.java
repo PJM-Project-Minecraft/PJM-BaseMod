@@ -442,6 +442,7 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         FactionOrderManager.onServerTick(event.getServer());
+        ru.liko.pjmbasemod.common.faction.FactionCommanderService.onServerTick(event.getServer());
         ModerationService.tick(event.getServer());
         ru.liko.pjmbasemod.common.fleet.VehicleFleetManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.maptrack.MapTrackService.onServerTick(event.getServer());

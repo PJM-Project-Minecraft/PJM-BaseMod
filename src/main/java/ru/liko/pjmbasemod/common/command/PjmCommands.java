@@ -86,6 +86,7 @@ public final class PjmCommands {
                 .then(garageCommand())
                 .then(kitCommand())
                 .then(SquadCommands.build())
+                .then(CommanderCommands.build())
                 // --- админ / управление миром ---
                 .then(webCommand())
                 .then(baseZoneCommand())
@@ -1163,6 +1164,15 @@ public final class PjmCommands {
         if (!team.equals(targetTeam)) {
             source.sendFailure(Component.literal("Игрок " + target.getName().getString()
                     + " не состоит во фракции " + Teams.displayName(source.getServer(), team) + "."));
+            return 0;
+        }
+
+        // Пост держится только на лидерстве в отряде: тик выборов снимет назначение через
+        // секунду, поэтому отказываем сразу, а не оставляем админа гадать.
+        if (ru.liko.pjmbasemod.Config.isSquadEnabled()
+                && !ru.liko.pjmbasemod.common.squad.SquadManager.isSquadLeader(target)) {
+            source.sendFailure(Component.literal(target.getName().getString()
+                    + " не лидер отряда — пост командира на нём не удержится."));
             return 0;
         }
 

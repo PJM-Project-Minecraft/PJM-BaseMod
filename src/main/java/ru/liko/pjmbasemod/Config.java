@@ -136,6 +136,10 @@ public final class Config {
         }
         return false;
     }
+    public static int getCommanderVoteSeconds()            { return data().commander.voteSeconds; }
+    public static int getCommanderReapplyCooldownMinutes() { return data().commander.reapplyCooldownMinutes; }
+    public static int getCommanderStrikeCooldownMinutes()  { return data().commander.strikeCooldownMinutes; }
+
     public static boolean isSquadEnabled()               { return data().squad.enabled; }
     public static int getSquadMaxSize()                  { return data().squad.maxSize; }
     public static int getSquadMaxPerTeam()               { return data().squad.maxSquadsPerTeam; }
@@ -384,6 +388,7 @@ public final class Config {
         Garage garage = new Garage();
         Fleet fleet = new Fleet();
         Faction faction = new Faction();
+        Commander commander = new Commander();
         SquadCfg squad = new SquadCfg();
         AntiGrief antigrief = new AntiGrief();
         Moderation moderation = new Moderation();
@@ -424,6 +429,10 @@ public final class Config {
             faction.orderCompleteXp = clamp(faction.orderCompleteXp, 0, 100_000);
             faction.orderZoneXpMultiplier = Math.max(1.0, Math.min(10.0, faction.orderZoneXpMultiplier));
             if (faction.missileDeniedPlayers == null) faction.missileDeniedPlayers = new ArrayList<>();
+            if (commander == null) commander = new Commander();
+            commander.voteSeconds = clamp(commander.voteSeconds, 10, 600);
+            commander.reapplyCooldownMinutes = clamp(commander.reapplyCooldownMinutes, 0, 1440);
+            commander.strikeCooldownMinutes = clamp(commander.strikeCooldownMinutes, 0, 1440);
             if (squad == null) squad = new SquadCfg();
             squad.maxSize = clamp(squad.maxSize, 1, 64);
             squad.maxSquadsPerTeam = clamp(squad.maxSquadsPerTeam, 1,
@@ -594,6 +603,19 @@ public final class Config {
          * или роль командира фракции. Регистр не важен.
          */
         List<String> missileDeniedPlayers = new ArrayList<>();
+    }
+
+    /**
+     * Выборы командира фракции: пост занимают лидеры отрядов через голосование
+     * (см. {@code common/faction/CommanderElection}).
+     */
+    static final class Commander {
+        /** Окно приёма заявок и голосования, секунды. */
+        int voteSeconds = 60;
+        /** Снятому голосованием нельзя заявляться столько минут; 0 = сразу можно. */
+        int reapplyCooldownMinutes = 10;
+        /** Общий на фракцию кулдаун ракетного удара, минуты; 0 = выключено. OP не связан. */
+        int strikeCooldownMinutes = 10;
     }
 
     /**
