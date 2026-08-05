@@ -15,6 +15,8 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 82 — вырезана гауптвахта: удалён ManageFactionBrigPacket,
+    //      FactionManagementSnapshot больше не несёт список сидящих.
     // 81 — слиты киты и раундовые матчи: обе ветки независимо дошли до своих 77-80,
     //      состав пакетов объединён, поэтому версия поднята выше обеих.
     // 80 — обязательные предметы класса в KitAdminSnapshot (ветка китов).
@@ -26,7 +28,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "81";
+    public static final String VERSION = "82";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -60,7 +62,6 @@ public final class PjmNetworking {
         r.playToServer(ManageFactionInvitePacket.TYPE, ManageFactionInvitePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleManageFactionInvite(p, (ServerPlayer) ctx.player())));
         r.playToServer(ManageFactionKickPacket.TYPE,   ManageFactionKickPacket.STREAM_CODEC,   (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleManageFactionKick(p, (ServerPlayer) ctx.player())));
         r.playToServer(ManageFactionSupplyPacket.TYPE, ManageFactionSupplyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleManageFactionSupply(p, (ServerPlayer) ctx.player())));
-        r.playToServer(ManageFactionBrigPacket.TYPE,   ManageFactionBrigPacket.STREAM_CODEC,   (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleManageFactionBrig(p, (ServerPlayer) ctx.player())));
         r.playToServer(FactionInviteResponsePacket.TYPE, FactionInviteResponsePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> FactionMenuService.handleInviteResponse((ServerPlayer) ctx.player(), p.teamId(), p.accept())));
         r.playToServer(SetFactionOrderPacket.TYPE,     SetFactionOrderPacket.STREAM_CODEC,     (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleSetFactionOrder(p, (ServerPlayer) ctx.player())));
         r.playToServer(RequestFactionManagementPacket.TYPE, RequestFactionManagementPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleRequestFactionManagement(p, (ServerPlayer) ctx.player())));

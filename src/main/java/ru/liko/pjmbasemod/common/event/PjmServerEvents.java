@@ -41,7 +41,6 @@ import ru.liko.pjmbasemod.common.chat.ChatService;
 import ru.liko.pjmbasemod.common.customization.SkinRegistry;
 import ru.liko.pjmbasemod.common.customization.SkinService;
 import ru.liko.pjmbasemod.common.dimension.LobbyService;
-import ru.liko.pjmbasemod.common.faction.BrigService;
 import ru.liko.pjmbasemod.common.faction.FactionMenuService;
 import ru.liko.pjmbasemod.common.faction.FactionOrderManager;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
@@ -104,7 +103,6 @@ public final class PjmServerEvents {
                 PjmNetworking.sendToPlayer(sp, OpenWelcomeGuidePacket.INSTANCE);
             }
         }
-        BrigService.onLogin(sp);
     }
 
     /**
@@ -119,9 +117,8 @@ public final class PjmServerEvents {
 
     /**
      * Автовыдача кита на респавне. Приоритет {@code LOWEST}: {@code RadioSpawnManager.onRespawn}
-     * и {@code BrigService.onRespawn} подписаны на это же событие самостоятельно (в своих классах)
-     * с обычным приоритетом и телепортируют игрока (на носителя рации либо в камеру гауптвахты) —
-     * кит должен выдаваться уже после телепорта, а не до него.
+     * подписан на это же событие самостоятельно (в своём классе) с обычным приоритетом и
+     * телепортирует игрока на носителя рации — кит должен выдаваться уже после телепорта, а не до него.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
@@ -298,7 +295,6 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.match.MatchManager.onPlayerTick(player);
         FactionMenuService.onPlayerTick(player);
         BaseZoneManager.onPlayerTick(player);
-        BrigService.onPlayerTick(player);
         SignalHuntService.onPlayerTick(player);
         ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerTick(player);
         ru.liko.pjmbasemod.common.kit.KitManager.syncMenuAvailability(player);
@@ -450,7 +446,6 @@ public final class PjmServerEvents {
     public static void onServerTick(ServerTickEvent.Post event) {
         FactionOrderManager.onServerTick(event.getServer());
         SupplyApprovalManager.onServerTick(event.getServer());
-        BrigService.onServerTick(event.getServer());
         ModerationService.tick(event.getServer());
         ru.liko.pjmbasemod.common.fleet.VehicleFleetManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.maptrack.MapTrackService.onServerTick(event.getServer());

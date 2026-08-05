@@ -26,10 +26,7 @@ public record FactionManagementSnapshot(
         List<InviteEntry> invites,
         boolean viewerCanKick,
         List<RequestEntry> requests,
-        boolean viewerCanApprove,
-        List<BrigEntry> jailed,
-        boolean viewerCanBrig,
-        int brigMaxMinutes
+        boolean viewerCanApprove
 ) {
 
     public record MemberEntry(UUID playerId, String name, String roleId, boolean commander,
@@ -43,9 +40,6 @@ public record FactionManagementSnapshot(
     /** Заявка на снабжение: что просят, почём и сколько ещё ждёт решения. */
     public record RequestEntry(UUID id, String playerName, String displayName, int cost,
                                int secondsRemaining) {}
-
-    /** Сидящий на гауптвахте: остаток срока и причина. */
-    public record BrigEntry(UUID playerId, String name, int secondsRemaining, String reason) {}
 
     public static void write(FriendlyByteBuf buf, FactionManagementSnapshot snapshot) {
         buf.writeUtf(snapshot.teamId());
@@ -100,16 +94,6 @@ public record FactionManagementSnapshot(
             buf.writeVarInt(request.secondsRemaining());
         }
         buf.writeBoolean(snapshot.viewerCanApprove());
-
-        buf.writeVarInt(snapshot.jailed().size());
-        for (BrigEntry entry : snapshot.jailed()) {
-            buf.writeUUID(entry.playerId());
-            buf.writeUtf(entry.name());
-            buf.writeVarInt(entry.secondsRemaining());
-            buf.writeUtf(entry.reason());
-        }
-        buf.writeBoolean(snapshot.viewerCanBrig());
-        buf.writeVarInt(snapshot.brigMaxMinutes());
     }
 
     public static FactionManagementSnapshot read(FriendlyByteBuf buf) {
@@ -158,20 +142,11 @@ public record FactionManagementSnapshot(
         }
         boolean viewerCanApprove = buf.readBoolean();
 
-        int jailedCount = buf.readVarInt();
-        List<BrigEntry> jailed = new ArrayList<>(jailedCount);
-        for (int i = 0; i < jailedCount; i++) {
-            jailed.add(new BrigEntry(buf.readUUID(), buf.readUtf(), buf.readVarInt(), buf.readUtf()));
-        }
-        boolean viewerCanBrig = buf.readBoolean();
-        int brigMaxMinutes = buf.readVarInt();
-
         return new FactionManagementSnapshot(teamId, teamName, teamColor, canManage,
                 List.copyOf(members), List.copyOf(roles),
                 viewerCanAssignRoles, viewerCanManageDeputies, viewerCanSetOrder,
                 maxDeputies, deputyCount, orderText, orderAuthor, orderSecondsRemaining,
                 inviteOnly, viewerCanInvite, List.copyOf(invites), viewerCanKick,
-                List.copyOf(requests), viewerCanApprove,
-                List.copyOf(jailed), viewerCanBrig, brigMaxMinutes);
+                List.copyOf(requests), viewerCanApprove);
     }
 }
