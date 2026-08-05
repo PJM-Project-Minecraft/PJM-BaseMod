@@ -26,8 +26,8 @@ public final class MatchHudOverlay {
     private static final int HEIGHT = 14;
     private static final String SEP = " · ";
     private static final int ELIMINATED_COLOR = 0xFF6B6B6B;
-    // Отступ от краёв экрана: плашка центрированная, три фракции — основной режим, поэтому
-    // имена фракций обрезаются по бюджету ширины, а не растягивают плашку за экран.
+    // Отступ от краёв экрана. Гарантия: нарисованная ширина плашки НИКОГДА не превышает
+    // guiWidth() - SCREEN_MARGIN*2 (⊆ guiWidth()) — см. распределение бюджета в render().
     private static final int SCREEN_MARGIN = 12;
 
     private MatchHudOverlay() {}
@@ -43,17 +43,41 @@ public final class MatchHudOverlay {
         String phaseText = Component.translatable(phaseKey(ClientMatchState.phase())).getString()
                 + " " + formatTime(ClientMatchState.secondsRemaining());
 
-        // Бюджет по ширине текущего экрана: тикеты/точки/сепараторы/фаза не режутся,
-        // под обрезку многоточием (см. fit()) попадает только имя фракции.
-        int maxContentW = Math.max(60, graphics.guiWidth() - SCREEN_MARGIN * 2 - PAD_X * 2);
-        int fixedW = font.width(phaseText) + font.width(SEP) * teams.size();
-        for (MatchSyncPacket.TeamLine line : teams) fixedW += font.width(scoreSuffix(line));
-        int nameBudget = Math.max(20, (maxContentW - fixedW) / teams.size());
+        // Распределение бюджета по приоритету, а не по прикидке "на глаз": итоговая ширина
+        // обязана влезать в available при ЛЮБЫХ входных данных (число фракций, длины имён,
+        // величины тикетов/точек, ширина экрана) — не только в правдоподобном случае.
+        //
+        // 1. Таймер фазы важнее всего — ему достаётся бюджет первым и обрезается он в
+        //    последнюю очередь (fit() — no-op, пока он и так помещается).
+        // 2. Остаток делится между фракциями. Неусекаемая часть строки фракции (разделитель
+        //    + " тикеты·точки") в бюджет не режется — но если она не влезает целиком даже при
+        //    пустом имени, фракция целиком выпадает с конца списка, а не толкает плашку за край.
+        // 3. Только когда все неусекаемые части оставшихся фракций гарантированно влезли,
+        //    остаток делится поровну на имена — и fit() обрежет каждое под свою долю.
+        int available = Math.max(0, graphics.guiWidth() - SCREEN_MARGIN * 2 - PAD_X * 2);
+        if (available <= 0) return;
 
-        List<String> labels = new ArrayList<>(teams.size());
-        int contentW = font.width(phaseText);
-        for (MatchSyncPacket.TeamLine line : teams) {
-            String label = fit(font, line.displayName(), nameBudget) + scoreSuffix(line);
+        int phaseBudget = Math.min(font.width(phaseText), available);
+        String phaseTextFinal = fit(font, phaseText, phaseBudget);
+        int teamsBudget = available - font.width(phaseTextFinal);
+
+        int[] fixedTeamW = new int[teams.size()];
+        int fixedTotal = 0;
+        for (int i = 0; i < teams.size(); i++) {
+            fixedTeamW[i] = font.width(SEP) + font.width(scoreSuffix(teams.get(i)));
+            fixedTotal += fixedTeamW[i];
+        }
+        int visibleCount = teams.size();
+        while (visibleCount > 0 && fixedTotal > teamsBudget) {
+            visibleCount--;
+            fixedTotal -= fixedTeamW[visibleCount];
+        }
+        int nameBudget = visibleCount == 0 ? 0 : Math.max(0, (teamsBudget - fixedTotal) / visibleCount);
+
+        List<String> labels = new ArrayList<>(visibleCount);
+        int contentW = font.width(phaseTextFinal);
+        for (int i = 0; i < visibleCount; i++) {
+            String label = fit(font, teams.get(i).displayName(), nameBudget) + scoreSuffix(teams.get(i));
             labels.add(label);
             contentW += font.width(label) + font.width(SEP);
         }
@@ -68,7 +92,7 @@ public final class MatchHudOverlay {
 
             int textX = x + PAD_X;
             int textY = TOP + 3;
-            for (int i = 0; i < teams.size(); i++) {
+            for (int i = 0; i < visibleCount; i++) {
                 MatchSyncPacket.TeamLine line = teams.get(i);
                 String label = labels.get(i);
                 int color = line.eliminated()
@@ -79,7 +103,7 @@ public final class MatchHudOverlay {
                 graphics.drawString(font, SEP, textX, textY, PjmGuiUtils.TEXT_MUTED, false);
                 textX += font.width(SEP);
             }
-            graphics.drawString(font, phaseText, textX, textY, PjmGuiUtils.TEXT_GOLD, false);
+            graphics.drawString(font, phaseTextFinal, textX, textY, PjmGuiUtils.TEXT_GOLD, false);
         } finally {
             RenderSystem.disableBlend();
             graphics.pose().popPose();
@@ -90,14 +114,21 @@ public final class MatchHudOverlay {
         return " " + line.tickets() + "·" + line.points();
     }
 
-    /** Обрезает строку по ширине, добавляя многоточие — как {@code CapturePointHudOverlay.fit}. */
+    /**
+     * Обрезает строку по ширине, добавляя многоточие — приём из
+     * {@code CapturePointHudOverlay.fit}. В отличие от оригинала гарантирует результат
+     * {@code <= maxWidth} даже когда не влезает единственный символ с многоточием
+     * (тогда возвращает "") и когда {@code maxWidth == 0} — нужно для алгебраической
+     * гарантии в {@link #render}, где бюджет отдельной строки может дойти до нуля.
+     */
     private static String fit(Font font, String text, int maxWidth) {
-        if (maxWidth <= 0 || font.width(text) <= maxWidth) return text;
+        if (maxWidth <= 0) return "";
+        if (font.width(text) <= maxWidth) return text;
         String cut = text;
-        while (cut.length() > 1 && font.width(cut + "…") > maxWidth) {
+        while (!cut.isEmpty() && font.width(cut + "…") > maxWidth) {
             cut = cut.substring(0, cut.length() - 1);
         }
-        return cut + "…";
+        return cut.isEmpty() ? "" : cut + "…";
     }
 
     private static String phaseKey(String phase) {
