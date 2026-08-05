@@ -21,6 +21,7 @@ public final class ClientMatchState {
     public static void reset() {
         state = MatchSyncPacket.empty();
         receivedAtMs = 0L;
+        ru.liko.pjmbasemod.client.gui.PjmOptionalIcons.clearCache();
     }
 
     /** Строки счёта или null, если матч выключен. */
