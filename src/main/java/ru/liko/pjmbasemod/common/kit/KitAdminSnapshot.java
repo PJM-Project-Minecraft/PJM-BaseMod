@@ -18,8 +18,12 @@ import java.util.Map;
 public record KitAdminSnapshot(String roleId, String slot, String selectedId, List<String> roles,
                                List<WeaponRow> primary, List<WeaponRow> sidearm,
                                List<String> gearSlots, Map<String, List<GearRow>> gear,
+                               List<FixedRow> fixed,
                                List<String> allGunIds, List<String> allRankIds,
                                List<String> allTeamIds) {
+
+    /** Синтетический слот обязательных предметов выбранного класса. */
+    public static final String FIXED_SLOT = "fixed";
 
     /**
      * Пределы кодека — общие для записи и чтения (см. {@link KitSnapshot#clamp}): писать без
@@ -45,11 +49,14 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
     public record GearRow(String id, String itemId, String displayName, String minRank,
                           String permission, List<String> allowedTeams) {}
 
+    /** Обязательный предмет класса; {@code id} — стабильный для текущего снимка индекс строки. */
+    public record FixedRow(String id, String itemId, int count) {}
+
     public record AttachmentRow(String id, boolean allowed, String minRank) {}
 
     public static KitAdminSnapshot empty() {
         return new KitAdminSnapshot("", "primary", "", List.of(), List.of(), List.of(),
-                List.of(), Map.of(), List.of(), List.of(), List.of());
+                List.of(), Map.of(), List.of(), List.of(), List.of(), List.of());
     }
 
     /**
@@ -72,6 +79,10 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
         return slot != null && gearSlots.contains(slot);
     }
 
+    public boolean isFixedSlot(String slot) {
+        return FIXED_SLOT.equalsIgnoreCase(slot);
+    }
+
     public static void write(RegistryFriendlyByteBuf buf, KitAdminSnapshot snapshot) {
         buf.writeUtf(snapshot.roleId, 64);
         buf.writeUtf(snapshot.slot, 32);
@@ -81,6 +92,7 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
         writeRows(buf, snapshot.sidearm);
         writeStrings(buf, snapshot.gearSlots);
         writeGear(buf, snapshot.gear);
+        writeFixed(buf, snapshot.fixed);
         writeStrings(buf, snapshot.allGunIds);
         writeStrings(buf, snapshot.allRankIds);
         writeStrings(buf, snapshot.allTeamIds);
@@ -89,7 +101,7 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
     public static KitAdminSnapshot read(RegistryFriendlyByteBuf buf) {
         return new KitAdminSnapshot(buf.readUtf(64), buf.readUtf(32), buf.readUtf(64),
                 readStrings(buf), readRows(buf), readRows(buf),
-                readStrings(buf), readGear(buf),
+                readStrings(buf), readGear(buf), readFixed(buf),
                 readStrings(buf), readStrings(buf), readStrings(buf));
     }
 
@@ -177,6 +189,26 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
             gear.put(slot, rows);
         }
         return gear;
+    }
+
+    private static void writeFixed(RegistryFriendlyByteBuf buf, List<FixedRow> rows) {
+        List<FixedRow> clamped = KitSnapshot.clamp(rows, MAX_ROWS, "предметы класса редактора");
+        buf.writeVarInt(clamped.size());
+        for (FixedRow row : clamped) {
+            buf.writeUtf(row.id(), 64);
+            buf.writeUtf(row.itemId(), 128);
+            buf.writeVarInt(row.count());
+        }
+    }
+
+    private static List<FixedRow> readFixed(RegistryFriendlyByteBuf buf) {
+        int count = buf.readVarInt();
+        if (count < 0 || count > MAX_ROWS) throw new IllegalArgumentException("Предметов класса: " + count);
+        List<FixedRow> rows = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            rows.add(new FixedRow(buf.readUtf(64), buf.readUtf(128), buf.readVarInt()));
+        }
+        return rows;
     }
 
     private static List<WeaponRow> readRows(RegistryFriendlyByteBuf buf) {

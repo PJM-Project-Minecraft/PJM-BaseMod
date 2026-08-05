@@ -76,6 +76,7 @@ public final class KitAdminService {
     private static String apply(ServerPlayer player, KitAdminActionPacket packet, String roleId) {
         String slot = packet.slot() == null ? "" : packet.slot().trim().toLowerCase(Locale.ROOT);
         if (KitDefinition.isWeaponSlot(slot)) return applyWeapon(player, packet, roleId, slot);
+        if (KitAdminSnapshot.FIXED_SLOT.equals(slot)) return applyFixed(player, packet, roleId);
         if (gearSlots(player).contains(slot)) return applyGear(player, packet, roleId, slot);
         player.displayClientMessage(
                 Component.translatable("gui.pjmbasemod.kit.admin.unknown_slot", slot), true);
@@ -165,6 +166,37 @@ public final class KitAdminService {
                 kit.fixed()));
         KitRegistry.get().applyAndSave(new KitConfig(config.schemaVersion(), kits));
         return selected;
+    }
+
+    /** Обязательные предметы конкретного класса: порядок и количество сохраняются в fixed. */
+    private static String applyFixed(ServerPlayer player, KitAdminActionPacket packet, String roleId) {
+        KitFixedEditor.Operation operation = switch (packet.action()) {
+            case ADD_WEAPON -> KitFixedEditor.Operation.ADD;
+            case REMOVE_WEAPON -> KitFixedEditor.Operation.REMOVE;
+            case MOVE_WEAPON -> KitFixedEditor.Operation.MOVE;
+            case SET_FIELD -> KitFixedEditor.Operation.SET_FIELD;
+            case CAPTURE_FROM_HAND -> KitFixedEditor.Operation.CAPTURE;
+            default -> null;
+        };
+        if (operation == null) return packet.selectedId();
+
+        KitFixedItem held = null;
+        if (operation == KitFixedEditor.Operation.ADD || operation == KitFixedEditor.Operation.CAPTURE) {
+            held = heldFixedItem(player);
+            if (held == null) return refuseEmptyHand(player, packet.selectedId());
+        }
+
+        KitConfig config = KitRegistry.get().config();
+        Map<String, KitDefinition> kits = new LinkedHashMap<>(config.kits());
+        KitDefinition kit = kits.getOrDefault(roleId, KitDefinition.empty(roleId));
+        KitFixedEditor.Result result = KitFixedEditor.apply(kit.fixed(), operation,
+                packet.weaponId(), packet.field(), packet.value(), packet.amount(),
+                packet.selectedId(), held);
+        if (!result.changed()) return result.selectedId();
+
+        kits.put(roleId, new KitDefinition(roleId, kit.primary(), kit.sidearm(), kit.gear(), result.items()));
+        KitRegistry.get().applyAndSave(new KitConfig(config.schemaVersion(), kits));
+        return result.selectedId();
     }
 
     /**
@@ -269,6 +301,14 @@ public final class KitAdminService {
         if (held.isEmpty() || TaczCompat.isGun(held)) return null;
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(held.getItem());
         return id == null ? null : id.toString();
+    }
+
+    /** Предмет из руки вместе с размером стака — стартовое количество для fixed-записи. */
+    @Nullable
+    private static KitFixedItem heldFixedItem(ServerPlayer player) {
+        ItemStack held = player.getItemInHand(InteractionHand.MAIN_HAND);
+        String itemId = heldItemId(player);
+        return itemId == null ? null : new KitFixedItem(itemId, held.getCount());
     }
 
     private static List<String> weaponIds(List<KitWeapon> pool) {
@@ -418,13 +458,16 @@ public final class KitAdminService {
         // Открытый слот нормализуется здесь же: неизвестный (в том числе пустой на OPEN)
         // падает на primary — то же поведение, что у slotName() на клиенте.
         String open = slot == null ? "" : slot.trim().toLowerCase(Locale.ROOT);
-        if (!KitDefinition.isWeaponSlot(open) && !gearSlots.contains(open)) open = "primary";
-        boolean gearSlot = !KitDefinition.isWeaponSlot(open);
+        if (!KitDefinition.isWeaponSlot(open) && !KitAdminSnapshot.FIXED_SLOT.equals(open)
+                && !gearSlots.contains(open)) open = "primary";
+        boolean fixedSlot = KitAdminSnapshot.FIXED_SLOT.equals(open);
+        boolean gearSlot = !fixedSlot && !KitDefinition.isWeaponSlot(open);
         boolean sidearm = "sidearm".equals(open);
 
-        String selectedId = gearSlot
-                ? resolveSelected(gearIds(kit.gearPool(open)), weaponId)
-                : resolveSelected(weaponIds(kit.pool(open)), weaponId);
+        String selectedId;
+        if (fixedSlot) selectedId = resolveSelected(fixedIds(kit.fixed()), weaponId);
+        else if (gearSlot) selectedId = resolveSelected(gearIds(kit.gearPool(open)), weaponId);
+        else selectedId = resolveSelected(weaponIds(kit.pool(open)), weaponId);
 
         List<String> roles = new ArrayList<>();
         for (CombatRole role : CombatRole.values()) roles.add(role.id());
@@ -439,9 +482,9 @@ public final class KitAdminService {
         for (String gearSlotId : gearSlots) gear.put(gearSlotId, gearRows(kit.gearPool(gearSlotId)));
 
         return new KitAdminSnapshot(roleId, open, selectedId, roles,
-                rows(kit.primary(), !gearSlot && !sidearm ? selectedId : ""),
+                rows(kit.primary(), !fixedSlot && !gearSlot && !sidearm ? selectedId : ""),
                 rows(kit.sidearm(), sidearm ? selectedId : ""),
-                gearSlots, gear,
+                gearSlots, gear, fixedRows(kit.fixed()),
                 TaczCompat.allGunIds(), ranks, teams);
     }
 
@@ -461,6 +504,21 @@ public final class KitAdminService {
         for (KitGearItem item : pool) {
             rows.add(new KitAdminSnapshot.GearRow(item.id(), item.itemId(), item.displayName(),
                     item.minRank(), item.permission(), item.allowedTeams()));
+        }
+        return rows;
+    }
+
+    private static List<String> fixedIds(List<KitFixedItem> items) {
+        List<String> ids = new ArrayList<>(items.size());
+        for (int i = 0; i < items.size(); i++) ids.add(KitFixedEditor.id(i));
+        return ids;
+    }
+
+    private static List<KitAdminSnapshot.FixedRow> fixedRows(List<KitFixedItem> items) {
+        List<KitAdminSnapshot.FixedRow> rows = new ArrayList<>(items.size());
+        for (int i = 0; i < items.size(); i++) {
+            KitFixedItem item = items.get(i);
+            rows.add(new KitAdminSnapshot.FixedRow(KitFixedEditor.id(i), item.itemId(), item.count()));
         }
         return rows;
     }

@@ -642,6 +642,7 @@
   "gui.pjmbasemod.kit.title": "Ausrüstung",
   "gui.pjmbasemod.kit.slot.primary": "Primärwaffe",
   "gui.pjmbasemod.kit.slot.sidearm": "Pistole",
+  "gui.pjmbasemod.kit.slot.fixed": "Klassengegenstände",
   "gui.pjmbasemod.kit.slot.role": "Klasse",
   "gui.pjmbasemod.kit.role.full": "Alle Plätze belegt",
   "gui.pjmbasemod.kit.role.cooldown": "Wechsel im Cooldown",
@@ -713,6 +714,7 @@
   "gui.pjmbasemod.kit.admin.field.permission": "Zugriff",
   "gui.pjmbasemod.kit.admin.field.firemode": "Feuermodus",
   "gui.pjmbasemod.kit.admin.field.magazines": "Magazine",
+  "gui.pjmbasemod.kit.admin.field.count": "Anzahl",
   "gui.pjmbasemod.kit.admin.field.teams": "Fraktionen",
   "overlay.pjmbasemod.kit_hint": "Ausrüstungsauswahl öffnen"
 }

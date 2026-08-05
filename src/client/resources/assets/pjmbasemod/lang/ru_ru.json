@@ -642,6 +642,7 @@
   "gui.pjmbasemod.kit.title": "Снаряжение",
   "gui.pjmbasemod.kit.slot.primary": "Основное",
   "gui.pjmbasemod.kit.slot.sidearm": "Пистолет",
+  "gui.pjmbasemod.kit.slot.fixed": "Предметы класса",
   "gui.pjmbasemod.kit.slot.role": "Класс",
   "gui.pjmbasemod.kit.role.full": "Все места заняты",
   "gui.pjmbasemod.kit.role.cooldown": "Смена на кулдауне",
@@ -713,6 +714,7 @@
   "gui.pjmbasemod.kit.admin.field.permission": "Доступ",
   "gui.pjmbasemod.kit.admin.field.firemode": "Режим огня",
   "gui.pjmbasemod.kit.admin.field.magazines": "Магазинов",
+  "gui.pjmbasemod.kit.admin.field.count": "Количество",
   "gui.pjmbasemod.kit.admin.field.teams": "Фракции",
   "overlay.pjmbasemod.kit_hint": "Открыть выбор снаряжения"
 }

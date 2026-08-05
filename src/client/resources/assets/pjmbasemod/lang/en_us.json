@@ -642,6 +642,7 @@
   "gui.pjmbasemod.kit.title": "Loadout",
   "gui.pjmbasemod.kit.slot.primary": "Primary",
   "gui.pjmbasemod.kit.slot.sidearm": "Sidearm",
+  "gui.pjmbasemod.kit.slot.fixed": "Class items",
   "gui.pjmbasemod.kit.slot.role": "Class",
   "gui.pjmbasemod.kit.role.full": "All slots taken",
   "gui.pjmbasemod.kit.role.cooldown": "Change on cooldown",
@@ -713,6 +714,7 @@
   "gui.pjmbasemod.kit.admin.field.permission": "Access",
   "gui.pjmbasemod.kit.admin.field.firemode": "Fire mode",
   "gui.pjmbasemod.kit.admin.field.magazines": "Magazines",
+  "gui.pjmbasemod.kit.admin.field.count": "Count",
   "gui.pjmbasemod.kit.admin.field.teams": "Factions",
   "overlay.pjmbasemod.kit_hint": "Open loadout selection"
 }
