@@ -164,18 +164,14 @@ public final class RadioSpawnManager {
         return result;
     }
 
-    /** Есть ли живой противник в {@code Config.getRadioSpawnEnemyBlockRadius()} блоках от носителя. */
+    /**
+     * Есть ли живой противник в {@code Config.getRadioSpawnEnemyBlockRadius()} блоках от носителя.
+     * Отбор общий с точками сбора — см. {@link Teams#enemyNearby}: своя копия фильтра забыла ваниш.
+     * Отдельное исключение самого носителя не нужно — он на {@code team} и отсекается по команде.
+     */
     private static boolean enemyNearby(ServerPlayer carrier, String team) {
-        double radius = Config.getRadioSpawnEnemyBlockRadius();
-        double r2 = radius * radius;
-        for (ServerPlayer other : carrier.serverLevel().players()) {
-            if (other == carrier || other.isSpectator() || other.isDeadOrDying()) continue;
-            String otherTeam = Teams.resolvePlayerTeamId(other);
-            if (otherTeam == null || otherTeam.isBlank()) continue;
-            if (otherTeam.equals(team)) continue;
-            if (other.distanceToSqr(carrier) <= r2) return true;
-        }
-        return false;
+        return Teams.enemyNearby(carrier.serverLevel(), carrier.getX(), carrier.getY(), carrier.getZ(),
+                team, Config.getRadioSpawnEnemyBlockRadius());
     }
 
     // ---------------------------------------------------------------- доступность рации

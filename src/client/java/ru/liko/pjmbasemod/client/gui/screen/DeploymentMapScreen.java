@@ -111,12 +111,24 @@ public final class DeploymentMapScreen extends Screen {
     private List<SpawnPoint> spawnPoints() {
         List<SpawnPoint> points = new ArrayList<>();
         for (DeploymentOptionsPacket.Entry e : PjmDeathScreen.deploymentOptions()) {
-            String label = DeploymentKind.byId(e.kind()) == DeploymentKind.BASE
-                    ? e.label()
-                    : "Рация: " + e.label();
+            // Развилка трёхсторонняя, а не «база / всё остальное»: с появлением точек сбора
+            // прежнее «остальное» подписывало ралли как «Рация: Точка сбора».
+            String label = switch (DeploymentKind.byId(e.kind())) {
+                case BASE -> e.label();
+                case RADIO -> "Рация: " + e.label();
+                // Остаток возрождений — главный ресурс точки сбора, без него строка ни о чём.
+                case RALLY -> e.label() + " ×" + e.remainingSpawns();
+            };
             points.add(new SpawnPoint(label, e.pos().getX(), e.pos().getZ(), e));
         }
         return points;
+    }
+
+    /** Цвет готового маяка: ралли и рация рисуются одной формой и различаются только им. */
+    private static int markerRgb(DeploymentOptionsPacket.Entry e) {
+        return DeploymentKind.byId(e.kind()) == DeploymentKind.RALLY
+                ? MapOverlays.RALLY_READY_RGB
+                : MapOverlays.RADIO_READY_RGB;
     }
 
     // ─── рендер ───
@@ -142,7 +154,8 @@ public final class DeploymentMapScreen extends Screen {
             if (p == hovered) { // подсветка наведения
                 gg.fill(sx - 12, sy - 12, sx + 12, sy + 12, PjmGuiUtils.withAlpha(PjmGuiUtils.ACCENT, 0x30));
             }
-            MapOverlays.drawRadioMarker(gg, font, sx, sy, p.entry().label(), markerCooldown(p));
+            MapOverlays.drawSpawnMarker(gg, font, sx, sy, p.entry().label(), markerCooldown(p),
+                    markerRgb(p.entry()));
         }
 
         drawHeader(gg);

@@ -248,6 +248,9 @@ public final class DeploymentService {
                     carrier.getGameProfile().getName(), carrier.blockPosition(),
                     RadioSpawnManager.cooldownSeconds(server, carrier.getUUID()), -1));
         }
+        // Выключенная подсистема не показывает уже стоящие точки: тик их не обрабатывает,
+        // снести врагом их больше нельзя, и в списке они были бы бессмертной кнопкой.
+        if (!Config.isRallyEnabled()) return entries;
         for (Rally rally : RallySavedData.get(server).ofTeam(team)) {
             if (!rally.dimension().equals(viewer.level().dimension().location().toString())) continue;
             boolean blocked = RallyManager.enemyNearby(server, rally);

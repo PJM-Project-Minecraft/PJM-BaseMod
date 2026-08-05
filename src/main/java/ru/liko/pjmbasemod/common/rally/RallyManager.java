@@ -99,17 +99,10 @@ public final class RallyManager {
         broadcastToTeam(server, team, "Отряд " + squad.callsign() + " развернул точку сбора.");
     }
 
-    /** Живой противник рядом с точкой размещения. */
+    /** Живой противник рядом с точкой; отбор общий с рациями — см. {@link Teams#enemyNearby}. */
     private static boolean enemyNearPos(ServerLevel level, BlockPos pos, String team) {
-        double radius = Config.getRallyEnemyBlockRadius();
-        double r2 = radius * radius;
-        for (ServerPlayer other : level.players()) {
-            if (other.isSpectator() || other.isDeadOrDying()) continue;
-            String otherTeam = Teams.resolvePlayerTeamId(other);
-            if (otherTeam == null || otherTeam.isBlank() || otherTeam.equals(team)) continue;
-            if (other.distanceToSqr(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5) <= r2) return true;
-        }
-        return false;
+        return Teams.enemyNearby(level, pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5,
+                team, Config.getRallyEnemyBlockRadius());
     }
 
     private static void deny(ServerPlayer player, String reason) {
@@ -186,6 +179,9 @@ public final class RallyManager {
     }
 
     public static boolean available(MinecraftServer server, Rally rally) {
+        // Выключенная подсистема не тикает, значит стоящие точки уже нечем снести — оставить их
+        // при этом возрождающими было бы хуже, чем не выключать её вовсе.
+        if (!Config.isRallyEnabled()) return false;
         return RallyRules.available(rally.remainingSpawns(), cooldownSeconds(server, rally),
                 enemyNearby(server, rally));
     }
