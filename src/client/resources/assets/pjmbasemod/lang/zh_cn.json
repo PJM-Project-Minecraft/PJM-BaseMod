@@ -461,6 +461,7 @@
   "gui.pjmbasemod.missile.error.unknown": "§c未知或已禁用的导弹配置。",
   "gui.pjmbasemod.missile.error.active": "§c你的阵营已有一枚导弹在飞行中。",
   "gui.pjmbasemod.missile.error.cooldown": "§c导弹打击将在 %s 秒后可用。",
+  "gui.pjmbasemod.missile.error.faction_cooldown": "§c本阵营的打击已用完：下一次需等待 %s 分钟（%s 秒）。",
   "gui.pjmbasemod.missile.error.border": "§c目标位于世界边界之外。",
   "gui.pjmbasemod.missile.error.unloaded": "§c目标区域尚未加载。",
   "gui.pjmbasemod.missile.error.no_observer": "§c目标附近没有玩家，打击已取消。",

@@ -461,6 +461,7 @@
   "gui.pjmbasemod.missile.error.unknown": "§cUnknown or disabled missile profile.",
   "gui.pjmbasemod.missile.error.active": "§cYour faction already has a missile in flight.",
   "gui.pjmbasemod.missile.error.cooldown": "§cMissile strike available in %s seconds.",
+  "gui.pjmbasemod.missile.error.faction_cooldown": "§cYour faction already used its strike: next one in %s min (%s s).",
   "gui.pjmbasemod.missile.error.border": "§cTarget is outside the world border.",
   "gui.pjmbasemod.missile.error.unloaded": "§cThe target area is not loaded.",
   "gui.pjmbasemod.missile.error.no_observer": "§cNo players are near the target; strike cancelled.",

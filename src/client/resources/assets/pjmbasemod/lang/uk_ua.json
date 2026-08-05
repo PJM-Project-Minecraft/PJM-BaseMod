@@ -461,6 +461,7 @@
   "gui.pjmbasemod.missile.error.unknown": "§cНевідомий або вимкнений профіль ракети.",
   "gui.pjmbasemod.missile.error.active": "§cУ вашої фракції вже є ракета в польоті.",
   "gui.pjmbasemod.missile.error.cooldown": "§cРакетний удар буде доступний через %s с.",
+  "gui.pjmbasemod.missile.error.faction_cooldown": "§cФракція вже витратила удар: наступний за %s хв (%s с).",
   "gui.pjmbasemod.missile.error.border": "§cЦіль розташована за межею світу.",
   "gui.pjmbasemod.missile.error.unloaded": "§cЦільову ділянку не завантажено.",
   "gui.pjmbasemod.missile.error.no_observer": "§cПоруч із ціллю немає гравців — удар скасовано.",

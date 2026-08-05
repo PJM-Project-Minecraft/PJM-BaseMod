@@ -34,6 +34,14 @@ public final class MissileStrikeManager {
     private static final double REQUIRED_OBSERVER_DISTANCE = 192.0;
     private static final double BASE_SAFETY_BUFFER = 6.0;
 
+    /**
+     * Псевдо-id ракеты для общего на фракцию кулдауна командирского удара
+     * ({@code commander.strikeCooldownMinutes}). Живёт в той же
+     * {@link MissileStrikeSavedData}, что и покомпонентные кулдауны, — ключ
+     * {@code команда|@commander} с настоящим id ракеты не столкнётся.
+     */
+    private static final String FACTION_COOLDOWN_KEY = "@commander";
+
     private MissileStrikeManager() {}
 
     private static int ticketRefreshCounter;
@@ -79,8 +87,12 @@ public final class MissileStrikeManager {
             if (!definition.enabled()) continue;
             // Сортировка по командам: чужие ракеты не видны (OP видит все).
             if (!admin && !definition.availableFor(teamId)) continue;
+            // Общий на фракцию кулдаун гейтит любую ракету, поэтому в каталоге показываем
+            // больший из двух остатков — иначе кнопка выглядела бы доступной и отказывала.
             long remaining = authorized && !admin
-                    ? cooldowns.remainingSeconds(teamId, definition.id(), now) : 0L;
+                    ? Math.max(cooldowns.remainingSeconds(teamId, definition.id(), now),
+                               cooldowns.remainingSeconds(teamId, FACTION_COOLDOWN_KEY, now))
+                    : 0L;
             entries.add(new MissileCatalogSyncPacket.Entry(
                     definition.id(), definition.displayName(), definition.translationKey(),
                     definition.cooldownSeconds(), remaining,
@@ -119,11 +131,22 @@ public final class MissileStrikeManager {
             return;
         }
 
-        long remaining = MissileStrikeSavedData.get(server)
-                .remainingSeconds(teamId, definition.id(), System.currentTimeMillis());
+        long now = System.currentTimeMillis();
+        MissileStrikeSavedData cooldowns = MissileStrikeSavedData.get(server);
+        long remaining = cooldowns.remainingSeconds(teamId, definition.id(), now);
         if (!admin && remaining > 0) {
             player.displayClientMessage(Component.translatable(
                     "gui.pjmbasemod.missile.error.cooldown", remaining), true);
+            sendCatalog(player);
+            return;
+        }
+        // Общий кулдаун фракции: после удара следующий заказывает не только тот же командир,
+        // но и любой его сменщик. OP им не связан.
+        long factionRemaining = cooldowns.remainingSeconds(teamId, FACTION_COOLDOWN_KEY, now);
+        if (!admin && factionRemaining > 0) {
+            player.displayClientMessage(Component.translatable(
+                    "gui.pjmbasemod.missile.error.faction_cooldown",
+                    (factionRemaining + 59L) / 60L, factionRemaining), true);
             sendCatalog(player);
             return;
         }
@@ -168,8 +191,9 @@ public final class MissileStrikeManager {
             return;
         }
 
-        MissileStrikeSavedData.get(server).startCooldown(
-                teamId, definition.id(), definition.cooldownSeconds(), System.currentTimeMillis());
+        cooldowns.startCooldown(teamId, definition.id(), definition.cooldownSeconds(), now);
+        cooldowns.startCooldown(teamId, FACTION_COOLDOWN_KEY,
+                Config.getCommanderStrikeCooldownMinutes() * 60, now);
         notifyLaunch(server, level, player, teamId, definition, target);
         PjmActionLogger.instance().logSubsystem(LogCategory.FACTION,
                 "Ракетный удар: " + player.getScoreboardName() + " [" + teamId + "] запустил "

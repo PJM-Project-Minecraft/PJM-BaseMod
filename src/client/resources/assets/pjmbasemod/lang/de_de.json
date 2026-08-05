@@ -461,6 +461,7 @@
   "gui.pjmbasemod.missile.error.unknown": "§cUnbekanntes oder deaktiviertes Raketenprofil.",
   "gui.pjmbasemod.missile.error.active": "§cFür deine Fraktion ist bereits eine Rakete unterwegs.",
   "gui.pjmbasemod.missile.error.cooldown": "§cRaketenangriff in %s Sekunden verfügbar.",
+  "gui.pjmbasemod.missile.error.faction_cooldown": "§cDeine Fraktion hat ihren Schlag verbraucht: nächster in %s Min (%s s).",
   "gui.pjmbasemod.missile.error.border": "§cDas Ziel liegt außerhalb der Weltgrenze.",
   "gui.pjmbasemod.missile.error.unloaded": "§cDas Zielgebiet ist nicht geladen.",
   "gui.pjmbasemod.missile.error.no_observer": "§cKeine Spieler in Zielnähe; Angriff abgebrochen.",
