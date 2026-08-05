@@ -15,6 +15,7 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 86 — итоги раунда: MatchResultsPacket (личный счёт, статистика, лестница званий).
     // 84 — выборы командира: FactionCommanderSyncPacket несёт состояние выборов своей
     //      фракции (ник командира, кандидаты в порядке заявок, остаток окна голосования).
     // 83 — вырезаны заместители, заявки на снабжение и экран управления фракцией:
@@ -33,7 +34,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "85";
+    public static final String VERSION = "86";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -129,8 +130,10 @@ public final class PjmNetworking {
                 (p, ctx) -> ctx.enqueueWork(() -> CLIENT.kitMenuAvailability(p)));
         r.playToClient(MatchSyncPacket.TYPE, MatchSyncPacket.STREAM_CODEC,
                 (p, ctx) -> ctx.enqueueWork(() -> CLIENT.matchSync(p)));
+        r.playToClient(MatchResultsPacket.TYPE, MatchResultsPacket.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> CLIENT.matchResults(p)));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 86);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 87);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

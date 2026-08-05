@@ -135,6 +135,7 @@ public final class PjmServerEvents {
             killer = credited;
         }
         RankService.handlePlayerKill(killer, victim);
+        ru.liko.pjmbasemod.common.match.MatchManager.onPlayerKill(killer, victim);
         if (killer != null) {
             PjmActionLogger.instance().logKill(killer, victim, killCause(killer, event));
         }

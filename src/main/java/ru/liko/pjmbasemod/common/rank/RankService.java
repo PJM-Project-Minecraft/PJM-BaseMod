@@ -12,6 +12,7 @@ import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
 import ru.liko.pjmbasemod.common.faction.FactionOrderManager;
 import ru.liko.pjmbasemod.common.faction.FactionOrderSavedData;
 import ru.liko.pjmbasemod.common.fleet.VehicleFleetManager;
+import ru.liko.pjmbasemod.common.match.MatchManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.RankSyncPacket;
@@ -82,12 +83,40 @@ public final class RankService {
         return RankSnapshot.of(xp(player));
     }
 
+    /**
+     * XP за действие. В фазе боя дельта уходит в личный счёт раунда, а не в звание:
+     * XP выдаётся один раз, в фазе итогов ({@code MatchManager.finishRound}). Вне боя
+     * и при выключенных матчах поведение прежнее — начисление сразу.
+     *
+     * <p>Гейт стоит здесь, потому что здесь сходятся все семь источников XP; ни один
+     * вызывающий про матч не знает и знать не должен.</p>
+     */
     public static void addXp(ServerPlayer player, int delta, String reason) {
         if (player == null || player.getServer() == null) return;
         RankConfig config = RankRegistry.get().config();
         if (!config.enabled() || delta == 0) return;
 
         delta = applyOrderZoneBonus(player, delta, reason);
+
+        if (Config.isMatchEnabled() && MatchManager.isBattle(player.getServer())) {
+            MatchManager.recordScore(player, delta);
+            return;
+        }
+        addXpDirect(player, delta, reason);
+    }
+
+    /**
+     * Прямой путь в XP мимо счёта раунда. Ровно два потребителя: админ-команды
+     * {@code /pjm rank addxp} и конвертация счёта в фазе итогов — ни то, ни другое
+     * не должно зависеть от фазы матча.
+     *
+     * <p>Множитель зоны приказа здесь <b>не</b> применяется: он часть веса действия и
+     * уже учтён в {@link #addXp}, повторное умножение накладывало бы бонус на бонус.</p>
+     */
+    public static void addXpDirect(ServerPlayer player, int delta, String reason) {
+        if (player == null || player.getServer() == null || delta == 0) return;
+        RankConfig config = RankRegistry.get().config();
+        if (!config.enabled()) return;
 
         RankSavedData data = RankSavedData.get(player.getServer());
         int oldXp = data.xp(player.getUUID());
@@ -97,6 +126,24 @@ public final class RankService {
             newXp = Math.max(oldRank.minXp(), newXp);
         }
         setXpInternal(player, data, oldXp, Math.max(0, newXp), delta, reason, true);
+    }
+
+    /**
+     * Начисление XP офлайн-игроку по UUID — нужно конвертации счёта: выход из игры
+     * до конца раунда заработанного не сжигает. Пакетов и обновления TAB нет:
+     * их некому получать, а {@code RankSavedData} работает по UUID и присутствия
+     * игрока не требует.
+     */
+    public static void addXpOffline(MinecraftServer server, java.util.UUID playerId,
+                                    int delta, String reason) {
+        if (server == null || playerId == null || delta == 0) return;
+        if (!RankRegistry.get().config().enabled()) return;
+        RankSavedData data = RankSavedData.get(server);
+        int oldXp = data.xp(playerId);
+        int newXp = Math.max(0, oldXp + delta);
+        data.setXp(playerId, newXp);
+        Pjmbasemod.LOGGER.debug("Rank XP (offline): {} {} -> {} ({}, delta={})",
+                playerId, oldXp, newXp, reason, delta);
     }
 
     /**
@@ -199,6 +246,7 @@ public final class RankService {
             if (!dimension.equals(player.serverLevel().dimension().location().toString())) continue;
             if (!CapturePoint.contains(vertices, player.blockPosition().getX(), player.blockPosition().getZ())) continue;
             addXp(player, config.sectorCaptureXp(), "capture_point");
+            MatchManager.recordCapture(player);
             rewarded++;
         }
         return rewarded;

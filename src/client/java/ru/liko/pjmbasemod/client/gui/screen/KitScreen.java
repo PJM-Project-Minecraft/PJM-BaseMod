@@ -163,8 +163,6 @@ public final class KitScreen extends Screen {
     private static final float WEAPON_VIEWPORT_MS = 140f;
     private static final int WEAPON_VIEWPORT_GAP = 8;
     private static final int WEAPON_VIEWPORT_MIN_H = 48;
-    /** Уже этого свободная полоса бессмысленна: ствол в ней не читается, лучше не переезжать. */
-    private static final int WEAPON_VIEWPORT_MIN_W = 72;
     /**
      * Градусов поворота предпросмотра ствола на пиксель перетаскивания: полный оборот
      * укладывается в 360 px — примерно треть ширины окна, жест не выматывает руку.
@@ -355,9 +353,7 @@ public final class KitScreen extends Screen {
     private float dollFocusY = 0.9f;
     private float dollExtraYaw;
     /** Сглаженная геометрия отдельного оружейного viewport. */
-    private float weaponViewportCenterX;
     private float weaponViewportCenterY = Float.NaN;
-    private float weaponViewportWidth;
     private float weaponViewportHeight;
     /** Ключ предмета, для которого накручен ракурс, — по его смене ракурс и сбрасывается. */
     private String previewKey = "";
@@ -1106,58 +1102,47 @@ public final class KitScreen extends Screen {
         for (String slot : attachmentPanels.keySet()) blockers.add(attachDropdown(slot));
         if (blockers.isEmpty()) return base;
 
-        int left = Integer.MAX_VALUE;
-        int top = Integer.MAX_VALUE;
-        int right = Integer.MIN_VALUE;
-        int bottom = Integer.MIN_VALUE;
+        // Ищем свободную полосу только по вертикали, ширина всегда полная. Уводить ствол
+        // вбок нельзя: по ширине он и так занимает почти весь центр, и сдвиг вынес бы его
+        // на карточки рельса либо на правую колонку.
+        blockers.sort((left, right) -> Integer.compare(left.y(), right.y()));
+        int cursor = base.y();
+        int bestY = base.y();
+        int bestH = 0;
         for (Rect blocker : blockers) {
-            left = Math.min(left, blocker.x() - WEAPON_VIEWPORT_GAP);
-            top = Math.min(top, blocker.y() - WEAPON_VIEWPORT_GAP);
-            right = Math.max(right, blocker.x2() + WEAPON_VIEWPORT_GAP);
-            bottom = Math.max(bottom, blocker.y2() + WEAPON_VIEWPORT_GAP);
+            int start = Math.max(base.y(), blocker.y() - WEAPON_VIEWPORT_GAP);
+            int end = Math.min(base.y2(), blocker.y2() + WEAPON_VIEWPORT_GAP);
+            if (end <= base.y() || start >= base.y2()) continue;
+            if (start > cursor && start - cursor > bestH) {
+                bestY = cursor;
+                bestH = start - cursor;
+            }
+            cursor = Math.max(cursor, end);
         }
-        // Границы окон зажимаются по области: окно может выходить за её край, и без зажима
-        // кандидат получил бы отрицательную ширину либо вылез за центр.
-        left = Mth.clamp(left, base.x(), base.x2());
-        right = Mth.clamp(right, base.x(), base.x2());
-        top = Mth.clamp(top, base.y(), base.y2());
-        bottom = Mth.clamp(bottom, base.y(), base.y2());
-
-        Rect best = null;
-        for (Rect candidate : List.of(
-                new Rect(right, base.y(), base.x2() - right, base.h()),
-                new Rect(base.x(), base.y(), left - base.x(), base.h()),
-                new Rect(base.x(), bottom, base.w(), base.y2() - bottom),
-                new Rect(base.x(), base.y(), base.w(), top - base.y()))) {
-            if (candidate.w() < WEAPON_VIEWPORT_MIN_W || candidate.h() < WEAPON_VIEWPORT_MIN_H) continue;
-            if (best == null || candidate.w() * candidate.h() > best.w() * best.h()) best = candidate;
+        if (base.y2() - cursor > bestH) {
+            bestY = cursor;
+            bestH = base.y2() - cursor;
         }
-        return best == null ? base : best;
+        return bestH >= WEAPON_VIEWPORT_MIN_H
+                ? new Rect(base.x(), bestY, base.w(), bestH) : base;
     }
 
     /** Переезд viewport сглажен отдельно от раскрытия окон, чтобы ствол не телепортировался. */
     private Rect weaponPreviewBox() {
         Rect base = dollBox();
         Rect target = weaponPreviewTargetBox();
-        float targetCenterX = (target.x() + target.x2()) / 2f;
-        float targetCenterY = (target.y() + target.y2()) / 2f;
+        float targetCenter = (target.y() + target.y2()) / 2f;
         if (Float.isNaN(weaponViewportCenterY)) {
-            weaponViewportCenterX = targetCenterX;
-            weaponViewportCenterY = targetCenterY;
-            weaponViewportWidth = target.w();
+            weaponViewportCenterY = targetCenter;
             weaponViewportHeight = target.h();
         } else {
             float step = Mth.clamp(frameDelta / WEAPON_VIEWPORT_MS, 0f, 1f);
-            weaponViewportCenterX = Mth.lerp(step, weaponViewportCenterX, targetCenterX);
-            weaponViewportCenterY = Mth.lerp(step, weaponViewportCenterY, targetCenterY);
-            weaponViewportWidth = Mth.lerp(step, weaponViewportWidth, target.w());
+            weaponViewportCenterY = Mth.lerp(step, weaponViewportCenterY, targetCenter);
             weaponViewportHeight = Mth.lerp(step, weaponViewportHeight, target.h());
         }
-        int w = Mth.clamp(Math.round(weaponViewportWidth), 1, base.w());
         int h = Mth.clamp(Math.round(weaponViewportHeight), 1, base.h());
-        int x = Mth.clamp(Math.round(weaponViewportCenterX - w / 2f), base.x(), base.x2() - w);
         int y = Mth.clamp(Math.round(weaponViewportCenterY - h / 2f), base.y(), base.y2() - h);
-        return new Rect(x, y, w, h);
+        return new Rect(base.x(), y, base.w(), h);
     }
 
     /**
@@ -1545,28 +1530,36 @@ public final class KitScreen extends Screen {
      * Так же поступает и редактор ({@code KitAdminScreen.drawPreview}).</p>
      */
     private void drawItemPreview(GuiGraphics g, Rect box, ItemStack stack) {
-        // Размер модели считается от ВСЕЙ центральной области, а не от свободного прямоугольника:
-        // раскрытие меню передвигает ствол, но не должно его уменьшать. Скиссора здесь нет —
-        // в глубину модель теперь заперта в своём слое (см. TaczClientCompat.renderGun),
-        // а обрезка ради этого делала бы предпросмотр мельче без всякой пользы.
+        // Размер модели считается от ВСЕЙ центральной области, а не от свободного
+        // прямоугольника: раскрытие окна передвигает ствол, но не должно его уменьшать.
         Rect scaleReference = dollBox();
-        if (TaczClientCompat.renderGun(g, stack,
-                (box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f,
-                scaleReference.w(), scaleReference.h(), previewYaw, previewPitch)) {
-            return;
+        // Скиссор по центральной области — жёсткая гарантия, что ствол не окажется на
+        // карточках рельса слева и на колонке обвесов справа. Масштаб подобран так, что в
+        // базовом ракурсе модель влезает целиком и обрезка не срабатывает вовсе; она нужна
+        // только на поворотах, где длина ствола ложится по диагонали.
+        g.enableScissor(scaleReference.x(), scaleReference.y(),
+                scaleReference.x2(), scaleReference.y2());
+        try {
+            if (TaczClientCompat.renderGun(g, stack,
+                    (box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f,
+                    scaleReference.w(), scaleReference.h(), previewYaw, previewPitch)) {
+                return;
+            }
+            PoseStack pose = g.pose();
+            pose.pushPose();
+            pose.translate((box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f, ITEM_RENDER_Z);
+            // Предмет вписывается в область — на узком центре 6× вылезал бы за края.
+            float itemScale = Mth.clamp(Math.min(scaleReference.w(), scaleReference.h()) / 24f, 2f, 6f);
+            pose.scale(itemScale, itemScale, 1f);
+            // Наклон снаружи поворота: получается обычный «поворотный стол», а не кувыркание.
+            pose.mulPose(Axis.XP.rotationDegrees(previewPitch));
+            pose.mulPose(Axis.YP.rotationDegrees(previewYaw));
+            pose.translate(0f, 0f, -ITEM_RENDER_Z);
+            g.renderItem(stack, -8, -8);
+            pose.popPose();
+        } finally {
+            g.disableScissor();
         }
-        PoseStack pose = g.pose();
-        pose.pushPose();
-        pose.translate((box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f, ITEM_RENDER_Z);
-        // Предмет вписывается в область — на узком центре 6× вылезал бы за края.
-        float itemScale = Mth.clamp(Math.min(scaleReference.w(), scaleReference.h()) / 24f, 2f, 6f);
-        pose.scale(itemScale, itemScale, 1f);
-        // Наклон снаружи поворота: получается обычный «поворотный стол», а не кувыркание.
-        pose.mulPose(Axis.XP.rotationDegrees(previewPitch));
-        pose.mulPose(Axis.YP.rotationDegrees(previewYaw));
-        pose.translate(0f, 0f, -ITEM_RENDER_Z);
-        g.renderItem(stack, -8, -8);
-        pose.popPose();
     }
 
     /**

@@ -696,5 +696,21 @@
   "gui.pjmbasemod.match.phase.battle": "Бой",
   "gui.pjmbasemod.match.phase.results": "Итоги",
   "gui.pjmbasemod.match.staging_locked": "Подготовка: выход с базы закрыт",
-  "gui.pjmbasemod.match.faction_eliminated": "Фракция %s выбыла из раунда"
+  "gui.pjmbasemod.match.faction_eliminated": "Фракция %s выбыла из раунда",
+  "gui.pjmbasemod.match.results.title": "Итоги раунда",
+  "gui.pjmbasemod.match.results.progress": "Ваш прогресс",
+  "gui.pjmbasemod.match.results.top": "Лучшие игроки",
+  "gui.pjmbasemod.match.results.summary": "Итоги матча",
+  "gui.pjmbasemod.match.results.skip": "Пропустить >>",
+  "gui.pjmbasemod.match.results.xp_current": "Текущий",
+  "gui.pjmbasemod.match.results.xp_earned": "Получено",
+  "gui.pjmbasemod.match.results.xp_remaining": "До следующего",
+  "gui.pjmbasemod.match.results.winner": "Победа: %s",
+  "gui.pjmbasemod.match.results.no_winner": "Раунд без победителя",
+  "gui.pjmbasemod.match.results.no_players": "Никто не набрал очков",
+  "gui.pjmbasemod.match.results.col_player": "Игрок",
+  "gui.pjmbasemod.match.results.col_score": "Счёт",
+  "gui.pjmbasemod.match.results.col_kd": "У/С",
+  "gui.pjmbasemod.match.results.col_captures": "Захваты",
+  "gui.pjmbasemod.match.results.more": "… и ещё %s"
 }

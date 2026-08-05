@@ -696,5 +696,21 @@
   "gui.pjmbasemod.match.phase.battle": "Battle",
   "gui.pjmbasemod.match.phase.results": "Results",
   "gui.pjmbasemod.match.staging_locked": "Staging: leaving the base is locked",
-  "gui.pjmbasemod.match.faction_eliminated": "Faction %s is out of the round"
+  "gui.pjmbasemod.match.faction_eliminated": "Faction %s is out of the round",
+  "gui.pjmbasemod.match.results.title": "Round Results",
+  "gui.pjmbasemod.match.results.progress": "Your Progress",
+  "gui.pjmbasemod.match.results.top": "Top Players",
+  "gui.pjmbasemod.match.results.summary": "Match Summary",
+  "gui.pjmbasemod.match.results.skip": "Skip >>",
+  "gui.pjmbasemod.match.results.xp_current": "Current",
+  "gui.pjmbasemod.match.results.xp_earned": "Earned",
+  "gui.pjmbasemod.match.results.xp_remaining": "Remaining",
+  "gui.pjmbasemod.match.results.winner": "Victory: %s",
+  "gui.pjmbasemod.match.results.no_winner": "No winner this round",
+  "gui.pjmbasemod.match.results.no_players": "No one scored",
+  "gui.pjmbasemod.match.results.col_player": "Player",
+  "gui.pjmbasemod.match.results.col_score": "Score",
+  "gui.pjmbasemod.match.results.col_kd": "K/D",
+  "gui.pjmbasemod.match.results.col_captures": "Captures",
+  "gui.pjmbasemod.match.results.more": "… and %s more"
 }

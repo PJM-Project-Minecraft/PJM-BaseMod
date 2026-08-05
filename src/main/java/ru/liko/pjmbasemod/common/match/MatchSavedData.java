@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Состояние текущего раунда: фаза и её дедлайн (реальное время, переживает рестарт),
@@ -31,6 +32,23 @@ public final class MatchSavedData extends SavedData {
     private final Map<String, Integer> ticketsByTeam = new LinkedHashMap<>();
     private final Set<String> eliminated = new LinkedHashSet<>();
     private final Map<String, String> startingOwners = new LinkedHashMap<>();
+    private final Map<UUID, RoundStat> stats = new LinkedHashMap<>();
+
+    /**
+     * Личный итог игрока за раунд. Мутабельный намеренно: значения накапливаются
+     * десятками обращений за бой, и пересоздавать record на каждое убийство незачем.
+     *
+     * <p>{@code name} и {@code teamId} хранятся рядом со счётом, потому что итоговая
+     * таблица показывает и офлайн-игроков: в фазе итогов ник вышедшего взять уже неоткуда.</p>
+     */
+    public static final class RoundStat {
+        public String name = "";
+        public String teamId = "";
+        public int score;
+        public int kills;
+        public int deaths;
+        public int captures;
+    }
 
     public static MatchSavedData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
@@ -54,6 +72,25 @@ public final class MatchSavedData extends SavedData {
         for (String pointId : owners.getAllKeys()) {
             data.startingOwners.put(pointId, owners.getString(pointId));
         }
+
+        CompoundTag stats = tag.getCompound("stats");
+        for (String key : stats.getAllKeys()) {
+            UUID playerId;
+            try {
+                playerId = UUID.fromString(key);
+            } catch (IllegalArgumentException e) {
+                continue; // мусорный ключ из чужой правки файла не должен ронять загрузку мира
+            }
+            CompoundTag entry = stats.getCompound(key);
+            RoundStat stat = new RoundStat();
+            stat.name = entry.getString("name");
+            stat.teamId = entry.getString("team");
+            stat.score = entry.getInt("score");
+            stat.kills = entry.getInt("kills");
+            stat.deaths = entry.getInt("deaths");
+            stat.captures = entry.getInt("captures");
+            data.stats.put(playerId, stat);
+        }
         return data;
     }
 
@@ -74,6 +111,19 @@ public final class MatchSavedData extends SavedData {
         CompoundTag owners = new CompoundTag();
         startingOwners.forEach(owners::putString);
         tag.put("startingOwners", owners);
+
+        CompoundTag statsTag = new CompoundTag();
+        stats.forEach((playerId, stat) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putString("name", stat.name);
+            entry.putString("team", stat.teamId);
+            entry.putInt("score", stat.score);
+            entry.putInt("kills", stat.kills);
+            entry.putInt("deaths", stat.deaths);
+            entry.putInt("captures", stat.captures);
+            statsTag.put(playerId.toString(), entry);
+        });
+        tag.put("stats", statsTag);
         return tag;
     }
 
@@ -164,13 +214,66 @@ public final class MatchSavedData extends SavedData {
         setDirty();
     }
 
+    // ------------------------------------------------------- статистика раунда
+
+    /**
+     * Запись игрока, создавая её при первом обращении. Ник и фракция перезаписываются
+     * при каждом обновлении: игрок может сменить сторону в середине раунда, а таблица
+     * должна показать ту, за которую он закончил.
+     */
+    private RoundStat stat(UUID playerId, String name, String teamId) {
+        RoundStat stat = stats.computeIfAbsent(playerId, id -> new RoundStat());
+        if (name != null && !name.isBlank()) stat.name = name;
+        if (teamId != null && !teamId.isBlank()) stat.teamId = teamId;
+        return stat;
+    }
+
+    public void addScore(UUID playerId, String name, String teamId, int delta) {
+        if (playerId == null || delta == 0) return;
+        stat(playerId, name, teamId).score += delta;
+        setDirty();
+    }
+
+    public void addKill(UUID playerId, String name, String teamId) {
+        if (playerId == null) return;
+        stat(playerId, name, teamId).kills++;
+        setDirty();
+    }
+
+    public void addDeath(UUID playerId, String name, String teamId) {
+        if (playerId == null) return;
+        stat(playerId, name, teamId).deaths++;
+        setDirty();
+    }
+
+    public void addCapture(UUID playerId, String name, String teamId) {
+        if (playerId == null) return;
+        stat(playerId, name, teamId).captures++;
+        setDirty();
+    }
+
+    /**
+     * Снимок статистики. Сама карта неизменяема, но {@link RoundStat} мутабелен —
+     * единственный потребитель, {@code MatchManager.awardAndAnnounceResults}, только читает.
+     */
+    public Map<UUID, RoundStat> stats() {
+        return Map.copyOf(stats);
+    }
+
+    public void clearStats() {
+        if (stats.isEmpty()) return;
+        stats.clear();
+        setDirty();
+    }
+
     // ------------------------------------------------------------ новый раунд
 
-    /** Новый раунд: тикеты по стартовому пулу, выбывшие очищены, дренаж с нуля. */
+    /** Новый раунд: тикеты по стартовому пулу, выбывшие очищены, дренаж и статистика с нуля. */
     public void beginRound(long nowMs, Map<String, Integer> startTickets) {
         ticketsByTeam.clear();
         if (startTickets != null) ticketsByTeam.putAll(startTickets);
         eliminated.clear();
+        stats.clear();
         lastDrainAtMs = nowMs;
         setDirty();
     }
