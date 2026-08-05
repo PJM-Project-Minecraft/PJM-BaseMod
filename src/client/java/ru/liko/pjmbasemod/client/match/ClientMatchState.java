@@ -21,6 +21,7 @@ public final class ClientMatchState {
     public static void reset() {
         state = MatchSyncPacket.empty();
         receivedAtMs = 0L;
+        ru.liko.pjmbasemod.client.gui.PjmOptionalIcons.clearCache();
     }
 
     /** Строки счёта или null, если матч выключен. */
@@ -31,6 +32,11 @@ public final class ClientMatchState {
 
     public static String phase() {
         return state.phase();
+    }
+
+    /** Фракция получателя пакета; пусто у зрителя и у игрока вне фракции. */
+    public static String myTeamId() {
+        return state.myTeamId();
     }
 
     public static long secondsRemaining() {

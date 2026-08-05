@@ -2,6 +2,7 @@ package ru.liko.pjmbasemod.client.gui.overlay;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
@@ -9,146 +10,231 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.LayeredDraw;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
+import ru.liko.pjmbasemod.client.gui.PjmOptionalIcons;
 import ru.liko.pjmbasemod.client.match.ClientMatchState;
+import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
+import ru.liko.pjmbasemod.common.match.MatchRules;
 import ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket;
 
 /**
- * Счёт матча вверху по центру: «ВСУ 280·3 · РФ 240·2 · Бой 24:15».
- * Формат строки фракции — «имя тикеты·точки»; выбывшая рисуется серым.
+ * Боевая лента матча вверху по центру: иконка и имя своей фракции, полоса своих
+ * тикетов, коробки точек захвата с буквами в цвете владельца, полосы тикетов
+ * противников, таймер фазы.
+ *
+ * <p>Своя полоса зелёная и заливается слева направо, вражеские красные и заливаются
+ * справа налево — зеркальность даёт «перетягивание каната» вместо двух одинаковых
+ * шкал. Цвет фракции живёт на имени и на подложке иконки, а не на полосе: полоса
+ * должна читаться как «свои/чужие» мгновенно, независимо от того, какие цвета
+ * команд выставил админ.</p>
+ *
+ * <p>Лента не рисуется в фазе RESULTS — там её место занимает экран итогов.</p>
  */
 public final class MatchHudOverlay {
 
     public static final LayeredDraw.Layer OVERLAY = (graphics, deltaTracker) -> render(graphics);
 
-    private static final int PAD_X = 8;
     private static final int TOP = 4;
-    private static final int HEIGHT = 14;
-    private static final String SEP = " · ";
+    private static final int HEIGHT = 20;
+    private static final int PAD_X = 8;
+    private static final int GAP = 6;
+
+    private static final int ICON = 16;
+    private static final int BAR_W = 90;
+    private static final int BAR_H = 12;
+    private static final int BOX = 14;
+    private static final int BOX_GAP = 2;
+    private static final int NAME_MAX_W = 70;
+
+    /** Полоса своих тикетов — оливково-зелёная, вражеская — приглушённо-красная. */
+    private static final int BAR_OWN = 0xFF6E8C3A;
+    private static final int BAR_ENEMY = 0xFF8C2F2F;
+    private static final int BAR_TRACK = 0xC0121212;
+    private static final int BAR_BORDER = 0x66000000;
+
+    private static final int NEUTRAL = 0xFF9B9B9B;
     private static final int ELIMINATED_COLOR = 0xFF6B6B6B;
-    // Отступ от краёв экрана, часть до-скейлового бюджета — см. распределение в render().
-    private static final int SCREEN_MARGIN = 12;
+    private static final int STRIP_BG = 0xB80B0F14;
 
     private MatchHudOverlay() {}
 
-    private static void render(GuiGraphics graphics) {
+    private static void render(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.options.hideGui || mc.screen != null) return;
+        if (mc.player == null || mc.level == null || mc.options.hideGui || mc.screen != null) return;
 
         List<MatchSyncPacket.TeamLine> teams = ClientMatchState.teams();
         if (teams == null || teams.isEmpty()) return;
 
+        String phase = ClientMatchState.phase();
+        if ("RESULTS".equals(phase)) return;
+
         Font font = mc.font;
-        String phaseText = Component.translatable(phaseKey(ClientMatchState.phase())).getString()
+        String myTeamId = ClientMatchState.myTeamId();
+
+        MatchSyncPacket.TeamLine own = null;
+        List<MatchSyncPacket.TeamLine> others = new ArrayList<>();
+        for (MatchSyncPacket.TeamLine line : teams) {
+            if (own == null && !myTeamId.isEmpty() && myTeamId.equals(line.teamId())) own = line;
+            else others.add(line);
+        }
+
+        // В лобби тикетов ещё нет (пул обнулён на границе раунда) — полосы там пусты
+        // и только сбивают с толку.
+        boolean showBars = !"LOBBY".equals(phase);
+        List<CapturePoint> points = visiblePoints(mc);
+        String timer = Component.translatable(phaseKey(phase)).getString()
                 + " " + formatTime(ClientMatchState.secondsRemaining());
 
-        // Распределение бюджета по приоритету, а не по прикидке "на глаз": ДО-скейловая ширина
-        // обязана влезать в available при ЛЮБЫХ входных данных (число фракций, длины имён,
-        // величины тикетов/точек, ширина экрана) — не только в правдоподобном случае. Это
-        // необходимое, но не достаточное условие: ниже, при отрисовке, HUD ещё масштабируется
-        // множителем PjmGuiUtils.hudScale(), который считается ТОЛЬКО от guiHeight() и не видит
-        // guiWidth() — на высоком узком окне может уйти к потолку 2.0 и растянуть уже влезающую
-        // по бюджету плашку обратно за края. Поэтому фактический множитель дополнительно
-        // клампится под guiWidth()/width — как HudOverlay.compassScale для компаса.
-        //
-        // 1. Таймер фазы важнее всего — ему достаётся бюджет первым и обрезается он в
-        //    последнюю очередь (fit() — no-op, пока он и так помещается).
-        // 2. Остаток делится между фракциями. Неусекаемая часть строки фракции (разделитель
-        //    + " тикеты·точки") в бюджет не режется — но если она не влезает целиком даже при
-        //    пустом имени, фракция целиком выпадает с конца списка, а не толкает плашку за край.
-        // 3. Только когда все неусекаемые части оставшихся фракций гарантированно влезли,
-        //    остаток делится поровну на имена — и fit() обрежет каждое под свою долю.
-        int available = Math.max(0, graphics.guiWidth() - SCREEN_MARGIN * 2 - PAD_X * 2);
-        if (available <= 0) return;
-
-        int phaseBudget = Math.min(font.width(phaseText), available);
-        String phaseTextFinal = fit(font, phaseText, phaseBudget);
-        int teamsBudget = available - font.width(phaseTextFinal);
-
-        int[] fixedTeamW = new int[teams.size()];
-        int fixedTotal = 0;
-        for (int i = 0; i < teams.size(); i++) {
-            fixedTeamW[i] = font.width(SEP) + font.width(scoreSuffix(teams.get(i)));
-            fixedTotal += fixedTeamW[i];
+        // ---- ширина ленты
+        int width = PAD_X * 2;
+        if (own != null) {
+            width += ICON + 4 + nameWidth(font, own) + GAP;
+            if (showBars) width += BAR_W + GAP;
         }
-        int visibleCount = teams.size();
-        while (visibleCount > 0 && fixedTotal > teamsBudget) {
-            visibleCount--;
-            fixedTotal -= fixedTeamW[visibleCount];
+        if (!points.isEmpty()) {
+            width += points.size() * BOX + (points.size() - 1) * BOX_GAP + GAP;
         }
-        int nameBudget = visibleCount == 0 ? 0 : Math.max(0, (teamsBudget - fixedTotal) / visibleCount);
-
-        List<String> labels = new ArrayList<>(visibleCount);
-        int contentW = font.width(phaseTextFinal);
-        for (int i = 0; i < visibleCount; i++) {
-            String label = fit(font, teams.get(i).displayName(), nameBudget) + scoreSuffix(teams.get(i));
-            labels.add(label);
-            contentW += font.width(label) + font.width(SEP);
+        for (MatchSyncPacket.TeamLine line : others) {
+            width += ICON + 4 + nameWidth(font, line) + 4;
+            if (showBars) width += BAR_W;
+            width += GAP;
         }
-        int width = PAD_X + contentW + PAD_X;
-        int x = (graphics.guiWidth() - width) / 2;
+        width += font.width(timer);
 
-        // Ручной эквивалент PjmGuiUtils.pushHudScale с клампленным множителем (тот метод
-        // берёт только hudScale(g) и не умеет его подрезать под ширину контента).
-        float pivotX = graphics.guiWidth() / 2f;
-        float scale = clampedScale(graphics, width);
-        graphics.pose().pushPose();
-        graphics.pose().translate(pivotX, 0, 0);
-        graphics.pose().scale(scale, scale, 1f);
-        graphics.pose().translate(-pivotX, 0, 0);
+        int x = (g.guiWidth() - width) / 2;
+        int y = TOP;
+
+        // Кламп множителя под фактическую ширину — алгебраическая гарантия
+        // width * scale <= guiWidth при любом числе фракций и длине имён. Тот же приём,
+        // что у компаса (HudOverlay.compassScale): PjmGuiUtils.hudScale считается только
+        // от guiHeight() и на высоком узком окне растянул бы ленту за края.
+        float pivotX = g.guiWidth() / 2f;
+        float scale = Math.min(PjmGuiUtils.hudScale(g), g.guiWidth() / (float) Math.max(1, width));
+        g.pose().pushPose();
+        g.pose().translate(pivotX, 0, 0);
+        g.pose().scale(scale, scale, 1f);
+        g.pose().translate(-pivotX, 0, 0);
         RenderSystem.enableBlend();
         try {
-            graphics.fill(x, TOP, x + width, TOP + HEIGHT, PjmGuiUtils.SCREEN_HEADER);
-            PjmGuiUtils.drawBorder(graphics, x, TOP, width, HEIGHT, PjmGuiUtils.SCREEN_BORDER);
+            g.fill(x, y, x + width, y + HEIGHT, STRIP_BG);
+            PjmGuiUtils.drawBorder(g, x, y, width, HEIGHT, PjmGuiUtils.SCREEN_BORDER);
 
-            int textX = x + PAD_X;
-            int textY = TOP + 3;
-            for (int i = 0; i < visibleCount; i++) {
-                MatchSyncPacket.TeamLine line = teams.get(i);
-                String label = labels.get(i);
-                int color = line.eliminated()
-                        ? ELIMINATED_COLOR
-                        : 0xFF000000 | (line.color() & 0xFFFFFF);
-                PjmGuiUtils.drawOutlinedString(graphics, font, label, textX, textY, color);
-                textX += font.width(label);
-                graphics.drawString(font, SEP, textX, textY, PjmGuiUtils.TEXT_MUTED, false);
-                textX += font.width(SEP);
+            int cx = x + PAD_X;
+            if (own != null) {
+                cx = drawTeamTag(g, font, cx, y, own);
+                cx += GAP;
+                if (showBars) {
+                    drawBar(g, font, cx, y + (HEIGHT - BAR_H) / 2, own, BAR_OWN, false);
+                    cx += BAR_W + GAP;
+                }
             }
-            graphics.drawString(font, phaseTextFinal, textX, textY, PjmGuiUtils.TEXT_GOLD, false);
+            if (!points.isEmpty()) {
+                for (int i = 0; i < points.size(); i++) {
+                    drawPointBox(g, font, cx, y + (HEIGHT - BOX) / 2, points.get(i), i);
+                    cx += BOX + BOX_GAP;
+                }
+                cx += GAP - BOX_GAP;
+            }
+            for (MatchSyncPacket.TeamLine line : others) {
+                cx = drawTeamTag(g, font, cx, y, line);
+                cx += 4;
+                if (showBars) {
+                    drawBar(g, font, cx, y + (HEIGHT - BAR_H) / 2, line, BAR_ENEMY, true);
+                    cx += BAR_W;
+                }
+                cx += GAP;
+            }
+            g.drawString(font, timer, cx, y + (HEIGHT - 8) / 2, PjmGuiUtils.TEXT_GOLD, false);
         } finally {
             RenderSystem.disableBlend();
-            graphics.pose().popPose();
+            g.pose().popPose();
         }
     }
 
-    private static String scoreSuffix(MatchSyncPacket.TeamLine line) {
-        return " " + line.tickets() + "·" + line.points();
-    }
-
-    /**
-     * HUD-множитель, дополнительно клампленный под фактическую ширину плашки — тот же приём,
-     * что {@code HudOverlay.compassScale} для компаса. Гарантия: {@code contentWidth * scale
-     * <= guiWidth()} всегда, независимо от того, что скажет {@link PjmGuiUtils#hudScale}.
-     */
-    private static float clampedScale(GuiGraphics g, int contentWidth) {
-        return Math.min(PjmGuiUtils.hudScale(g), g.guiWidth() / (float) Math.max(1, contentWidth));
-    }
-
-    /**
-     * Обрезает строку по ширине, добавляя многоточие — приём из
-     * {@code CapturePointHudOverlay.fit}. В отличие от оригинала гарантирует результат
-     * {@code <= maxWidth} даже когда не влезает единственный символ с многоточием
-     * (тогда возвращает "") и когда {@code maxWidth == 0} — нужно для алгебраической
-     * гарантии в {@link #render}, где бюджет отдельной строки может дойти до нуля.
-     */
-    private static String fit(Font font, String text, int maxWidth) {
-        if (maxWidth <= 0) return "";
-        if (font.width(text) <= maxWidth) return text;
-        String cut = text;
-        while (!cut.isEmpty() && font.width(cut + "…") > maxWidth) {
-            cut = cut.substring(0, cut.length() - 1);
+    /** Иконка фракции (или квадрат её цветом) плюс имя. @return x после блока. */
+    private static int drawTeamTag(GuiGraphics g, Font font, int x, int y, MatchSyncPacket.TeamLine line) {
+        int iconY = y + (HEIGHT - ICON) / 2;
+        int color = line.eliminated() ? ELIMINATED_COLOR : 0xFF000000 | (line.color() & 0xFFFFFF);
+        ResourceLocation icon = PjmOptionalIcons.teamIcon(line.teamId());
+        if (icon != null) {
+            PjmGuiUtils.drawSmoothIcon(g, icon, x, iconY, ICON, ICON,
+                    line.eliminated() ? 0.45f : 1.0f);
+        } else {
+            g.fill(x, iconY, x + ICON, iconY + ICON, PjmGuiUtils.withAlpha(color, 0xCC));
+            PjmGuiUtils.drawBorder(g, x, iconY, ICON, ICON, BAR_BORDER);
         }
-        return cut.isEmpty() ? "" : cut + "…";
+        String name = PjmGuiUtils.ellipsize(font, line.displayName(), NAME_MAX_W);
+        PjmGuiUtils.drawOutlinedString(g, font, name, x + ICON + 4, y + (HEIGHT - 8) / 2, color);
+        return x + ICON + 4 + font.width(name);
+    }
+
+    /**
+     * Полоса тикетов с числом по центру. {@code mirrored} — заливка справа налево:
+     * так вражеская полоса «наступает» навстречу своей.
+     */
+    private static void drawBar(GuiGraphics g, Font font, int x, int y,
+                                MatchSyncPacket.TeamLine line, int fillColor, boolean mirrored) {
+        g.fill(x, y, x + BAR_W, y + BAR_H, BAR_TRACK);
+        PjmGuiUtils.drawBorder(g, x, y, BAR_W, BAR_H, BAR_BORDER);
+
+        int start = Math.max(1, line.startTickets());
+        float ratio = Mth.clamp(line.tickets() / (float) start, 0f, 1f);
+        int fill = Math.round(BAR_W * ratio);
+        int color = line.eliminated() ? ELIMINATED_COLOR : fillColor;
+        if (fill > 0) {
+            if (mirrored) g.fill(x + BAR_W - fill, y, x + BAR_W, y + BAR_H, color);
+            else g.fill(x, y, x + fill, y + BAR_H, color);
+        }
+
+        String value = String.valueOf(line.tickets());
+        PjmGuiUtils.drawOutlinedString(g, font, value,
+                x + (BAR_W - font.width(value)) / 2, y + (BAR_H - 8) / 2 + 1,
+                PjmGuiUtils.TEXT_PRIMARY);
+    }
+
+    /** Коробка точки: фон — цвет владельца, буква по индексу, оспариваемая пульсирует. */
+    private static void drawPointBox(GuiGraphics g, Font font, int x, int y, CapturePoint point, int index) {
+        int owner = point.ownerTeamId().isEmpty() ? NEUTRAL : 0xFF000000 | (point.ownerColor() & 0xFFFFFF);
+        g.fill(x, y, x + BOX, y + BOX, PjmGuiUtils.withAlpha(owner, 0xD0));
+
+        int border = BAR_BORDER;
+        if (point.contested()) {
+            float pulse = 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 250.0);
+            border = PjmGuiUtils.lerpColor(0xFF000000, 0xFFFFFFFF, pulse);
+        }
+        PjmGuiUtils.drawBorder(g, x, y, BOX, BOX, border);
+
+        String letter = MatchRules.pointLetter(index);
+        if (letter.isEmpty()) return;
+        PjmGuiUtils.drawOutlinedString(g, font, letter,
+                x + (BOX - font.width(letter)) / 2, y + (BOX - 8) / 2,
+                PjmGuiUtils.TEXT_PRIMARY);
+    }
+
+    /**
+     * Точки текущего измерения, отсортированные по {@code order} — от этого порядка
+     * зависит буква, поэтому он обязан быть детерминированным: при равном
+     * {@code order} тай-брейк по id, иначе метки перескакивали бы между точками.
+     */
+    private static List<CapturePoint> visiblePoints(Minecraft mc) {
+        List<CapturePoint> all = ClientCapturePointState.points();
+        if (all == null || all.isEmpty()) return List.of();
+        String dim = mc.level.dimension().location().toString();
+        List<CapturePoint> result = new ArrayList<>();
+        for (CapturePoint point : all) {
+            if (dim.equals(point.dimension())) result.add(point);
+        }
+        // Явный type witness: без него вывод типов не дотягивает цепочку до thenComparing.
+        result.sort(Comparator.<CapturePoint>comparingInt(CapturePoint::order)
+                .thenComparing(CapturePoint::id));
+        return result;
+    }
+
+    private static int nameWidth(Font font, MatchSyncPacket.TeamLine line) {
+        return font.width(PjmGuiUtils.ellipsize(font, line.displayName(), NAME_MAX_W));
     }
 
     private static String phaseKey(String phase) {

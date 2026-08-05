@@ -70,4 +70,16 @@ public final class MatchRules {
         String byPoints = strictLeader(pointsByTeam);
         return byPoints != null ? byPoints : strictLeader(ticketsByTeam);
     }
+
+    /**
+     * Метка точки захвата для HUD: позиция в отсортированном по {@code order} списке →
+     * буква. Названия точек в моде русские, поэтому первая буква {@code displayName}
+     * меткой служить не может.
+     *
+     * @return {@code "A"}…{@code "Z"}; пустая строка вне диапазона — коробка рисуется без надписи
+     */
+    public static String pointLetter(int index) {
+        if (index < 0 || index > 25) return "";
+        return String.valueOf((char) ('A' + index));
+    }
 }

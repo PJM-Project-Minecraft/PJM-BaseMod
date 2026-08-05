@@ -106,4 +106,20 @@ class MatchRulesTest {
                 map("t1", 3, "t2", 3),
                 map("t1", 100, "t2", 100)));
     }
+
+    // ------------------------------------------------------- буквы точек
+
+    @Test
+    void pointLetterStartsAtA() {
+        assertEquals("A", MatchRules.pointLetter(0));
+        assertEquals("B", MatchRules.pointLetter(1));
+        assertEquals("Z", MatchRules.pointLetter(25));
+    }
+
+    @Test
+    void pointLetterEmptyOutsideAlphabet() {
+        // 27-я точка буквы не получает: коробка рисуется пустой, а не с мусорным символом.
+        assertEquals("", MatchRules.pointLetter(26));
+        assertEquals("", MatchRules.pointLetter(-1));
+    }
 }
