@@ -168,12 +168,166 @@ public class MatchResultsScreen extends PjmBaseScreen {
         g.drawString(font, label, x, y + 10, PjmGuiUtils.TEXT_LABEL, false);
     }
 
-    // ------------------------------------------------ страницы 2 и 3 (задача B6)
+    // ---------------------------------------------------- страница 2: топ-3
 
+    /**
+     * Три карточки по центру. Модель строится из {@link RemotePlayer} по профилю, а не
+     * берётся из мира: в фазе итогов игроки разбросаны по измерениям и у клиента чаще
+     * всего не загружены, а карточки обязаны выглядеть одинаково независимо от этого.
+     * Снаряжения на модели нет — данных о нём в пакете нет и слать их ради декорации не будем.
+     */
     private void renderTopPlayers(GuiGraphics g) {
+        int count = Math.min(3, results.players().size());
+        if (count == 0) {
+            String empty = Component.translatable("gui.pjmbasemod.match.results.no_players").getString();
+            g.drawString(font, empty, (GUI_W - font.width(empty)) / 2, GUI_H / 2,
+                    PjmGuiUtils.TEXT_MUTED, false);
+            return;
+        }
+
+        int cardW = 96;
+        int cardH = 150;
+        int gap = 12;
+        int totalW = count * cardW + (count - 1) * gap;
+        int startX = (GUI_W - totalW) / 2;
+        int y = 44;
+
+        for (int i = 0; i < count; i++) {
+            MatchResultsPacket.PlayerResult row = results.players().get(i);
+            int x = startX + i * (cardW + gap);
+            int color = 0xFF000000 | (row.color() & 0xFFFFFF);
+
+            g.fill(x, y, x + cardW, y + cardH, PjmGuiUtils.SCREEN_ROW);
+            PjmGuiUtils.drawBorder(g, x, y, cardW, cardH,
+                    i == 0 ? PjmGuiUtils.ACCENT : PjmGuiUtils.SCREEN_BORDER);
+
+            drawPlayerModel(g, x, y + 6, cardW, cardH - 52, row);
+
+            String name = PjmGuiUtils.ellipsize(font, row.name().toUpperCase(Locale.ROOT), cardW - 8);
+            PjmGuiUtils.drawOutlinedString(g, font, name,
+                    x + (cardW - font.width(name)) / 2, y + cardH - 40, color);
+
+            String rank = PjmGuiUtils.ellipsize(font, row.rankName(), cardW - 8);
+            g.drawString(font, rank, x + (cardW - font.width(rank)) / 2, y + cardH - 29,
+                    PjmGuiUtils.TEXT_MUTED, false);
+
+            // Иконка звания слева, счёт справа — как жетоны под именем на карточке.
+            PjmGuiUtils.drawSmoothIcon(g, RankHudOverlay.icon(row.rankIcon()),
+                    x + cardW / 2 - 26, y + cardH - 18, 16, 16);
+            String score = String.valueOf(row.score());
+            PjmGuiUtils.drawOutlinedString(g, font, score,
+                    x + cardW / 2 + 6, y + cardH - 14, PjmGuiUtils.TEXT_GOLD);
+
+            if (i == 0) {
+                g.fill(x - 4, y - 4, x + 12, y + 12, PjmGuiUtils.ACCENT);
+                PjmGuiUtils.drawOutlinedString(g, font, "1", x + 2, y, 0xFF000000);
+            }
+        }
     }
 
+    /**
+     * Кэш моделей на время жизни экрана: карточек три, пересоздавать сущность каждый
+     * кадр незачем. В мир они не добавляются — только рисуются.
+     */
+    private final java.util.Map<java.util.UUID, net.minecraft.client.player.RemotePlayer> models =
+            new java.util.HashMap<>();
+
+    private void drawPlayerModel(GuiGraphics g, int x, int y, int w, int h,
+                                 MatchResultsPacket.PlayerResult row) {
+        if (minecraft == null || minecraft.level == null) return;
+        net.minecraft.client.player.RemotePlayer model = models.get(row.uuid());
+        if (model == null) {
+            try {
+                model = new net.minecraft.client.player.RemotePlayer(minecraft.level,
+                        new com.mojang.authlib.GameProfile(row.uuid(), row.name()));
+                models.put(row.uuid(), model);
+            } catch (RuntimeException | LinkageError e) {
+                ru.liko.pjmbasemod.Pjmbasemod.LOGGER.warn(
+                        "Итоги матча: не удалось построить модель игрока {}", row.name(), e);
+                return;
+            }
+        }
+
+        float yaw = 180f;
+        model.yBodyRot = yaw;
+        model.setYRot(yaw);
+        model.setXRot(0f);
+        model.yHeadRot = yaw;
+        model.yHeadRotO = yaw;
+        float scale = (h - 10f) / 1.8f / model.getScale();
+        g.enableScissor(x, y, x + w, y + h);
+        try {
+            net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventory(
+                    g, x + w / 2f, y + h / 2f, scale,
+                    new org.joml.Vector3f(0f, model.getBbHeight() / 2f, 0f),
+                    new org.joml.Quaternionf().rotateZ((float) Math.PI),
+                    new org.joml.Quaternionf(), model);
+        } catch (RuntimeException | LinkageError e) {
+            ru.liko.pjmbasemod.Pjmbasemod.LOGGER.warn(
+                    "Итоги матча: не удалось нарисовать модель игрока {}", row.name(), e);
+        } finally {
+            g.disableScissor();
+        }
+    }
+
+    // ------------------------------------------------- страница 3: полная таблица
+
+    /** Победитель, счёт по фракциям и таблица игроков; своя строка подсвечена. */
     private void renderSummary(GuiGraphics g) {
+        String winner = results.winnerTeamId().isEmpty()
+                ? Component.translatable("gui.pjmbasemod.match.results.no_winner").getString()
+                : Component.translatable("gui.pjmbasemod.match.results.winner",
+                        results.winnerDisplayName()).getString();
+        int winnerColor = results.winnerTeamId().isEmpty()
+                ? PjmGuiUtils.TEXT_MUTED : 0xFF000000 | (results.winnerColor() & 0xFFFFFF);
+        PjmGuiUtils.drawOutlinedString(g, font, winner,
+                (GUI_W - font.width(winner)) / 2, 32, winnerColor);
+
+        int y = 48;
+        for (MatchResultsPacket.TeamResult team : results.teams()) {
+            String line = team.displayName() + " — " + team.tickets() + " / " + team.points();
+            int color = team.eliminated() ? PjmGuiUtils.TEXT_MUTED
+                    : 0xFF000000 | (team.color() & 0xFFFFFF);
+            g.drawString(font, line, 40, y, color, false);
+            y += 10;
+        }
+
+        y += 6;
+        g.drawString(font, "#", 40, y, PjmGuiUtils.TEXT_LABEL, false);
+        g.drawString(font, Component.translatable("gui.pjmbasemod.match.results.col_player").getString(),
+                70, y, PjmGuiUtils.TEXT_LABEL, false);
+        g.drawString(font, Component.translatable("gui.pjmbasemod.match.results.col_score").getString(),
+                240, y, PjmGuiUtils.TEXT_LABEL, false);
+        g.drawString(font, Component.translatable("gui.pjmbasemod.match.results.col_kd").getString(),
+                300, y, PjmGuiUtils.TEXT_LABEL, false);
+        g.drawString(font, Component.translatable("gui.pjmbasemod.match.results.col_captures").getString(),
+                350, y, PjmGuiUtils.TEXT_LABEL, false);
+        y += 12;
+
+        java.util.UUID self = minecraft == null || minecraft.player == null
+                ? null : minecraft.player.getUUID();
+        int maxRows = (GUI_H - 20 - y) / 11;
+        int shown = Math.min(maxRows, results.players().size());
+        for (int i = 0; i < shown; i++) {
+            MatchResultsPacket.PlayerResult row = results.players().get(i);
+            boolean isSelf = self != null && self.equals(row.uuid());
+            if (isSelf) g.fill(36, y - 1, GUI_W - 36, y + 9, PjmGuiUtils.SCREEN_SELECT);
+            int color = 0xFF000000 | (row.color() & 0xFFFFFF);
+            g.drawString(font, String.valueOf(i + 1), 40, y, PjmGuiUtils.TEXT_MUTED, false);
+            PjmGuiUtils.drawSmoothIcon(g, RankHudOverlay.icon(row.rankIcon()), 56, y - 1, 9, 9);
+            g.drawString(font, PjmGuiUtils.ellipsize(font, row.name(), 160), 70, y, color, false);
+            g.drawString(font, String.valueOf(row.score()), 240, y, PjmGuiUtils.TEXT_GOLD, false);
+            g.drawString(font, row.kills() + "/" + row.deaths(), 300, y, PjmGuiUtils.TEXT_DIM, false);
+            g.drawString(font, String.valueOf(row.captures()), 350, y, PjmGuiUtils.TEXT_DIM, false);
+            y += 11;
+        }
+        // Обрезание вниз — осознанное: скролл на экране с автолистанием только мешает,
+        // прокрутить и дочитать всё равно не успеть.
+        if (results.players().size() > shown) {
+            String more = Component.translatable("gui.pjmbasemod.match.results.more",
+                    results.players().size() - shown).getString();
+            g.drawString(font, more, 70, y, PjmGuiUtils.TEXT_MUTED, false);
+        }
     }
 
     // ------------------------------------------------------------------ ввод
