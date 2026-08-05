@@ -1752,14 +1752,36 @@ public final class KitScreen extends Screen {
             return;
         }
 
-        // Верхняя карточка: имя и патрон прижаты к низу, иконка занимает всё, что осталось
-        // сверху — так блок переживает сжатие карточки без наползания строк друг на друга.
-        int iconSize = Math.min(32, Math.max(0, top.h() - 30));
-        ItemStack icon = TaczCompat.createStack(ResourceLocation.tryParse(view.gunId()), 1);
-        if (!icon.isEmpty() && iconSize > 0) {
+        // Верхняя карточка: настоящая TACZ-модель текущей сборки в фиксированном боковом
+        // ракурсе. GUI-иконка ганпака была маленькой диагональной картинкой и не показывала
+        // установленные обвесы. Нулевая внешняя yaw оставляет профиль, заданный TACZ для
+        // ItemDisplayContext.FIXED; пользовательское вращение центрального превью сюда не
+        // протекает, поэтому карточка всегда остаётся читаемой.
+        int modelTop = top.y() + 4;
+        int modelBottom = top.y2() - 28;
+        int modelHeight = Math.max(0, modelBottom - modelTop);
+        ItemStack icon = stackOf(view, slot);
+        boolean renderedGun = false;
+        if (!icon.isEmpty() && modelHeight > 0) {
+            // Виртуальная область 2:1 даёт масштабу renderGun размер бокового профиля,
+            // подходящий для узкой карточки. Scissor не даёт длинному стволу залезть на
+            // название и патроны, но сама модель получает почти всю ширину колонки.
+            g.enableScissor(top.x() + 4, modelTop, top.x2() - 4, modelBottom);
+            try {
+                renderedGun = TaczClientCompat.renderGun(g, icon,
+                        top.x() + top.w() / 2f, modelTop + modelHeight / 2f,
+                        Math.min(top.w() - 8f, modelHeight * 2f), modelHeight, 0f, 0f);
+            } finally {
+                g.disableScissor();
+            }
+        }
+        // Без TACZ/мира сохраняем ванильный fallback вместо пустой карточки.
+        if (!renderedGun && !icon.isEmpty() && modelHeight > 0) {
+            int iconSize = Math.min(32, modelHeight);
             PoseStack pose = g.pose();
             pose.pushPose();
-            pose.translate(top.x() + top.w() / 2f - iconSize / 2f, top.y() + 4f, 0f);
+            pose.translate(top.x() + top.w() / 2f - iconSize / 2f,
+                    modelTop + (modelHeight - iconSize) / 2f, 0f);
             pose.scale(iconSize / 16f, iconSize / 16f, 1f);
             g.renderItem(icon, 0, 0);
             pose.popPose();
