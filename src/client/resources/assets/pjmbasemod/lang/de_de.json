@@ -80,6 +80,7 @@
   "item.pjmbasemod.notebook_air": "Luft-Garagenterminal",
   "item.pjmbasemod.radio_detector": "Funk-Detektor",
   "entity.pjmbasemod.notebook": "Garagenterminal",
+  "entity.pjmbasemod.rally": "Sammelpunkt",
   "gui.pjmbasemod.equipment.wrong_role": "§cDiese Ausrüstung ist nur für ihre Rolle verfügbar.",
   "gui.pjmbasemod.faction.commander.badge": "CMD · FRAKTIONSKOMMANDANT",
   "gui.pjmbasemod.faction.selection.title": "Fraktion und Rolle wählen",

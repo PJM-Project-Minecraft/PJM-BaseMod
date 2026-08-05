@@ -80,6 +80,7 @@
   "item.pjmbasemod.notebook_air": "航空车库终端",
   "item.pjmbasemod.radio_detector": "无线电探测器",
   "entity.pjmbasemod.notebook": "车库终端",
+  "entity.pjmbasemod.rally": "集结点",
   "gui.pjmbasemod.equipment.wrong_role": "§c该装备仅限对应职业使用。",
   "gui.pjmbasemod.faction.commander.badge": "CMD · 阵营指挥官",
   "gui.pjmbasemod.faction.selection.title": "选择阵营和角色",

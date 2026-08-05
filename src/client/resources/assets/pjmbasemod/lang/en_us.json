@@ -80,6 +80,7 @@
   "item.pjmbasemod.notebook_air": "Air Garage Terminal",
   "item.pjmbasemod.radio_detector": "Radio Detector",
   "entity.pjmbasemod.notebook": "Garage Terminal",
+  "entity.pjmbasemod.rally": "Rally Point",
   "gui.pjmbasemod.equipment.wrong_role": "§cThis equipment is restricted to its role.",
   "gui.pjmbasemod.faction.commander.badge": "CMD · FACTION COMMANDER",
   "gui.pjmbasemod.faction.selection.title": "Choose Faction And Role",

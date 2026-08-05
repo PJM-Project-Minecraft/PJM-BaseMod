@@ -80,6 +80,7 @@
   "item.pjmbasemod.notebook_air": "Терминал авиагаража",
   "item.pjmbasemod.radio_detector": "Радио-детектор",
   "entity.pjmbasemod.notebook": "Терминал гаража",
+  "entity.pjmbasemod.rally": "Точка сбора",
   "gui.pjmbasemod.equipment.wrong_role": "§cЭто снаряжение доступно только своей роли.",
   "gui.pjmbasemod.faction.commander.badge": "КМД · КОМАНДИР ФРАКЦИИ",
   "gui.pjmbasemod.faction.selection.title": "Выбор фракции и роли",

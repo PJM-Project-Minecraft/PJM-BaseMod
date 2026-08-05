@@ -12,6 +12,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.basezone.BaseZone;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneSavedData;
@@ -35,7 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * с надетым на спину {@code warbornrenewed:backpack-ussr-radio} (curio-слот
  * "back") — мобильная точка возрождения фракции.
  *
- * <p>Активны только {@value #MAX_ACTIVE} рации на фракцию — слоты занимают
+ * <p>Активны только {@code Config.getRadioSpawnMaxActive()} раций на фракцию — слоты занимают
  * онлайн-носители в порядке появления (надел рацию / зашёл на сервер). Вышел —
  * слот освобождается и переходит следующему; вернувшийся при занятых слотах
  * видит в actionbar «рация недоступна». Раз в секунду {@link #onServerTick}
@@ -48,17 +49,10 @@ import java.util.concurrent.ConcurrentHashMap;
 @EventBusSubscriber(modid = Pjmbasemod.MODID)
 public final class RadioSpawnManager {
 
-    /** Максимум активных раций (точек возрождения) на фракцию. */
-    public static final int MAX_ACTIVE = 3;
-    /** Перезарядка рации после возрождения на ней, секунды: не даёт вывалить на неё всё отделение разом. */
-    public static final int SPAWN_COOLDOWN_SECONDS = 20;
-    /** Радиус вокруг носителя, в котором живой противник блокирует возрождение на его рации. */
-    public static final double ENEMY_BLOCK_RADIUS = 15.0;
-
     private static final ResourceLocation RADIO_ITEM_ID =
             ResourceLocation.fromNamespaceAndPath("warbornrenewed", "backpack-ussr-radio");
 
-    /** Слоты раций: фракция → UUID онлайн-носителей в порядке занятия. Активны первые {@link #MAX_ACTIVE}. */
+    /** Слоты раций: фракция → UUID онлайн-носителей в порядке занятия. Активны первые {@code Config.getRadioSpawnMaxActive()}. */
     private static final Map<String, List<UUID>> CLAIMS = new HashMap<>();
 
     /** Рации на перезарядке: носитель → игровой тик, начиная с которого рация снова доступна. */
@@ -121,11 +115,12 @@ public final class RadioSpawnManager {
                 continue;
             }
             // Вытесненные (за пределами лимита) — статус в actionbar.
-            for (int i = MAX_ACTIVE; i < claims.size(); i++) {
+            int maxActive = Config.getRadioSpawnMaxActive();
+            for (int i = maxActive; i < claims.size(); i++) {
                 ServerPlayer p = server.getPlayerList().getPlayer(claims.get(i));
                 if (p != null) {
                     p.displayClientMessage(Component.literal(
-                            "Ваша рация недоступна: у фракции уже " + MAX_ACTIVE + " активных.")
+                            "Ваша рация недоступна: у фракции уже " + maxActive + " активных.")
                             .withStyle(ChatFormatting.RED), true);
                 }
             }
@@ -136,7 +131,7 @@ public final class RadioSpawnManager {
         List<UUID> claims = CLAIMS.get(team);
         if (claims == null) return false;
         int index = claims.indexOf(playerId);
-        return index >= 0 && index < MAX_ACTIVE;
+        return index >= 0 && index < Config.getRadioSpawnMaxActive();
     }
 
     /**
@@ -158,7 +153,8 @@ public final class RadioSpawnManager {
         // Выбывшая фракция не возрождается: рации гаснут вместе с её тикетами.
         if (ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team)) return result;
         List<UUID> claims = CLAIMS.getOrDefault(team, List.of());
-        for (int i = 0; i < claims.size() && i < MAX_ACTIVE; i++) {
+        int maxActive = Config.getRadioSpawnMaxActive();
+        for (int i = 0; i < claims.size() && i < maxActive; i++) {
             ServerPlayer p = server.getPlayerList().getPlayer(claims.get(i));
             if (p == null || p == exclude || p.isDeadOrDying() || p.isSpectator()) continue;
             if (sameDimensionAs != null && !p.level().dimension().equals(sameDimensionAs)) continue;
@@ -168,9 +164,10 @@ public final class RadioSpawnManager {
         return result;
     }
 
-    /** Есть ли живой противник в {@link #ENEMY_BLOCK_RADIUS} блоках от носителя. */
+    /** Есть ли живой противник в {@code Config.getRadioSpawnEnemyBlockRadius()} блоках от носителя. */
     private static boolean enemyNearby(ServerPlayer carrier, String team) {
-        double r2 = ENEMY_BLOCK_RADIUS * ENEMY_BLOCK_RADIUS;
+        double radius = Config.getRadioSpawnEnemyBlockRadius();
+        double r2 = radius * radius;
         for (ServerPlayer other : carrier.serverLevel().players()) {
             if (other == carrier || other.isSpectator() || other.isDeadOrDying()) continue;
             String otherTeam = Teams.resolvePlayerTeamId(other);
@@ -209,7 +206,7 @@ public final class RadioSpawnManager {
 
     /** После возрождения на рации: кулдаун носителю и XP за помощь. */
     public static void markSpawned(MinecraftServer server, ServerPlayer respawned, UUID carrierId) {
-        COOLDOWNS.put(carrierId, server.overworld().getGameTime() + SPAWN_COOLDOWN_SECONDS * 20L);
+        COOLDOWNS.put(carrierId, server.overworld().getGameTime() + Config.getRadioSpawnCooldownSeconds() * 20L);
         ServerPlayer carrier = server.getPlayerList().getPlayer(carrierId);
         if (carrier == null) return;
         int carrierXp = ru.liko.pjmbasemod.common.rank.RankRegistry.get().config().radioSpawnXp();
@@ -252,7 +249,7 @@ public final class RadioSpawnManager {
                 carrier.getYRot(), carrier.getXRot());
         // Десант жжёт ту же перезарядку, что и возрождение: иначе живой игрок прыгал бы
         // к носителю сколько угодно раз подряд, а мёртвый ждал бы очереди.
-        COOLDOWNS.put(carrierId, server.overworld().getGameTime() + SPAWN_COOLDOWN_SECONDS * 20L);
+        COOLDOWNS.put(carrierId, server.overworld().getGameTime() + Config.getRadioSpawnCooldownSeconds() * 20L);
         player.sendSystemMessage(Component.literal("Десант к " + carrier.getGameProfile().getName() + ".")
                 .withStyle(ChatFormatting.GREEN));
     }
