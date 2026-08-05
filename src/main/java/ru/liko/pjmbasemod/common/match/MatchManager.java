@@ -35,16 +35,22 @@ public final class MatchManager {
         if (server == null || !Config.isMatchEnabled()) return;
 
         MatchSavedData data = MatchSavedData.get(server);
-        // Выбывание проверяем каждый тик, а не раз в секунду вместе с остальной машиной фаз:
-        // решение о победителе должно приниматься ОДИН раз, уже после того как все стоки
-        // текущего тика (смерть/точка/техника/дренаж) списали свои тикеты — иначе исход
-        // раунда зависел бы от того, какой сток отработал первым (см. eliminateTeam).
-        if (data.phase() == MatchPhase.BATTLE) checkLastSurvivor(server, data);
+        long now = System.currentTimeMillis();
+
+        // Каждый реальный тик, а не раз в секунду вместе с остальной машиной фаз: дренаж —
+        // такой же сток тикетов, как смерть/точка/техника, только живёт не во внешнем
+        // Forge-событии, а здесь, внутри тика матча. checkLastSurvivor обязана идти СРАЗУ
+        // после applyDrain и больше ничего между ними не должно вставать — иначе она снова
+        // увидит списания внешних стоков этого тика, но не увидит ещё не отработавший
+        // дренаж (или наоборот), и исход опять зависел бы от того, какой сток «внутренний»,
+        // а какой «внешний». Любой новый внутренний сток — сюда же, до checkLastSurvivor.
+        if (data.phase() == MatchPhase.BATTLE) {
+            applyDrain(server, data, now);
+            checkLastSurvivor(server, data);
+        }
 
         if (++tickCounter < 20) return; // раз в секунду: фазы меряются реальным временем
         tickCounter = 0;
-
-        long now = System.currentTimeMillis();
 
         switch (data.phase()) {
             case LOBBY -> tickLobby(server, data, now);
@@ -83,10 +89,8 @@ public final class MatchManager {
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE, "матч: фаза BATTLE");
     }
 
+    /** Дренаж и проверка выбывания — в {@link #onServerTick}, до этого throttled-вызова. */
     private static void tickBattle(MinecraftServer server, MatchSavedData data, long now) {
-        applyDrain(server, data, now);
-        // Выбывание больше не решает исход раунда сама (см. eliminateTeam/checkLastSurvivor
-        // в onServerTick), так что applyDrain фазу отсюда не уводит.
         if (now >= data.phaseEndsAtMs()) {
             finishRound(server, data, MatchRules.timeoutWinner(
                     pointsByTeam(server, data), data.ticketsByTeam()), "время боя вышло");
