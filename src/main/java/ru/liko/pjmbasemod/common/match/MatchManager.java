@@ -114,7 +114,7 @@ public final class MatchManager {
             entry.ownerTeamId = owner;
             entry.ownerColor = owner.isEmpty() ? Teams.NEUTRAL_COLOR : Teams.color(server, owner);
             entry.captureTeamId = "";
-            entry.progressTicks = 0;
+            entry.progressTicks = owner.isEmpty() ? 0 : Integer.MAX_VALUE;
         }
         points.setDirty();
         CapturePointManager.broadcastMapSync(server, points, "match_reset");
