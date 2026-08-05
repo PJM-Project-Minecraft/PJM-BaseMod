@@ -356,7 +356,7 @@ public final class MatchRules {
 - [ ] **Step 6: Запустить тесты — должны пройти**
 
 Run: `./gradlew test --tests 'ru.liko.pjmbasemod.common.match.*'`
-Expected: PASS, 17 тестов.
+Expected: PASS, 16 тестов.
 
 - [ ] **Step 7: Коммит**
 
