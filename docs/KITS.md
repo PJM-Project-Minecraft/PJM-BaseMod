@@ -58,9 +58,8 @@ curios-слот, которого у него нет (мод не установ
 1. TACZ загружен (`gui.pjmbasemod.kit.denied.no_tacz`);
 2. у игрока есть роль, то есть он во фракции (`gui.pjmbasemod.kit.denied.no_faction`);
 3. игрок не на гауптвахте (`BrigService.isJailed`, `gui.pjmbasemod.brig.blocked`);
-4. игрок физически внутри зоны базы **своей или союзной** команды
-   (`BaseZoneManager.isInsideOwnZone` → `Alliances.friendly`,
-   `gui.pjmbasemod.kit.denied.not_in_base`).
+4. игрок физически внутри зоны базы **своей** команды
+   (`BaseZoneManager.isInsideOwnZone`, `gui.pjmbasemod.kit.denied.not_in_base`).
 
 Выбор в меню = переодевание на месте: клик по «Экипировать» шлёт весь черновик
 лоадаута (`KitApplyPacket`), сервер ревалидирует его и тут же выдаёт снаряжение

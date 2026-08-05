@@ -13,6 +13,7 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
@@ -95,6 +96,7 @@ public final class PjmCommands {
                 .then(skinCommand())
                 .then(eventCommand())
                 .then(capturePointCommand())
+                .then(matchCommand())
                 .then(inventoryCommand())
                 .then(entityCommand())
                 .then(ModerationCommands.build())
@@ -1878,6 +1880,71 @@ public final class PjmCommands {
         CapturePointSavedData data = CapturePointSavedData.get(source.getServer());
         CapturePointManager.broadcastMapSync(source.getServer(), data, "command_capturepoint_sync");
         source.sendSuccess(() -> Component.literal("Синхронизация точек захвата отправлена игрокам"), false);
+        return 1;
+    }
+
+    // --------------------------------------------------------------- match (раундовые матчи)
+
+    private static LiteralArgumentBuilder<CommandSourceStack> matchCommand() {
+        return Commands.literal("match")
+                .requires(source -> source.hasPermission(2))
+                .executes(ctx -> matchStatus(ctx.getSource()))
+                .then(Commands.literal("status")
+                        .executes(ctx -> matchStatus(ctx.getSource())))
+                .then(Commands.literal("on")
+                        .executes(ctx -> matchToggle(ctx.getSource(), true)))
+                .then(Commands.literal("off")
+                        .executes(ctx -> matchToggle(ctx.getSource(), false)))
+                .then(Commands.literal("start")
+                        .executes(ctx -> matchStart(ctx.getSource())))
+                .then(Commands.literal("end")
+                        .executes(ctx -> matchEnd(ctx.getSource())));
+    }
+
+    private static int matchStatus(CommandSourceStack source) {
+        if (!Config.isMatchEnabled()) {
+            source.sendSuccess(() -> Component.literal("Матчи выключены (match.enabled = false)."), false);
+            return 1;
+        }
+        MinecraftServer server = source.getServer();
+        var data = ru.liko.pjmbasemod.common.match.MatchSavedData.get(server);
+        long secondsLeft = data.phaseEndsAtMs() <= 0 ? 0
+                : Math.max(0L, (data.phaseEndsAtMs() - System.currentTimeMillis()) / 1000L);
+        source.sendSuccess(() -> Component.literal(
+                "Фаза: " + data.phase().name() + ", осталось " + secondsLeft + " сек"), false);
+        for (Config.ConfiguredTeam team : Teams.all()) {
+            String suffix = data.isEliminated(team.id()) ? " (выбыла)" : "";
+            source.sendSuccess(() -> Component.literal("  " + Teams.displayName(server, team.id())
+                    + ": " + data.tickets(team.id()) + " тикетов" + suffix), false);
+        }
+        return 1;
+    }
+
+    private static int matchToggle(CommandSourceStack source, boolean enabled) {
+        Config.setMatchEnabled(enabled);
+        ru.liko.pjmbasemod.common.match.MatchManager.syncAll(source.getServer());
+        source.sendSuccess(() -> Component.literal(
+                enabled ? "Матчи включены." : "Матчи выключены."), true);
+        return 1;
+    }
+
+    private static int matchStart(CommandSourceStack source) {
+        if (!Config.isMatchEnabled()) {
+            source.sendFailure(Component.literal("Матчи выключены — сначала /pjm match on."));
+            return 0;
+        }
+        ru.liko.pjmbasemod.common.match.MatchManager.startRound(source.getServer(), "команда админа");
+        source.sendSuccess(() -> Component.literal("Раунд запущен принудительно."), true);
+        return 1;
+    }
+
+    private static int matchEnd(CommandSourceStack source) {
+        if (!Config.isMatchEnabled()) {
+            source.sendFailure(Component.literal("Матчи выключены — сначала /pjm match on."));
+            return 0;
+        }
+        ru.liko.pjmbasemod.common.match.MatchManager.endRoundByCommand(source.getServer());
+        source.sendSuccess(() -> Component.literal("Раунд завершён принудительно."), true);
         return 1;
     }
 

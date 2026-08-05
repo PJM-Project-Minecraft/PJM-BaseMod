@@ -188,6 +188,18 @@ public final class MatchManager {
                 "матч: раунд начат (" + reason + ")");
     }
 
+    /** Принудительный финал раунда админом: победитель считается как по таймауту. */
+    public static void endRoundByCommand(MinecraftServer server) {
+        MatchSavedData data = MatchSavedData.get(server);
+        if (data.phase() != MatchPhase.BATTLE) {
+            data.setPhase(MatchPhase.RESULTS,
+                    System.currentTimeMillis() + Config.getMatchResultsSeconds() * 1000L);
+            return;
+        }
+        finishRound(server, data, MatchRules.timeoutWinner(
+                pointsByTeam(server, data), data.ticketsByTeam()), "команда админа");
+    }
+
     /** Финал раунда: объявление победителя, фаза RESULTS, XP-бонус победителю. Сброс поля боя — в {@link #resetRound}. */
     static void finishRound(MinecraftServer server, MatchSavedData data, String winner, String reason) {
         CapturePointManager.setEnabled(server, false);

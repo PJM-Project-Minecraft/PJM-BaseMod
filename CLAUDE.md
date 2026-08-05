@@ -40,7 +40,7 @@
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 72) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 77) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
 - **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
@@ -100,7 +100,7 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 | `order_complete` (выполнен приказ фракции) | `config.json` → `faction.orderCompleteXp` |
 | `event_signal_hunt` | `config/pjmbasemod/events/signal_hunt.json` → `xpPerBeacon` |
 | `event_drone` / `raid_loss` | `config/pjmbasemod/events/drone_raid.json` → `xpPerKill` / `teamFailPenaltyXp` |
-| фора победителю сезона | `config.json` → `campaign.winnerXpBonus` |
+| `match_win` (победа фракции в раунде) | `config.json` → `match.winnerXpBonus` |
 | `admin` | `/pjm rank addxp\|setxp` | Синхронизируется пакетами `RankSyncPacket` / `RankXpPacket`.
 
 ### garage
@@ -135,7 +135,7 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 `KitManager.issue` — единственная точка выдачи (`RESPAWN` | `MENU`): чистит инвентарь кроме пула
 `deathKeep`, надевает броню в слоты брони, пропускает заблокированные `InventoryLimitRegistry` слоты,
 патроны выводит из данных ствола. Меню (`KitScreen`, бинд `K`) открывает **сервер** после проверки
-`BaseZoneManager.isInsideOwnZone` — переодеться можно только в своей (или союзной) зоне базы; на респавне кит
+`BaseZoneManager.isInsideOwnZone` — переодеться можно только в своей зоне базы; на респавне кит
 выдаётся автоматически везде, включая спавн на рации. Редактор — `KitAdminScreen` + `KitAdminService`
 (`/pjm kit edit`, нода `pjmbasemod.kit.admin`): пул по ролям, захват ствола из руки, белый список
 обвесов с кандидатами от TACZ и гейтом по званию. Слоты обвесов, совместимость, патрон, ёмкость
@@ -149,17 +149,18 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 - `Teams.displayName/color/normalize/isCombatTeam` — утилиты для отображения команд.
 Ранее назывался `FrontlineTeams` и жил в пакете `common/frontline/`; система захвата линии фронта (`FrontlineManager`/`SavedData`/`Chunk`/`Sector`/`BlueMap`/`JourneyMap`/`HudOverlay`) и система регионов (`RegionManager`/`SavedData`) **удалены** — заменяются подсистемой точек захвата (`common/capturepoint/`, в разработке).
 
-### campaign
-`CampaignSavedData`, `CampaignManager` — недельная кампания поверх точек захвата:
-удерживаемые точки тикают VP фракции раз в `campaign.vpIntervalMinutes` (реальное время,
-и вне окон захвата). Через `campaign.durationDays` — победитель (максимум VP, строго больше
-второго) и **полный вайп сезона**: `WipeService.wipeAll` + точки в нейтраль
-(`CapturePointSavedData.resetForNewSeason`, базовые — крайние по order — сохраняют владельца,
-иначе sequential-гейт заблокирует новый раунд) + все игроки снимаются со scoreboard-команд +
-удаление техники SBW и предметов на карте (`campaign.wipeClearEntities`). XP-бонус победителям
-(`campaign.winnerXpBonus`) начисляется ПОСЛЕ вайпа — фора нового сезона. HUD-счёт вверху по
-центру: `CampaignSyncPacket` → `ClientCampaignState` → `CampaignHudOverlay`. Команды
-`/pjm campaign status|on|off|restart|finish confirm`.
+### match
+`MatchManager`, `MatchSavedData`, `MatchPhase`, `MatchRules` — раундовые матчи поверх точек
+захвата, заменяют недельную вайповую кампанию. Фазы по кругу LOBBY → STAGING → BATTLE →
+RESULTS (`MatchManager.onServerTick`, тикает раз в секунду при `match.enabled = true`); у
+каждой из **трёх** фракций пул тикетов (ресурс респавнов), утекающий из четырёх стоков —
+смерть игрока, потеря точки захвата, уничтожение техники, пассивный дренаж по отставанию
+в точках (`MatchRules.drain`); на нуле фракция выбывает (`MatchManager.eliminateTeam`), её
+точки уходят в нейтраль, игроки — в лобби. Раунд кончается, когда осталась одна невыбывшая
+фракция либо истекло время боя (победитель по числу точек, при равенстве — по тикетам,
+строго больше второго места, `MatchRules.timeoutWinner`). Сброс раунда (`resetRound`) чистит
+поле боя (`WipeService.resetForRound`) и разводит по фазе LOBBY — **ранги и XP не трогаются**,
+персистентны. Команды `/pjm match status|on|off|start|end` — [`docs/MATCH.md`](./docs/MATCH.md).
 
 ### basezone
 `BaseZone`, `BaseZoneSavedData`, `BaseZoneManager` — зоны базы (блочный AABB с Y +
@@ -179,7 +180,7 @@ countdownSeconds, blockExplosions, blockedItems). Команды `/pjm basezone`
 ### squad
 `Squad`, `SquadSavedData`, `SquadManager` — отряды внутри фракции: позывные из фиксированного
 пула (alpha…hotel) + необязательное имя от лидера (`Squad.setName`, 24 символа), лидер,
-открытые/закрытые, приглашения с TTL. Персистентно, чистится вайпом кампании; смена фракции
+открытые/закрытые, приглашения с TTL. Персистентно, чистится сбросом раунда матча; смена фракции
 выкидывает из отряда. Управление — экран `client/gui/screen/SquadScreen` (открывается пунктом
 «Отряд» радиалки) и `/pjm squad`. Конфиг-секция `squad` (enabled, maxSize, maxSquadsPerTeam,
 inviteTtlMinutes). Рация разделена на два канала (`RadioChannel`): `FACTION` (бинд `X`, слышит
@@ -333,6 +334,7 @@ Brigadier-дерево: `common/command/PjmCommands` (корень `/pjm`).
 | [`docs/FACTION_COMMANDER.md`](./docs/FACTION_COMMANDER.md) | Роль командира фракции (`КМД`), отдельная от XP-званий. |
 | [`docs/FACTION_MANAGEMENT.md`](./docs/FACTION_MANAGEMENT.md) | Экран управления фракцией: командир/зам, права заместителей (`DeputyPermission`), приказ фракции с TTL, заявки на снабжение, гауптвахта, конфиг `faction`. |
 | [`docs/SQUADS.md`](./docs/SQUADS.md) | Отряды внутри фракции, приглашения, каналы рации (отряд/командный), страницы радиального меню. |
+| [`docs/MATCH.md`](./docs/MATCH.md) | Раундовые матчи: фазы, тикеты, выбывание, конфиг match. |
 | [`docs/GUI_SCREENS.md`](./docs/GUI_SCREENS.md) | Руководство по полноэкранным `Screen`-меню с масштабированием (`PjmBaseScreen`). |
 | [`docs/DEPENDENCIES.md`](./docs/DEPENDENCIES.md) | Зависимости фронтенда: что UI ожидает от мода, импорты по слоям. |
 | [`docs/WEBPANEL.md`](./docs/WEBPANEL.md) | Веб-панель: конфиг `web`, вход через `/pjm web login`, метрики, профайлер entity, API, reverse proxy. |
