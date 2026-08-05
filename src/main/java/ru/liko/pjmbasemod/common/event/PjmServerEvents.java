@@ -115,9 +115,10 @@ public final class PjmServerEvents {
     }
 
     /**
-     * Автовыдача кита на респавне. Приоритет {@code LOWEST}: {@code RadioSpawnManager.onRespawn}
+     * Автовыдача кита на респавне. Приоритет {@code LOWEST}: {@code DeploymentService.onRespawn}
      * подписан на это же событие самостоятельно (в своём классе) с обычным приоритетом и
-     * телепортирует игрока на носителя рации — кит должен выдаваться уже после телепорта, а не до него.
+     * телепортирует игрока в выбранную точку развёртывания — кит должен выдаваться уже после
+     * телепорта, а не до него.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
@@ -139,9 +140,11 @@ public final class PjmServerEvents {
             PjmActionLogger.instance().logKill(killer, victim, killCause(killer, event));
         }
         sendDeathScreen(victim, event.getSource());
-        ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager.sendDeathOptions(victim);
-        ru.liko.pjmbasemod.common.match.MatchManager.onPlayerDeath(victim);
+        // markDeath — до рассылки вариантов: от записанного момента смерти отсчитывается
+        // задержка возрождения, и sendOptions уже опирается на неё.
         ru.liko.pjmbasemod.common.deploy.DeploymentService.markDeath(victim);
+        ru.liko.pjmbasemod.common.deploy.DeploymentService.sendOptions(victim);
+        ru.liko.pjmbasemod.common.match.MatchManager.onPlayerDeath(victim);
     }
 
     /** Кинематографичный экран смерти: ванильное сообщение + иконка оружия или 3D-модель техники SBW. */

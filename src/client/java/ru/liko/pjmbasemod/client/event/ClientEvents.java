@@ -88,7 +88,7 @@ public final class ClientEvents {
         ru.liko.pjmbasemod.client.worldmap.WorldMapEngine.get().reset();
         ru.liko.pjmbasemod.client.basezone.ClientBaseZoneState.reset();
         ru.liko.pjmbasemod.client.worldmap.edit.CapturePointEditor.get().onLogout();
-        ru.liko.pjmbasemod.client.radiospawn.ClientRadioCarrierState.reset();
+        ru.liko.pjmbasemod.client.deploy.ClientDeploymentState.reset();
         ru.liko.pjmbasemod.client.mapmarker.ClientMapMarkerState.reset();
         ru.liko.pjmbasemod.client.maptrack.ClientMapTrackState.reset();
         ru.liko.pjmbasemod.client.missile.ClientMissileState.reset();

@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.common.deploy;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,7 +12,12 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneManager;
+import ru.liko.pjmbasemod.common.network.PjmNetworking;
+import ru.liko.pjmbasemod.common.network.packet.DeploymentMarkerSyncPacket;
+import ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket;
 import ru.liko.pjmbasemod.common.network.packet.DeploymentSelectPacket;
+import ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager;
+import ru.liko.pjmbasemod.common.teams.Teams;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -125,6 +131,11 @@ public final class DeploymentService {
         long autoRespawnMillis = autoRespawnMillis();
         List<ServerPlayer> stuck = null;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            // Рассылка — только в этом, читающем проходе: экран развёртывания живёт до выбора
+            // точки, и список должен дышать (носитель умер, снял рацию, отошла перезарядка).
+            if (player.isDeadOrDying()) sendOptions(player);
+            PjmNetworking.sendToPlayer(player,
+                    new DeploymentMarkerSyncPacket(options(player, false)));
             if (!player.isDeadOrDying()) continue;
             Long diedAt = DEATH_AT.get(player.getUUID());
             if (diedAt == null || now - diedAt < autoRespawnMillis) continue;
@@ -149,12 +160,60 @@ public final class DeploymentService {
         DEATH_AT.remove(player.getUUID());
         Choice choice = PENDING.remove(player.getUUID());
         if (choice == null) return;
-        if (choice.kind() != DeploymentKind.BASE) {
-            // RADIO подключается в задаче 3, RALLY — в задаче 7.
-            deployToBase(player);
-            return;
-        }
+        if (choice.kind() == DeploymentKind.RADIO && deployToRadio(player, choice.id())) return;
         deployToBase(player);
+    }
+
+    /** Возрождение на рации. {@code false} — носитель отвалился, зовущий откатит на базу. */
+    private static boolean deployToRadio(ServerPlayer player, UUID carrierId) {
+        MinecraftServer server = player.getServer();
+        String team = Teams.resolvePlayerTeamId(player);
+        if (server == null || team == null || team.isBlank()) return false;
+        if (!RadioSpawnManager.isValidCarrier(server, team, carrierId)) {
+            player.sendSystemMessage(Component.literal(
+                    "Рация недоступна — возрождение на базе.").withStyle(ChatFormatting.RED));
+            return false;
+        }
+        ServerPlayer carrier = RadioSpawnManager.carrier(server, carrierId);
+        if (carrier == null) return false;
+        player.teleportTo(carrier.serverLevel(), carrier.getX(), carrier.getY(), carrier.getZ(),
+                carrier.getYRot(), carrier.getXRot());
+        RadioSpawnManager.markSpawned(server, player, carrierId);
+        return true;
+    }
+
+    // ---------------------------------------------------------------- варианты развёртывания
+
+    /**
+     * Точки развёртывания для зрителя. {@code forDeathScreen} — список на экран смерти
+     * (враг рядом убирает рацию из вариантов); иначе — маркеры на карту, где то же самое
+     * показывается серым, а не исчезает.
+     */
+    public static List<DeploymentOptionsPacket.Entry> options(ServerPlayer viewer, boolean forDeathScreen) {
+        List<DeploymentOptionsPacket.Entry> entries = new ArrayList<>();
+        MinecraftServer server = viewer.getServer();
+        String team = Teams.resolvePlayerTeamId(viewer);
+        if (server == null || team == null || team.isBlank()) return entries;
+
+        BaseZoneManager.SpawnPos base = BaseZoneManager.spawnPos(server, team);
+        if (base != null) {
+            entries.add(new DeploymentOptionsPacket.Entry(
+                    DeploymentKind.BASE.id(), DeploymentSelectPacket.NONE, "БАЗА",
+                    BlockPos.containing(base.x(), base.y(), base.z()), 0, -1));
+        }
+        for (ServerPlayer carrier : RadioSpawnManager.activeCarriers(
+                server, team, viewer, forDeathScreen, viewer.level().dimension())) {
+            entries.add(new DeploymentOptionsPacket.Entry(
+                    DeploymentKind.RADIO.id(), carrier.getUUID(),
+                    carrier.getGameProfile().getName(), carrier.blockPosition(),
+                    RadioSpawnManager.cooldownSeconds(server, carrier.getUUID()), -1));
+        }
+        return entries;
+    }
+
+    /** Варианты на экран смерти. Зовётся при смерти и раз в секунду, пока игрок мёртв. */
+    public static void sendOptions(ServerPlayer victim) {
+        PjmNetworking.sendToPlayer(victim, new DeploymentOptionsPacket(options(victim, true)));
     }
 
     /** Возрождение на базе. Нет зоны у фракции — оставляем ванильную точку. */

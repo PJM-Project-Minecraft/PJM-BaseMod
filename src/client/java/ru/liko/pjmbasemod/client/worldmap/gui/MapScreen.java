@@ -21,7 +21,7 @@ import org.lwjgl.glfw.GLFW;
 import ru.liko.pjmbasemod.client.basezone.ClientBaseZoneState;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.mapmarker.ClientMapMarkerState;
-import ru.liko.pjmbasemod.client.radiospawn.ClientRadioCarrierState;
+import ru.liko.pjmbasemod.client.deploy.ClientDeploymentState;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.client.worldmap.MapSettings;
 import ru.liko.pjmbasemod.client.worldmap.WorldMapEngine;
@@ -34,7 +34,8 @@ import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.DeployToRadioPacket;
 import ru.liko.pjmbasemod.common.network.packet.MapMarkerActionPacket;
 import ru.liko.pjmbasemod.common.network.packet.MapMarkerSyncPacket;
-import ru.liko.pjmbasemod.common.network.packet.RadioSpawnListPacket;
+import ru.liko.pjmbasemod.common.deploy.DeploymentKind;
+import ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileCatalogSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileStrikeActionPacket;
 
@@ -363,10 +364,10 @@ public final class MapScreen extends Screen {
             BlockPos wb = worldBlockAt(mouseX, mouseY);
             double maxDist = Math.max(2.0, 10.0 / scale);
             List<MapContextMenu.Entry> items = new ArrayList<>();
-            RadioSpawnListPacket.Entry carrier = carrierAt(wb, maxDist);
+            DeploymentOptionsPacket.Entry carrier = carrierAt(wb, maxDist);
             if (carrier != null && inOwnBaseZone()) {
                 UUID cid = carrier.id();
-                items.add(MapContextMenu.Entry.leaf("Десант к " + carrier.owner(), () -> deployTo(cid)));
+                items.add(MapContextMenu.Entry.leaf("Десант к " + carrier.label(), () -> deployTo(cid)));
             }
             MapMarkerSyncPacket.Entry marker = markerAt(wb, maxDist);
             if (marker != null && canRemoveMarker(marker)) {
@@ -563,10 +564,12 @@ public final class MapScreen extends Screen {
         return dx * dx + dz * dz;
     }
 
-    private RadioSpawnListPacket.Entry carrierAt(BlockPos wb, double maxDist) {
+    private DeploymentOptionsPacket.Entry carrierAt(BlockPos wb, double maxDist) {
         double bestSq = maxDist * maxDist;
-        RadioSpawnListPacket.Entry best = null;
-        for (RadioSpawnListPacket.Entry e : ClientRadioCarrierState.carriers()) {
+        DeploymentOptionsPacket.Entry best = null;
+        for (DeploymentOptionsPacket.Entry e : ClientDeploymentState.markers()) {
+            // Десант возможен только к рации: базовая запись в том же списке — не цель.
+            if (DeploymentKind.byId(e.kind()) != DeploymentKind.RADIO) continue;
             double dx = e.pos().getX() - wb.getX();
             double dz = e.pos().getZ() - wb.getZ();
             double d = dx * dx + dz * dz;

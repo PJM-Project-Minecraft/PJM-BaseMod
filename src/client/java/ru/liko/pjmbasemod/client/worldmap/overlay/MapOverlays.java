@@ -19,14 +19,15 @@ import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.mapmarker.ClientMapMarkerState;
 import ru.liko.pjmbasemod.client.maptrack.ClientMapTrackState;
-import ru.liko.pjmbasemod.client.radiospawn.ClientRadioCarrierState;
+import ru.liko.pjmbasemod.client.deploy.ClientDeploymentState;
 import ru.liko.pjmbasemod.client.worldmap.MapSettings;
 import ru.liko.pjmbasemod.client.worldmap.gui.MapRenderer;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneView;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
 import ru.liko.pjmbasemod.common.network.packet.MapMarkerSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.MapTrackSyncPacket;
-import ru.liko.pjmbasemod.common.network.packet.RadioSpawnListPacket;
+import ru.liko.pjmbasemod.common.deploy.DeploymentKind;
+import ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
 /**
@@ -179,11 +180,14 @@ public final class MapOverlays {
     /** Носители рации своей команды (точки десанта). Данные уже отфильтрованы сервером по измерению. */
     public static void drawRadioCarriers(GuiGraphics gg, Font font, double camX, double camZ,
                                          double scale, int width, int height) {
-        for (RadioSpawnListPacket.Entry e : ClientRadioCarrierState.carriers()) {
+        for (DeploymentOptionsPacket.Entry e : ClientDeploymentState.markers()) {
+            // В списке лежат все точки развёртывания команды — рисуем только рации:
+            // база уже показана своей зоной, у неё свой маркер.
+            if (DeploymentKind.byId(e.kind()) != DeploymentKind.RADIO) continue;
             int sx = (int) MapRenderer.worldToScreenX(e.pos().getX() + 0.5, camX, scale, width);
             int sy = (int) MapRenderer.worldToScreenY(e.pos().getZ() + 0.5, camZ, scale, height);
             if (sx < -24 || sx > width + 24 || sy < -32 || sy > height + 24) continue;
-            drawRadioMarker(gg, font, sx, sy, e.owner(), e.cooldownSeconds());
+            drawRadioMarker(gg, font, sx, sy, e.label(), e.cooldownSeconds());
         }
     }
 
