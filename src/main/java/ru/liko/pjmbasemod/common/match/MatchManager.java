@@ -89,7 +89,7 @@ public final class MatchManager {
             String team = Teams.resolvePlayerTeamId(player);
             if (team == null || team.isBlank() || !teamsWithBase.contains(team)) continue;
             if (ru.liko.pjmbasemod.common.basezone.BaseZoneManager.isInsideOwnZone(player)) continue;
-            teleportToOwnBase(server, player);
+            ru.liko.pjmbasemod.common.basezone.BaseZoneManager.teleportToOwnBase(server, player);
             player.displayClientMessage(
                     Component.translatable("gui.pjmbasemod.match.staging_locked"), true);
         }
@@ -207,7 +207,7 @@ public final class MatchManager {
         data.setPhase(MatchPhase.STAGING, now + Config.getMatchStagingSeconds() * 1000L);
 
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            teleportToOwnBase(server, player);
+            ru.liko.pjmbasemod.common.basezone.BaseZoneManager.teleportToOwnBase(server, player);
         }
         broadcast(server, "Подготовка к бою: " + Config.getMatchStagingSeconds() + " сек.");
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
@@ -430,30 +430,6 @@ public final class MatchManager {
             owners.put(entry.id, entry.ownerTeamId);
         }
         data.captureStartingOwners(owners);
-    }
-
-    /** Телепорт в центр зоны базы своей фракции; без зоны или без фракции — не трогаем. */
-    private static void teleportToOwnBase(MinecraftServer server, ServerPlayer player) {
-        String team = Teams.resolvePlayerTeamId(player);
-        if (team == null || team.isBlank()) return;
-        for (BaseZone zone : BaseZoneSavedData.get(server).zones()) {
-            if (!zone.isComplete() || !zone.owner().equals(team)) continue;
-            ServerLevel level = levelByName(server, zone.dimension());
-            if (level == null) return;
-            double x = (zone.minX() + zone.maxX()) / 2.0 + 0.5;
-            double z = (zone.minZ() + zone.maxZ()) / 2.0 + 0.5;
-            double y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                    (int) Math.floor(x), (int) Math.floor(z));
-            player.teleportTo(level, x, Math.max(y, zone.minY()), z, player.getYRot(), player.getXRot());
-            return;
-        }
-    }
-
-    private static ServerLevel levelByName(MinecraftServer server, String dimension) {
-        for (ServerLevel level : server.getAllLevels()) {
-            if (level.dimension().location().toString().equals(dimension)) return level;
-        }
-        return null;
     }
 
     private static void broadcast(MinecraftServer server, String message) {
