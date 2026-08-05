@@ -19,6 +19,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import ru.liko.pjmbasemod.Pjmbasemod;
@@ -83,6 +84,12 @@ public final class KitScreen extends Screen {
     private static final int CARD_H = 52;
     private static final int CARD_GAP = 6;
     private static final int ROW_H = 18;
+    /** Иконка 14×14 помещается в строку 18 px с полем по 2 px сверху и снизу. */
+    private static final int DROPDOWN_ICON_SIZE = 14;
+    /** Начало текста после иконки: 3 px слева + 14 px иконка + 5 px зазор. */
+    private static final int DROPDOWN_TEXT_WITH_ICON = 22;
+    /** Насколько иконка увеличивает ширину строки относительно прежнего отступа текста 6 px. */
+    private static final int DROPDOWN_ICON_EXTRA = DROPDOWN_TEXT_WITH_ICON - 6;
     private static final int MAX_ROWS = 10;
     private static final int ATTACH_ROW_H = 16;
     /** Компактные кнопки обмена сборкой между заголовком «Обвесы» и списком слотов. */
@@ -184,6 +191,11 @@ public final class KitScreen extends Screen {
     private static final float ITEM_RENDER_Z = 150f;
     /** GUI-панели должны писать depth ближе камеры, чем кукла и item-renderer. */
     private static final float OVERLAY_RENDER_Z = 400f;
+    /**
+     * {@code renderItem} сам добавляет 150 по Z. Следующее окно поднимаем ещё на 10 выше,
+     * чтобы его фон гарантированно перекрыл иконки предыдущего окна при пересечении.
+     */
+    private static final float OVERLAY_WINDOW_Z_STEP = ITEM_RENDER_Z + 10f;
     /** Префикс ключей наведения у строк выпадашек — только они гасятся при её открытии. */
     private static final String ROW_KEY = "row:";
     /**
@@ -289,6 +301,8 @@ public final class KitScreen extends Screen {
     private final Map<String, Float> attachmentPanelCloseFrom = new HashMap<>();
     /** Независимая прокрутка каждого окна обвеса. */
     private final Map<String, Integer> attachmentPanelScroll = new HashMap<>();
+    /** Готовые ItemStack мини-иконок: TACZ lookup/builder не должны выполняться каждый кадр. */
+    private final Map<String, ItemStack> dropdownIconCache = new HashMap<>();
     /** Прокрутка основного списка карточки. */
     private int listScroll;
 
@@ -824,14 +838,18 @@ public final class KitScreen extends Screen {
             case WEAPON -> {
                 for (KitSnapshot.WeaponView view : snapshot().pool(card.slot())) {
                     content = Math.max(content, rowContentWidth(weaponName(view),
-                            availability(view.locked(), view.lockReason(), view.requiredRank()), 0));
+                            availability(view.locked(), view.lockReason(), view.requiredRank()),
+                            DROPDOWN_ICON_EXTRA));
                 }
             }
             case GEAR -> {
-                content = font.width(Component.translatable("gui.pjmbasemod.kit.no_item").getString());
+                content = rowContentWidth(
+                        Component.translatable("gui.pjmbasemod.kit.no_item").getString(), "",
+                        DROPDOWN_ICON_EXTRA);
                 for (KitSnapshot.GearView view : gearPool(card.slot())) {
                     content = Math.max(content, rowContentWidth(gearName(view),
-                            availability(view.locked(), view.lockReason(), view.requiredRank()), 0));
+                            availability(view.locked(), view.lockReason(), view.requiredRank()),
+                            DROPDOWN_ICON_EXTRA));
                 }
             }
         }
@@ -959,7 +977,9 @@ public final class KitScreen extends Screen {
 
     /** Ширина списка конкретного слота обвеса по локализованным именам и меткам ранга. */
     private int attachDropdownDesiredWidth(String attachmentSlot) {
-        int content = font.width(Component.translatable("gui.pjmbasemod.kit.no_attachment").getString());
+        int content = rowContentWidth(
+                Component.translatable("gui.pjmbasemod.kit.no_attachment").getString(), "",
+                DROPDOWN_ICON_EXTRA);
         String weaponSlot = activeWeaponSlot();
         KitSnapshot.WeaponView weapon = weaponSlot == null ? null : selected(weaponSlot);
         List<KitSnapshot.AttachmentView> list = weapon == null
@@ -969,7 +989,8 @@ public final class KitScreen extends Screen {
                 String name = attachment.displayName().isBlank()
                         ? TaczClientCompat.attachmentName(attachment.id()) : attachment.displayName();
                 content = Math.max(content, rowContentWidth(name,
-                        availability(attachment.locked(), attachment.lockReason(), attachment.requiredRank()), 0));
+                        availability(attachment.locked(), attachment.lockReason(), attachment.requiredRank()),
+                        DROPDOWN_ICON_EXTRA));
             }
         }
         int scrollbar = attachListSize(attachmentSlot) > MAX_ROWS ? 4 : 0;
@@ -1125,8 +1146,16 @@ public final class KitScreen extends Screen {
         overlayPose.pushPose();
         overlayPose.translate(0f, 0f, OVERLAY_RENDER_Z);
         if (listOpen || listClosing) drawList(g, mouseX, mouseY);
+        float windowZ = 0f;
         for (String attachmentSlot : List.copyOf(attachmentPanels.keySet())) {
-            drawAttachList(g, attachmentSlot, mouseX, mouseY);
+            windowZ += OVERLAY_WINDOW_Z_STEP;
+            overlayPose.pushPose();
+            overlayPose.translate(0f, 0f, windowZ);
+            try {
+                drawAttachList(g, attachmentSlot, mouseX, mouseY);
+            } finally {
+                overlayPose.popPose();
+            }
         }
         overlayPose.popPose();
         g.setColor(1f, 1f, 1f, 1f);
@@ -1372,9 +1401,9 @@ public final class KitScreen extends Screen {
         return view == null ? ItemStack.EMPTY : KitManager.resolveItem(view.itemId(), 1);
     }
 
-    private static String gearName(KitSnapshot.GearView view) {
+    private String gearName(KitSnapshot.GearView view) {
         if (!view.displayName().isBlank()) return view.displayName();
-        ItemStack stack = gearStack(view);
+        ItemStack stack = cachedGearDropdownIcon(view);
         return stack.isEmpty() ? view.itemId() : stack.getHoverName().getString();
     }
 
@@ -1678,7 +1707,7 @@ public final class KitScreen extends Screen {
                 TaczCompat.gunTypeById(view.gunId()).toUpperCase(Locale.ROOT), view.gunId(), null);
     }
 
-    private static Preview gearPreview(KitSnapshot.GearView view) {
+    private Preview gearPreview(KitSnapshot.GearView view) {
         ItemStack stack = gearStack(view);
         String previewSlot = rendersOnDoll(view.slotId(), stack) ? view.slotId() : null;
         return new Preview(stack, gearName(view),
@@ -1703,7 +1732,7 @@ public final class KitScreen extends Screen {
 
     private String weaponName(KitSnapshot.WeaponView view) {
         if (!view.displayName().isBlank()) return view.displayName();
-        ItemStack stack = TaczCompat.createStack(ResourceLocation.tryParse(view.gunId()), 1);
+        ItemStack stack = cachedWeaponDropdownIcon(view);
         return stack.isEmpty() ? view.gunId() : stack.getHoverName().getString();
     }
 
@@ -1763,14 +1792,15 @@ public final class KitScreen extends Screen {
         ItemStack icon = stackOf(view, slot);
         boolean renderedGun = false;
         if (!icon.isEmpty() && modelHeight > 0) {
-            // Виртуальная область 2:1 даёт масштабу renderGun размер бокового профиля,
-            // подходящий для узкой карточки. Scissor не даёт длинному стволу залезть на
-            // название и патроны, но сама модель получает почти всю ширину колонки.
+            // Виртуальная область 2.8:1 увеличивает боковой профиль примерно на 40%
+            // относительно прежнего 2:1, но scissor по-прежнему удерживает его в карточке.
+            // Длинный ствол не залезает на название и патроны, хотя сама модель получает
+            // почти всю ширину колонки.
             g.enableScissor(top.x() + 4, modelTop, top.x2() - 4, modelBottom);
             try {
                 renderedGun = TaczClientCompat.renderGun(g, icon,
                         top.x() + top.w() / 2f, modelTop + modelHeight / 2f,
-                        Math.min(top.w() - 8f, modelHeight * 2f), modelHeight, 0f, 0f);
+                        Math.min(top.w() - 8f, modelHeight * 2.8f), modelHeight, 0f, 0f);
             } finally {
                 g.disableScissor();
             }
@@ -2140,6 +2170,58 @@ public final class KitScreen extends Screen {
         return maxWidth < font.width("...") ? "" : PjmGuiUtils.ellipsize(font, text, maxWidth);
     }
 
+    /**
+     * Мини-иконка реального предмета записи. Рендер идёт тем же ItemStack, который выдаст
+     * сервер, поэтому сторонняя броня, TACZ-стволы и TACZ-обвесы используют собственные
+     * модели/текстуры, а не вручную подобранные пиктограммы.
+     */
+    private void drawDropdownItemIcon(GuiGraphics g, Rect row, ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return;
+        PoseStack pose = g.pose();
+        pose.pushPose();
+        pose.translate(row.x() + 3f, row.y() + 2f, 0f);
+        float scale = DROPDOWN_ICON_SIZE / 16f;
+        pose.scale(scale, scale, 1f);
+        g.renderItem(stack, 0, 0);
+        pose.popPose();
+    }
+
+    private ItemStack cachedWeaponDropdownIcon(KitSnapshot.WeaponView view) {
+        String key = "gun:" + view.gunId();
+        ItemStack cached = dropdownIconCache.get(key);
+        if (cached != null) return cached;
+        ItemStack created = weaponStack(view);
+        dropdownIconCache.put(key, created);
+        return created;
+    }
+
+    private ItemStack cachedGearDropdownIcon(KitSnapshot.GearView view) {
+        String key = "gear:" + view.itemId();
+        ItemStack cached = dropdownIconCache.get(key);
+        if (cached != null) return cached;
+        ItemStack created = gearStack(view);
+        dropdownIconCache.put(key, created);
+        return created;
+    }
+
+    private ItemStack cachedAttachmentDropdownIcon(KitSnapshot.AttachmentView attachment) {
+        String key = "attachment:" + attachment.id();
+        ItemStack cached = dropdownIconCache.get(key);
+        if (cached != null) return cached;
+        ResourceLocation id = ResourceLocation.tryParse(attachment.id());
+        ItemStack created = id == null ? ItemStack.EMPTY : TaczCompat.createStack(id, 1);
+        dropdownIconCache.put(key, created);
+        return created;
+    }
+
+    private ItemStack cachedEmptyDropdownIcon() {
+        ItemStack cached = dropdownIconCache.get("empty");
+        if (cached != null) return cached;
+        ItemStack created = new ItemStack(Items.BARRIER);
+        dropdownIconCache.put("empty", created);
+        return created;
+    }
+
     private void drawRoleRows(GuiGraphics g, int mouseX, int mouseY) {
         List<KitSnapshot.RoleView> roles = snapshot().roles();
         for (int i = 0; i < listRows(); i++) {
@@ -2180,8 +2262,10 @@ public final class KitScreen extends Screen {
                     view.locked() ? base : rowColor(ROW_KEY + "gun:" + view.id(), hovered, base));
 
             int color = view.locked() ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_PRIMARY;
+            drawDropdownItemIcon(g, row, cachedWeaponDropdownIcon(view));
             drawDropdownText(g, row, weaponName(view), color,
-                    availability(view.locked(), view.lockReason(), view.requiredRank()), 6);
+                    availability(view.locked(), view.lockReason(), view.requiredRank()),
+                    DROPDOWN_TEXT_WITH_ICON);
         }
     }
 
@@ -2202,8 +2286,10 @@ public final class KitScreen extends Screen {
                 g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
                         rowColor(ROW_KEY + "gear:none", hovered,
                                 currentId.isEmpty() ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW));
-                g.drawString(font, Component.translatable("gui.pjmbasemod.kit.no_item").getString(),
-                        row.x() + 6, row.y() + 5, PjmGuiUtils.TEXT_DIM, false);
+                drawDropdownItemIcon(g, row, cachedEmptyDropdownIcon());
+                drawDropdownText(g, row,
+                        Component.translatable("gui.pjmbasemod.kit.no_item").getString(),
+                        PjmGuiUtils.TEXT_DIM, "", DROPDOWN_TEXT_WITH_ICON);
                 continue;
             }
             KitSnapshot.GearView view = pool.get(index - 1);
@@ -2212,9 +2298,11 @@ public final class KitScreen extends Screen {
             g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
                     view.locked() ? base : rowColor(ROW_KEY + "gear:" + view.id(), hovered, base));
 
+            drawDropdownItemIcon(g, row, cachedGearDropdownIcon(view));
             drawDropdownText(g, row, gearName(view),
                     view.locked() ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_PRIMARY,
-                    availability(view.locked(), view.lockReason(), view.requiredRank()), 6);
+                    availability(view.locked(), view.lockReason(), view.requiredRank()),
+                    DROPDOWN_TEXT_WITH_ICON);
         }
     }
 
@@ -2242,8 +2330,10 @@ public final class KitScreen extends Screen {
                 g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
                         rowColor(ROW_KEY + "att:" + attachmentSlot + ":none", hovered,
                                 chosen == null ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW));
-                g.drawString(font, Component.translatable("gui.pjmbasemod.kit.no_attachment").getString(),
-                        row.x() + 6, row.y() + 5, PjmGuiUtils.TEXT_DIM, false);
+                drawDropdownItemIcon(g, row, cachedEmptyDropdownIcon());
+                drawDropdownText(g, row,
+                        Component.translatable("gui.pjmbasemod.kit.no_attachment").getString(),
+                        PjmGuiUtils.TEXT_DIM, "", DROPDOWN_TEXT_WITH_ICON);
                 continue;
             }
             KitSnapshot.AttachmentView attachment = list.get(index - 1);
@@ -2255,9 +2345,11 @@ public final class KitScreen extends Screen {
 
             String name = attachment.displayName().isBlank()
                     ? TaczClientCompat.attachmentName(attachment.id()) : attachment.displayName();
+            drawDropdownItemIcon(g, row, cachedAttachmentDropdownIcon(attachment));
             drawDropdownText(g, row, name,
                     attachment.locked() ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_PRIMARY,
-                    availability(attachment.locked(), attachment.lockReason(), attachment.requiredRank()), 6);
+                    availability(attachment.locked(), attachment.lockReason(), attachment.requiredRank()),
+                    DROPDOWN_TEXT_WITH_ICON);
         }
         g.disableScissor();
 
