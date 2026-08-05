@@ -850,7 +850,9 @@ git rm src/main/java/ru/liko/pjmbasemod/common/network/packet/RadioSpawnListPack
     public static final String VERSION = "86";
 ```
 
-Счётчик в логе (`:133`) был `86`; состав изменился на −3 +3 (`DeploymentSelectPacket` добавлен в задаче 2) — итог `87`. Пересчитать фактически:
+Счётчик в логе (`:133`) **уже неверен независимо от этой работы**: в строке стоит `86`, а
+фактических регистраций на момент написания плана — `76`. Не выводить новое число арифметикой
+от `86`, а пересчитать:
 
 ```bash
 grep -c "r.playToServer\|r.playToClient" src/main/java/ru/liko/pjmbasemod/common/network/PjmNetworking.java
