@@ -33,10 +33,17 @@ public final class MatchManager {
 
     public static void onServerTick(MinecraftServer server) {
         if (server == null || !Config.isMatchEnabled()) return;
+
+        MatchSavedData data = MatchSavedData.get(server);
+        // Выбывание проверяем каждый тик, а не раз в секунду вместе с остальной машиной фаз:
+        // решение о победителе должно приниматься ОДИН раз, уже после того как все стоки
+        // текущего тика (смерть/точка/техника/дренаж) списали свои тикеты — иначе исход
+        // раунда зависел бы от того, какой сток отработал первым (см. eliminateTeam).
+        if (data.phase() == MatchPhase.BATTLE) checkLastSurvivor(server, data);
+
         if (++tickCounter < 20) return; // раз в секунду: фазы меряются реальным временем
         tickCounter = 0;
 
-        MatchSavedData data = MatchSavedData.get(server);
         long now = System.currentTimeMillis();
 
         switch (data.phase()) {
@@ -78,8 +85,8 @@ public final class MatchManager {
 
     private static void tickBattle(MinecraftServer server, MatchSavedData data, long now) {
         applyDrain(server, data, now);
-        // applyDrain мог завершить раунд через выбывание — второй раз финал не объявляем.
-        if (data.phase() != MatchPhase.BATTLE) return;
+        // Выбывание больше не решает исход раунда сама (см. eliminateTeam/checkLastSurvivor
+        // в onServerTick), так что applyDrain фазу отсюда не уводит.
         if (now >= data.phaseEndsAtMs()) {
             finishRound(server, data, MatchRules.timeoutWinner(
                     pointsByTeam(server, data), data.ticketsByTeam()), "время боя вышло");
@@ -234,6 +241,10 @@ public final class MatchManager {
     /**
      * Фракция выбыла: её точки в нейтраль, игроки в лобби. Со scoreboard-команды их не
      * снимаем — иначе выбывание обходилось бы переходом в живую фракцию.
+     *
+     * <p>Победителя здесь не решаем: если в этом же тике независимо выбывает и другая
+     * фракция (другой сток — см. {@code spendTickets}), финал должен учитывать обе, а не
+     * тот, что успел первым. Решение — единое, в {@link #onServerTick} после всех стоков тика.</p>
      */
     private static void eliminateTeam(MinecraftServer server, MatchSavedData data, String teamId) {
         data.eliminate(teamId);
@@ -261,8 +272,6 @@ public final class MatchManager {
 
         broadcast(server, "Фракция " + Teams.displayName(server, teamId) + " выбыла: тикеты кончились.");
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE, "матч: выбыла фракция " + teamId);
-
-        checkLastSurvivor(server, data);
     }
 
     /** Осталась одна невыбывшая фракция — она победитель, раунд заканчивается. */
