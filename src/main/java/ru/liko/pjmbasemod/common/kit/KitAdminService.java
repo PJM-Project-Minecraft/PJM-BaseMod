@@ -233,7 +233,7 @@ public final class KitAdminService {
                     if (itemId == null) return refuseEmptyHand(player, selected);
                     KitGearItem item = pool.get(index);
                     pool.set(index, new KitGearItem(item.id(), itemId, item.displayName(),
-                            item.minRank(), item.allowedTeams()));
+                            item.minRank(), item.allowedTeams(), item.permission()));
                 }
             }
             // Обвесы, режим огня и магазины снаряжению не применимы — молча ничего не делаем,
@@ -309,22 +309,29 @@ public final class KitAdminService {
     private static KitWeapon withField(KitWeapon weapon, String field, String value) {
         return switch (field) {
             case "id" -> new KitWeapon(value, weapon.gunId(), weapon.displayName(), weapon.minRank(),
-                    weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(), weapon.attachments());
+                    weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(), weapon.attachments(),
+                    weapon.permission());
             case "gunId" -> new KitWeapon(weapon.id(), value, weapon.displayName(), weapon.minRank(),
                     // Ствол сменился — прежний белый список обвесов к нему не относится.
-                    weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(), Map.of());
+                    weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(), Map.of(), weapon.permission());
             case "displayName" -> new KitWeapon(weapon.id(), weapon.gunId(), value, weapon.minRank(),
-                    weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(), weapon.attachments());
+                    weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(), weapon.attachments(),
+                    weapon.permission());
             case "minRank" -> new KitWeapon(weapon.id(), weapon.gunId(), weapon.displayName(), value,
-                    weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(), weapon.attachments());
+                    weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(), weapon.attachments(),
+                    weapon.permission());
             case "fireMode" -> new KitWeapon(weapon.id(), weapon.gunId(), weapon.displayName(),
-                    weapon.minRank(), value, weapon.magazines(), weapon.allowedTeams(), weapon.attachments());
+                    weapon.minRank(), value, weapon.magazines(), weapon.allowedTeams(), weapon.attachments(),
+                    weapon.permission());
             case "magazines" -> new KitWeapon(weapon.id(), weapon.gunId(), weapon.displayName(),
                     weapon.minRank(), weapon.fireMode(), parseInt(value), weapon.allowedTeams(),
-                    weapon.attachments());
+                    weapon.attachments(), weapon.permission());
+            case "permission" -> new KitWeapon(weapon.id(), weapon.gunId(), weapon.displayName(),
+                    weapon.minRank(), weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(),
+                    weapon.attachments(), value);
             case "teams" -> new KitWeapon(weapon.id(), weapon.gunId(), weapon.displayName(),
                     weapon.minRank(), weapon.fireMode(), weapon.magazines(),
-                    toggleTeam(weapon.allowedTeams(), value), weapon.attachments());
+                    toggleTeam(weapon.allowedTeams(), value), weapon.attachments(), weapon.permission());
             default -> weapon;
         };
     }
@@ -333,15 +340,17 @@ public final class KitAdminService {
     private static KitGearItem withGearField(KitGearItem item, String field, String value) {
         return switch (field) {
             case "id" -> new KitGearItem(value, item.itemId(), item.displayName(), item.minRank(),
-                    item.allowedTeams());
+                    item.allowedTeams(), item.permission());
             case "itemId" -> new KitGearItem(item.id(), value, item.displayName(), item.minRank(),
-                    item.allowedTeams());
+                    item.allowedTeams(), item.permission());
             case "displayName" -> new KitGearItem(item.id(), item.itemId(), value, item.minRank(),
-                    item.allowedTeams());
+                    item.allowedTeams(), item.permission());
             case "minRank" -> new KitGearItem(item.id(), item.itemId(), item.displayName(), value,
-                    item.allowedTeams());
+                    item.allowedTeams(), item.permission());
+            case "permission" -> new KitGearItem(item.id(), item.itemId(), item.displayName(),
+                    item.minRank(), item.allowedTeams(), value);
             case "teams" -> new KitGearItem(item.id(), item.itemId(), item.displayName(),
-                    item.minRank(), toggleTeam(item.allowedTeams(), value));
+                    item.minRank(), toggleTeam(item.allowedTeams(), value), item.permission());
             default -> item;
         };
     }
@@ -373,7 +382,7 @@ public final class KitAdminService {
 
         return new KitWeapon(weapon.id(), captured.gunId(), weapon.displayName(), weapon.minRank(),
                 captured.fireMode() == null ? "" : captured.fireMode(),
-                weapon.magazines(), weapon.allowedTeams(), attachments);
+                weapon.magazines(), weapon.allowedTeams(), attachments, weapon.permission());
     }
 
     private static KitWeapon toggleAttachment(KitWeapon weapon, String attachSlot, String attachmentId) {
@@ -383,7 +392,7 @@ public final class KitAdminService {
         if (!removed) list.add(new KitAttachment(attachmentId, "", ""));
         if (list.isEmpty()) slots.remove(attachSlot); else slots.put(attachSlot, list);
         return new KitWeapon(weapon.id(), weapon.gunId(), weapon.displayName(), weapon.minRank(),
-                weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(), slots);
+                weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(), slots, weapon.permission());
     }
 
     private static KitWeapon setAttachmentRank(KitWeapon weapon, String attachmentId, String rankId) {
@@ -398,7 +407,7 @@ public final class KitAdminService {
             slots.put(slot, updated);
         });
         return new KitWeapon(weapon.id(), weapon.gunId(), weapon.displayName(), weapon.minRank(),
-                weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(), slots);
+                weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(), slots, weapon.permission());
     }
 
     /** Снимок редактора: записи роли плюс справочники для выпадашек. */
@@ -451,7 +460,7 @@ public final class KitAdminService {
         List<KitAdminSnapshot.GearRow> rows = new ArrayList<>();
         for (KitGearItem item : pool) {
             rows.add(new KitAdminSnapshot.GearRow(item.id(), item.itemId(), item.displayName(),
-                    item.minRank(), item.allowedTeams()));
+                    item.minRank(), item.permission(), item.allowedTeams()));
         }
         return rows;
     }
@@ -465,7 +474,8 @@ public final class KitAdminService {
         List<KitAdminSnapshot.WeaponRow> rows = new ArrayList<>();
         for (KitWeapon weapon : pool) {
             rows.add(new KitAdminSnapshot.WeaponRow(weapon.id(), weapon.gunId(), weapon.displayName(),
-                    weapon.minRank(), weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(),
+                    weapon.minRank(), weapon.fireMode(), weapon.magazines(), weapon.permission(),
+                    weapon.allowedTeams(),
                     weapon.id().equals(expandId) ? candidates(weapon) : Map.of()));
         }
         return rows;

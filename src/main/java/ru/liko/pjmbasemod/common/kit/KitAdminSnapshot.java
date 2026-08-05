@@ -38,12 +38,12 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
      * рисует редактор, а полный перебор ганпака на каждую запись пула раздувал бы пакет.
      */
     public record WeaponRow(String id, String gunId, String displayName, String minRank,
-                            String fireMode, int magazines, List<String> allowedTeams,
+                            String fireMode, int magazines, String permission, List<String> allowedTeams,
                             Map<String, List<AttachmentRow>> attachments) {}
 
     /** Запись пула снаряжения. Обвесов, режима огня и магазинов у снаряжения нет. */
     public record GearRow(String id, String itemId, String displayName, String minRank,
-                          List<String> allowedTeams) {}
+                          String permission, List<String> allowedTeams) {}
 
     public record AttachmentRow(String id, boolean allowed, String minRank) {}
 
@@ -117,6 +117,7 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
             buf.writeUtf(row.minRank(), 64);
             buf.writeUtf(row.fireMode(), 32);
             buf.writeVarInt(row.magazines());
+            buf.writeUtf(row.permission(), 64);
             writeStrings(buf, row.allowedTeams());
             List<Map.Entry<String, List<AttachmentRow>>> slots = KitSnapshot.clamp(
                     List.copyOf(row.attachments().entrySet()), MAX_SLOTS, "слоты обвесов редактора");
@@ -153,6 +154,7 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
                 buf.writeUtf(row.itemId(), 128);
                 buf.writeUtf(row.displayName(), 128);
                 buf.writeUtf(row.minRank(), 64);
+                buf.writeUtf(row.permission(), 64);
                 writeStrings(buf, row.allowedTeams());
             }
         }
@@ -170,7 +172,7 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
             for (int i = 0; i < count; i++) {
                 // Аргументы вычисляются слева направо — порядок совпадает с writeGear.
                 rows.add(new GearRow(buf.readUtf(64), buf.readUtf(128), buf.readUtf(128),
-                        buf.readUtf(64), readStrings(buf)));
+                        buf.readUtf(64), buf.readUtf(64), readStrings(buf)));
             }
             gear.put(slot, rows);
         }
@@ -188,6 +190,7 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
             String minRank = buf.readUtf(64);
             String fireMode = buf.readUtf(32);
             int magazines = buf.readVarInt();
+            String permission = buf.readUtf(64);
             List<String> teams = readStrings(buf);
             int slots = buf.readVarInt();
             if (slots < 0 || slots > MAX_SLOTS) throw new IllegalArgumentException("Слотов обвесов: " + slots);
@@ -202,7 +205,8 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
                 }
                 attachments.put(slot, list);
             }
-            rows.add(new WeaponRow(id, gunId, displayName, minRank, fireMode, magazines, teams, attachments));
+            rows.add(new WeaponRow(id, gunId, displayName, minRank, fireMode, magazines,
+                    permission, teams, attachments));
         }
         return rows;
     }

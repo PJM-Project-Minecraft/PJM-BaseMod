@@ -16,6 +16,11 @@ public interface KitAccess {
     /** Доступна ли запись снаряжения фракции игрока. */
     boolean teamOk(KitGearItem gear);
 
+    /** Есть ли у игрока настраиваемый донат-доступ; пустой ключ доступен всем. */
+    default boolean permissionOk(String permission) {
+        return true;
+    }
+
     /** Совместим ли обвес со стволом по данным ганпака. */
     boolean attachmentFits(String gunId, String attachmentId);
 }

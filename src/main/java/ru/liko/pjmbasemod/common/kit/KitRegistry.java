@@ -11,9 +11,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Каталог китов из {@code config/pjmbasemod/kits/kits.json} и хранилище лоадаутов рядом.
@@ -43,6 +45,35 @@ public final class KitRegistry {
 
     private static Path kitsFile() {
         return directory().resolve("kits.json");
+    }
+
+    /**
+     * Ключи донат-доступов читаются до загрузки мира, в момент регистрации permission-нод.
+     * Ошибка файла не мешает старту: тогда доступными остаются только уже обычные записи.
+     */
+    static Set<String> permissionKeysFromDisk() {
+        Path file = kitsFile();
+        if (!Files.isRegularFile(file)) return Set.of();
+        try {
+            KitConfig source = KitConfig.fromJson(Files.readString(file, StandardCharsets.UTF_8)).normalized();
+            Set<String> keys = new LinkedHashSet<>();
+            for (KitDefinition kit : source.kits().values()) {
+                for (KitWeapon weapon : kit.primary()) addPermission(keys, weapon.permission());
+                for (KitWeapon weapon : kit.sidearm()) addPermission(keys, weapon.permission());
+                for (List<KitGearItem> pool : kit.gear().values()) {
+                    for (KitGearItem gear : pool) addPermission(keys, gear.permission());
+                }
+            }
+            return Set.copyOf(keys);
+        } catch (Exception e) {
+            Pjmbasemod.LOGGER.error("Киты: не удалось прочитать permission-ключи из {}", file, e);
+            return Set.of();
+        }
+    }
+
+    private static void addPermission(Set<String> keys, String permission) {
+        String key = KitPermission.normalize(permission);
+        if (!key.isBlank()) keys.add(key);
     }
 
     private static Path loadoutsFile() {
@@ -158,7 +189,7 @@ public final class KitRegistry {
             if (!valid.isEmpty()) slots.put(attachSlot, valid);
         });
         return new KitWeapon(weapon.id(), weapon.gunId(), weapon.displayName(), weapon.minRank(),
-                weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(), slots);
+                weapon.fireMode(), weapon.magazines(), weapon.allowedTeams(), slots, weapon.permission());
     }
 
     /** Кит роли; пустой кит, если роль не настроена. */

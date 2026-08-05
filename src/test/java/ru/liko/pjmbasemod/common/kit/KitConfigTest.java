@@ -215,6 +215,22 @@ class KitConfigTest {
     }
 
     @Test
+    void parsesAndNormalizesDonatePermissionForWeaponsAndGear() {
+        KitConfig config = KitConfig.fromJson("""
+                { "kits": { "assault": {
+                  "primary": [ { "id": "elite", "gunId": "tacz:ak47", "permission": " SSO Elite " } ],
+                  "gear": { "helmet": [ { "id": "elite_helmet", "itemId": "minecraft:iron_helmet",
+                                            "permission": "SSO Elite" } ] }
+                } } }
+                """).normalized();
+
+        KitDefinition kit = config.kits().get("assault");
+        assertEquals("sso_elite", kit.primary().getFirst().permission());
+        assertEquals("sso_elite", kit.gearPool("helmet").getFirst().permission());
+        assertEquals("kit.perm.sso_elite", KitPermission.permissionPath("SSO Elite"));
+    }
+
+    @Test
     void fromJsonOnGarbageReturnsEmptyConfig() {
         KitConfig config = KitConfig.fromJson("{ not json at all").normalized();
         assertNotNull(config.kits());

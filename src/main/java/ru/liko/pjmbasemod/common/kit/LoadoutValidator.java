@@ -58,7 +58,8 @@ public final class LoadoutValidator {
     }
 
     private static boolean available(KitWeapon weapon, KitAccess access) {
-        return access.rankOk(weapon.minRank()) && access.teamOk(weapon);
+        return access.rankOk(weapon.minRank()) && access.teamOk(weapon)
+                && access.permissionOk(weapon.permission());
     }
 
     /**
@@ -75,7 +76,8 @@ public final class LoadoutValidator {
     }
 
     private static boolean availableGear(KitGearItem gear, KitAccess access) {
-        return access.rankOk(gear.minRank()) && access.teamOk(gear);
+        return access.rankOk(gear.minRank()) && access.teamOk(gear)
+                && access.permissionOk(gear.permission());
     }
 
     /** Оставляет только обвесы из белого списка, проходящие по званию и совместимые со стволом. */

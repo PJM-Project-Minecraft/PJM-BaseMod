@@ -143,6 +143,13 @@ public final class FactionMenuService {
             return;
         }
 
+        if (!RolePermissions.hasRoleAccess(player, role)) {
+            player.displayClientMessage(Component.translatable("gui.pjmbasemod.role.not_unlocked",
+                    Component.translatable(role.translationKey())), true);
+            openSelection(player);
+            return;
+        }
+
         RoleService.AssignmentResult capResult = RoleService.validateRoleCap(server, player.getUUID(), team, role);
         if (!capResult.success()) {
             player.displayClientMessage(capResult.message(), true);
@@ -395,7 +402,7 @@ public final class FactionMenuService {
                 Teams.color(server, team),
                 true,
                 List.copyOf(members),
-                roleEntries(server, team),
+                roleEntries(server, team, null),
                 authority.canAssignRoles(),
                 authority.canManageDeputies(),
                 authority.canSetOrder(),
@@ -841,17 +848,19 @@ public final class FactionMenuService {
                     Teams.displayName(server, team.id()),
                     Teams.color(server, team.id()),
                     lockedFor(viewer, team.id()),
-                    roleEntries(server, team.id())));
+                    roleEntries(server, team.id(), viewer)));
         }
         return List.copyOf(teams);
     }
 
-    private static List<FactionSelectionSnapshot.RoleEntry> roleEntries(MinecraftServer server, String teamId) {
+    private static List<FactionSelectionSnapshot.RoleEntry> roleEntries(MinecraftServer server, String teamId,
+                                                                         @Nullable ServerPlayer accessPlayer) {
         List<FactionSelectionSnapshot.RoleEntry> roles = new ArrayList<>();
         for (CombatRole role : CombatRole.values()) {
             roles.add(new FactionSelectionSnapshot.RoleEntry(role.id(), role.displayName(), role.color(),
                     RoleLimitRegistry.get().limitFor(teamId, role),
-                    RoleService.roleCount(server, teamId, role)));
+                    RoleService.roleCount(server, teamId, role),
+                    accessPlayer != null && !RolePermissions.hasRoleAccess(accessPlayer, role)));
         }
         return List.copyOf(roles);
     }

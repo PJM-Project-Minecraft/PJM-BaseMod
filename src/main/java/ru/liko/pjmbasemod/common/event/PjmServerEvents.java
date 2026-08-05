@@ -90,7 +90,6 @@ public final class PjmServerEvents {
         FactionCommanderService.onPlayerLogin(sp);
         RoleService.onPlayerLogin(sp);
         ru.liko.pjmbasemod.common.squad.SquadManager.onPlayerLogin(sp);
-        FactionMenuService.onPlayerLogin(sp);
         FactionOrderManager.syncTo(sp);
         InventoryLimitService.sync(sp);
         SkinService.onPlayerLogin(sp);
@@ -106,6 +105,16 @@ public final class PjmServerEvents {
             }
         }
         BrigService.onLogin(sp);
+    }
+
+    /**
+     * Экран первого выбора содержит донатные блокировки ролей. Открываем его после
+     * {@code PermissionReady} (LOW), иначе LuckPerms ещё не готов и купленная роль в первом
+     * снимке ошибочно выглядит закрытой.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onLoginAfterPermissions(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer sp) FactionMenuService.onPlayerLogin(sp);
     }
 
     /**

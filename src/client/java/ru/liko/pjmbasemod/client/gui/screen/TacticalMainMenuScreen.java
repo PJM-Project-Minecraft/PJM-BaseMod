@@ -6,7 +6,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import ru.liko.pjmbasemod.Pjmbasemod;
 
-import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
@@ -35,7 +34,6 @@ public class TacticalMainMenuScreen extends Screen {
     private static final int BAR_HEIGHT = 22;
 
     /** Магазин проекта — открывается через ванильный экран подтверждения ссылки. */
-    static final String DONATE_URL = "https://shop.likonchik.xyz";
 
     // --- Colors --- (единая палитра с PjmGuiUtils)
     private static final int COLOR_ACCENT = PjmGuiUtils.ACCENT;
@@ -154,7 +152,7 @@ public class TacticalMainMenuScreen extends Screen {
 
         // 6. DONATE Button — внешний магазин, ванильное подтверждение перехода по ссылке
         TacticalButton btnDonate = new TacticalButton(startX, 0, NAV_WIDTH, BUTTON_HEIGHT, Component.translatable("menu.pjm.donate"), button -> {
-            ConfirmLinkScreen.confirmLinkNow(this, DONATE_URL);
+            DonateLinks.open(this);
         }, false, false, false);
         addRenderableWidget(btnDonate);
         mainButtons.add(btnDonate);

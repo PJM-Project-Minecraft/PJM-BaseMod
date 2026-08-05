@@ -29,7 +29,7 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
     static final int MAX_ATTACHMENT_SLOTS = 16;
     static final int MAX_ATTACHMENTS_PER_SLOT = 128;
     static final int MAX_LOADOUT_ATTACHMENTS = 32;
-    /** Ролей в списке — их фиксированные шесть, но лимит держим общим для записи и чтения. */
+    /** Ролей в списке сейчас десять, но лимит держим общим для записи и чтения. */
     static final int MAX_ROLES = 32;
     /** Слотов снаряжения: четыре брони плюс curios-слоты сборки. */
     static final int MAX_GEAR_SLOTS = 32;

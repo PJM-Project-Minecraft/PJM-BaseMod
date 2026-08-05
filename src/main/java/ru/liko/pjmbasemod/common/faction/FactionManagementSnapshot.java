@@ -129,7 +129,7 @@ public record FactionManagementSnapshot(
         List<FactionSelectionSnapshot.RoleEntry> roles = new ArrayList<>(roleCount);
         for (int i = 0; i < roleCount; i++) {
             roles.add(new FactionSelectionSnapshot.RoleEntry(
-                    buf.readUtf(), buf.readUtf(), buf.readVarInt(), buf.readInt(), buf.readVarInt()));
+                    buf.readUtf(), buf.readUtf(), buf.readVarInt(), buf.readInt(), buf.readVarInt(), false));
         }
 
         boolean viewerCanAssignRoles = buf.readBoolean();

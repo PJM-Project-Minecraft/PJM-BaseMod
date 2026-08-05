@@ -14,6 +14,11 @@ class LoadoutValidationTest {
 
     /** Доступ, у которого разрешено всё, кроме перечисленных званий и фракций. */
     private static KitAccess access(Set<String> deniedRanks, Set<String> deniedTeams) {
+        return access(deniedRanks, deniedTeams, Set.of());
+    }
+
+    private static KitAccess access(Set<String> deniedRanks, Set<String> deniedTeams,
+                                    Set<String> deniedPermissions) {
         return new KitAccess() {
             @Override public boolean rankOk(String minRank) {
                 return minRank == null || minRank.isBlank() || !deniedRanks.contains(minRank);
@@ -26,6 +31,9 @@ class LoadoutValidationTest {
             }
             @Override public boolean attachmentFits(String gunId, String attachmentId) {
                 return true;
+            }
+            @Override public boolean permissionOk(String permission) {
+                return permission == null || permission.isBlank() || !deniedPermissions.contains(permission);
             }
         };
     }
@@ -221,6 +229,33 @@ class LoadoutValidationTest {
         Loadout result = LoadoutValidator.validate(definition, saved, access(Set.of(), Set.of("team2")));
 
         assertTrue(result.gearId("curio:back").isEmpty());
+    }
+
+    @Test
+    void fallsBackWhenSavedWeaponRequiresMissingDonatePermission() {
+        KitWeapon free = weapon("ak", "");
+        KitWeapon elite = new KitWeapon("elite", "tacz:elite", "", "", "", 2,
+                List.of(), Map.of(), "sso");
+        KitDefinition definition = kit(List.of(free, elite), List.of());
+        Loadout saved = new Loadout("elite", "", Map.of(), Map.of(), Map.of());
+
+        Loadout result = LoadoutValidator.validate(definition, saved,
+                access(Set.of(), Set.of(), Set.of("sso")));
+
+        assertEquals("ak", result.primaryId());
+    }
+
+    @Test
+    void gearWithoutDonatePermissionResetsToEmpty() {
+        KitGearItem elite = new KitGearItem("elite_helmet", "minecraft:iron_helmet", "", "",
+                List.of(), "sso");
+        KitDefinition definition = kitWithGear(Map.of("helmet", List.of(elite)));
+        Loadout saved = new Loadout("", "", Map.of(), Map.of(), Map.of("helmet", "elite_helmet"));
+
+        Loadout result = LoadoutValidator.validate(definition, saved,
+                access(Set.of(), Set.of(), Set.of("sso")));
+
+        assertTrue(result.gearId("helmet").isEmpty());
     }
 
     @Test

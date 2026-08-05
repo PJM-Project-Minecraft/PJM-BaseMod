@@ -21,6 +21,7 @@ import ru.liko.pjmbasemod.common.network.packet.OpenKitPacket;
 import ru.liko.pjmbasemod.common.rank.RankService;
 import ru.liko.pjmbasemod.common.role.CombatRole;
 import ru.liko.pjmbasemod.common.role.RoleLimitRegistry;
+import ru.liko.pjmbasemod.common.role.RolePermissions;
 import ru.liko.pjmbasemod.common.role.RoleService;
 import ru.liko.pjmbasemod.common.role.RoleService.AssignmentResult;
 import ru.liko.pjmbasemod.common.teams.Teams;
@@ -95,6 +96,9 @@ public final class KitManager {
             @Override public boolean teamOk(KitGearItem gear) {
                 return gear.allowsTeam(team);
             }
+            @Override public boolean permissionOk(String permission) {
+                return KitDonorPermissions.canAccess(player, permission);
+            }
             @Override public boolean attachmentFits(String gunId, String attachmentId) {
                 return TaczCompat.attachmentFits(gunId, attachmentId);
             }
@@ -155,7 +159,7 @@ public final class KitManager {
         if (role == null) return;
 
         KitDefinition kit = KitRegistry.get().kit(role);
-        // Ненастроенный кит: свежая установка пишет kits.json из KitConfig.defaults() — шесть
+        // Ненастроенный кит: свежая установка пишет kits.json из KitConfig.defaults() — все
         // пустых китов. До первой настройки админом выдавать нечего, чистить тоже нечего.
         if (kit.primary().isEmpty() && kit.sidearm().isEmpty() && kit.fixed().isEmpty()
                 && kit.gear().isEmpty()) return;
@@ -411,16 +415,21 @@ public final class KitManager {
             boolean locked = false;
             String reason = "";
             if (role != currentRole) {
-                AssignmentResult cap = RoleService.validateRoleCap(server, player.getUUID(), team, role);
-                if (!cap.success()) {
+                if (!RolePermissions.hasRoleAccess(player, role)) {
                     locked = true;
-                    reason = "gui.pjmbasemod.kit.role.full";
+                    reason = "gui.pjmbasemod.donate.required";
                 } else {
-                    AssignmentResult cooldown =
-                            RoleService.validateChangeCooldown(server, player.getUUID(), team, role);
-                    if (!cooldown.success()) {
+                    AssignmentResult cap = RoleService.validateRoleCap(server, player.getUUID(), team, role);
+                    if (!cap.success()) {
                         locked = true;
-                        reason = "gui.pjmbasemod.kit.role.cooldown";
+                        reason = "gui.pjmbasemod.kit.role.full";
+                    } else {
+                        AssignmentResult cooldown =
+                                RoleService.validateChangeCooldown(server, player.getUUID(), team, role);
+                        if (!cooldown.success()) {
+                            locked = true;
+                            reason = "gui.pjmbasemod.kit.role.cooldown";
+                        }
                     }
                 }
             }
@@ -434,7 +443,10 @@ public final class KitManager {
         for (KitWeapon weapon : pool) {
             boolean rank = access.rankOk(weapon.minRank());
             boolean team = access.teamOk(weapon);
-            String reason = rank ? (team ? "" : "gui.pjmbasemod.kit.lock.team") : "gui.pjmbasemod.kit.lock.rank";
+            boolean permission = access.permissionOk(weapon.permission());
+            String reason = !rank ? "gui.pjmbasemod.kit.lock.rank"
+                    : (!team ? "gui.pjmbasemod.kit.lock.team"
+                    : (!permission ? "gui.pjmbasemod.donate.required" : ""));
             // Минимальный ранг показывается в списке всегда, а не только после блокировки:
             // игрок заранее видит порог доступности каждого варианта.
             String requiredRank = RankService.rankDisplayName(weapon.minRank());
@@ -450,7 +462,7 @@ public final class KitManager {
                 attachments.put(slot, views2);
             });
             views.add(new KitSnapshot.WeaponView(weapon.id(), weapon.gunId(), weapon.displayName(),
-                    weapon.magazines(), !(rank && team), reason, requiredRank, attachments));
+                    weapon.magazines(), !(rank && team && permission), reason, requiredRank, attachments));
         }
         return views;
     }
@@ -481,11 +493,13 @@ public final class KitManager {
             for (KitGearItem item : kit.gearPool(slotId)) {
                 boolean rank = access.rankOk(item.minRank());
                 boolean team = access.teamOk(item);
-                String reason = rank ? (team ? "" : "gui.pjmbasemod.kit.lock.team")
-                        : "gui.pjmbasemod.kit.lock.rank";
+                boolean permission = access.permissionOk(item.permission());
+                String reason = !rank ? "gui.pjmbasemod.kit.lock.rank"
+                        : (!team ? "gui.pjmbasemod.kit.lock.team"
+                        : (!permission ? "gui.pjmbasemod.donate.required" : ""));
                 String requiredRank = RankService.rankDisplayName(item.minRank());
                 views.add(new KitSnapshot.GearView(slotId, item.id(), item.itemId(),
-                        item.displayName(), !(rank && team), reason, requiredRank));
+                        item.displayName(), !(rank && team && permission), reason, requiredRank));
             }
             result.put(slotId, views);
         }

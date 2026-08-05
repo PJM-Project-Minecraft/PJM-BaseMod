@@ -26,6 +26,7 @@ import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.kit.KitAdminSnapshot;
 import ru.liko.pjmbasemod.common.kit.KitManager;
+import ru.liko.pjmbasemod.common.kit.KitPermission;
 import ru.liko.pjmbasemod.common.kit.KitWeapon;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.KitAdminActionPacket;
@@ -141,6 +142,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
     private EditBox idBox;
     private EditBox nameBox;
     private EditBox itemBox;
+    private EditBox permissionBox;
     private EditBox filterBox;
 
     public KitAdminScreen() {
@@ -154,12 +156,14 @@ public final class KitAdminScreen extends PjmBaseScreen {
         idBox = smallBox(120, 64);
         nameBox = smallBox(120, 64);
         itemBox = smallBox(120, 128);
+        permissionBox = smallBox(120, 64);
         filterBox = smallBox(160, 64);
         filterBox.setValue(prevFilter);
         filterBox.setVisible(dropKind == DropKind.GUN);
         addWidget(idBox);
         addWidget(nameBox);
         addWidget(itemBox);
+        addWidget(permissionBox);
         addWidget(filterBox);
     }
 
@@ -363,6 +367,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
         idBox.setVisible(false);
         nameBox.setVisible(false);
         itemBox.setVisible(false);
+        permissionBox.setVisible(false);
 
         y = drawPool(g, x, y, w, mouseX, mouseY);
         if (gearSlot()) drawGearCard(g, x, y, w, mouseX, mouseY);
@@ -481,6 +486,10 @@ public final class KitAdminScreen extends PjmBaseScreen {
         dropdownButton(g, cx, y, cw, rankLabel(row.minRank()), mouseX, mouseY, DropKind.RANK, null);
         y += ROW_H;
 
+        label(g, x, y, "gui.pjmbasemod.kit.admin.field.permission");
+        editBox(g, permissionBox, cx, y, cw, mouseX, mouseY, row.permission());
+        y += ROW_H;
+
         label(g, x, y, "gui.pjmbasemod.kit.admin.field.firemode");
         dropdownButton(g, cx, y, cw, fireModeLabel(row.fireMode()), mouseX, mouseY, DropKind.FIREMODE, null);
         y += ROW_H;
@@ -531,6 +540,10 @@ public final class KitAdminScreen extends PjmBaseScreen {
 
         label(g, x, y, "gui.pjmbasemod.kit.admin.field.rank");
         dropdownButton(g, cx, y, cw, rankLabel(row.minRank()), mouseX, mouseY, DropKind.RANK, null);
+        y += ROW_H;
+
+        label(g, x, y, "gui.pjmbasemod.kit.admin.field.permission");
+        editBox(g, permissionBox, cx, y, cw, mouseX, mouseY, row.permission());
         y += ROW_H + 4;
 
         drawTeams(g, x, y, w, mouseX, mouseY, rowId, row.allowedTeams());
@@ -1097,6 +1110,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         boolean editing = idBox.isFocused() || nameBox.isFocused() || itemBox.isFocused()
+                || permissionBox.isFocused()
                 || filterBox.isFocused();
         if (keyCode == 257 || keyCode == 335) { // Enter / NumpadEnter
             if (editing) {
@@ -1134,6 +1148,12 @@ public final class KitAdminScreen extends PjmBaseScreen {
             if (!name.equals(currentName)) {
                 post(KitAdminActionPacket.setField(
                         state.roleId(), slotName(), rowId, "displayName", name));
+            }
+            String currentPermission = weapon != null ? weapon.permission() : gear.permission();
+            String permission = KitPermission.normalize(permissionBox.getValue());
+            if (!permission.equals(currentPermission)) {
+                post(KitAdminActionPacket.setField(
+                        state.roleId(), slotName(), rowId, "permission", permission));
             }
             // Предмет есть только у снаряжения; у оружия ствол берётся из выпадашки.
             if (gear != null) {

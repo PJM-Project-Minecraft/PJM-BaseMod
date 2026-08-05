@@ -16,7 +16,8 @@ public record FactionSelectionSnapshot(
     public record TeamEntry(String id, String displayName, int color, boolean locked, List<RoleEntry> roles) {
     }
 
-    public record RoleEntry(String id, String displayName, int color, int limit, int current) {
+    public record RoleEntry(String id, String displayName, int color, int limit, int current,
+                            boolean donateLocked) {
         public boolean unlimited() {
             return limit < 0;
         }
@@ -30,7 +31,7 @@ public record FactionSelectionSnapshot(
         }
 
         public boolean available() {
-            return !disabled() && !full();
+            return !donateLocked && !disabled() && !full();
         }
     }
 
@@ -51,6 +52,7 @@ public record FactionSelectionSnapshot(
                 buf.writeVarInt(role.color());
                 buf.writeInt(role.limit());
                 buf.writeVarInt(role.current());
+                buf.writeBoolean(role.donateLocked());
             }
         }
     }
@@ -69,7 +71,8 @@ public record FactionSelectionSnapshot(
             int roleCount = buf.readVarInt();
             List<RoleEntry> roles = new ArrayList<>(roleCount);
             for (int j = 0; j < roleCount; j++) {
-                roles.add(new RoleEntry(buf.readUtf(), buf.readUtf(), buf.readVarInt(), buf.readInt(), buf.readVarInt()));
+                roles.add(new RoleEntry(buf.readUtf(), buf.readUtf(), buf.readVarInt(), buf.readInt(),
+                        buf.readVarInt(), buf.readBoolean()));
             }
             teams.add(new TeamEntry(id, displayName, color, locked, List.copyOf(roles)));
         }

@@ -161,13 +161,16 @@ public final class KitScreen extends Screen {
      */
     private static final float ROTATE_PER_PIXEL = 1f;
 
-    /** Единый пользовательский набор пиктограмм для шести текущих боевых ролей. */
+    /** Единый пользовательский набор пиктограмм текущих боевых ролей. */
     private static final Map<CombatRole, RoleIcon> ROLE_ICONS = Map.of(
             CombatRole.ASSAULT, roleIcon("assault", 16),
             CombatRole.MACHINE_GUNNER, roleIcon("special_force", 15),
             CombatRole.SNIPER, roleIcon("sniper", 16),
             CombatRole.MEDIC, roleIcon("medic", 16),
-            CombatRole.PILOT, roleIcon("drone_operator", 16),
+            CombatRole.UAV_OPERATOR, roleIcon("drone_operator", 16),
+            CombatRole.EW_SPECIALIST, roleIcon("support", 16),
+            CombatRole.ANTI_TANK, roleIcon("anti-tank", 16),
+            CombatRole.AIR_DEFENSE_SPECIALIST, roleIcon("support", 16),
             CombatRole.CREW, roleIcon("anti-tank", 16));
     /** Предел наклона: дальше модель уходит «на спину» и перестаёт читаться. */
     private static final float ROTATE_PITCH_LIMIT = 75f;
@@ -1300,6 +1303,10 @@ public final class KitScreen extends Screen {
         g.fill(left + size - 1, top + size - corner, left + size, top + size, color);
         String mark = switch (role) {
             case MACHINE_GUNNER -> "MG";
+            case UAV_OPERATOR -> "U";
+            case EW_SPECIALIST -> "EW";
+            case ANTI_TANK -> "AT";
+            case AIR_DEFENSE_SPECIALIST -> "AA";
             case PILOT -> "P";
             case CREW -> "C";
             case null, default -> "?";
@@ -2382,6 +2389,7 @@ public final class KitScreen extends Screen {
         KitSnapshot.RoleView role = roles.get(index);
         if (role.locked()) {
             PjmUiSounds.playDenied();
+            if (DonateLinks.isDonateReason(role.lockReason())) DonateLinks.open(this);
             return true;
         }
         PjmUiSounds.playClassChange();
@@ -2396,6 +2404,7 @@ public final class KitScreen extends Screen {
         KitSnapshot.WeaponView view = pool.get(index);
         if (view.locked()) {
             PjmUiSounds.playDenied();
+            if (DonateLinks.isDonateReason(view.lockReason())) DonateLinks.open(this);
             return true;
         }
         PjmUiSounds.playClick();
@@ -2418,6 +2427,7 @@ public final class KitScreen extends Screen {
         KitSnapshot.GearView view = pool.get(item);
         if (view.locked()) {
             PjmUiSounds.playDenied();
+            if (DonateLinks.isDonateReason(view.lockReason())) DonateLinks.open(this);
             return true;
         }
         PjmUiSounds.playClick();

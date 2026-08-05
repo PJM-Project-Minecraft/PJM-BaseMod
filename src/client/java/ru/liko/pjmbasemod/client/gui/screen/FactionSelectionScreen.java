@@ -292,9 +292,11 @@ public class FactionSelectionScreen extends PjmBaseScreen {
             int nameColor = !available ? COLOR_TEXT_MUTED : selected ? 0xFFFFFFFF : COLOR_TEXT;
             graphics.drawString(font, ellipsize(role.displayName(), w - 130), textX, y + 8, nameColor, false);
 
-            String limit = roleLimitText(role);
+            String limit = role.donateLocked()
+                    ? Component.translatable("gui.pjmbasemod.donate.required").getString()
+                    : roleLimitText(role);
             graphics.drawString(font, limit, x + w - font.width(limit) - 8, y + 8,
-                    role.disabled() || role.full() ? COLOR_GOLD : COLOR_LABEL, false);
+                    role.donateLocked() || role.disabled() || role.full() ? COLOR_GOLD : COLOR_LABEL, false);
             y += ROLE_ROW_HEIGHT;
         }
 
@@ -378,7 +380,10 @@ public class FactionSelectionScreen extends PjmBaseScreen {
                 FactionSelectionSnapshot.RoleEntry role = roles.get(i);
                 boolean current = team.id().equals(snapshot.currentTeam()) && role.id().equals(snapshot.currentRole());
                 if (inside((double)mouseX, (double)mouseY, roleX, y, roleW, ROLE_ROW_HEIGHT - 4)) {
-                    if (role.available() || current) {
+                    if (role.donateLocked() && !current) {
+                        PjmUiSounds.playDenied();
+                        DonateLinks.open(this);
+                    } else if (role.available() || current) {
                         selectedRole = role.id();
                         PjmUiSounds.playClick();
                     }

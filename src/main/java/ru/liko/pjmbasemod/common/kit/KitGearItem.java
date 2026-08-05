@@ -15,15 +15,17 @@ import java.util.Locale;
  * @param displayName  отображаемое имя; пусто — берётся у самого предмета на клиенте
  * @param minRank      минимальное звание; пусто — без ограничения
  * @param allowedTeams id фракций, которым доступна запись; пусто — всем
+ * @param permission   ключ донат-доступа; пусто — отдельный permission не нужен
  */
 public record KitGearItem(String id, String itemId, String displayName, String minRank,
-                          List<String> allowedTeams) {
+                          List<String> allowedTeams, String permission) {
 
     public KitGearItem {
         id = id == null ? "" : id.trim().toLowerCase(Locale.ROOT);
         itemId = itemId == null ? "" : itemId.trim().toLowerCase(Locale.ROOT);
         displayName = displayName == null ? "" : displayName.trim();
         minRank = minRank == null ? "" : minRank.trim().toLowerCase(Locale.ROOT);
+        permission = KitPermission.normalize(permission);
 
         List<String> teams = new ArrayList<>();
         if (allowedTeams != null) {
@@ -33,6 +35,12 @@ public record KitGearItem(String id, String itemId, String displayName, String m
             }
         }
         allowedTeams = List.copyOf(teams);
+    }
+
+    /** Совместимость старых вызовов и конфигов без донат-ограничения. */
+    public KitGearItem(String id, String itemId, String displayName, String minRank,
+                       List<String> allowedTeams) {
+        this(id, itemId, displayName, minRank, allowedTeams, "");
     }
 
     public boolean isValid() {

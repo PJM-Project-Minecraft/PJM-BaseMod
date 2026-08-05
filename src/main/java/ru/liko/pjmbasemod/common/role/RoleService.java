@@ -10,6 +10,7 @@ import ru.liko.pjmbasemod.common.faction.FactionDeputySavedData;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.RoleSyncPacket;
+import ru.liko.pjmbasemod.common.permission.PermissionReady;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -167,8 +168,16 @@ public final class RoleService {
             return AssignmentResult.success(Component.translatable("gui.pjmbasemod.role.cleared", targetName));
         }
 
-        // OP/ADMIN выдаёт любую роль в обход лимитов команды; командир/зам — строго в пределах лимита.
         boolean adminBypass = actor != null && RolePermissions.can(actor, RolePermissions.ADMIN);
+        // У офлайн-цели PermissionAPI спросить нельзя: назначение сохраняем, а при следующем
+        // входе cleanupInvalidFor снимет донатную роль, если гранта у игрока действительно нет.
+        if (RoleUnlockPolicy.isRestricted(role) && online != null
+                && !RolePermissions.hasRoleAccess(online, role)) {
+            return AssignmentResult.failure(Component.translatable("gui.pjmbasemod.role.not_unlocked",
+                    Component.translatable(role.translationKey())));
+        }
+
+        // OP/ADMIN выдаёт любую роль в обход лимитов команды; командир/зам — строго в пределах лимита.
         if (!adminBypass) {
             AssignmentResult cooldown = validateChangeCooldown(server, targetId, targetTeam, role);
             if (!cooldown.success()) {
@@ -238,7 +247,16 @@ public final class RoleService {
         RoleSavedData.RoleEntry entry = data.entry(player.getUUID());
         if (entry == null) return false;
         String currentTeam = Teams.resolvePlayerTeamId(player);
-        if (entry.teamId().equals(currentTeam)) return false;
+        if (entry.teamId().equals(currentTeam)) {
+            CombatRole role = CombatRole.byIdOrAlias(entry.roleId());
+            // На самом PlayerLoggedInEvent LuckPerms ещё может быть не готов — донат-проверку
+            // выполняет первый тик после входа, чтобы не снять купленную роль по OP-фоллбэку.
+            if (role == null || !PermissionReady.isReady(player)
+                    || RolePermissions.hasRoleAccess(player, role)) return false;
+            data.clearRole(player.getUUID());
+            player.displayClientMessage(Component.translatable("gui.pjmbasemod.role.cleared_access"), true);
+            return true;
+        }
         data.clearRole(player.getUUID());
         player.displayClientMessage(Component.translatable("gui.pjmbasemod.role.cleared_team_changed"), true);
         return true;
