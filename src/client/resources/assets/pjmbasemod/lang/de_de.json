@@ -712,5 +712,9 @@
   "gui.pjmbasemod.kit.admin.field.permission": "Zugriff",
   "gui.pjmbasemod.kit.admin.field.firemode": "Feuermodus",
   "gui.pjmbasemod.kit.admin.field.magazines": "Magazine",
-  "gui.pjmbasemod.kit.admin.field.teams": "Fraktionen"
+  "gui.pjmbasemod.kit.admin.field.teams": "Fraktionen",
+  "gui.pjmbasemod.match.phase.lobby": "Lobby",
+  "gui.pjmbasemod.match.phase.staging": "Vorbereitung",
+  "gui.pjmbasemod.match.phase.battle": "Gefecht",
+  "gui.pjmbasemod.match.phase.results": "Ergebnisse"
 }

@@ -58,6 +58,8 @@ public final class MatchManager {
             case BATTLE -> tickBattle(server, data, now);
             case RESULTS -> tickResults(server, data, now);
         }
+
+        syncAll(server);
     }
 
     // ------------------------------------------------------------------ фазы
@@ -418,5 +420,41 @@ public final class MatchManager {
 
     private static void broadcast(MinecraftServer server, String message) {
         server.getPlayerList().broadcastSystemMessage(Component.literal(message), false);
+    }
+
+    // -------------------------------------------------------- синхронизация
+
+    public static void sendInitialSync(ServerPlayer player) {
+        if (player == null || player.getServer() == null) return;
+        ru.liko.pjmbasemod.common.network.PjmNetworking.sendToPlayer(player, buildSync(player.getServer()));
+    }
+
+    public static void syncAll(MinecraftServer server) {
+        if (server == null) return;
+        ru.liko.pjmbasemod.common.network.PjmNetworking.sendToAll(server, buildSync(server));
+    }
+
+    private static ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket buildSync(MinecraftServer server) {
+        if (!Config.isMatchEnabled()) {
+            return ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.empty();
+        }
+        MatchSavedData data = MatchSavedData.get(server);
+        Map<String, Integer> points = pointsByTeam(server, data);
+
+        // Порядок строк — порядок объявления фракций в конфиге, чтобы HUD не прыгал.
+        List<ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.TeamLine> lines = new java.util.ArrayList<>();
+        for (Config.ConfiguredTeam team : Teams.all()) {
+            lines.add(new ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.TeamLine(
+                    Teams.displayName(server, team.id()),
+                    Teams.color(server, team.id()),
+                    data.tickets(team.id()),
+                    points.getOrDefault(team.id(), 0),
+                    data.isEliminated(team.id())));
+        }
+
+        long secondsLeft = data.phaseEndsAtMs() <= 0 ? 0
+                : Math.max(0L, (data.phaseEndsAtMs() - System.currentTimeMillis()) / 1000L);
+        return new ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket(
+                true, data.phase().name(), (int) Math.min(Integer.MAX_VALUE, secondsLeft), List.copyOf(lines));
     }
 }

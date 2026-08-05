@@ -712,5 +712,9 @@
   "gui.pjmbasemod.kit.admin.field.permission": "权限",
   "gui.pjmbasemod.kit.admin.field.firemode": "射击模式",
   "gui.pjmbasemod.kit.admin.field.magazines": "弹匣数",
-  "gui.pjmbasemod.kit.admin.field.teams": "阵营"
+  "gui.pjmbasemod.kit.admin.field.teams": "阵营",
+  "gui.pjmbasemod.match.phase.lobby": "大厅",
+  "gui.pjmbasemod.match.phase.staging": "准备",
+  "gui.pjmbasemod.match.phase.battle": "战斗",
+  "gui.pjmbasemod.match.phase.results": "结算"
 }

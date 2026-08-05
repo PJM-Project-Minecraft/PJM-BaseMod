@@ -85,6 +85,7 @@ public final class PjmServerEvents {
         ServerPacketHandlers.sendHudConfig(sp);
         RankService.sync(sp);
         CapturePointManager.sendInitialSync(sp);
+        ru.liko.pjmbasemod.common.match.MatchManager.sendInitialSync(sp);
         ru.liko.pjmbasemod.common.basezone.BaseZoneManager.sendTo(sp);
         FactionCommanderService.onPlayerLogin(sp);
         RoleService.onPlayerLogin(sp);

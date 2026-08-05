@@ -40,6 +40,7 @@ import ru.liko.pjmbasemod.common.network.packet.MissileAudioSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileCatalogSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileImpactPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileTrackPacket;
+import ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket;
 
 public interface ClientPacketProxy {
 
@@ -105,4 +106,7 @@ public interface ClientPacketProxy {
 
     /** Состояние редактора китов: открыть экран либо обновить уже открытый. */
     default void kitAdminSync(ru.liko.pjmbasemod.common.network.packet.KitAdminSyncPacket payload) {}
+
+    /** Снимок раундового матча (фаза, таймер, счёт фракций) для HUD. */
+    default void matchSync(MatchSyncPacket payload) {}
 }

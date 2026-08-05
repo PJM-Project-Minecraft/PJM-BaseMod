@@ -712,5 +712,9 @@
   "gui.pjmbasemod.kit.admin.field.permission": "Доступ",
   "gui.pjmbasemod.kit.admin.field.firemode": "Режим вогню",
   "gui.pjmbasemod.kit.admin.field.magazines": "Магазинів",
-  "gui.pjmbasemod.kit.admin.field.teams": "Фракції"
+  "gui.pjmbasemod.kit.admin.field.teams": "Фракції",
+  "gui.pjmbasemod.match.phase.lobby": "Лобі",
+  "gui.pjmbasemod.match.phase.staging": "Підготовка",
+  "gui.pjmbasemod.match.phase.battle": "Бій",
+  "gui.pjmbasemod.match.phase.results": "Підсумки"
 }
