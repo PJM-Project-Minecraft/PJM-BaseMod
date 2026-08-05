@@ -217,6 +217,11 @@ public final class PjmCommands {
                                 .then(Commands.argument("target", EntityArgument.player())
                                         .executes(ctx -> debugOpenSelection(ctx.getSource(),
                                                 EntityArgument.getPlayer(ctx, "target")))))
+                        .then(Commands.literal("kit")
+                                .executes(ctx -> debugOpenKit(ctx.getSource(), requirePlayer(ctx.getSource())))
+                                .then(Commands.argument("target", EntityArgument.player())
+                                        .executes(ctx -> debugOpenKit(ctx.getSource(),
+                                                EntityArgument.getPlayer(ctx, "target")))))
                         .then(Commands.literal("garage")
                                 .executes(ctx -> debugOpenGarage(ctx.getSource(), requirePlayer(ctx.getSource()), null))
                                 .then(Commands.argument("target", EntityArgument.player())
@@ -239,6 +244,18 @@ public final class PjmCommands {
         FactionMenuService.debugOpenSelection(target);
         source.sendSuccess(() -> Component.literal(
                 "Открыт экран выбора фракции у игрока " + target.getName().getString()), false);
+        return 1;
+    }
+
+    private static int debugOpenKit(CommandSourceStack source, @Nullable ServerPlayer target) {
+        if (target == null) return 0;
+        Component denial = ru.liko.pjmbasemod.common.kit.KitManager.debugOpenMenu(target);
+        if (denial != null) {
+            source.sendFailure(denial);
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal(
+                "Открыт экран снаряжения у игрока " + target.getName().getString()), false);
         return 1;
     }
 

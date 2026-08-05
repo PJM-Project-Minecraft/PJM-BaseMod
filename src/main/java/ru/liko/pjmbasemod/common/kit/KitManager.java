@@ -151,14 +151,41 @@ public final class KitManager {
     /** Причина отказа в открытии меню; {@code null} — можно открывать. */
     @Nullable
     public static Component menuDenialReason(ServerPlayer player) {
+        Component denial = contentDenialReason(player);
+        if (denial != null) return denial;
+        if (!BaseZoneManager.isInsideOwnZone(player)) {
+            return Component.translatable("gui.pjmbasemod.kit.denied.not_in_base");
+        }
+        return null;
+    }
+
+    /**
+     * Гейты, без которых экран нечем наполнить: без TACZ не собрать ни одного ствола,
+     * без роли не существует и кита. В отличие от зоны базы это не правило игры, а
+     * отсутствие данных — поэтому дебаг-открытие ({@link #debugOpenMenu}) снимает
+     * зонное ограничение, но эти проверки обязано пройти.
+     */
+    @Nullable
+    private static Component contentDenialReason(ServerPlayer player) {
         if (player == null) return Component.translatable("gui.pjmbasemod.kit.denied.generic");
         if (!TaczCompat.isLoaded()) return Component.translatable("gui.pjmbasemod.kit.denied.no_tacz");
         if (RoleService.currentRole(player) == null) {
             return Component.translatable("gui.pjmbasemod.kit.denied.no_faction");
         }
-        if (!BaseZoneManager.isInsideOwnZone(player)) {
-            return Component.translatable("gui.pjmbasemod.kit.denied.not_in_base");
-        }
+        return null;
+    }
+
+    /**
+     * Принудительное открытие экрана снаряжения для осмотра ({@code /pjm debug open kit}):
+     * зона базы не проверяется, чтобы смотреть меню можно было где угодно.
+     *
+     * @return причина отказа или {@code null}, если экран открыт
+     */
+    @Nullable
+    public static Component debugOpenMenu(ServerPlayer player) {
+        Component denial = contentDenialReason(player);
+        if (denial != null) return denial;
+        PjmNetworking.sendToPlayer(player, new OpenKitPacket(buildSnapshot(player)));
         return null;
     }
 
