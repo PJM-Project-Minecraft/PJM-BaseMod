@@ -156,7 +156,6 @@
   "gui.pjmbasemod.faction.order.remaining_permanent": "безстроково",
   "gui.pjmbasemod.faction.order.notify_title": "Наказ фракції",
   "gui.pjmbasemod.faction.order.hud_prefix": "НАКАЗ",
-  "gui.pjmbasemod.campaign.time_left": "до вайпу %s",
   "gui.pjmbasemod.faction.manage.members": "Бійці онлайн",
   "gui.pjmbasemod.tab.title": "Список гравців",
   "gui.pjmbasemod.tab.no_faction": "Без фракції",

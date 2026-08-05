@@ -156,7 +156,6 @@
   "gui.pjmbasemod.faction.order.remaining_permanent": "permanent",
   "gui.pjmbasemod.faction.order.notify_title": "Faction order",
   "gui.pjmbasemod.faction.order.hud_prefix": "ORDER",
-  "gui.pjmbasemod.campaign.time_left": "wipe in %s",
   "gui.pjmbasemod.faction.manage.members": "Online members",
   "gui.pjmbasemod.tab.title": "Player Roster",
   "gui.pjmbasemod.tab.no_faction": "No Faction",

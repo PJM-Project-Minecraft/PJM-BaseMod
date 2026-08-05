@@ -95,7 +95,6 @@ public final class PjmCommands {
                 .then(skinCommand())
                 .then(eventCommand())
                 .then(capturePointCommand())
-                .then(campaignCommand())
                 .then(inventoryCommand())
                 .then(entityCommand())
                 .then(ModerationCommands.build())
@@ -1790,44 +1789,7 @@ public final class PjmCommands {
                 .then(Commands.literal("disable")
                         .executes(ctx -> capturePointSetEnabled(ctx.getSource(), false)))
                 .then(Commands.literal("status")
-                        .executes(ctx -> capturePointStatus(ctx.getSource())))
-                .then(Commands.literal("minplayers")
-                        .then(Commands.literal("ignore")
-                                .then(Commands.literal("clear")
-                                        .executes(ctx -> capturePointMinPlayersIgnore(ctx.getSource(), null)))
-                                .then(Commands.argument("team", StringArgumentType.word())
-                                        .suggests((ctx, builder) -> {
-                                            for (Config.ConfiguredTeam team : Teams.all()) builder.suggest(team.id());
-                                            return builder.buildFuture();
-                                        })
-                                        .executes(ctx -> capturePointMinPlayersIgnore(ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "team")))))
-                        .then(Commands.argument("count", IntegerArgumentType.integer(0, 1000))
-                                .executes(ctx -> capturePointMinPlayers(ctx.getSource(),
-                                        IntegerArgumentType.getInteger(ctx, "count")))))
-                .then(Commands.literal("schedule")
-                        .then(Commands.literal("on")
-                                .executes(ctx -> capturePointScheduleToggle(ctx.getSource(), true)))
-                        .then(Commands.literal("off")
-                                .executes(ctx -> capturePointScheduleToggle(ctx.getSource(), false)))
-                        .then(Commands.literal("list")
-                                .executes(ctx -> capturePointScheduleList(ctx.getSource())))
-                        .then(Commands.literal("clear")
-                                .executes(ctx -> capturePointScheduleClear(ctx.getSource())))
-                        .then(Commands.literal("add")
-                                .then(Commands.argument("start_hour", IntegerArgumentType.integer(0, 23))
-                                        .then(Commands.argument("start_minute", IntegerArgumentType.integer(0, 59))
-                                                .then(Commands.argument("end_hour", IntegerArgumentType.integer(0, 23))
-                                                        .then(Commands.argument("end_minute", IntegerArgumentType.integer(0, 59))
-                                                                .executes(ctx -> capturePointScheduleAdd(ctx.getSource(),
-                                                                        IntegerArgumentType.getInteger(ctx, "start_hour"),
-                                                                        IntegerArgumentType.getInteger(ctx, "start_minute"),
-                                                                        IntegerArgumentType.getInteger(ctx, "end_hour"),
-                                                                        IntegerArgumentType.getInteger(ctx, "end_minute"))))))))
-                        .then(Commands.literal("remove")
-                                .then(Commands.argument("index", IntegerArgumentType.integer(0))
-                                        .executes(ctx -> capturePointScheduleRemove(ctx.getSource(),
-                                                IntegerArgumentType.getInteger(ctx, "index"))))));
+                        .executes(ctx -> capturePointStatus(ctx.getSource())));
     }
 
     private static int capturePointSetEnabled(CommandSourceStack source, boolean enabled) {
@@ -1838,83 +1800,8 @@ public final class PjmCommands {
 
     private static int capturePointStatus(CommandSourceStack source) {
         boolean enabled = Config.isCapturePointsEnabled();
-        boolean schedule = Config.isCapturePointScheduleEnabled();
-        int windowCount = Config.getCapturePointScheduleWindows().size();
-        int minPlayers = Config.getCapturePointAutoEnableMinPlayers();
-        String ignore = Config.getCapturePointAutoEnableIgnoreTeam();
-        int online = Teams.minCombatOnline(source.getServer(), ignore);
-        source.sendSuccess(() -> Component.literal("Захват точек: " + (enabled ? "включён" : "выключен")
-                + " | расписание: " + (schedule ? "вкл (окон: " + windowCount + ")" : "выкл")
-                + " | порог онлайна во фракции: " + (minPlayers > 0 ? minPlayers + " (минимум по фракциям сейчас " + online + ")" : "выкл")
-                + (ignore.isBlank() ? "" : " | не учитывается фракция: " + ignore)), false);
+        source.sendSuccess(() -> Component.literal("Захват точек: " + (enabled ? "включён" : "выключен")), false);
         return 1;
-    }
-
-    private static int capturePointMinPlayers(CommandSourceStack source, int count) {
-        Config.setCapturePointAutoEnableMinPlayers(count);
-        source.sendSuccess(() -> Component.literal(count > 0
-                ? "Автовключение захвата при онлайне от " + count + " игроков в каждой фракции"
-                : "Автовключение захвата по онлайну выключено"), true);
-        return 1;
-    }
-
-    private static int capturePointMinPlayersIgnore(CommandSourceStack source, @Nullable String teamId) {
-        if (teamId != null && !Teams.isCombatTeam(teamId)) {
-            source.sendFailure(Component.literal("Неизвестная фракция: " + teamId));
-            return 0;
-        }
-        Config.setCapturePointAutoEnableIgnoreTeam(teamId);
-        source.sendSuccess(() -> Component.literal(teamId == null
-                ? "Порог онлайна снова учитывает все фракции"
-                : "Порог онлайна не учитывает фракцию " + Teams.normalize(teamId)), true);
-        return 1;
-    }
-
-    private static int capturePointScheduleToggle(CommandSourceStack source, boolean on) {
-        Config.setCapturePointScheduleEnabled(on);
-        source.sendSuccess(() -> Component.literal("Расписание захвата " + (on ? "включено" : "выключено")), true);
-        return 1;
-    }
-
-    private static int capturePointScheduleAdd(CommandSourceStack source, int startHour, int startMinute, int endHour, int endMinute) {
-        Config.addCapturePointScheduleWindow(startHour, startMinute, endHour, endMinute);
-        Config.setCapturePointScheduleEnabled(true);
-        source.sendSuccess(() -> Component.literal("Добавлено окно расписания: " + formatHm(startHour, startMinute)
-                + "–" + formatHm(endHour, endMinute)), true);
-        return 1;
-    }
-
-    private static String formatHm(int hour, int minute) {
-        return String.format("%02d:%02d", hour, minute);
-    }
-
-    private static int capturePointScheduleRemove(CommandSourceStack source, int index) {
-        if (!Config.removeCapturePointScheduleWindow(index)) {
-            source.sendFailure(Component.literal("Окно расписания с индексом " + index + " не найдено"));
-            return 0;
-        }
-        source.sendSuccess(() -> Component.literal("Удалено окно расписания #" + index), true);
-        return 1;
-    }
-
-    private static int capturePointScheduleClear(CommandSourceStack source) {
-        Config.clearCapturePointScheduleWindows();
-        source.sendSuccess(() -> Component.literal("Расписание захвата очищено"), true);
-        return 1;
-    }
-
-    private static int capturePointScheduleList(CommandSourceStack source) {
-        List<Config.ScheduleWindow> windows = Config.getCapturePointScheduleWindows();
-        boolean enabled = Config.isCapturePointScheduleEnabled();
-        source.sendSuccess(() -> Component.literal("Расписание захвата: " + (enabled ? "включено" : "выключено")
-                + ", окон: " + windows.size()), false);
-        for (int i = 0; i < windows.size(); i++) {
-            Config.ScheduleWindow w = windows.get(i);
-            int idx = i;
-            source.sendSuccess(() -> Component.literal(" [" + idx + "] " + formatHm(w.startHour(), w.startMinute())
-                    + "–" + formatHm(w.endHour(), w.endMinute())), false);
-        }
-        return windows.size();
     }
 
     private static int capturePointAdd(CommandSourceStack source, String id, @Nullable String displayName) {
@@ -1991,81 +1878,6 @@ public final class PjmCommands {
         CapturePointSavedData data = CapturePointSavedData.get(source.getServer());
         CapturePointManager.broadcastMapSync(source.getServer(), data, "command_capturepoint_sync");
         source.sendSuccess(() -> Component.literal("Синхронизация точек захвата отправлена игрокам"), false);
-        return 1;
-    }
-
-    // --------------------------------------------------------------- campaign (недельная кампания)
-
-    private static LiteralArgumentBuilder<CommandSourceStack> campaignCommand() {
-        return Commands.literal("campaign")
-                .executes(ctx -> campaignStatus(ctx.getSource()))
-                .then(Commands.literal("status")
-                        .executes(ctx -> campaignStatus(ctx.getSource())))
-                .then(Commands.literal("on")
-                        .requires(source -> source.hasPermission(4))
-                        .executes(ctx -> campaignToggle(ctx.getSource(), true)))
-                .then(Commands.literal("off")
-                        .requires(source -> source.hasPermission(4))
-                        .executes(ctx -> campaignToggle(ctx.getSource(), false)))
-                .then(Commands.literal("restart")
-                        .requires(source -> source.hasPermission(4))
-                        .executes(ctx -> campaignRestart(ctx.getSource())))
-                .then(Commands.literal("finish")
-                        .requires(source -> source.hasPermission(4))
-                        .executes(ctx -> {
-                            ctx.getSource().sendSuccess(() -> Component.literal(
-                                    "Завершит кампанию СЕЙЧАС: победитель, полный вайп сезона, новый раунд. "
-                                            + "Подтверждение: /pjm campaign finish confirm")
-                                    .withStyle(net.minecraft.ChatFormatting.RED), false);
-                            return 1;
-                        })
-                        .then(Commands.literal("confirm")
-                                .executes(ctx -> campaignFinish(ctx.getSource()))));
-    }
-
-    private static int campaignStatus(CommandSourceStack source) {
-        if (!Config.isCampaignEnabled()) {
-            source.sendSuccess(() -> Component.literal("Кампания выключена (/pjm campaign on)"), false);
-            return 0;
-        }
-        var data = ru.liko.pjmbasemod.common.campaign.CampaignSavedData.get(source.getServer());
-        if (data.startEpochMs() <= 0) {
-            source.sendSuccess(() -> Component.literal("Кампания стартует на следующем тике сервера"), false);
-            return 1;
-        }
-        long endMs = data.startEpochMs() + Config.getCampaignDurationDays() * 86_400_000L;
-        long left = Math.max(0, endMs - System.currentTimeMillis()) / 1000L;
-        String time = String.format("%dд %dч %dм", left / 86400, (left % 86400) / 3600, (left % 3600) / 60);
-        source.sendSuccess(() -> Component.literal("Кампания: до вайпа " + time), false);
-        for (Config.ConfiguredTeam team : Teams.all()) {
-            long vp = data.vp(team.id());
-            source.sendSuccess(() -> Component.literal(" - " + Teams.displayName(source.getServer(), team.id())
-                    + ": " + vp + " VP"), false);
-        }
-        return 1;
-    }
-
-    private static int campaignToggle(CommandSourceStack source, boolean on) {
-        Config.setCampaignEnabled(on);
-        ru.liko.pjmbasemod.common.campaign.CampaignManager.syncAll(source.getServer());
-        source.sendSuccess(() -> Component.literal("Кампания " + (on ? "включена" : "выключена")), true);
-        return 1;
-    }
-
-    private static int campaignRestart(CommandSourceStack source) {
-        ru.liko.pjmbasemod.common.campaign.CampaignSavedData.get(source.getServer())
-                .restart(System.currentTimeMillis());
-        ru.liko.pjmbasemod.common.campaign.CampaignManager.syncAll(source.getServer());
-        source.sendSuccess(() -> Component.literal("Кампания перезапущена: VP в ноль, отсчёт недели заново (без вайпа)"), true);
-        return 1;
-    }
-
-    private static int campaignFinish(CommandSourceStack source) {
-        if (!Config.isCampaignEnabled()) {
-            source.sendFailure(Component.literal("Кампания выключена"));
-            return 0;
-        }
-        ru.liko.pjmbasemod.common.campaign.CampaignManager.finish(source.getServer(), "принудительно");
         return 1;
     }
 

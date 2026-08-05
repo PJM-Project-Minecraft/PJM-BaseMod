@@ -219,26 +219,33 @@ public final class Config {
     public static int     getCapturePointJourneyMapFillAlpha()   { return data().capturePoints.journeymapFillAlpha; }
     public static int     getCapturePointJourneyMapBorderAlpha() { return data().capturePoints.journeymapBorderAlpha; }
     public static int     getCapturePointJourneyMapNeutralColorRgb() { return data().capturePoints.journeymapNeutralColorRgb; }
-    public static boolean isCapturePointScheduleEnabled()      { return data().capturePoints.scheduleEnabled; }
-    public static int     getCapturePointAutoEnableMinPlayers() { return data().capturePoints.autoEnableMinPlayers; }
-    /** Фракция, которую порог онлайна не учитывает (пусто — учитываются все). */
-    public static String  getCapturePointAutoEnableIgnoreTeam() { return data().capturePoints.autoEnableIgnoreTeam; }
-    public static boolean isCampaignEnabled()             { return data().campaign.enabled; }
-    public static int     getCampaignDurationDays()       { return data().campaign.durationDays; }
-    public static int     getCampaignVpIntervalMinutes()  { return data().campaign.vpIntervalMinutes; }
-    public static int     getCampaignVpPerPoint()         { return data().campaign.vpPerPoint; }
-    public static int     getCampaignWinnerXpBonus()      { return data().campaign.winnerXpBonus; }
-    public static boolean isCampaignWipeClearEntities()   { return data().campaign.wipeClearEntities; }
 
-    public static synchronized void setCampaignEnabled(boolean enabled) {
-        data().campaign.enabled = enabled;
+    public static boolean isMatchEnabled()                 { return data().match.enabled; }
+    public static int     getMatchLobbySeconds()           { return data().match.lobbySeconds; }
+    public static int     getMatchStagingSeconds()         { return data().match.stagingSeconds; }
+    public static int     getMatchBattleMinutes()          { return data().match.battleMinutes; }
+    public static int     getMatchResultsSeconds()         { return data().match.resultsSeconds; }
+    public static int     getMatchMinPlayers()             { return data().match.minPlayers; }
+    public static int     getMatchStartTickets()           { return data().match.startTickets; }
+    public static int     getMatchTicketsPerDeath()        { return data().match.ticketsPerDeath; }
+    public static int     getMatchTicketsPerPointLoss()    { return data().match.ticketsPerPointLoss; }
+    public static double  getMatchVehicleTicketMultiplier() { return data().match.vehicleTicketMultiplier; }
+    public static int     getMatchDrainIntervalSeconds()   { return data().match.drainIntervalSeconds; }
+    public static int     getMatchDrainPerPointBehind()    { return data().match.drainPerPointBehind; }
+    public static int     getMatchRespawnDelaySecondsBase()  { return data().match.respawnDelaySecondsBase; }
+    public static int     getMatchRespawnDelaySecondsRadio() { return data().match.respawnDelaySecondsRadio; }
+    public static int     getMatchWinnerXpBonus()          { return data().match.winnerXpBonus; }
+    public static boolean isMatchClearEntitiesOnReset()    { return data().match.clearEntitiesOnReset; }
+
+    public static synchronized void setMatchEnabled(boolean enabled) {
+        data().match.enabled = enabled;
         persist();
     }
 
-    /** Окна расписания захвата в неизменяемом виде (внутренняя модель наружу не отдаётся). */
-    public static List<ScheduleWindow> getCapturePointScheduleWindows() {
+    /** Окна расписания матчей в неизменяемом виде (внутренняя модель наружу не отдаётся). */
+    public static List<ScheduleWindow> getMatchScheduleWindows() {
         List<ScheduleWindow> result = new ArrayList<>();
-        for (ScheduleWindowData w : data().capturePoints.scheduleWindows) {
+        for (ScheduleWindowData w : data().match.scheduleWindows) {
             result.add(new ScheduleWindow(w.startHour, w.startMinute, w.endHour, w.endMinute));
         }
         return result;
@@ -248,54 +255,6 @@ public final class Config {
 
     public static synchronized void setCapturePointsEnabled(boolean enabled) {
         data().capturePoints.enabled = enabled;
-        persist();
-    }
-
-    public static synchronized void setCapturePointScheduleEnabled(boolean enabled) {
-        data().capturePoints.scheduleEnabled = enabled;
-        persist();
-    }
-
-    public static synchronized void setCapturePointAutoEnableMinPlayers(int minPlayers) {
-        data().capturePoints.autoEnableMinPlayers = clamp(minPlayers, 0, 1000);
-        persist();
-    }
-
-    /** @param teamId null/пусто — снять исключение. */
-    public static synchronized void setCapturePointAutoEnableIgnoreTeam(@Nullable String teamId) {
-        data().capturePoints.autoEnableIgnoreTeam = teamId == null ? "" : teamId.trim().toLowerCase(Locale.ROOT);
-        persist();
-    }
-
-    @Nullable
-    public static Boolean getCapturePointScheduleLastState() { return data().capturePoints.scheduleLastState; }
-
-    public static synchronized void setCapturePointScheduleLastState(boolean state) {
-        data().capturePoints.scheduleLastState = state;
-        persist();
-    }
-
-    public static synchronized void addCapturePointScheduleWindow(int startHour, int startMinute, int endHour, int endMinute) {
-        ScheduleWindowData w = new ScheduleWindowData();
-        w.startHour = startHour;
-        w.startMinute = startMinute;
-        w.endHour = endHour;
-        w.endMinute = endMinute;
-        w.normalize();
-        data().capturePoints.scheduleWindows.add(w);
-        persist();
-    }
-
-    public static synchronized boolean removeCapturePointScheduleWindow(int index) {
-        List<ScheduleWindowData> windows = data().capturePoints.scheduleWindows;
-        if (index < 0 || index >= windows.size()) return false;
-        windows.remove(index);
-        persist();
-        return true;
-    }
-
-    public static synchronized void clearCapturePointScheduleWindows() {
-        data().capturePoints.scheduleWindows.clear();
         persist();
     }
 
@@ -469,7 +428,7 @@ public final class Config {
         Stamina stamina = new Stamina();
         Events events = new Events();
         CapturePoints capturePoints = new CapturePoints();
-        Campaign campaign = new Campaign();
+        Match match = new Match();
         Weapons weapons = new Weapons();
 
         /** Заменяет null-секции дефолтами и зажимает числовые значения в допустимые диапазоны. */
@@ -559,8 +518,8 @@ public final class Config {
             if (capturePoints == null) capturePoints = new CapturePoints();
             capturePoints.normalize();
 
-            if (campaign == null) campaign = new Campaign();
-            campaign.normalize();
+            if (match == null) match = new Match();
+            match.normalize();
 
             if (weapons == null) weapons = new Weapons();
             weapons.normalize();
@@ -578,7 +537,9 @@ public final class Config {
             }
             teams.whitelist = whitelist;
             if (teams.balancer == null) teams.balancer = new Balancer();
-            teams.balancer.maxSharePercent = clamp(teams.balancer.maxSharePercent, 50, 100);
+            // Нижняя граница — чуть выше паритета трёх фракций (33%), иначе балансер
+            // блокировал бы вступление даже при равном распределении игроков.
+            teams.balancer.maxSharePercent = clamp(teams.balancer.maxSharePercent, 34, 100);
             teams.balancer.minPlayers = clamp(teams.balancer.minPlayers, 0, 256);
             if (commands.startup == null) commands.startup = new ArrayList<>();
 
@@ -618,8 +579,12 @@ public final class Config {
     /** Автобалансер команд: мягкий блок вступления в перегруженную команду при выборе фракции. */
     static final class Balancer {
         boolean enabled = true;
-        /** Команда не может превышать этот % от всех боевых игроков онлайн (50 — идеальный паритет). */
-        int maxSharePercent = 60;
+        /**
+         * Команда не может превышать этот % от всех боевых игроков онлайн.
+         * При трёх фракциях паритет — 33%, поэтому порог 60 (рассчитанный на две команды)
+         * почти ничего не ограничивал. Правило подстройки: 100 / N + 12.
+         */
+        int maxSharePercent = 45;
         /** Порог не действует, пока боевых игроков онлайн меньше этого числа (защита от тупика). */
         int minPlayers = 4;
     }
@@ -922,64 +887,75 @@ public final class Config {
         int journeymapFillAlpha = 96;
         int journeymapBorderAlpha = 220;
         int journeymapNeutralColorRgb = 0x9B9B9B;
-        /** Захват разрешён только внутри окон {@link #scheduleWindows}. */
-        boolean scheduleEnabled = false;
-        /** Автовкл/выкл захвата по онлайну сервера: включается при онлайне >= N; 0 — выключено. */
-        int autoEnableMinPlayers = 0;
-        /** Фракция, чей онлайн порог не учитывает (пусто — учитываются все). */
-        String autoEnableIgnoreTeam = "";
-        /**
-         * Последнее применённое расписанием состояние (null — ещё не оценивалось).
-         * Переживает рестарт, чтобы ручной enable/disable не перебивался расписанием
-         * заново при каждом перезапуске сервера внутри того же окна.
-         */
-        Boolean scheduleLastState;
-        List<ScheduleWindowData> scheduleWindows = new ArrayList<>();
 
         void normalize() {
             captureTimeSeconds = clamp(captureTimeSeconds, 5, 3600);
             decayTimeSeconds = clamp(decayTimeSeconds, 1, 3600);
             tickIntervalTicks = clamp(tickIntervalTicks, 1, 200);
             minAdvantage = clamp(minAdvantage, 1, 64);
-            autoEnableMinPlayers = clamp(autoEnableMinPlayers, 0, 1000);
-            autoEnableIgnoreTeam = autoEnableIgnoreTeam == null
-                    ? "" : autoEnableIgnoreTeam.trim().toLowerCase(java.util.Locale.ROOT);
             journeymapFillAlpha = clamp(journeymapFillAlpha, 0, 255);
             journeymapBorderAlpha = clamp(journeymapBorderAlpha, 0, 255);
             journeymapNeutralColorRgb = clamp(journeymapNeutralColorRgb, 0, 0xFFFFFF);
+        }
+    }
+
+    /**
+     * Раундовые матчи: LOBBY → STAGING → BATTLE → RESULTS. Тикеты — ресурс респавнов
+     * фракции; на нуле фракция выбывает. Заменяет недельную вайповую кампанию.
+     * Расписание переехало сюда из {@code capturePoints}: вне окон раунд не стартует,
+     * матч сидит в лобби.
+     */
+    static final class Match {
+        boolean enabled = false;
+        int lobbySeconds = 120;
+        int stagingSeconds = 180;
+        /** Длительность боя; сценарии этапа 2 смогут переопределять её на раунд. */
+        int battleMinutes = 60;
+        int resultsSeconds = 20;
+        /** Всего боевых игроков онлайн, ниже которого раунд не стартует. 0 — не ждать. */
+        int minPlayers = 0;
+        /** Стартовый пул тикетов стороны. */
+        int startTickets = 300;
+        int ticketsPerDeath = 1;
+        int ticketsPerPointLoss = 20;
+        /** Множитель к supplyCost техники при её уничтожении. */
+        double vehicleTicketMultiplier = 1.0;
+        int drainIntervalSeconds = 60;
+        /**
+         * Списание за каждую точку отставания от лидера. При трёх фракциях выключать
+         * нельзя: только дренаж завершает патовый треугольник.
+         */
+        int drainPerPointBehind = 2;
+        int respawnDelaySecondsBase = 10;
+        int respawnDelaySecondsRadio = 20;
+        /** XP каждому члену победившей фракции; складывается с накопленным (ранги персистентны). */
+        int winnerXpBonus = 500;
+        /** Удалять технику и лежащие предметы при сбросе раунда. */
+        boolean clearEntitiesOnReset = true;
+        List<ScheduleWindowData> scheduleWindows = new ArrayList<>();
+
+        void normalize() {
+            lobbySeconds = clamp(lobbySeconds, 0, 3600);
+            stagingSeconds = clamp(stagingSeconds, 0, 3600);
+            battleMinutes = clamp(battleMinutes, 1, 1440);
+            resultsSeconds = clamp(resultsSeconds, 1, 300);
+            minPlayers = clamp(minPlayers, 0, 1000);
+            startTickets = clamp(startTickets, 1, 100_000);
+            ticketsPerDeath = clamp(ticketsPerDeath, 0, 10_000);
+            ticketsPerPointLoss = clamp(ticketsPerPointLoss, 0, 10_000);
+            vehicleTicketMultiplier = vehicleTicketMultiplier < 0.0
+                    ? 0.0 : Math.min(vehicleTicketMultiplier, 100.0);
+            drainIntervalSeconds = clamp(drainIntervalSeconds, 1, 3600);
+            drainPerPointBehind = clamp(drainPerPointBehind, 0, 10_000);
+            respawnDelaySecondsBase = clamp(respawnDelaySecondsBase, 0, 300);
+            respawnDelaySecondsRadio = clamp(respawnDelaySecondsRadio, 0, 300);
+            winnerXpBonus = clamp(winnerXpBonus, 0, 1_000_000);
             if (scheduleWindows == null) scheduleWindows = new ArrayList<>();
             for (ScheduleWindowData w : scheduleWindows) w.normalize();
         }
     }
 
-    /**
-     * Недельная кампания: удерживаемые точки тикают очки победы (VP) фракции,
-     * по истечении {@code durationDays} реального времени объявляется победитель
-     * (максимум VP; ничья — без победителя) и выполняется полный вайп сезона:
-     * прогресс игроков, точки (кроме базовых — крайних по order), scoreboard-команды,
-     * техника и предметы на карте. VP капают и вне окон захвата — пока точки удерживаются.
-     */
-    static final class Campaign {
-        boolean enabled = false;
-        int durationDays = 7;
-        /** Интервал начисления VP, минуты реального времени. */
-        int vpIntervalMinutes = 10;
-        /** VP за одну удерживаемую точку за интервал. */
-        int vpPerPoint = 1;
-        /** XP-бонус каждому члену победившей фракции (начисляется после вайпа). 0 — выключено. */
-        int winnerXpBonus = 500;
-        /** Удалять при вайпе технику и лежащие предметы во всех измерениях. */
-        boolean wipeClearEntities = true;
-
-        void normalize() {
-            durationDays = clamp(durationDays, 1, 365);
-            vpIntervalMinutes = clamp(vpIntervalMinutes, 1, 1440);
-            vpPerPoint = clamp(vpPerPoint, 1, 10000);
-            winnerXpBonus = clamp(winnerXpBonus, 0, 1_000_000);
-        }
-    }
-
-    /** Окно расписания захвата, отдаётся наружу вместо внутренней модели. */
+    /** Окно расписания матчей, отдаётся наружу вместо внутренней модели. */
     public record ScheduleWindow(int startHour, int startMinute, int endHour, int endMinute) {
         public int startTotalMinutes() { return startHour * 60 + startMinute; }
         public int endTotalMinutes()   { return endHour * 60 + endMinute; }

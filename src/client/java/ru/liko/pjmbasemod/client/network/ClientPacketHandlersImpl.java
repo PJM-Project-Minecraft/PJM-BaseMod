@@ -184,11 +184,6 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     }
 
     @Override
-    public void campaignSync(ru.liko.pjmbasemod.common.network.packet.CampaignSyncPacket payload) {
-        ru.liko.pjmbasemod.client.campaign.ClientCampaignState.update(payload);
-    }
-
-    @Override
     public void openModeration(OpenModerationPacket payload) {
         ModerationScreen.open(payload.snapshot());
     }

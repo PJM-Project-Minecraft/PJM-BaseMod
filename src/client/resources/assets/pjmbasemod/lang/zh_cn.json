@@ -156,7 +156,6 @@
   "gui.pjmbasemod.faction.order.remaining_permanent": "永久",
   "gui.pjmbasemod.faction.order.notify_title": "阵营命令",
   "gui.pjmbasemod.faction.order.hud_prefix": "命令",
-  "gui.pjmbasemod.campaign.time_left": "距重置 %s",
   "gui.pjmbasemod.faction.manage.members": "在线成员",
   "gui.pjmbasemod.tab.title": "玩家列表",
   "gui.pjmbasemod.tab.no_faction": "无阵营",

@@ -156,7 +156,6 @@
   "gui.pjmbasemod.faction.order.remaining_permanent": "бессрочно",
   "gui.pjmbasemod.faction.order.notify_title": "Приказ фракции",
   "gui.pjmbasemod.faction.order.hud_prefix": "ПРИКАЗ",
-  "gui.pjmbasemod.campaign.time_left": "до вайпа %s",
   "gui.pjmbasemod.faction.manage.members": "Бойцы онлайн",
   "gui.pjmbasemod.tab.title": "Список игроков",
   "gui.pjmbasemod.tab.no_faction": "Без фракции",

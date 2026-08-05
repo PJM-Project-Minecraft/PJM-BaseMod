@@ -156,7 +156,6 @@
   "gui.pjmbasemod.faction.order.remaining_permanent": "dauerhaft",
   "gui.pjmbasemod.faction.order.notify_title": "Fraktionsbefehl",
   "gui.pjmbasemod.faction.order.hud_prefix": "BEFEHL",
-  "gui.pjmbasemod.campaign.time_left": "Wipe in %s",
   "gui.pjmbasemod.faction.manage.members": "Mitglieder online",
   "gui.pjmbasemod.tab.title": "Spielerliste",
   "gui.pjmbasemod.tab.no_faction": "Ohne Fraktion",

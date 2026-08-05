@@ -17,7 +17,6 @@ import ru.liko.pjmbasemod.common.network.packet.PlayerReportThreadPacket;
 import ru.liko.pjmbasemod.common.network.packet.ReportSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.EventMapSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.SignalHuntHudPacket;
-import ru.liko.pjmbasemod.common.network.packet.CampaignSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointMapSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointHudPacket;
 import ru.liko.pjmbasemod.common.network.packet.BaseZoneMapSyncPacket;
@@ -77,7 +76,6 @@ public interface ClientPacketProxy {
     default void baseZoneMapSync(BaseZoneMapSyncPacket payload) {}
     default void radioCarrierSync(RadioCarrierSyncPacket payload) {}
     default void mapTrackSync(ru.liko.pjmbasemod.common.network.packet.MapTrackSyncPacket payload) {}
-    default void campaignSync(CampaignSyncPacket payload) {}
     default void openReports(OpenReportsPacket payload) {}
     default void reportSync(ReportSyncPacket payload) {}
     default void playerReportThread(PlayerReportThreadPacket payload) {}

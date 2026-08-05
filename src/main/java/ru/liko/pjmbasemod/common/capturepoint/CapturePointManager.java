@@ -43,7 +43,6 @@ public final class CapturePointManager {
 
     public static void onServerTick(MinecraftServer server) {
         if (server == null) return;
-        evaluateSchedule(server);
         if (!Config.isCapturePointsEnabled()) return;
         int interval = Math.max(1, Config.getCapturePointTickIntervalTicks());
         tickCounter++;
@@ -94,64 +93,6 @@ public final class CapturePointManager {
             data.setDirty();
             broadcastMapSync(server, data, "capturepoint_data_changed");
         }
-    }
-
-    /**
-     * Автопереключение {@code capturePoints.enabled} по расписанию (час:минута, серверное
-     * локальное время) и/или порогу онлайна ({@code autoEnableMinPlayers}, 0 — не учитывается;
-     * считается по наименьшей боевой фракции, а не по всему серверу; фракция из
-     * {@code autoEnableIgnoreTeam} в подсчёте не участвует).
-     * Активные условия объединяются по И: захват включён, когда все выполнены. Реагирует
-     * только на смену итогового состояния — ручной {@code /pjm capturepoint enable|disable}
-     * не перебивается до следующей смены условий.
-     */
-    private static void evaluateSchedule(MinecraftServer server) {
-        List<Config.ScheduleWindow> windows = Config.isCapturePointScheduleEnabled()
-                ? Config.getCapturePointScheduleWindows() : List.of();
-        int minPlayers = Config.getCapturePointAutoEnableMinPlayers();
-        if (windows.isEmpty() && minPlayers <= 0) return;
-
-        boolean scheduleOk = windows.isEmpty();
-        java.time.LocalTime now = java.time.LocalTime.now();
-        int nowMinutes = now.getHour() * 60 + now.getMinute();
-        for (Config.ScheduleWindow w : windows) {
-            if (withinScheduleWindow(nowMinutes, w.startTotalMinutes(), w.endTotalMinutes())) {
-                scheduleOk = true;
-                break;
-            }
-        }
-        // Порог считается по командам: нужен онлайн от minPlayers в КАЖДОЙ боевой фракции,
-        // кроме исключённой (autoEnableIgnoreTeam).
-        int online = Teams.minCombatOnline(server, Config.getCapturePointAutoEnableIgnoreTeam());
-        boolean playersOk = minPlayers <= 0 || online >= minPlayers;
-        boolean shouldBeActive = scheduleOk && playersOk;
-        // Состояние хранится в конфиге, а не в памяти: иначе рестарт сервера внутри
-        // окна сбрасывал бы его и автоматика перебивала бы ручной enable/disable заново.
-        Boolean previous = Config.getCapturePointScheduleLastState();
-        if (previous != null && previous == shouldBeActive) return;
-        Config.setCapturePointScheduleLastState(shouldBeActive);
-        if (Config.isCapturePointsEnabled() == shouldBeActive) return;
-
-        setEnabled(server, shouldBeActive);
-        Component title = Component.literal("Точки захвата");
-        String reason;
-        if (shouldBeActive) {
-            reason = minPlayers > 0 && windows.isEmpty()
-                    ? "Захват включён: в каждой фракции онлайн " + online + "/" + minPlayers
-                    : "Захват включён по расписанию";
-        } else {
-            reason = !playersOk
-                    ? "Захват выключен: недостаточно игроков в фракции (" + online + "/" + minPlayers + ")"
-                    : "Захват выключен по расписанию";
-        }
-        PjmNetworking.sendToAll(server, new NotificationPacket(title, Component.literal(reason), shouldBeActive ? 0x4CAF50 : 0x9B9B9B, 4000));
-    }
-
-    /** @param nowMinutes, startMinutes, endMinutes — минуты от полуночи (0-1439). */
-    private static boolean withinScheduleWindow(int nowMinutes, int startMinutes, int endMinutes) {
-        if (startMinutes == endMinutes) return true;
-        if (startMinutes < endMinutes) return nowMinutes >= startMinutes && nowMinutes < endMinutes;
-        return nowMinutes >= startMinutes || nowMinutes < endMinutes;
     }
 
     /**
