@@ -18,6 +18,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.joml.Quaternionf;
@@ -25,6 +26,7 @@ import org.joml.Vector3f;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.client.compat.CuriosPreviewCompat;
 import ru.liko.pjmbasemod.client.compat.TaczClientCompat;
+import ru.liko.pjmbasemod.client.compat.WarbornArmorCompat;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.client.kit.ClientKitState;
@@ -277,6 +279,8 @@ public final class KitScreen extends Screen {
     private int activeCard = 1;
     /** Прокрутка рельса в карточках; читать только через {@link #railScroll()}. */
     private int railScroll;
+    /** Прокрутка ТТХ снаряжения на низком GUI scale, где все строки не помещаются сразу. */
+    private int gearStatsScroll;
     /**
      * Роль, назначенная сервером на момент открытия экрана. Захватывается один раз в поле:
      * {@code init()} перезапускается при смене размера окна, и захват там принял бы за
@@ -1919,15 +1923,96 @@ public final class KitScreen extends Screen {
 
         if (card.h() <= 0) return;
         g.enableScissor(card.x(), card.y(), card.x2(), card.y2());
+        int sx = card.x() + 8;
         int sw = card.w() - 16;
-        g.drawString(font, PjmGuiUtils.ellipsize(font, shortId(view.itemId()), sw),
-                card.x() + 8, card.y() + 8, PjmGuiUtils.TEXT_DIM, false);
+        List<Stat> stats = gearStats(icon);
+        if (stats.isEmpty()) {
+            g.drawString(font, PjmGuiUtils.ellipsize(font, shortId(view.itemId()), sw),
+                    sx, card.y() + 8, PjmGuiUtils.TEXT_DIM, false);
+            if (view.locked() && !view.lockReason().isBlank()) {
+                String reason = Component.translatable(view.lockReason(), view.requiredRank()).getString();
+                g.drawString(font, PjmGuiUtils.ellipsize(font, reason, sw),
+                        sx, card.y() + 22, PjmGuiUtils.TEXT_MUTED, false);
+            }
+            g.disableScissor();
+            return;
+        }
+        // Заголовок здесь намеренно не занимает отдельную строку: на минимальном GUI scale
+        // карточка высотой 40 px, и 23 px заголовка скрыли бы вообще все характеристики.
+        int statsTop = card.y() + 4;
+        int reservedBottom = view.locked() && !view.lockReason().isBlank() ? 18 : 4;
+        int visibleStats = Math.min(stats.size(), Math.max(0,
+                (card.y2() - reservedBottom - statsTop) / STAT_ROW_H));
+        int maxScroll = Math.max(0, stats.size() - visibleStats);
+        gearStatsScroll = Mth.clamp(gearStatsScroll, 0, maxScroll);
+        int statWidth = maxScroll > 0 ? sw - 5 : sw;
+        for (int i = 0; i < visibleStats; i++) {
+            drawStat(g, sx, statsTop + i * STAT_ROW_H, statWidth, stats.get(gearStatsScroll + i));
+        }
+        if (maxScroll > 0 && visibleStats > 0) {
+            int trackY = statsTop - 2;
+            int trackH = visibleStats * STAT_ROW_H;
+            int thumbH = Math.max(6, Math.round(trackH * visibleStats / (float) stats.size()));
+            int thumbTravel = trackH - thumbH;
+            int thumbY = trackY + Math.round(thumbTravel * gearStatsScroll / (float) maxScroll);
+            g.fill(card.x2() - 3, trackY, card.x2() - 1, trackY + trackH, PjmGuiUtils.SCREEN_ROW_LOCKED);
+            g.fill(card.x2() - 3, thumbY, card.x2() - 1, thumbY + thumbH, PjmGuiUtils.ACCENT);
+        }
         if (view.locked() && !view.lockReason().isBlank()) {
             String reason = Component.translatable(view.lockReason(), view.requiredRank()).getString();
             g.drawString(font, PjmGuiUtils.ellipsize(font, reason, sw),
-                    card.x() + 8, card.y() + 22, PjmGuiUtils.TEXT_MUTED, false);
+                    sx, card.y2() - 14, PjmGuiUtils.TEXT_MUTED, false);
         }
         g.disableScissor();
+    }
+
+    /**
+     * Характеристики обычной брони и собственные баллистические параметры WarBorn.
+     * WarBorn вызывается через необязательную интеграцию, поэтому отсутствие мода не ломает экран.
+     */
+    private static List<Stat> gearStats(ItemStack stack) {
+        List<Stat> result = new ArrayList<>();
+        Map<String, Double> warborn = WarbornArmorCompat.armorStats(stack);
+        addWarbornStat(result, warborn, ".protection_class", "protection_class", 6f, false, false);
+        addWarbornStat(result, warborn, ".bullet_resistance", "bullet_resistance", 1f, true, false);
+        addWarbornStat(result, warborn, ".blast_damage_multiplier", "blast_resistance", 1f, true, true);
+        addWarbornStat(result, warborn, ".armor_movement_speed", "movement_speed", -1f, true, false);
+
+        if (stack.getItem() instanceof ArmorItem armor) {
+            result.add(new Stat("armor", number(armor.getDefense()), share(armor.getDefense(), 9f)));
+            result.add(new Stat("toughness", number(armor.getToughness()), share(armor.getToughness(), 4.5f)));
+            float knockback = armor.getMaterial().value().knockbackResistance();
+            if (knockback > 0f) {
+                result.add(new Stat("knockback_resistance", percent(knockback), share(knockback, 0.2f)));
+            }
+        }
+        if (stack.isDamageableItem() && stack.getMaxDamage() > 0) {
+            result.add(new Stat("durability", Integer.toString(stack.getMaxDamage()), -1f));
+        }
+        return result;
+    }
+
+    private static void addWarbornStat(List<Stat> target, Map<String, Double> source, String idSuffix,
+                                       String statKey, float max, boolean asPercent, boolean invert) {
+        for (Map.Entry<String, Double> entry : source.entrySet()) {
+            if (!entry.getKey().endsWith(idSuffix)) continue;
+            float value = (float) (invert ? Math.max(0d, -entry.getValue()) : entry.getValue());
+            if (Math.abs(value) < 1.0E-6f) return;
+            String formatted = asPercent
+                    ? ("movement_speed".equals(statKey) ? signedPercent(value) : percent(value))
+                    : number(value);
+            target.add(new Stat(statKey, formatted, max > 0f ? share(value, max) : -1f));
+            return;
+        }
+    }
+
+    private static String percent(double value) {
+        return Math.round(value * 100d) + "%";
+    }
+
+    private static String signedPercent(double value) {
+        long percent = Math.round(value * 100d);
+        return (percent > 0 ? "+" : "") + percent + "%";
     }
 
     /** Явное имя из kits.json имеет приоритет; пустое берётся из локализованного индекса TACZ. */
@@ -2415,6 +2500,7 @@ public final class KitScreen extends Screen {
             if (!sameCard) {
                 listClosing = false;
                 discardAttachmentPanels();
+                gearStatsScroll = 0;
             }
             activeCard = i;
             // Пустой пул выпадашку не открывает — иначе игрок получает пустую чёрную коробку.
@@ -2532,6 +2618,7 @@ public final class KitScreen extends Screen {
         if (index == 0) {
             PjmUiSounds.playClick();
             ClientKitState.setDraft(draft().withGear(slot, null));
+            gearStatsScroll = 0;
             closeLists();
             return true;
         }
@@ -2546,6 +2633,7 @@ public final class KitScreen extends Screen {
         }
         PjmUiSounds.playClick();
         ClientKitState.setDraft(draft().withGear(slot, view.id()));
+        gearStatsScroll = 0;
         closeLists();
         return true;
     }
@@ -2649,6 +2737,17 @@ public final class KitScreen extends Screen {
             listScroll = Mth.clamp(listScroll - (int) Math.signum(deltaY),
                     0, Math.max(0, listSize() - MAX_ROWS));
             return true;
+        }
+        if (activeKind() == CardKind.GEAR && rightBottomCard().contains(mouseX, mouseY)) {
+            KitSnapshot.GearView view = selectedGear(card(activeCard()).slot());
+            if (view != null) {
+                Rect card = rightBottomCard();
+                int reservedBottom = view.locked() && !view.lockReason().isBlank() ? 18 : 4;
+                int visible = Math.max(0, (card.h() - reservedBottom - 4) / STAT_ROW_H);
+                int max = Math.max(0, gearStats(gearStack(view)).size() - visible);
+                gearStatsScroll = Mth.clamp(gearStatsScroll - (int) Math.signum(deltaY), 0, max);
+                return true;
+            }
         }
         railScroll = Mth.clamp(railScroll() - (int) Math.signum(deltaY), 0, maxRailScroll());
         return true;
