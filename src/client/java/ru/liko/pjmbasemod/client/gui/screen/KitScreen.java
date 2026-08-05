@@ -171,17 +171,24 @@ public final class KitScreen extends Screen {
      */
     private static final float ROTATE_PER_PIXEL = 1f;
 
-    /** Единый пользовательский набор пиктограмм текущих боевых ролей. */
+    /**
+     * Единый пользовательский набор пиктограмм текущих боевых ролей — по одной на каждое
+     * значение {@link CombatRole}. Роль без записи молча остаётся без иконки
+     * ({@link #drawRoleIcon} вернёт {@code false}), поэтому при добавлении роли в enum
+     * запись обязана появиться и здесь.
+     */
     private static final Map<CombatRole, RoleIcon> ROLE_ICONS = Map.of(
             CombatRole.ASSAULT, roleIcon("assault", 16),
-            CombatRole.MACHINE_GUNNER, roleIcon("special_force", 15),
+            CombatRole.MACHINE_GUNNER, roleIcon("machine_gunner_icon", 16),
             CombatRole.SNIPER, roleIcon("sniper", 16),
             CombatRole.MEDIC, roleIcon("medic", 16),
-            CombatRole.UAV_OPERATOR, roleIcon("drone_operator", 16),
-            CombatRole.EW_SPECIALIST, roleIcon("support", 16),
+            CombatRole.UAV_OPERATOR, roleIcon("drone_icon", 16),
+            CombatRole.EW_SPECIALIST, roleIcon("electronic_warfare_icon", 16),
             CombatRole.ANTI_TANK, roleIcon("anti-tank", 16),
+            // Своей пиктограммы у ПВО пока нет — делит «поддержку» до появления арта.
             CombatRole.AIR_DEFENSE_SPECIALIST, roleIcon("support", 16),
-            CombatRole.CREW, roleIcon("anti-tank", 16));
+            CombatRole.PILOT, roleIcon("pilot_icon", 16),
+            CombatRole.CREW, roleIcon("crew_icon", 16));
     /** Предел наклона: дальше модель уходит «на спину» и перестаёт читаться. */
     private static final float ROTATE_PITCH_LIMIT = 75f;
     /**
