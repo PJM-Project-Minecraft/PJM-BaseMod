@@ -193,9 +193,14 @@ public final class DeploymentService {
         List<DeploymentOptionsPacket.Entry> entries = new ArrayList<>();
         MinecraftServer server = viewer.getServer();
         String team = Teams.resolvePlayerTeamId(viewer);
-        if (server == null || team == null || team.isBlank()) return entries;
+        if (server == null) return entries;
 
-        // Запись базы отдаётся ВСЕГДА, пока у игрока есть команда: строки экрана развёртывания
+        // Пустая команда здесь НЕ отсекается: игрок без фракции (ещё не выбрал, убит зоной базы
+        // или падением) тоже попадает на экран развёртывания, и пустой список запер бы его так же.
+        // Отдельная проверка не нужна — оба вызова ниже отсекают пустую команду сами:
+        // spawnPos() вернёт null, activeCarriers() — пустой список. Не добавляй её обратно.
+        //
+        // Запись базы отдаётся ВСЕГДА: строки экрана развёртывания
         // берутся только отсюда, и без неё кликать было бы не по чему — игрок заперт на экране
         // смерти до страховки autoRespawnMillis(). Возрождение без зоны корректно откатывается
         // на ванильную точку в deployToBase, недостижимой была именно кнопка.
