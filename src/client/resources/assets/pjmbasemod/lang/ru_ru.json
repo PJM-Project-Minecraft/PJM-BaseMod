@@ -107,6 +107,7 @@
   "gui.pjmbasemod.faction.manage.deputy.perm.set_order": "Задавать приказ",
   "gui.pjmbasemod.faction.manage.deputy.perm.open_gui": "Доступ к меню",
   "gui.pjmbasemod.faction.selection.invite_only": "По приглашению",
+  "gui.pjmbasemod.faction.selection.eliminated": "Выбыла из раунда",
   "gui.pjmbasemod.faction.selection.invite_required": "Фракция %s — только по приглашению",
   "gui.pjmbasemod.faction.manage.tab.invite": "Приглашения",
   "gui.pjmbasemod.faction.manage.deputy.perm.invite": "Приглашать игроков",

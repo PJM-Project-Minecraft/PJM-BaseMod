@@ -107,6 +107,7 @@
   "gui.pjmbasemod.faction.manage.deputy.perm.set_order": "Set order",
   "gui.pjmbasemod.faction.manage.deputy.perm.open_gui": "Open this menu",
   "gui.pjmbasemod.faction.selection.invite_only": "Invite only",
+  "gui.pjmbasemod.faction.selection.eliminated": "Out of the round",
   "gui.pjmbasemod.faction.selection.invite_required": "Faction %s is invite-only",
   "gui.pjmbasemod.faction.manage.tab.invite": "Invites",
   "gui.pjmbasemod.faction.manage.deputy.perm.invite": "Invite players",

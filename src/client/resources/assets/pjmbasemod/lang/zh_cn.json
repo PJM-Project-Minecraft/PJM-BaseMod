@@ -107,6 +107,7 @@
   "gui.pjmbasemod.faction.manage.deputy.perm.set_order": "下达命令",
   "gui.pjmbasemod.faction.manage.deputy.perm.open_gui": "打开此菜单",
   "gui.pjmbasemod.faction.selection.invite_only": "仅限邀请",
+  "gui.pjmbasemod.faction.selection.eliminated": "已出局",
   "gui.pjmbasemod.faction.selection.invite_required": "阵营 %s 仅限邀请加入",
   "gui.pjmbasemod.faction.manage.tab.invite": "邀请",
   "gui.pjmbasemod.faction.manage.deputy.perm.invite": "邀请玩家",

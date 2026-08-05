@@ -107,6 +107,7 @@
   "gui.pjmbasemod.faction.manage.deputy.perm.set_order": "Befehl setzen",
   "gui.pjmbasemod.faction.manage.deputy.perm.open_gui": "Dieses Menü öffnen",
   "gui.pjmbasemod.faction.selection.invite_only": "Nur auf Einladung",
+  "gui.pjmbasemod.faction.selection.eliminated": "Ausgeschieden",
   "gui.pjmbasemod.faction.selection.invite_required": "Fraktion %s ist nur auf Einladung zugänglich",
   "gui.pjmbasemod.faction.manage.tab.invite": "Einladungen",
   "gui.pjmbasemod.faction.manage.deputy.perm.invite": "Spieler einladen",

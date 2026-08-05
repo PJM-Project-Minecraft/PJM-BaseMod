@@ -204,7 +204,7 @@ public class FactionSelectionScreen extends PjmBaseScreen {
         int teamRows = teamsVisible(top);
         for (int i = teamScroll; i < snapshot.teams().size() && i < teamScroll + teamRows; i++) {
             FactionSelectionSnapshot.TeamEntry team = snapshot.teams().get(i);
-            boolean locked = team.locked();
+            boolean locked = team.unavailable();
             boolean selected = i == selectedTeam;
             boolean hovered = !locked && inside(mouseX, mouseY, x, y, rowW, TEAM_ROW_HEIGHT - 4);
             teamAnim[i] = lerp(teamAnim[i], selected || hovered ? 1.0F : 0.0F);
@@ -227,7 +227,11 @@ public class FactionSelectionScreen extends PjmBaseScreen {
                     locked ? COLOR_TEXT_MUTED : selected ? 0xFFFFFFFF : COLOR_TEXT_DIM, false);
             if (locked) {
                 drawSmoothIcon(graphics, LOCK_TEXTURE, x + rowW - 16, y + 5, 10, 10, 1.0F);
-                graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.selection.invite_only"),
+                // Причина недоступности: выбывание важнее замка приглашения — оно временное
+                // и объясняет отказ там, где фракция обычно открыта.
+                graphics.drawString(font, Component.translatable(team.eliminated()
+                                ? "gui.pjmbasemod.faction.selection.eliminated"
+                                : "gui.pjmbasemod.faction.selection.invite_only"),
                         textX, y + 17, COLOR_GOLD, false);
             } else {
                 graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.selection.roles_count",
@@ -356,7 +360,7 @@ public class FactionSelectionScreen extends PjmBaseScreen {
         for (int i = teamScroll; i < snapshot.teams().size() && i < teamScroll + teamRows; i++) {
             int y = teamY + (i - teamScroll) * TEAM_ROW_HEIGHT;
             if (inside((double)mouseX, (double)mouseY, teamX, y, teamW, TEAM_ROW_HEIGHT - 4)) {
-                if (snapshot.teams().get(i).locked()) return true;
+                if (snapshot.teams().get(i).unavailable()) return true;
                 if (selectedTeam != i) {
                     selectedTeam = i;
                     selectDefaultRole();
@@ -427,7 +431,7 @@ public class FactionSelectionScreen extends PjmBaseScreen {
     private boolean confirmEnabled() {
         FactionSelectionSnapshot.TeamEntry team = selectedTeamEntry();
         FactionSelectionSnapshot.RoleEntry role = selectedRole == null ? null : roleEntry(selectedRole);
-        if (team == null || role == null || submitted || team.locked()) return false;
+        if (team == null || role == null || submitted || team.unavailable()) return false;
         boolean current = team.id().equals(snapshot.currentTeam()) && role.id().equals(snapshot.currentRole());
         return role.available() || current;
     }
@@ -461,7 +465,7 @@ public class FactionSelectionScreen extends PjmBaseScreen {
 
     private int firstUnlockedTeam() {
         for (int i = 0; i < snapshot.teams().size(); i++) {
-            if (!snapshot.teams().get(i).locked()) return i;
+            if (!snapshot.teams().get(i).unavailable()) return i;
         }
         return 0;
     }

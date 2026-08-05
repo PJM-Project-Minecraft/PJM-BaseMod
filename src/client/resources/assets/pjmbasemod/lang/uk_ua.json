@@ -107,6 +107,7 @@
   "gui.pjmbasemod.faction.manage.deputy.perm.set_order": "Задавати наказ",
   "gui.pjmbasemod.faction.manage.deputy.perm.open_gui": "Доступ до меню",
   "gui.pjmbasemod.faction.selection.invite_only": "За запрошенням",
+  "gui.pjmbasemod.faction.selection.eliminated": "Вибула з раунду",
   "gui.pjmbasemod.faction.selection.invite_required": "Фракція %s — лише за запрошенням",
   "gui.pjmbasemod.faction.manage.tab.invite": "Запрошення",
   "gui.pjmbasemod.faction.manage.deputy.perm.invite": "Запрошувати гравців",

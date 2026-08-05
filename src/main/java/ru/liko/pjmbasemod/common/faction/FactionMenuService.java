@@ -32,28 +32,10 @@ public final class FactionMenuService {
 
     private static final int REOPEN_INTERVAL_TICKS = 80;
 
-    /**
-     * До этого момента (epoch ms) авто-открытие выбора фракции подавлено.
-     * Нужно после вайпа сезона: вайп снимает всех со scoreboard-команд, экран выбора
-     * открылся бы в тот же тик и мгновенно погасил бы итоги кампании —
-     * {@code NotificationOverlay} не рисуется, пока открыт любой {@code Screen}.
-     */
-    private static volatile long selectionSuppressedUntilMs;
-
     private FactionMenuService() {
     }
 
-    /** Подавляет авто-открытие экрана выбора фракции на указанное время. */
-    public static void suppressSelectionFor(long millis) {
-        selectionSuppressedUntilMs = System.currentTimeMillis() + Math.max(0L, millis);
-    }
-
-    private static boolean selectionSuppressed() {
-        return System.currentTimeMillis() < selectionSuppressedUntilMs;
-    }
-
     public static void onPlayerLogin(ServerPlayer player) {
-        if (selectionSuppressed()) return;
         if (needsFirstJoinSelection(player)) {
             openSelection(player);
             return;
@@ -71,7 +53,6 @@ public final class FactionMenuService {
                 data.removeDeputy(deputyTeam, player.getUUID());
             }
         }
-        if (selectionSuppressed()) return;
         if (!needsFirstJoinSelection(player)) return;
         if (player.serverLevel().getGameTime() % REOPEN_INTERVAL_TICKS == 20L) {
             openSelection(player);
@@ -867,6 +848,7 @@ public final class FactionMenuService {
                     Teams.displayName(server, team.id()),
                     Teams.color(server, team.id()),
                     lockedFor(viewer, team.id()),
+                    ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team.id()),
                     roleEntries(server, team.id(), viewer)));
         }
         return List.copyOf(teams);
