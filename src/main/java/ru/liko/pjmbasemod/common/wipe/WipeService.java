@@ -53,6 +53,10 @@ public final class WipeService {
         VehicleFleetSavedData.get(server).clearAll();
         FactionSelectionSavedData.get(server).clearAll();
         FactionCommanderSavedData.get(server).clearAll();
+        // Новый раунд начинается с чистого листа: активное голосование отменяется,
+        // кулдауны переизбрания обнуляются.
+        FactionCommanderSavedData.get(server).clearReapplyCooldowns();
+        ru.liko.pjmbasemod.common.faction.CommanderElection.clearAll();
         FactionOrderSavedData.get(server).clearAll();
         RoleSavedData.get(server).clearAll();
         ru.liko.pjmbasemod.common.squad.SquadManager.clearAll(server);

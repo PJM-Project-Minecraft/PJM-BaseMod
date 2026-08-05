@@ -1,19 +1,25 @@
 package ru.liko.pjmbasemod.common.faction;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.FactionCommanderSyncPacket;
+import ru.liko.pjmbasemod.common.network.packet.NotificationPacket;
 import ru.liko.pjmbasemod.common.rank.RankService;
 import ru.liko.pjmbasemod.common.rank.RankSnapshot;
 import ru.liko.pjmbasemod.common.role.RoleService;
+import ru.liko.pjmbasemod.common.squad.SquadManager;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -122,7 +128,32 @@ public final class FactionCommanderService {
         String team = activeCommanderTeam(player);
         // Командовать (приказ на карте) вправе командир своей фракции и админ.
         boolean canCommand = FactionMenuService.managedTeam(player) != null;
-        PjmNetworking.sendToPlayer(player, FactionCommanderSyncPacket.from(player, team, canCommand));
+
+        // Состояние выборов своей фракции: радиалка по нему решает, что показать в «Командовании».
+        String ownTeam = Teams.resolvePlayerTeamId(player);
+        String commanderName = "";
+        List<String> candidates = List.of();
+        int secondsLeft = 0;
+        if (ownTeam != null) {
+            FactionCommanderSavedData.CommanderEntry entry =
+                    FactionCommanderSavedData.get(player.getServer()).commander(ownTeam);
+            if (entry != null) commanderName = entry.lastKnownName();
+            CommanderElection election = CommanderElection.active(ownTeam);
+            if (election != null) {
+                candidates = election.candidateNames();
+                secondsLeft = election.secondsLeft(System.currentTimeMillis());
+            }
+        }
+        PjmNetworking.sendToPlayer(player, FactionCommanderSyncPacket.from(
+                player, team, canCommand, commanderName, candidates, secondsLeft));
+    }
+
+    /** Синк всей фракции — состояние выборов общее, а не персональное. */
+    public static void syncTeam(MinecraftServer server, String teamId) {
+        if (server == null || teamId == null) return;
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (teamId.equals(Teams.resolvePlayerTeamId(player))) sync(player);
+        }
     }
 
     public static void syncAll(MinecraftServer server) {
@@ -135,6 +166,285 @@ public final class FactionCommanderService {
 
     public static void refreshTabName(ServerPlayer player) {
         if (player != null) player.refreshTabListName();
+    }
+
+    // ================================================================= выборы командира
+
+    /**
+     * Заявка на пост. Заявиться вправе только лидер отряда: командир обязан вести людей,
+     * иначе пост не удержится и секунды (см. {@link #onServerTick}).
+     *
+     * <p>Первая заявка открывает окно {@code commander.voteSeconds}; пока оно идёт,
+     * заявиться могут и другие лидеры, а голосуют все лидеры фракции. Если лидер онлайн
+     * ровно один, конкурентов взяться неоткуда и пост достаётся сразу.</p>
+     */
+    public static void apply(ServerPlayer player) {
+        MinecraftServer server = player == null ? null : player.getServer();
+        if (server == null) return;
+        String team = Teams.resolvePlayerTeamId(player);
+        if (team == null) {
+            error(player, "no_team");
+            return;
+        }
+        if (!Config.isSquadEnabled() || !SquadManager.isSquadLeader(player)) {
+            error(player, "not_leader");
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        FactionCommanderSavedData data = FactionCommanderSavedData.get(server);
+        int cooldown = data.reapplyCooldownMinutes(player.getUUID(), now);
+        if (cooldown > 0) {
+            error(player, "cooldown", cooldown);
+            return;
+        }
+
+        FactionCommanderSavedData.CommanderEntry current = data.commander(team);
+        if (current != null) {
+            if (current.playerId().equals(player.getUUID())) {
+                error(player, "already_commander");
+            } else {
+                error(player, "has_commander", current.lastKnownName());
+            }
+            return;
+        }
+
+        String name = player.getName().getString();
+        CommanderElection election = CommanderElection.active(team);
+        if (election == null) {
+            if (squadLeaders(server, team).size() <= 1) {
+                elect(server, team, player, "elected");
+                return;
+            }
+            election = CommanderElection.open(team, now + Config.getCommanderVoteSeconds() * 1000L);
+            election.addCandidate(player.getUUID(), name);
+            announce(server, team, "election.started.title", "election.started.subtitle",
+                    name, Config.getCommanderVoteSeconds());
+            hintLeaders(server, team, "vote_hint");
+        } else if (!election.addCandidate(player.getUUID(), name)) {
+            error(player, "already_applied");
+            return;
+        } else {
+            announce(server, team, "election.applied.title", "election.applied.subtitle",
+                    name, election.secondsLeft(now));
+        }
+        chat(player, "applied");
+        syncTeam(server, team);
+    }
+
+    /** Голос лидера отряда за кандидата. Переголосовать можно до закрытия окна. */
+    public static void vote(ServerPlayer player, String candidateName) {
+        MinecraftServer server = player == null ? null : player.getServer();
+        if (server == null) return;
+        String team = Teams.resolvePlayerTeamId(player);
+        if (team == null) {
+            error(player, "no_team");
+            return;
+        }
+        if (!Config.isSquadEnabled() || !SquadManager.isSquadLeader(player)) {
+            error(player, "not_leader");
+            return;
+        }
+        CommanderElection election = CommanderElection.active(team);
+        if (election == null) {
+            error(player, "no_election");
+            return;
+        }
+        UUID candidate = election.candidateByName(candidateName);
+        if (candidate == null) {
+            error(player, "not_candidate", candidateName);
+            return;
+        }
+        election.vote(player.getUUID(), candidate);
+        chat(player, "voted", election.nameOf(candidate));
+        syncTeam(server, team);
+    }
+
+    /** Добровольный отказ от поста. Кулдаун переизбрания при этом не начисляется. */
+    public static void resign(ServerPlayer player) {
+        MinecraftServer server = player == null ? null : player.getServer();
+        if (server == null) return;
+        String team = activeCommanderTeam(player);
+        if (team == null) {
+            error(player, "not_commander");
+            return;
+        }
+        clearCommander(server, team);
+        CommanderElection.clearRecall(team);
+        announce(server, team, "resigned.title", "resigned.subtitle", player.getName().getString());
+        syncTeam(server, team);
+    }
+
+    /**
+     * Голос за снятие действующего командира. Снимает при строгом большинстве от числа
+     * лидеров отрядов онлайн; снятый уходит на {@code commander.reapplyCooldownMinutes}.
+     */
+    public static void voteOut(ServerPlayer player) {
+        MinecraftServer server = player == null ? null : player.getServer();
+        if (server == null) return;
+        String team = Teams.resolvePlayerTeamId(player);
+        if (team == null) {
+            error(player, "no_team");
+            return;
+        }
+        if (!Config.isSquadEnabled() || !SquadManager.isSquadLeader(player)) {
+            error(player, "not_leader");
+            return;
+        }
+        FactionCommanderSavedData data = FactionCommanderSavedData.get(server);
+        FactionCommanderSavedData.CommanderEntry entry = data.commander(team);
+        if (entry == null) {
+            error(player, "no_commander");
+            return;
+        }
+        if (entry.playerId().equals(player.getUUID())) {
+            error(player, "recall_self");
+            return;
+        }
+
+        Set<UUID> recall = CommanderElection.recallVotes(team);
+        if (!recall.add(player.getUUID())) {
+            error(player, "already_voted_out");
+            return;
+        }
+        int electorate = squadLeaders(server, team).size();
+        if (CommanderVote.strictMajority(recall.size(), electorate)) {
+            clearCommander(server, team);
+            CommanderElection.clearRecall(team);
+            data.startReapplyCooldown(entry.playerId(),
+                    Config.getCommanderReapplyCooldownMinutes(), System.currentTimeMillis());
+            announce(server, team, "recalled.title", "recalled.subtitle", entry.lastKnownName());
+        } else {
+            announce(server, team, "recall.progress.title", "recall.progress.subtitle",
+                    recall.size(), CommanderVote.votesNeeded(electorate));
+        }
+        syncTeam(server, team);
+    }
+
+    /** Сводка по посту и выборам в чат — для игрока и для отладки. */
+    public static void status(ServerPlayer player) {
+        MinecraftServer server = player == null ? null : player.getServer();
+        if (server == null) return;
+        String team = Teams.resolvePlayerTeamId(player);
+        if (team == null) {
+            error(player, "no_team");
+            return;
+        }
+        FactionCommanderSavedData data = FactionCommanderSavedData.get(server);
+        FactionCommanderSavedData.CommanderEntry entry = data.commander(team);
+        chat(player, entry == null ? "status.vacant" : "status.commander",
+                entry == null ? "" : entry.lastKnownName());
+
+        CommanderElection election = CommanderElection.active(team);
+        if (election != null) {
+            chat(player, "status.election", String.join(", ", election.candidateNames()),
+                    election.secondsLeft(System.currentTimeMillis()));
+        }
+        chat(player, "status.leaders", squadLeaders(server, team).size());
+        int cooldown = data.reapplyCooldownMinutes(player.getUUID(), System.currentTimeMillis());
+        if (cooldown > 0) chat(player, "status.cooldown", cooldown);
+    }
+
+    /**
+     * Раз в секунду: снимает пост с того, кто перестал быть лидером отряда (распустил отряд,
+     * вышел из него, передал лидерство, вышел с сервера) и закрывает истёкшие окна голосования.
+     *
+     * <p>При выключенных сквадах не делает ничего: лидеров не бывает вовсе, и снятие
+     * лишило бы смысла админское {@code /pjm faction commander set}.</p>
+     */
+    public static void onServerTick(MinecraftServer server) {
+        if (server == null || !Config.isSquadEnabled()) return;
+        if (++electionTickCounter < 20) return;
+        electionTickCounter = 0;
+        long now = System.currentTimeMillis();
+
+        FactionCommanderSavedData data = FactionCommanderSavedData.get(server);
+        for (Map.Entry<String, FactionCommanderSavedData.CommanderEntry> commander : data.commanders().entrySet()) {
+            String team = commander.getKey();
+            ServerPlayer online = server.getPlayerList().getPlayer(commander.getValue().playerId());
+            if (online != null && team.equals(Teams.resolvePlayerTeamId(online))
+                    && SquadManager.isSquadLeader(online)) continue;
+            clearCommander(server, team);
+            CommanderElection.clearRecall(team);
+            announce(server, team, "lost.title", "lost.subtitle", commander.getValue().lastKnownName());
+            syncTeam(server, team);
+        }
+
+        for (CommanderElection election : CommanderElection.all()) {
+            if (election.expired(now)) resolve(server, election);
+        }
+    }
+
+    private static int electionTickCounter;
+
+    /** Закрытие окна: выбывшие кандидаты отсеиваются, победитель занимает пост. */
+    private static void resolve(MinecraftServer server, CommanderElection election) {
+        String team = election.teamId();
+        // Кандидат, переставший быть лидером отряда, выбывает: иначе пост достался бы тому,
+        // с кого следующий тик снимет его через секунду.
+        for (UUID candidate : election.candidates()) {
+            ServerPlayer online = server.getPlayerList().getPlayer(candidate);
+            if (online == null || !team.equals(Teams.resolvePlayerTeamId(online))
+                    || !SquadManager.isSquadLeader(online)) {
+                election.removeCandidate(candidate);
+            }
+        }
+        UUID winnerId = election.winner();
+        CommanderElection.close(team);
+        ServerPlayer winner = winnerId == null ? null : server.getPlayerList().getPlayer(winnerId);
+        if (winner == null) {
+            announce(server, team, "election.empty.title", "election.empty.subtitle");
+            syncTeam(server, team);
+            return;
+        }
+        elect(server, team, winner, "elected");
+    }
+
+    /** Общий низ занятия поста: назначение, сброс голосов за снятие, уведомление фракции. */
+    private static void elect(MinecraftServer server, String team, ServerPlayer player, String key) {
+        setCommander(server, team, player);
+        CommanderElection.clearRecall(team);
+        announce(server, team, key + ".title", key + ".subtitle", player.getName().getString());
+        ru.liko.pjmbasemod.common.logging.PjmActionLogger.instance().logSubsystem(
+                ru.liko.pjmbasemod.common.logging.LogCategory.FACTION,
+                String.format("%s избран командиром фракции %s", player.getName().getString(), team));
+        syncTeam(server, team);
+    }
+
+    /** Лидеры отрядов фракции онлайн — и электорат выборов, и весь список тех, кто может заявиться. */
+    public static List<ServerPlayer> squadLeaders(MinecraftServer server, String teamId) {
+        List<ServerPlayer> result = new ArrayList<>();
+        if (server == null || teamId == null || !Config.isSquadEnabled()) return result;
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (!teamId.equals(Teams.resolvePlayerTeamId(player))) continue;
+            if (SquadManager.isSquadLeader(player)) result.add(player);
+        }
+        return result;
+    }
+
+    private static void announce(MinecraftServer server, String teamId, String titleKey, String subtitleKey,
+                                 Object... args) {
+        PjmNetworking.sendToTeam(server, teamId, new NotificationPacket(
+                Component.translatable("message.pjmbasemod.commander." + titleKey),
+                Component.translatable("message.pjmbasemod.commander." + subtitleKey, args),
+                ROLE_COLOR, 6000L));
+    }
+
+    /** Подсказка только лидерам отрядов: голосовать могут лишь они. */
+    private static void hintLeaders(MinecraftServer server, String teamId, String key) {
+        for (ServerPlayer leader : squadLeaders(server, teamId)) {
+            chat(leader, key);
+        }
+    }
+
+    private static void chat(ServerPlayer player, String key, Object... args) {
+        player.sendSystemMessage(Component.translatable("message.pjmbasemod.commander." + key, args)
+                .withStyle(ChatFormatting.GOLD));
+    }
+
+    private static void error(ServerPlayer player, String key, Object... args) {
+        player.displayClientMessage(Component.translatable("message.pjmbasemod.commander.error." + key, args)
+                .withStyle(ChatFormatting.RED), true);
     }
 
     private static boolean cleanupInvalidFor(ServerPlayer player) {

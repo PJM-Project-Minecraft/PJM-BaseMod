@@ -22,6 +22,8 @@ public final class FactionCommanderSavedData extends SavedData {
     );
 
     private final Map<String, CommanderEntry> commandersByTeam = new LinkedHashMap<>();
+    /** Снятым голосованием: UUID → до какого момента (мс) нельзя заявляться заново. */
+    private final Map<UUID, Long> reapplyUntilMs = new LinkedHashMap<>();
 
     public static FactionCommanderSavedData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
@@ -41,6 +43,13 @@ public final class FactionCommanderSavedData extends SavedData {
             } catch (IllegalArgumentException ignored) {
             }
         }
+        CompoundTag cooldowns = tag.getCompound("reapply");
+        for (String key : cooldowns.getAllKeys()) {
+            try {
+                data.reapplyUntilMs.put(UUID.fromString(key), cooldowns.getLong(key));
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
         return data;
     }
 
@@ -55,7 +64,29 @@ public final class FactionCommanderSavedData extends SavedData {
             list.add(entryTag);
         }
         tag.put("commanders", list);
+        CompoundTag cooldowns = new CompoundTag();
+        reapplyUntilMs.forEach((id, until) -> cooldowns.putLong(id.toString(), until));
+        tag.put("reapply", cooldowns);
         return tag;
+    }
+
+    /** Сколько минут снятому голосованием ещё нельзя заявляться; 0 — можно. */
+    public int reapplyCooldownMinutes(UUID playerId, long nowMs) {
+        long remaining = reapplyUntilMs.getOrDefault(playerId, 0L) - nowMs;
+        return remaining <= 0 ? 0 : (int) ((remaining + 59_999L) / 60_000L);
+    }
+
+    public void startReapplyCooldown(UUID playerId, int minutes, long nowMs) {
+        if (playerId == null || minutes <= 0) return;
+        reapplyUntilMs.put(playerId, nowMs + minutes * 60_000L);
+        setDirty();
+    }
+
+    /** Сброс раунда: новый раунд начинается без чьих-либо кулдаунов переизбрания. */
+    public void clearReapplyCooldowns() {
+        if (reapplyUntilMs.isEmpty()) return;
+        reapplyUntilMs.clear();
+        setDirty();
     }
 
     @Nullable

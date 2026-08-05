@@ -15,6 +15,8 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 84 — выборы командира: FactionCommanderSyncPacket несёт состояние выборов своей
+    //      фракции (ник командира, кандидаты в порядке заявок, остаток окна голосования).
     // 83 — вырезаны заместители, заявки на снабжение и экран управления фракцией:
     //      удалены Open/Sync/RequestFactionManagement и ManageFaction Role/Deputy/Invite/Kick/Supply,
     //      FactionCommanderSyncPacket несёт canCommand вместо canManage.
@@ -31,7 +33,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "83";
+    public static final String VERSION = "84";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 

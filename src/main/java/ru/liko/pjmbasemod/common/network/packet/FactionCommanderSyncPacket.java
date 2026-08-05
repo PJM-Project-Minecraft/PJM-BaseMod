@@ -10,6 +10,8 @@ import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 public record FactionCommanderSyncPacket(
@@ -20,7 +22,13 @@ public record FactionCommanderSyncPacket(
         String teamName,
         int teamColor,
         String roleShortName,
-        String roleDisplayName
+        String roleDisplayName,
+        /** Ник действующего командира своей фракции; пусто — поста никто не занимает. */
+        String commanderName,
+        /** Кандидаты идущих выборов в порядке подачи заявок; пусто — выборы не идут. */
+        List<String> candidates,
+        /** Сколько секунд осталось окну голосования; 0 — окна нет. */
+        int voteSecondsLeft
 ) implements CustomPacketPayload {
 
     public static final Type<FactionCommanderSyncPacket> TYPE = new Type<>(
@@ -36,20 +44,32 @@ public record FactionCommanderSyncPacket(
                 buf.writeVarInt(packet.teamColor());
                 buf.writeUtf(packet.roleShortName());
                 buf.writeUtf(packet.roleDisplayName());
+                buf.writeUtf(packet.commanderName());
+                buf.writeVarInt(packet.candidates().size());
+                for (String candidate : packet.candidates()) buf.writeUtf(candidate);
+                buf.writeVarInt(packet.voteSecondsLeft());
             },
-            buf -> new FactionCommanderSyncPacket(
-                    buf.readUUID(),
-                    buf.readBoolean(),
-                    buf.readBoolean(),
-                    buf.readUtf(),
-                    buf.readUtf(),
-                    buf.readVarInt(),
-                    buf.readUtf(),
-                    buf.readUtf()
-            )
+            buf -> {
+                UUID playerId = buf.readUUID();
+                boolean active = buf.readBoolean();
+                boolean canCommand = buf.readBoolean();
+                String teamId = buf.readUtf();
+                String teamName = buf.readUtf();
+                int teamColor = buf.readVarInt();
+                String roleShortName = buf.readUtf();
+                String roleDisplayName = buf.readUtf();
+                String commanderName = buf.readUtf();
+                int count = buf.readVarInt();
+                List<String> candidates = new ArrayList<>(count);
+                for (int i = 0; i < count; i++) candidates.add(buf.readUtf());
+                return new FactionCommanderSyncPacket(playerId, active, canCommand, teamId, teamName,
+                        teamColor, roleShortName, roleDisplayName, commanderName,
+                        List.copyOf(candidates), buf.readVarInt());
+            }
     );
 
-    public static FactionCommanderSyncPacket from(ServerPlayer player, @Nullable String teamId, boolean canCommand) {
+    public static FactionCommanderSyncPacket from(ServerPlayer player, @Nullable String teamId, boolean canCommand,
+                                                  String commanderName, List<String> candidates, int voteSecondsLeft) {
         boolean active = teamId != null && !teamId.isBlank();
         String team = active ? teamId : "";
         return new FactionCommanderSyncPacket(
@@ -60,7 +80,10 @@ public record FactionCommanderSyncPacket(
                 active ? Teams.displayName(player.getServer(), team) : "",
                 active ? Teams.color(player.getServer(), team) : FactionCommanderService.ROLE_COLOR,
                 FactionCommanderService.ROLE_SHORT_NAME,
-                FactionCommanderService.ROLE_DISPLAY_NAME
+                FactionCommanderService.ROLE_DISPLAY_NAME,
+                commanderName,
+                List.copyOf(candidates),
+                voteSecondsLeft
         );
     }
 

@@ -132,6 +132,20 @@ public class RadialMenuScreen extends Screen {
                     (SubmenuAction) p -> openRoleSubmenu()));
         }
 
+        // Командование — выборы командира фракции. Заявляться, голосовать и снимать вправе
+        // только лидеры отрядов, поэтому рядовому пункт не показываем вовсе.
+        if (ClientSquadState.enabled() && ClientSquadState.amLeader()) {
+            actions.add(new RadialAction(
+                    Component.translatable("gui.pjmbasemod.radial.commander"),
+                    0xFFF0B43A,
+                    new ItemStack(Items.GOLDEN_HELMET),
+                    null,
+                    null,
+                    null,
+                    true,
+                    (SubmenuAction) p -> openCommanderSubmenu()));
+        }
+
         if (ClientSquadState.enabled()) {
             actions.add(new RadialAction(
                     Component.translatable("gui.pjmbasemod.radial.squad"),
@@ -305,6 +319,121 @@ public class RadialMenuScreen extends Screen {
                 null,
                 true,
                 (SubmenuAction) p -> buildMainActions()));
+    }
+
+    /**
+     * Страница «Командование». Действия отправляются командами {@code /pjm commander ...} —
+     * своего C→S-пакета подсистема не заводит, права всё равно перепроверяет сервер.
+     */
+    private void openCommanderSubmenu() {
+        page = Page.COMMANDER;
+        hoveredIndex = -1;
+        lastHoveredIndex = -1;
+        hoveredProgress = 0f;
+        actions = new ArrayList<>();
+
+        ClientFactionCommanderState.State state = ClientFactionCommanderState.state();
+
+        if (!state.active()) {
+            actions.add(new RadialAction(
+                    Component.translatable("gui.pjmbasemod.radial.commander.apply"),
+                    0xFF7FD8A0,
+                    new ItemStack(Items.GOLDEN_HELMET),
+                    null,
+                    null,
+                    null,
+                    true,
+                    p -> runCommand("pjm commander apply")));
+        }
+
+        if (state.electionRunning()) {
+            actions.add(new RadialAction(
+                    Component.translatable("gui.pjmbasemod.radial.commander.vote"),
+                    0xFF70B7D8,
+                    new ItemStack(Items.PAPER),
+                    null,
+                    null,
+                    null,
+                    true,
+                    (SubmenuAction) p -> openCommanderVoteSubmenu()));
+        }
+
+        if (state.active()) {
+            actions.add(new RadialAction(
+                    Component.translatable("gui.pjmbasemod.radial.commander.resign"),
+                    0xFFB05050,
+                    new ItemStack(Items.BARRIER),
+                    null,
+                    null,
+                    null,
+                    true,
+                    p -> runCommand("pjm commander resign")));
+        } else if (state.hasCommander()) {
+            actions.add(new RadialAction(
+                    Component.translatable("gui.pjmbasemod.radial.commander.votekick", state.commanderName()),
+                    0xFFB05050,
+                    new ItemStack(Items.IRON_AXE),
+                    null,
+                    null,
+                    null,
+                    true,
+                    p -> runCommand("pjm commander votekick")));
+        }
+
+        actions.add(new RadialAction(
+                Component.translatable("gui.pjmbasemod.radial.commander.status"),
+                0xFFAAAAAA,
+                new ItemStack(Items.WRITABLE_BOOK),
+                null,
+                null,
+                null,
+                true,
+                p -> runCommand("pjm commander status")));
+
+        actions.add(new RadialAction(
+                Component.translatable("gui.pjmbasemod.radial.back"),
+                0xFFAAAAAA,
+                new ItemStack(Items.ARROW),
+                null,
+                null,
+                null,
+                true,
+                (SubmenuAction) p -> buildMainActions()));
+    }
+
+    private void openCommanderVoteSubmenu() {
+        page = Page.COMMANDER_VOTE;
+        hoveredIndex = -1;
+        lastHoveredIndex = -1;
+        hoveredProgress = 0f;
+        actions = new ArrayList<>();
+
+        for (String candidate : ClientFactionCommanderState.state().candidates()) {
+            actions.add(new RadialAction(
+                    Component.literal(candidate),
+                    0xFF70B7D8,
+                    new ItemStack(Items.PAPER),
+                    null,
+                    null,
+                    null,
+                    true,
+                    p -> runCommand("pjm commander vote " + candidate)));
+        }
+
+        actions.add(new RadialAction(
+                Component.translatable("gui.pjmbasemod.radial.back"),
+                0xFFAAAAAA,
+                new ItemStack(Items.ARROW),
+                null,
+                null,
+                null,
+                true,
+                (SubmenuAction) p -> openCommanderSubmenu()));
+    }
+
+    private void runCommand(String command) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection != null) connection.sendCommand(command);
     }
 
     private void openRadioSubmenu() {
@@ -711,6 +840,16 @@ public class RadialMenuScreen extends Screen {
             int percent = (int) Math.round(RadioVolume.get() * 100);
             return Component.translatable("gui.pjmbasemod.radial.radio.center", percent);
         }
+        if (page == Page.COMMANDER || page == Page.COMMANDER_VOTE) {
+            ClientFactionCommanderState.State state = ClientFactionCommanderState.state();
+            if (state.electionRunning()) {
+                return Component.translatable("gui.pjmbasemod.radial.commander.center_election",
+                        state.voteSecondsLeft());
+            }
+            return state.hasCommander()
+                    ? Component.translatable("gui.pjmbasemod.radial.commander.center", state.commanderName())
+                    : Component.translatable("gui.pjmbasemod.radial.commander.center_vacant");
+        }
         if (page == Page.ROLE) {
             if (ClientRoleState.canAssignRoles()) {
                 return roleTargetName == null
@@ -885,7 +1024,9 @@ public class RadialMenuScreen extends Screen {
         CHARACTER,
         SKIN,
         VEHICLE,
-        RADIO
+        RADIO,
+        COMMANDER,
+        COMMANDER_VOTE
     }
 
     @FunctionalInterface
