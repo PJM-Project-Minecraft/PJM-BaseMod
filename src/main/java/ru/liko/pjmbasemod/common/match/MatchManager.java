@@ -464,35 +464,69 @@ public final class MatchManager {
 
     public static void sendInitialSync(ServerPlayer player) {
         if (player == null || player.getServer() == null) return;
-        ru.liko.pjmbasemod.common.network.PjmNetworking.sendToPlayer(player, buildSync(player.getServer()));
-    }
-
-    public static void syncAll(MinecraftServer server) {
-        if (server == null) return;
-        ru.liko.pjmbasemod.common.network.PjmNetworking.sendToAll(server, buildSync(server));
-    }
-
-    private static ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket buildSync(MinecraftServer server) {
+        MinecraftServer server = player.getServer();
         if (!Config.isMatchEnabled()) {
-            return ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.empty();
+            ru.liko.pjmbasemod.common.network.PjmNetworking.sendToPlayer(
+                    player, ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.empty());
+            return;
         }
         MatchSavedData data = MatchSavedData.get(server);
-        Map<String, Integer> points = pointsByTeam(server, data);
+        ru.liko.pjmbasemod.common.network.PjmNetworking.sendToPlayer(
+                player, buildSync(data, buildLines(server, data), player));
+    }
 
-        // Порядок строк — порядок объявления фракций в конфиге, чтобы HUD не прыгал.
-        List<ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.TeamLine> lines = new java.util.ArrayList<>();
+    /**
+     * Снапшот собирается на каждого игрока: HUD должен знать, какая из полос тикетов
+     * его собственная. Дорогая часть — строки фракций и подсчёт точек — считается
+     * один раз за тик и переиспользуется, персонально меняется только {@code myTeamId}.
+     */
+    public static void syncAll(MinecraftServer server) {
+        if (server == null) return;
+        if (!Config.isMatchEnabled()) {
+            ru.liko.pjmbasemod.common.network.PjmNetworking.sendToAll(
+                    server, ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.empty());
+            return;
+        }
+        MatchSavedData data = MatchSavedData.get(server);
+        List<ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.TeamLine> lines =
+                buildLines(server, data);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            ru.liko.pjmbasemod.common.network.PjmNetworking.sendToPlayer(
+                    player, buildSync(data, lines, player));
+        }
+    }
+
+    /** Порядок строк — порядок объявления фракций в конфиге, чтобы HUD не прыгал. */
+    private static List<ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.TeamLine>
+            buildLines(MinecraftServer server, MatchSavedData data) {
+        Map<String, Integer> points = pointsByTeam(server, data);
+        int startTickets = Config.getMatchStartTickets();
+        List<ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.TeamLine> lines =
+                new java.util.ArrayList<>();
         for (Config.ConfiguredTeam team : Teams.all()) {
             lines.add(new ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.TeamLine(
+                    team.id(),
                     Teams.displayName(server, team.id()),
                     Teams.color(server, team.id()),
                     data.tickets(team.id()),
+                    startTickets,
                     points.getOrDefault(team.id(), 0),
                     data.isEliminated(team.id())));
         }
+        return List.copyOf(lines);
+    }
 
+    private static ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket buildSync(
+            MatchSavedData data,
+            List<ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.TeamLine> lines,
+            ServerPlayer player) {
         long secondsLeft = data.phaseEndsAtMs() <= 0 ? 0
                 : Math.max(0L, (data.phaseEndsAtMs() - System.currentTimeMillis()) / 1000L);
+        String myTeam = Teams.resolvePlayerTeamId(player);
         return new ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket(
-                true, data.phase().name(), (int) Math.min(Integer.MAX_VALUE, secondsLeft), List.copyOf(lines));
+                true, data.phase().name(),
+                (int) Math.min(Integer.MAX_VALUE, secondsLeft),
+                myTeam == null ? "" : myTeam,
+                lines);
     }
 }

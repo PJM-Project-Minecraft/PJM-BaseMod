@@ -33,6 +33,11 @@ public final class ClientMatchState {
         return state.phase();
     }
 
+    /** Фракция получателя пакета; пусто у зрителя и у игрока вне фракции. */
+    public static String myTeamId() {
+        return state.myTeamId();
+    }
+
     public static long secondsRemaining() {
         long elapsed = (System.currentTimeMillis() - receivedAtMs) / 1000L;
         return Math.max(0, state.secondsLeft() - elapsed);

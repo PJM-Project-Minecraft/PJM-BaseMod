@@ -12,16 +12,26 @@ import java.util.List;
 /**
  * S→C: снимок матча для HUD. {@code secondsLeft} — остаток текущей фазы, клиент
  * досчитывает его локально от момента получения (как приказ фракции).
+ *
+ * <p>Пакет адресный: {@code myTeamId} — фракция получателя, по нему HUD решает, чья
+ * полоса тикетов «своя», а чья вражеская. Список {@link TeamLine} общий для всех
+ * и собирается один раз за тик.</p>
  */
 public record MatchSyncPacket(
         boolean active,
         String phase,
         int secondsLeft,
+        String myTeamId,
         List<TeamLine> teams
 ) implements CustomPacketPayload {
 
-    /** Строка счёта одной фракции. */
-    public record TeamLine(String displayName, int color, int tickets, int points, boolean eliminated) {}
+    /**
+     * Строка счёта одной фракции.
+     *
+     * @param startTickets стартовый пул — знаменатель полосы тикетов на HUD
+     */
+    public record TeamLine(String teamId, String displayName, int color,
+                           int tickets, int startTickets, int points, boolean eliminated) {}
 
     public static final Type<MatchSyncPacket> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "match_sync"));
@@ -31,11 +41,14 @@ public record MatchSyncPacket(
                 buf.writeBoolean(packet.active());
                 buf.writeUtf(packet.phase());
                 buf.writeInt(packet.secondsLeft());
+                buf.writeUtf(packet.myTeamId());
                 buf.writeVarInt(packet.teams().size());
                 for (TeamLine line : packet.teams()) {
+                    buf.writeUtf(line.teamId());
                     buf.writeUtf(line.displayName());
                     buf.writeVarInt(line.color());
                     buf.writeVarInt(line.tickets());
+                    buf.writeVarInt(line.startTickets());
                     buf.writeVarInt(line.points());
                     buf.writeBoolean(line.eliminated());
                 }
@@ -44,18 +57,19 @@ public record MatchSyncPacket(
                 boolean active = buf.readBoolean();
                 String phase = buf.readUtf();
                 int secondsLeft = buf.readInt();
+                String myTeamId = buf.readUtf();
                 int count = buf.readVarInt();
                 List<TeamLine> teams = new ArrayList<>(count);
                 for (int i = 0; i < count; i++) {
-                    teams.add(new TeamLine(buf.readUtf(), buf.readVarInt(),
-                            buf.readVarInt(), buf.readVarInt(), buf.readBoolean()));
+                    teams.add(new TeamLine(buf.readUtf(), buf.readUtf(), buf.readVarInt(),
+                            buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean()));
                 }
-                return new MatchSyncPacket(active, phase, secondsLeft, List.copyOf(teams));
+                return new MatchSyncPacket(active, phase, secondsLeft, myTeamId, List.copyOf(teams));
             }
     );
 
     public static MatchSyncPacket empty() {
-        return new MatchSyncPacket(false, "LOBBY", 0, List.of());
+        return new MatchSyncPacket(false, "LOBBY", 0, "", List.of());
     }
 
     @Override
