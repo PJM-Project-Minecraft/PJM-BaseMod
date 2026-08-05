@@ -199,7 +199,8 @@ MatchResultsPacket(
 )
 
 TeamResult(String teamId, String displayName, int color, int tickets, int points, boolean eliminated)
-PlayerResult(UUID uuid, String name, String teamId, int color, int score, int kills, int deaths, int captures)
+PlayerResult(UUID uuid, String name, String teamId, int color, int score, int kills, int deaths,
+             int captures, String rankName, String rankIcon)
 RankStep(int minXp, String displayName, String icon, int accentColor)
 ```
 
@@ -272,10 +273,11 @@ RESULTS (проверка `ClientMatchState.phase()` в `tick()` — раунд 
 Шапка: победитель в цвете фракции («Победа: ВСУ» / «Раунд без победителя»), под ним строка по
 фракциям — имя, тикеты, точки; выбывшая серая.
 
-Таблица игроков, отсортированная по счёту: `#`, ник, иконка звания, счёт, `У`, `С`, захваты.
-Строка своего игрока подсвечена `PjmGuiUtils.SCREEN_SELECT`. Ники в цвете фракции. Больше строк,
-чем влезает — вертикальный скролл колесом (`PjmGuiUtils.drawScrollbar`), автолистание при этом
-не останавливается.
+Таблица игроков, отсортированная по счёту: `#`, иконка звания, ник, счёт, `У/С`, захваты.
+Строка своего игрока подсвечена `PjmGuiUtils.SCREEN_SELECT`. Ники в цвете фракции.
+
+Больше строк, чем влезает, — обрезаются с подписью «… и ещё N». Скролл на экране, который сам
+листается через несколько секунд, только раздражает: прокрутить и дочитать всё равно не успеть.
 
 ---
 
