@@ -713,5 +713,6 @@
   "gui.pjmbasemod.kit.admin.field.permission": "Доступ",
   "gui.pjmbasemod.kit.admin.field.firemode": "Режим вогню",
   "gui.pjmbasemod.kit.admin.field.magazines": "Магазинів",
-  "gui.pjmbasemod.kit.admin.field.teams": "Фракції"
+  "gui.pjmbasemod.kit.admin.field.teams": "Фракції",
+  "overlay.pjmbasemod.kit_hint": "Відкрити вибір спорядження"
 }

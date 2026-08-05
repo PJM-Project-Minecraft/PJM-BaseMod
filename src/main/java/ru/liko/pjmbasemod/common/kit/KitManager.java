@@ -17,6 +17,7 @@ import ru.liko.pjmbasemod.common.faction.BrigService;
 import ru.liko.pjmbasemod.common.inventory.InventoryLimitRegistry;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.KitSyncPacket;
+import ru.liko.pjmbasemod.common.network.packet.KitMenuAvailabilityPacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenKitPacket;
 import ru.liko.pjmbasemod.common.rank.RankService;
 import ru.liko.pjmbasemod.common.role.CombatRole;
@@ -29,17 +30,22 @@ import ru.liko.pjmbasemod.common.teams.Teams;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Выдача кита — единственная точка, через которую снаряжение попадает игроку в руки.
  * Оба пути (респавн и меню на базе) идут сюда, чтобы правила не разъезжались.
  */
 public final class KitManager {
+
+    /** Последнее отправленное HUD-состояние: пакет уходит только при изменении. */
+    private static final Map<UUID, Boolean> LAST_MENU_AVAILABILITY = new HashMap<>();
 
     /** Зачем выдаём: влияет только на сообщение игроку, набор предметов одинаков. */
     public enum Reason { RESPAWN, MENU }
@@ -123,6 +129,20 @@ public final class KitManager {
     /** Можно ли открыть меню кита прямо сейчас. */
     public static boolean canOpenMenu(ServerPlayer player) {
         return menuDenialReason(player) == null;
+    }
+
+    /** Синхронизирует тот же серверный гейт, который проверяет запрос открытия. */
+    public static void syncMenuAvailability(ServerPlayer player) {
+        if (player == null || player.tickCount % 5 != 0) return;
+        boolean available = canOpenMenu(player);
+        Boolean previous = LAST_MENU_AVAILABILITY.put(player.getUUID(), available);
+        if (previous == null || previous != available) {
+            PjmNetworking.sendToPlayer(player, new KitMenuAvailabilityPacket(available));
+        }
+    }
+
+    public static void onPlayerLogout(UUID playerId) {
+        LAST_MENU_AVAILABILITY.remove(playerId);
     }
 
     /** Причина отказа в открытии меню; {@code null} — можно открывать. */

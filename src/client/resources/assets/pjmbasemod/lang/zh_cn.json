@@ -713,5 +713,6 @@
   "gui.pjmbasemod.kit.admin.field.permission": "权限",
   "gui.pjmbasemod.kit.admin.field.firemode": "射击模式",
   "gui.pjmbasemod.kit.admin.field.magazines": "弹匣数",
-  "gui.pjmbasemod.kit.admin.field.teams": "阵营"
+  "gui.pjmbasemod.kit.admin.field.teams": "阵营",
+  "overlay.pjmbasemod.kit_hint": "打开装备选择"
 }

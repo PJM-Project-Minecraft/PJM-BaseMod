@@ -289,6 +289,12 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     }
 
     @Override
+    public void kitMenuAvailability(
+            ru.liko.pjmbasemod.common.network.packet.KitMenuAvailabilityPacket payload) {
+        ru.liko.pjmbasemod.client.kit.ClientKitState.setMenuAvailable(payload.available());
+    }
+
+    @Override
     public void signalHuntHud(ru.liko.pjmbasemod.common.network.packet.SignalHuntHudPacket payload) {
         ru.liko.pjmbasemod.client.serverevent.ClientSignalHuntState.update(payload);
     }

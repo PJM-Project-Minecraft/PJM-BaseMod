@@ -713,5 +713,6 @@
   "gui.pjmbasemod.kit.admin.field.permission": "Access",
   "gui.pjmbasemod.kit.admin.field.firemode": "Fire mode",
   "gui.pjmbasemod.kit.admin.field.magazines": "Magazines",
-  "gui.pjmbasemod.kit.admin.field.teams": "Factions"
+  "gui.pjmbasemod.kit.admin.field.teams": "Factions",
+  "overlay.pjmbasemod.kit_hint": "Open loadout selection"
 }

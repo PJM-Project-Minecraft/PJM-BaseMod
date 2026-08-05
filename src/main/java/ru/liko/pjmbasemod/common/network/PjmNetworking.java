@@ -15,12 +15,13 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 77 — серверный флаг доступности HUD-подсказки меню кита.
     // 75 — пулы снаряжения в снимке редактора (KitAdminSnapshot.gearSlots/gear).
     // 74 — снаряжение в снимке кита (KitSnapshot.gear) и роль в KitApplyPacket.
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "76";
+    public static final String VERSION = "77";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -122,6 +123,8 @@ public final class PjmNetworking {
         r.playToClient(OpenKitPacket.TYPE, OpenKitPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openKit(p)));
         r.playToClient(KitSyncPacket.TYPE, KitSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.kitSync(p)));
         r.playToClient(KitAdminSyncPacket.TYPE, KitAdminSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.kitAdminSync(p)));
+        r.playToClient(KitMenuAvailabilityPacket.TYPE, KitMenuAvailabilityPacket.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> CLIENT.kitMenuAvailability(p)));
 
         Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 85);
     }

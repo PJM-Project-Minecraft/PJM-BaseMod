@@ -262,6 +262,7 @@ public final class PjmServerEvents {
             ru.liko.pjmbasemod.common.garage.GarageManager.onPlayerLogout(sp.getUUID());
             ru.liko.pjmbasemod.common.vanish.VanishService.onPlayerLogout(sp);
             ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerLogout(sp.getUUID());
+            ru.liko.pjmbasemod.common.kit.KitManager.onPlayerLogout(sp.getUUID());
             SupplyApprovalManager.onPlayerLogout(sp.getUUID());
             // Метки вышедшего игрока убираем: команда не должна ориентироваться на
             // разметку того, кого уже нет в игре.
@@ -293,6 +294,7 @@ public final class PjmServerEvents {
         BrigService.onPlayerTick(player);
         SignalHuntService.onPlayerTick(player);
         ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerTick(player);
+        ru.liko.pjmbasemod.common.kit.KitManager.syncMenuAvailability(player);
         WeaponLimitService.enforce(player);
         if (player.tickCount % Math.max(1, InventoryLimitRegistry.get().config().enforceEveryTicks()) == 0) {
             InventoryLimitService.enforce(player);

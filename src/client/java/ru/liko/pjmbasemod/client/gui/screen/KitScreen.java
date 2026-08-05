@@ -8,7 +8,6 @@ import com.mojang.blaze3d.platform.Lighting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.NonNullList;
@@ -21,8 +20,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.client.compat.CuriosPreviewCompat;
 import ru.liko.pjmbasemod.client.compat.TaczClientCompat;
@@ -32,6 +29,7 @@ import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.client.kit.ClientKitState;
 import ru.liko.pjmbasemod.client.kit.ClientWeaponBuilds;
 import ru.liko.pjmbasemod.client.rank.ClientRankState;
+import ru.liko.pjmbasemod.client.render.KitDollRenderer;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.kit.KitManager;
 import ru.liko.pjmbasemod.common.kit.KitPreviewEquipment;
@@ -154,8 +152,7 @@ public final class KitScreen extends Screen {
      * Разворот куклы в градусах поверх положения «лицом к камере» (ваниль рисует анфас при
      * {@code yBodyRot = 180}). Поза статичная: за курсором фигура не следует, {@code xRot} = 0,
      * голова смотрит туда же, куда корпус — иначе при курсоре выше куклы ванильный
-     * {@code renderEntityInInventoryFollowsMouse} заваливал фигуру на 30° и выносил голову
-     * из области.
+     * Старый рендер за курсором заваливал фигуру на 30° и выносил голову из области.
      */
     private static final float DOLL_YAW = 35f;
     /** За сколько миллисекунд кукла приближается и разворачивается к слоту. */
@@ -1497,11 +1494,9 @@ public final class KitScreen extends Screen {
     /**
      * Кукла в статичной позе с надетым выбором черновика.
      *
-     * <p>Зовётся не {@code renderEntityInInventoryFollowsMouse}, а нижележащий ванильный
-     * {@code renderEntityInInventory}: первый крутит корпус и голову за курсором и наклоняет
-     * фигуру на {@code atan((cy - mouseY)/40) * 20°} — при курсоре выше куклы это до 30°
-     * завала, из-за чего голова уходила за верх области, а фигура «проваливалась» вниз.
-     * Здесь углы фиксированы, {@code xRot} = 0, наклона нет вовсе.</p>
+     * <p>Сущность рисует отдельный {@link KitDollRenderer}: он не следует за курсором,
+     * изолирует depth сторонних TACZ/GeckoLib-слоёв и после прохода полностью восстанавливает
+     * состояние рендера. Здесь углы фиксированы, {@code xRot} = 0, наклона нет вовсе.</p>
      *
      * <p>Точка {@code (x, y)} у этого хелпера — не прямоугольник, а <b>центр</b> фигуры:
      * матрица строится как {@code translate(x, y) · scale(s, s, -s) · translate(0, bbHeight/2, 0)
@@ -1554,15 +1549,9 @@ public final class KitScreen extends Screen {
             float entityScale = player.getScale();
             float focus = Mth.clamp(dollFocusY, 0f, player.getBbHeight());
             float visibleScale = dollScale(box) * dollZoom;
-            InventoryScreen.renderEntityInInventory(g,
+            KitDollRenderer.render(g, player,
                     (box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f,
-                    visibleScale / entityScale,
-                    new Vector3f(0f, focus, 0f),
-                    new Quaternionf().rotateZ((float) Math.PI),
-                    // Ориентация камеры: единичный кватернион — то же, что даёт ваниль при
-                    // курсоре на уровне центра куклы. null сюда пускать нельзя: тогда
-                    // диспетчер оставит ориентацию мировой камеры.
-                    new Quaternionf(), player);
+                    visibleScale / entityScale, focus);
         } catch (RuntimeException | LinkageError e) {
             // Предпросмотр гасим один раз и продолжаем рисовать живую экипировку. Если и она
             // не рисуется — это уже не наша подмена, пусть падает штатно, а не молча каждый кадр.

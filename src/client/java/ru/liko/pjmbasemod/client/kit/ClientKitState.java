@@ -15,12 +15,17 @@ public final class ClientKitState {
 
     private static volatile KitSnapshot snapshot = KitSnapshot.empty();
     private static volatile Loadout draft = Loadout.empty();
+    private static volatile boolean menuAvailable;
 
     private ClientKitState() {}
 
     public static KitSnapshot snapshot() { return snapshot; }
 
     public static Loadout draft() { return draft; }
+
+    public static boolean menuAvailable() { return menuAvailable; }
+
+    public static void setMenuAvailable(boolean available) { menuAvailable = available; }
 
     public static void setDraft(Loadout loadout) {
         draft = loadout == null ? Loadout.empty() : loadout;
@@ -86,5 +91,6 @@ public final class ClientKitState {
     public static void reset() {
         snapshot = KitSnapshot.empty();
         draft = Loadout.empty();
+        menuAvailable = false;
     }
 }
