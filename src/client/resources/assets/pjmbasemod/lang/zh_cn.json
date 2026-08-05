@@ -696,5 +696,21 @@
   "gui.pjmbasemod.match.phase.battle": "战斗",
   "gui.pjmbasemod.match.phase.results": "结算",
   "gui.pjmbasemod.match.staging_locked": "准备阶段：禁止离开基地",
-  "gui.pjmbasemod.match.faction_eliminated": "%s 阵营已被淘汰"
+  "gui.pjmbasemod.match.faction_eliminated": "%s 阵营已被淘汰",
+  "gui.pjmbasemod.match.results.title": "回合结算",
+  "gui.pjmbasemod.match.results.progress": "你的进度",
+  "gui.pjmbasemod.match.results.top": "最佳玩家",
+  "gui.pjmbasemod.match.results.summary": "比赛总结",
+  "gui.pjmbasemod.match.results.skip": "跳过 >>",
+  "gui.pjmbasemod.match.results.xp_current": "当前",
+  "gui.pjmbasemod.match.results.xp_earned": "获得",
+  "gui.pjmbasemod.match.results.xp_remaining": "距下一级",
+  "gui.pjmbasemod.match.results.winner": "胜利：%s",
+  "gui.pjmbasemod.match.results.no_winner": "本回合无胜者",
+  "gui.pjmbasemod.match.results.no_players": "无人得分",
+  "gui.pjmbasemod.match.results.col_player": "玩家",
+  "gui.pjmbasemod.match.results.col_score": "积分",
+  "gui.pjmbasemod.match.results.col_kd": "击杀/死亡",
+  "gui.pjmbasemod.match.results.col_captures": "占领",
+  "gui.pjmbasemod.match.results.more": "… 还有 %s 名"
 }

@@ -40,7 +40,7 @@
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 85) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 86) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
 - **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
@@ -106,7 +106,10 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 тактический TAB-оверлей (`TacticalTabOverlay` строку собирает сам и опознаёт админа по глифу в
 присланном display name — как `[КМД]`/`[сокр]`). От настроек рангов не зависит.
 
-**За что дают XP и где это настраивается** (везде 0 = источник выключен, хардкода нет):
+**За что дают XP и где это настраивается** (везде 0 = источник выключен, хардкода нет).
+**В фазе BATTLE все источники ниже копят личный счёт раунда, а не XP** — XP по ним выдаётся
+один раз, в фазе RESULTS (см. `### match`); вне боя и при `match.enabled = false` начисление
+мгновенное, как раньше:
 
 | Причина (`reason` в логе) | Настройка |
 |---|---|
@@ -119,6 +122,7 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 | `event_signal_hunt` | `config/pjmbasemod/events/signal_hunt.json` → `xpPerBeacon` |
 | `event_drone` / `raid_loss` | `config/pjmbasemod/events/drone_raid.json` → `xpPerKill` / `teamFailPenaltyXp` |
 | `match_win` (победа фракции в раунде) | `config.json` → `match.winnerXpBonus` |
+| `match_score` (конвертация личного счёта в конце раунда) | `config.json` → `match.scoreToXpMultiplier` |
 | `admin` | `/pjm rank addxp\|setxp` | Синхронизируется пакетами `RankSyncPacket` / `RankXpPacket`.
 
 ### garage
@@ -192,6 +196,14 @@ HUD боя — `MatchHudOverlay`: лента вверху по центру (и�
 полосы противников заливкой справа налево, таймер фазы). `MatchSyncPacket` собирается
 **адресно**: поле `myTeamId` говорит клиенту, чья полоса своя. Иконки фракций — по соглашению
 `textures/icon/team/<teamId>.png`, файла нет → квадрат цветом команды (`PjmOptionalIcons`).
+Личный счёт раунда: в фазе BATTLE `RankService.addXp` кладёт дельту в `MatchSavedData.RoundStat`
+(счёт + убийства/смерти/захваты) вместо XP; в фазе RESULTS `MatchManager.finishRound`
+конвертирует счёт (`MatchRules.scoreToXp`, множитель `match.scoreToXpMultiplier`), добавляет
+`match.winnerXpBonus` победителям и шлёт адресный `MatchResultsPacket` → `MatchResultsScreen`
+(три страницы с автолистанием: прогресс с анимацией XP по лестнице званий, топ-3 с моделями
+игроков, итоговая таблица). Прямой путь мимо счёта — `RankService.addXpDirect` (админ-команды
+и сама конвертация), для офлайн-игроков — `addXpOffline`: выход до конца раунда заработанное
+не сжигает. В фазе RESULTS лента HUD не рисуется — её заменяет экран.
 
 ### basezone
 `BaseZone`, `BaseZoneSavedData`, `BaseZoneManager` — зоны базы (блочный AABB с Y +
