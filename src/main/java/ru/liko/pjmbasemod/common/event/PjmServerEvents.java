@@ -446,6 +446,7 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.maptrack.MapTrackService.onServerTick(event.getServer());
         ServerEventManager.onServerTick(event.getServer());
         CapturePointManager.onServerTick(event.getServer());
+        ru.liko.pjmbasemod.common.match.MatchManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.basezone.BaseZoneManager.broadcastIfChanged(event.getServer());
         ru.liko.pjmbasemod.common.garage.GarageManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.missile.MissileStrikeManager.onServerTick(event.getServer());
