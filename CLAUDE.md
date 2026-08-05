@@ -40,7 +40,7 @@
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 81) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 85) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
 - **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
@@ -187,6 +187,11 @@ RESULTS (`MatchManager.onServerTick` при `match.enabled = true`; **перех
 строго больше второго места, `MatchRules.timeoutWinner`). Сброс раунда (`resetRound`) чистит
 поле боя (`WipeService.resetForRound`) и разводит по фазе LOBBY — **ранги и XP не трогаются**,
 персистентны. Команды `/pjm match status|on|off|start|end` — [`docs/MATCH.md`](./docs/MATCH.md).
+HUD боя — `MatchHudOverlay`: лента вверху по центру (иконка и имя своей фракции, зелёная
+полоса своих тикетов, коробки точек захвата с буквами по `order` в цвете владельца, красные
+полосы противников заливкой справа налево, таймер фазы). `MatchSyncPacket` собирается
+**адресно**: поле `myTeamId` говорит клиенту, чья полоса своя. Иконки фракций — по соглашению
+`textures/icon/team/<teamId>.png`, файла нет → квадрат цветом команды (`PjmOptionalIcons`).
 
 ### basezone
 `BaseZone`, `BaseZoneSavedData`, `BaseZoneManager` — зоны базы (блочный AABB с Y +
