@@ -113,6 +113,13 @@ public final class MatchSavedData extends SavedData {
 
     public Map<String, Integer> ticketsByTeam() { return Map.copyOf(ticketsByTeam); }
 
+    /** Обнуление пула на границе раунда: в LOBBY HUD и {@code /pjm match status} не должны показывать остатки прошлого. */
+    public void clearTickets() {
+        if (ticketsByTeam.isEmpty()) return;
+        ticketsByTeam.clear();
+        setDirty();
+    }
+
     // -------------------------------------------------------------- выбывание
 
     public boolean isEliminated(String teamId) { return eliminated.contains(teamId); }

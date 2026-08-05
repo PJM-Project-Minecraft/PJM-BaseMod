@@ -20,7 +20,11 @@ import java.util.Map;
 
 /**
  * Машина фаз раунда: LOBBY → STAGING → BATTLE → RESULTS → LOBBY.
- * Тикается раз в секунду из {@code PjmServerEvents.onServerTick}.
+ * Вызывается каждый серверный тик из {@code PjmServerEvents.onServerTick}, но работает на двух
+ * частотах: переходы фаз меряются реальным временем и проверяются раз в секунду, а дренаж и
+ * проверка последнего выжившего — каждый тик. Так сделано сознательно: раунд фиксированной
+ * длины не должен зависеть от того, попало ли списание тикетов во «внутренний» сток (дренаж)
+ * или во внешний (смерть, точка, техника), — см. комментарий в {@link #onServerTick}.
  *
  * <p>При {@code match.enabled = false} не делает ничего: захват точек остаётся под
  * ручным управлением {@code /pjm capturepoint}, мод работает как до перехода на матчи.</p>
@@ -140,6 +144,7 @@ public final class MatchManager {
         // здесь, а не только в beginRound: иначе гейт handleSelection запирал бы фракцию
         // ещё весь LOBBY следующего раунда, до фактического старта STAGING.
         data.clearEliminated();
+        data.clearTickets();
 
         CapturePointSavedData points = CapturePointSavedData.get(server);
         Map<String, String> startingOwners = data.startingOwners();
@@ -282,6 +287,35 @@ public final class MatchManager {
     public static boolean isTeamEliminated(MinecraftServer server, String teamId) {
         if (server == null || !Config.isMatchEnabled() || teamId == null || teamId.isBlank()) return false;
         return MatchSavedData.get(server).isEliminated(teamId);
+    }
+
+    /**
+     * Гейт выбывшей фракции: её игрок не должен оказаться на поле боя. Одного телепорта из
+     * {@link #eliminateTeam} мало — путь назад открывает ровно та смерть, которая фракцию и
+     * добила: {@code sendToLobby} отрабатывает по ещё не респавнувшемуся трупу, а экран
+     * развёртывания возвращает игрока ванильным {@code respawn()} на точку возрождения.
+     * Проверка здесь закрывает и его, и любой другой путь обратно (телепорт админа,
+     * освобождение с гауптвахты, чужие механики) — они все проходят через тик игрока.
+     *
+     * <p>Телепортом не спамит: после первого возврата гасится проверкой измерения. Вне фазы
+     * боя и при выключенных матчах молчит, админа в creative/spectator не трогает.</p>
+     */
+    public static void onPlayerTick(ServerPlayer player) {
+        if (player == null || player.getServer() == null || !Config.isMatchEnabled()) return;
+        if (player.isSpectator() || player.isCreative()) return;
+        if (player.isDeadOrDying() || player.isRemoved()) return;
+        if (player.level().dimension() == ru.liko.pjmbasemod.common.dimension.PjmDimensions.LOBBY) return;
+
+        MinecraftServer server = player.getServer();
+        MatchSavedData data = MatchSavedData.get(server);
+        if (data.phase() != MatchPhase.BATTLE) return;
+
+        String team = Teams.resolvePlayerTeamId(player);
+        if (team == null || !data.isEliminated(team)) return;
+
+        ru.liko.pjmbasemod.common.dimension.LobbyService.sendToLobby(player);
+        player.displayClientMessage(Component.translatable(
+                "gui.pjmbasemod.match.faction_eliminated", Teams.displayName(server, team)), true);
     }
 
     /**

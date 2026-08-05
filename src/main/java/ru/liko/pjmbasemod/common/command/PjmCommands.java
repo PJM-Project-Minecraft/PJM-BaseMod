@@ -1922,6 +1922,14 @@ public final class PjmCommands {
 
     private static int matchToggle(CommandSourceStack source, boolean enabled) {
         Config.setMatchEnabled(enabled);
+        if (enabled) {
+            // Фаза и дедлайн переживают выключение в MatchSavedData. Без сброса включение
+            // через час после `/pjm match off` попадает в tickBattle с просроченным дедлайном:
+            // мгновенный finishRound и следом resetRound снесли бы поле боя — ровно то, ради
+            // чего матчи и выключали. Цикл начинается с чистого лобби.
+            ru.liko.pjmbasemod.common.match.MatchSavedData.get(source.getServer())
+                    .setPhase(ru.liko.pjmbasemod.common.match.MatchPhase.LOBBY, 0L);
+        }
         ru.liko.pjmbasemod.common.match.MatchManager.syncAll(source.getServer());
         source.sendSuccess(() -> Component.literal(
                 enabled ? "Матчи включены." : "Матчи выключены."), true);

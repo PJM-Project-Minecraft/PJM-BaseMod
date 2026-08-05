@@ -292,6 +292,9 @@ public final class PjmServerEvents {
         RoleService.onPlayerTick(player);
         SkinService.onPlayerTick(player);
         LobbyService.onPlayerTick(player);
+        // Сразу после LobbyService: тот держит в лобби только невыбравших фракцию, гейт
+        // матча — игроков выбывшей фракции (у них фракция намеренно оставлена).
+        ru.liko.pjmbasemod.common.match.MatchManager.onPlayerTick(player);
         FactionMenuService.onPlayerTick(player);
         BaseZoneManager.onPlayerTick(player);
         BrigService.onPlayerTick(player);
