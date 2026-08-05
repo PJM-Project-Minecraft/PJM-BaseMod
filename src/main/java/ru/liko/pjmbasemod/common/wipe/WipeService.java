@@ -4,7 +4,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.GameProfileCache;
 import net.minecraft.world.scores.PlayerTeam;
-import ru.liko.pjmbasemod.common.faction.BrigSavedData;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderSavedData;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
 import ru.liko.pjmbasemod.common.faction.FactionDeputySavedData;
@@ -57,7 +56,6 @@ public final class WipeService {
         FactionCommanderSavedData.get(server).clearAll();
         FactionDeputySavedData.get(server).clearAll();
         FactionOrderSavedData.get(server).clearAll();
-        BrigSavedData.get(server).clearAll();
         RoleSavedData.get(server).clearAll();
         ru.liko.pjmbasemod.common.squad.SquadManager.clearAll(server);
         ru.liko.pjmbasemod.common.mapmarker.MapMarkerManager.clearAll(server);

@@ -21,7 +21,6 @@ import net.minecraft.world.phys.Vec3;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.entity.NotebookEntity;
-import ru.liko.pjmbasemod.common.faction.BrigService;
 import ru.liko.pjmbasemod.common.faction.SupplyApprovalManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
@@ -113,17 +112,9 @@ public final class GarageManager {
     }
 
     /**
-     * Проверка доступа к гаражу текущей сессии: гауптвахта, система включена и гараж не чужой.
-     *
-     * <p>Гейт на гауптвахту здесь, а не только в {@link #garageActionDenied}: {@code storeVehicle}
-     * и {@code handleStoreSelected} (сдача техники) зовут именно этот метод напрямую, минуя
-     * {@code garageActionDenied} — сидящий иначе мог бы сдать технику в обход блокировки.</p>
+     * Проверка доступа к гаражу текущей сессии: система включена и гараж не чужой.
      */
     private static boolean garageAccessDenied(ServerPlayer player) {
-        if (BrigService.isJailed(player)) {
-            player.sendSystemMessage(Component.translatable("gui.pjmbasemod.brig.blocked"));
-            return true;
-        }
         if (!Config.isGarageEnabled()) {
             player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.disabled"));
             return true;

@@ -14,7 +14,6 @@ import ru.liko.pjmbasemod.common.compat.CuriosCompat;
 import ru.liko.pjmbasemod.common.compat.SbwGunCompat;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.death.DeathKeepService;
-import ru.liko.pjmbasemod.common.faction.BrigService;
 import ru.liko.pjmbasemod.common.inventory.InventoryLimitRegistry;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.KitSyncPacket;
@@ -157,7 +156,6 @@ public final class KitManager {
         if (RoleService.currentRole(player) == null) {
             return Component.translatable("gui.pjmbasemod.kit.denied.no_faction");
         }
-        if (BrigService.isJailed(player)) return Component.translatable("gui.pjmbasemod.brig.blocked");
         if (!BaseZoneManager.isInsideOwnZone(player)) {
             return Component.translatable("gui.pjmbasemod.kit.denied.not_in_base");
         }
@@ -455,10 +453,9 @@ public final class KitManager {
 
     /**
      * Автовыдача на любом респавне, включая спавн на рации. Регистрируется в {@code PjmServerEvents}
-     * с приоритетом {@code LOWEST}, чтобы отработать после {@code RadioSpawnManager.onRespawn} и
-     * {@code BrigService.onRespawn} — оба сами подписаны на это событие и телепортируют игрока
-     * (на носителя рации либо в камеру гауптвахты), а кит должен выдаваться уже на месте.
-     * Арестанту кит выдаётся: иначе освободившийся выходит из камеры голым.
+     * с приоритетом {@code LOWEST}, чтобы отработать после {@code RadioSpawnManager.onRespawn} — он
+     * сам подписан на это событие и телепортирует игрока на носителя рации, а кит должен выдаваться
+     * уже на месте.
      *
      * <p>Возврат из Энда через портал шлёт то же событие, но это не смерть: инвентарь
      * ванильно сохраняется, и выдача кита стёрла бы его. Отличает только {@code isEndConquered}.</p>
@@ -644,7 +641,7 @@ public final class KitManager {
      * затёр бы сохранённый лоадаут новой роли.</p>
      */
     public static void handleApply(ServerPlayer player, String roleId, Loadout requested) {
-        // Гейт мог отвалиться между открытием меню и нажатием «Экипировать» (гауптвахта, выход
+        // Гейт мог отвалиться между открытием меню и нажатием «Экипировать» (выход
         // из зоны базы, выгрузка TACZ). Экран уже закрыт клиентом — молчание выглядело бы как
         // успешное переодевание, поэтому причину показываем так же, как в handleOpenRequest.
         Component denial = menuDenialReason(player);

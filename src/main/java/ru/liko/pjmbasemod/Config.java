@@ -131,9 +131,6 @@ public final class Config {
     public static int getFactionApprovalCostThreshold()     { return data().faction.approvalCostThreshold; }
     public static int getFactionApprovalTtlMinutes()        { return data().faction.approvalTtlMinutes; }
     public static int getFactionApprovalAutoMinutes()       { return data().faction.approvalAutoMinutes; }
-    public static int getFactionBrigMaxMinutes()            { return data().faction.brigMaxMinutes; }
-    public static int getFactionBrigCooldownMinutes()       { return data().faction.brigCooldownMinutes; }
-    public static int getFactionBrigMinPlaytimeMinutes()    { return data().faction.brigMinPlaytimeMinutes; }
 
     /** Ник в {@code faction.missileDeniedPlayers}: ракетные удары запрещены, даже с опкой. */
     public static boolean isMissileLaunchDenied(String playerName) {
@@ -434,9 +431,6 @@ public final class Config {
             faction.approvalCostThreshold = clamp(faction.approvalCostThreshold, 0, 1_000_000);
             faction.approvalTtlMinutes = clamp(faction.approvalTtlMinutes, 1, 120);
             faction.approvalAutoMinutes = clamp(faction.approvalAutoMinutes, 0, 120);
-            faction.brigMaxMinutes = clamp(faction.brigMaxMinutes, 1, 60);
-            faction.brigCooldownMinutes = clamp(faction.brigCooldownMinutes, 0, 1_440);
-            faction.brigMinPlaytimeMinutes = clamp(faction.brigMinPlaytimeMinutes, 0, 10_080);
             if (faction.missileDeniedPlayers == null) faction.missileDeniedPlayers = new ArrayList<>();
             if (squad == null) squad = new SquadCfg();
             squad.maxSize = clamp(squad.maxSize, 1, 64);
@@ -610,12 +604,6 @@ public final class Config {
         int approvalTtlMinutes = 10;
         /** Авто-одобрение заявки, если никого с правом нет онлайн, минуты; 0 = никогда. */
         int approvalAutoMinutes = 5;
-        /** Потолок срока гауптвахты, минуты. */
-        int brigMaxMinutes = 15;
-        /** Пауза перед повторной посадкой того же игрока, минуты; 0 = без паузы. */
-        int brigCooldownMinutes = 15;
-        /** Иммунитет новичка: наиграно меньше — посадить нельзя, минуты; 0 = иммунитета нет. */
-        int brigMinPlaytimeMinutes = 60;
         /**
          * Ники игроков, которым запрещены ракетные удары, даже если у них есть опка
          * или роль командира/зама. Регистр не важен.

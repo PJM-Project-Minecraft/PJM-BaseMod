@@ -18,7 +18,6 @@ import ru.liko.pjmbasemod.common.network.packet.ManageFactionInvitePacket;
 import ru.liko.pjmbasemod.common.network.packet.ManageFactionKickPacket;
 import ru.liko.pjmbasemod.common.network.packet.ManageFactionRolePacket;
 import ru.liko.pjmbasemod.common.network.packet.ManageFactionSupplyPacket;
-import ru.liko.pjmbasemod.common.network.packet.ManageFactionBrigPacket;
 import ru.liko.pjmbasemod.common.faction.OrderType;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
 import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
@@ -42,11 +41,7 @@ public class FactionManagementScreen extends PjmBaseScreen {
     private static final int ORDER_MAX_LEN = 120;
     private static final int[] TTL_PRESETS = {0, 15, 30, 60, 120, 240}; // 0 = бессрочно (минуты)
 
-    private enum Tab { ROLE, DEPUTY, ORDER, INVITE, SUPPLY, BRIG }
-
-    /** Строк списка «на посадку» видно одновременно во вкладке «Гауптвахта» (со своим скроллом). */
-    private static final int BRIG_MEMBER_ROWS = 3;
-    private static final int BRIG_ROW_HEIGHT = 20;
+    private enum Tab { ROLE, DEPUTY, ORDER, INVITE, SUPPLY }
 
     private FactionManagementSnapshot snapshot;
     private int selectedMember;
@@ -64,14 +59,10 @@ public class FactionManagementScreen extends PjmBaseScreen {
     private String orderPointId = "";
     private EditBox searchBox;
     private EditBox inviteBox;
-    private EditBox brigReasonBox;
-    private EditBox brigMinutesBox;
     private int roleScroll;
     private int deputyScroll;
     private int inviteScroll;
     private int supplyScroll;
-    private int brigMemberScroll;
-    private int brigJailedScroll;
     private int ttlIndex = 2; // default 30 мин
 
     public FactionManagementScreen(FactionManagementSnapshot snapshot) {
@@ -121,24 +112,6 @@ public class FactionManagementScreen extends PjmBaseScreen {
         this.inviteBox.setValue(currentInvite);
         this.addWidget(this.inviteBox);
 
-        String currentBrigReason = this.brigReasonBox != null ? this.brigReasonBox.getValue() : "";
-        this.brigReasonBox = new EditBox(this.font, 0, 0, 100, 22, Component.empty());
-        this.brigReasonBox.setMaxLength(ORDER_MAX_LEN);
-        this.brigReasonBox.setBordered(false);
-        this.brigReasonBox.setTextColor(0xFFE8E8E8);
-        this.brigReasonBox.setValue(currentBrigReason);
-        this.addWidget(this.brigReasonBox);
-
-        String currentBrigMinutes = this.brigMinutesBox != null ? this.brigMinutesBox.getValue()
-                : String.valueOf(Math.min(30, Math.max(1, snapshot.brigMaxMinutes())));
-        this.brigMinutesBox = new EditBox(this.font, 0, 0, 100, 22, Component.empty());
-        this.brigMinutesBox.setMaxLength(4);
-        this.brigMinutesBox.setBordered(false);
-        this.brigMinutesBox.setTextColor(0xFFE8E8E8);
-        this.brigMinutesBox.setFilter(value -> value.chars().allMatch(Character::isDigit));
-        this.brigMinutesBox.setValue(currentBrigMinutes);
-        this.addWidget(this.brigMinutesBox);
-
         String currentSearch = this.searchBox != null ? this.searchBox.getValue() : "";
         this.searchBox = new EditBox(this.font, 0, 0, 100, 12, Component.empty());
         this.searchBox.setMaxLength(32);
@@ -176,7 +149,6 @@ public class FactionManagementScreen extends PjmBaseScreen {
         if (snapshot.viewerCanSetOrder()) tabs.add(Tab.ORDER);
         if (snapshot.inviteOnly() && snapshot.viewerCanInvite()) tabs.add(Tab.INVITE);
         if (snapshot.viewerCanApprove()) tabs.add(Tab.SUPPLY);
-        if (snapshot.viewerCanBrig()) tabs.add(Tab.BRIG);
         return tabs;
     }
 
@@ -240,15 +212,6 @@ public class FactionManagementScreen extends PjmBaseScreen {
         int maxSupply = Math.max(0, snapshot.requests().size() - supplyRowsVisible);
         if (supplyScroll > maxSupply) supplyScroll = maxSupply;
         if (supplyScroll < 0) supplyScroll = 0;
-
-        int maxBrigMembers = Math.max(0, snapshot.members().size() - BRIG_MEMBER_ROWS);
-        if (brigMemberScroll > maxBrigMembers) brigMemberScroll = maxBrigMembers;
-        if (brigMemberScroll < 0) brigMemberScroll = 0;
-
-        int brigJailedRowsVisible = Math.max(1, (GUI_HEIGHT - 10 - brigJailedY(0)) / 22);
-        int maxBrigJailed = Math.max(0, snapshot.jailed().size() - brigJailedRowsVisible);
-        if (brigJailedScroll > maxBrigJailed) brigJailedScroll = maxBrigJailed;
-        if (brigJailedScroll < 0) brigJailedScroll = 0;
     }
 
     @Override
@@ -298,22 +261,6 @@ public class FactionManagementScreen extends PjmBaseScreen {
                      clampScroll();
                      return true;
                  }
-            } else if (activeTab == Tab.BRIG) {
-                 int x = guiLeft() + SIDEBAR_WIDTH + 12;
-                 int w = GUI_WIDTH - SIDEBAR_WIDTH - 24;
-                 int top = guiTop();
-                 int membersY = brigMembersY(top);
-                 int jailedY = brigJailedY(top);
-                 if (mouseX >= x && mouseX <= x + w && mouseY >= membersY && mouseY < jailedY) {
-                     brigMemberScroll += dir;
-                     clampScroll();
-                     return true;
-                 }
-                 if (mouseX >= x && mouseX <= x + w && mouseY >= jailedY) {
-                     brigJailedScroll += dir;
-                     clampScroll();
-                     return true;
-                 }
             }
             scroll += dir;
             clampScroll();
@@ -353,8 +300,6 @@ public class FactionManagementScreen extends PjmBaseScreen {
             drawInvitePanel(graphics, left, top, mouseX, mouseY);
         } else if (activeTab == Tab.SUPPLY) {
             drawSupplyPanel(graphics, left, top, mouseX, mouseY);
-        } else if (activeTab == Tab.BRIG) {
-            drawBrigPanel(graphics, left, top, mouseX, mouseY);
         }
     }
 
@@ -455,7 +400,6 @@ public class FactionManagementScreen extends PjmBaseScreen {
             case ORDER -> Component.translatable("gui.pjmbasemod.faction.manage.tab.order");
             case INVITE -> Component.translatable("gui.pjmbasemod.faction.manage.tab.invite");
             case SUPPLY -> Component.translatable("gui.pjmbasemod.faction.manage.tab.supply");
-            case BRIG -> Component.translatable("gui.pjmbasemod.faction.manage.tab.brig");
         };
     }
 
@@ -563,7 +507,6 @@ public class FactionManagementScreen extends PjmBaseScreen {
             case KICK -> Component.translatable("gui.pjmbasemod.faction.manage.deputy.perm.kick");
             case LAUNCH_MISSILE -> Component.translatable("gui.pjmbasemod.faction.manage.deputy.perm.launch_missile");
             case APPROVE_SUPPLY -> Component.translatable("gui.pjmbasemod.faction.manage.deputy.perm.approve_supply");
-            case BRIG -> Component.translatable("gui.pjmbasemod.faction.manage.deputy.perm.brig");
         };
     }
 
@@ -778,129 +721,6 @@ public class FactionManagementScreen extends PjmBaseScreen {
         }
     }
 
-    /** Верх списка «на посадку» — сразу под причиной и полем минут (без учёта скролла и count'а). */
-    private int brigMembersY(int top) {
-        return contentTop(top) + 12 + 22 + 8 + 22 + 10 + 12;
-    }
-
-    /** Верх списка сидящих — под фиксированной высотой списка «на посадку» (BRIG_MEMBER_ROWS строк). */
-    private int brigJailedY(int top) {
-        return brigMembersY(top) + BRIG_MEMBER_ROWS * BRIG_ROW_HEIGHT + 8 + 12;
-    }
-
-    /** Можно ли посадить: онлайн, не командир, не сам зритель и ещё не сидит. */
-    private boolean canJail(FactionManagementSnapshot.MemberEntry member) {
-        if (!member.online() || member.commander()) return false;
-        if (minecraft != null && minecraft.player != null
-                && member.playerId().equals(minecraft.player.getUUID())) return false;
-        for (FactionManagementSnapshot.BrigEntry entry : snapshot.jailed()) {
-            if (entry.playerId().equals(member.playerId()) && entry.secondsRemaining() > 0) return false;
-        }
-        return true;
-    }
-
-    /** Минуты из поля ввода, зажатые в {@code 1..brigMaxMinutes()}. Пустое/битое значение — 30 (или максимум). */
-    private int brigMinutesValue() {
-        int max = Math.max(1, snapshot.brigMaxMinutes());
-        if (brigMinutesBox == null) return Math.min(30, max);
-        try {
-            return Mth.clamp(Integer.parseInt(brigMinutesBox.getValue().trim()), 1, max);
-        } catch (NumberFormatException e) {
-            return Math.min(30, max);
-        }
-    }
-
-    private void drawBrigPanel(GuiGraphics graphics, int left, int top, int mouseX, int mouseY) {
-        int x = left + SIDEBAR_WIDTH + 12;
-        int w = GUI_WIDTH - SIDEBAR_WIDTH - 24;
-        int y = contentTop(top);
-        int boxH = 22;
-
-        // Причина
-        graphics.drawString(font, Component.translatable("gui.pjmbasemod.brig.reason"), x, y, PjmGuiUtils.TEXT_LABEL, false);
-        y += 12;
-        boolean reasonFocused = brigReasonBox.isFocused();
-        graphics.fill(x, y, x + w, y + boxH, reasonFocused ? 0xBB151510 : PjmGuiUtils.SCREEN_ROW);
-        drawBorder(graphics, x, y, w, boxH, reasonFocused ? PjmGuiUtils.ACCENT_DIM : PjmGuiUtils.SCREEN_BORDER);
-        brigReasonBox.setX(x + 6);
-        brigReasonBox.setY(y + 3);
-        brigReasonBox.setWidth(w - 12);
-        brigReasonBox.render(graphics, mouseX, mouseY, 0);
-        if (!reasonFocused && brigReasonBox.getValue().isEmpty()) {
-            graphics.drawString(font, Component.translatable("gui.pjmbasemod.brig.reason_placeholder"),
-                    x + 6, y + 7, PjmGuiUtils.TEXT_MUTED, false);
-        }
-        y += boxH + 8;
-
-        // Минуты
-        Component minutesLabel = Component.translatable("gui.pjmbasemod.brig.minutes", snapshot.brigMaxMinutes());
-        graphics.drawString(font, minutesLabel, x, y + 7, PjmGuiUtils.TEXT_LABEL, false);
-        int minutesBoxX = x + font.width(minutesLabel) + 8;
-        int minutesW = 50;
-        boolean minutesFocused = brigMinutesBox.isFocused();
-        graphics.fill(minutesBoxX, y, minutesBoxX + minutesW, y + boxH, minutesFocused ? 0xBB151510 : PjmGuiUtils.SCREEN_ROW);
-        drawBorder(graphics, minutesBoxX, y, minutesW, boxH, minutesFocused ? PjmGuiUtils.ACCENT_DIM : PjmGuiUtils.SCREEN_BORDER);
-        brigMinutesBox.setX(minutesBoxX + 6);
-        brigMinutesBox.setY(y + 3);
-        brigMinutesBox.setWidth(minutesW - 12);
-        brigMinutesBox.render(graphics, mouseX, mouseY, 0);
-        y += boxH + 10;
-
-        // Список членов «на посадку»
-        graphics.drawString(font, Component.translatable("gui.pjmbasemod.brig.members"), x, y, PjmGuiUtils.TEXT_LABEL, false);
-        y += 12;
-        List<FactionManagementSnapshot.MemberEntry> members = snapshot.members();
-        if (members.isEmpty()) {
-            graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.manage.no_members"),
-                    x, y + 4, PjmGuiUtils.TEXT_MUTED, false);
-        }
-        for (int i = brigMemberScroll; i < members.size() && i < brigMemberScroll + BRIG_MEMBER_ROWS; i++) {
-            FactionManagementSnapshot.MemberEntry member = members.get(i);
-            int ry = y + (i - brigMemberScroll) * BRIG_ROW_HEIGHT;
-            boolean jailable = canJail(member);
-            graphics.fill(x, ry, x + w, ry + BRIG_ROW_HEIGHT - 2, PjmGuiUtils.SCREEN_ROW);
-            int btnW = 66;
-            int btnX = x + w - btnW;
-            graphics.drawString(font, ellipsize(member.name(), btnX - x - 12), x + 6, ry + 5,
-                    jailable ? PjmGuiUtils.TEXT_PRIMARY : PjmGuiUtils.TEXT_MUTED, false);
-            boolean hovered = jailable && mouseX >= btnX && mouseX <= btnX + btnW
-                    && mouseY >= ry && mouseY <= ry + BRIG_ROW_HEIGHT - 2;
-            graphics.fill(btnX, ry, btnX + btnW, ry + BRIG_ROW_HEIGHT - 2,
-                    !jailable ? PjmGuiUtils.BTN_DISABLED : hovered ? PjmGuiUtils.BTN_RED_HOVER : PjmGuiUtils.BTN_RED);
-            graphics.drawCenteredString(font, Component.translatable("gui.pjmbasemod.brig.jail"),
-                    btnX + btnW / 2, ry + 6, jailable ? PjmGuiUtils.TEXT_PRIMARY : PjmGuiUtils.TEXT_MUTED);
-        }
-        y += BRIG_MEMBER_ROWS * BRIG_ROW_HEIGHT + 8;
-
-        // Список сидящих
-        List<FactionManagementSnapshot.BrigEntry> jailed = snapshot.jailed();
-        graphics.drawString(font, Component.translatable("gui.pjmbasemod.brig.jailed", jailed.size()),
-                x, y, PjmGuiUtils.TEXT_LABEL, false);
-        y += 12;
-        if (jailed.isEmpty()) {
-            graphics.drawString(font, Component.translatable("gui.pjmbasemod.brig.jailed_empty"),
-                    x, y + 2, PjmGuiUtils.TEXT_MUTED, false);
-            return;
-        }
-        int jailedRowH = 22;
-        int jailedRowsVisible = Math.max(1, (top + GUI_HEIGHT - 10 - y) / jailedRowH);
-        int btnW = 74;
-        for (int i = brigJailedScroll; i < jailed.size() && i < brigJailedScroll + jailedRowsVisible; i++) {
-            FactionManagementSnapshot.BrigEntry entry = jailed.get(i);
-            int ry = y + (i - brigJailedScroll) * jailedRowH;
-            graphics.fill(x, ry, x + w, ry + jailedRowH - 2, PjmGuiUtils.SCREEN_ROW);
-            int btnX = x + w - btnW;
-            String info = entry.name() + " — " + formatSeconds(entry.secondsRemaining());
-            graphics.drawString(font, ellipsize(info, btnX - x - 12), x + 6, ry + 4, PjmGuiUtils.TEXT_PRIMARY, false);
-            graphics.drawString(font, ellipsize(entry.reason(), btnX - x - 12), x + 6, ry + 13, PjmGuiUtils.TEXT_MUTED, false);
-            boolean hovered = mouseX >= btnX && mouseX <= btnX + btnW && mouseY >= ry && mouseY <= ry + jailedRowH - 2;
-            graphics.fill(btnX, ry + 2, btnX + btnW, ry + jailedRowH - 4,
-                    hovered ? PjmGuiUtils.BTN_GREEN_HOVER : PjmGuiUtils.BTN_GREEN);
-            graphics.drawCenteredString(font, Component.translatable("gui.pjmbasemod.brig.release"),
-                    btnX + btnW / 2, ry + 8, PjmGuiUtils.TEXT_PRIMARY);
-        }
-    }
-
     /** Остаток срока заявки в формате мм:сс. */
     private String formatSeconds(int seconds) {
         int s = Math.max(0, seconds);
@@ -983,7 +803,6 @@ public class FactionManagementScreen extends PjmBaseScreen {
         if (activeTab == Tab.ORDER) return orderClick(left, top, mouseX, mouseY, button);
         if (activeTab == Tab.INVITE) return inviteClick(left, top, mouseX, mouseY, button);
         if (activeTab == Tab.SUPPLY) return supplyClick(left, top, mouseX, mouseY);
-        if (activeTab == Tab.BRIG) return brigClick(left, top, mouseX, mouseY, button);
         return super.mouseClickedScaled(mouseX, mouseY, button);
     }
 
@@ -1184,64 +1003,6 @@ public class FactionManagementScreen extends PjmBaseScreen {
         return true;
     }
 
-    private boolean brigClick(int left, int top, int mouseX, int mouseY, int button) {
-        int x = left + SIDEBAR_WIDTH + 12;
-        int w = GUI_WIDTH - SIDEBAR_WIDTH - 24;
-        int y = contentTop(top);
-        int boxH = 22;
-
-        // Причина — фокус ставит сам EditBox
-        y += 12;
-        if (mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + boxH) {
-            return super.mouseClickedScaled(mouseX, mouseY, button);
-        }
-        y += boxH + 8;
-
-        // Минуты — фокус ставит сам EditBox
-        Component minutesLabel = Component.translatable("gui.pjmbasemod.brig.minutes", snapshot.brigMaxMinutes());
-        int minutesBoxX = x + font.width(minutesLabel) + 8;
-        int minutesW = 50;
-        if (mouseX >= minutesBoxX && mouseX <= minutesBoxX + minutesW && mouseY >= y && mouseY <= y + boxH) {
-            return super.mouseClickedScaled(mouseX, mouseY, button);
-        }
-        y += boxH + 10;
-
-        // Список членов «на посадку»
-        y += 12;
-        List<FactionManagementSnapshot.MemberEntry> members = snapshot.members();
-        int btnW = 66;
-        for (int i = brigMemberScroll; i < members.size() && i < brigMemberScroll + BRIG_MEMBER_ROWS; i++) {
-            FactionManagementSnapshot.MemberEntry member = members.get(i);
-            int ry = y + (i - brigMemberScroll) * BRIG_ROW_HEIGHT;
-            int btnX = x + w - btnW;
-            if (canJail(member) && mouseX >= btnX && mouseX <= btnX + btnW
-                    && mouseY >= ry && mouseY <= ry + BRIG_ROW_HEIGHT - 2) {
-                PjmUiSounds.playPress();
-                PjmNetworking.sendToServer(new ManageFactionBrigPacket(
-                        member.playerId(), brigMinutesValue(), brigReasonBox.getValue().trim()));
-                return true;
-            }
-        }
-        y += BRIG_MEMBER_ROWS * BRIG_ROW_HEIGHT + 8;
-
-        // Список сидящих
-        y += 12;
-        List<FactionManagementSnapshot.BrigEntry> jailed = snapshot.jailed();
-        int jailedRowH = 22;
-        int jailedRowsVisible = Math.max(1, (top + GUI_HEIGHT - 10 - y) / jailedRowH);
-        int releaseBtnW = 74;
-        for (int i = brigJailedScroll; i < jailed.size() && i < brigJailedScroll + jailedRowsVisible; i++) {
-            int ry = y + (i - brigJailedScroll) * jailedRowH;
-            int btnX = x + w - releaseBtnW;
-            if (mouseX >= btnX && mouseX <= btnX + releaseBtnW && mouseY >= ry && mouseY <= ry + jailedRowH - 2) {
-                PjmUiSounds.playPress();
-                PjmNetworking.sendToServer(new ManageFactionBrigPacket(jailed.get(i).playerId(), 0, ""));
-                return true;
-            }
-        }
-        return true;
-    }
-
     private void sendInvite() {
         if (inviteBox == null || inviteBox.getValue().isBlank()) return;
         PjmUiSounds.playPress();
@@ -1305,16 +1066,6 @@ public class FactionManagementScreen extends PjmBaseScreen {
             }
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
                 inviteBox.setFocused(false);
-                return true;
-            }
-        }
-        if (activeTab == Tab.BRIG && keyCode == GLFW.GLFW_KEY_ESCAPE) {
-            if (brigReasonBox != null && brigReasonBox.isFocused()) {
-                brigReasonBox.setFocused(false);
-                return true;
-            }
-            if (brigMinutesBox != null && brigMinutesBox.isFocused()) {
-                brigMinutesBox.setFocused(false);
                 return true;
             }
         }

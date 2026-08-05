@@ -33,8 +33,6 @@ import ru.liko.pjmbasemod.common.capturepoint.CapturePointSavedData;
 import ru.liko.pjmbasemod.common.chat.ChatMode;
 import ru.liko.pjmbasemod.common.web.WebAuthService;
 import ru.liko.pjmbasemod.common.entity.NotebookEntity;
-import ru.liko.pjmbasemod.common.faction.BrigSavedData;
-import ru.liko.pjmbasemod.common.faction.BrigService;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderSavedData;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
 import ru.liko.pjmbasemod.common.faction.FactionMenuService;
@@ -90,7 +88,6 @@ public final class PjmCommands {
                 // --- админ / управление миром ---
                 .then(webCommand())
                 .then(baseZoneCommand())
-                .then(brigCommand())
                 .then(vanishCommand())
                 .then(invseeCommand())
                 .then(skinCommand())
@@ -1380,142 +1377,6 @@ public final class PjmCommands {
                                 .executes(ctx -> setBaseZonePos(ctx.getSource(), StringArgumentType.getString(ctx, "name"), false))));
     }
 
-    // --------------------------------------------------------------- brig (гауптвахта фракции)
-
-    /**
-     * {@code /pjm brig set <фракция> [радиус]} — задать камеру (только OP, сборка из позиции
-     * командного блока/игрока). {@code /pjm brig release <цель>} и {@code /pjm brig list} —
-     * снять приговор и посмотреть сидящих; посадка без под-команды — {@code /pjm brig <цель>
-     * <минуты> <причина>}. Права на посадку — в {@link BrigService}, но всё дерево {@code brig}
-     * дополнительно закрыто {@link #hasBrigAccess} — иначе {@code list} и {@code release}
-     * (у них своей проверки прав не было) видит и трогает кто угодно, включая игрока
-     * вражеской фракции: список посаженных и текст причины — разведданные.
-     */
-    private static LiteralArgumentBuilder<CommandSourceStack> brigCommand() {
-        return Commands.literal("brig")
-                .requires(PjmCommands::hasBrigAccess)
-                .then(Commands.literal("set")
-                        .requires(src -> src.hasPermission(2))
-                        .then(Commands.argument("team", StringArgumentType.word())
-                                .suggests((ctx, builder) -> suggestCombatTeams(builder))
-                                .then(Commands.argument("radius", IntegerArgumentType.integer(1, 128))
-                                        .executes(ctx -> brigSetCell(ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "team"),
-                                                IntegerArgumentType.getInteger(ctx, "radius"))))
-                                .executes(ctx -> brigSetCell(ctx.getSource(),
-                                        StringArgumentType.getString(ctx, "team"), 8))))
-                .then(Commands.literal("release")
-                        .then(Commands.argument("target", EntityArgument.player())
-                                .executes(ctx -> brigRelease(ctx.getSource(),
-                                        EntityArgument.getPlayer(ctx, "target")))))
-                .then(Commands.literal("list")
-                        .executes(ctx -> brigList(ctx.getSource())))
-                .then(Commands.argument("target", EntityArgument.player())
-                        .then(Commands.argument("minutes", IntegerArgumentType.integer(1, 60))
-                                .then(Commands.argument("reason", StringArgumentType.greedyString())
-                                        .executes(ctx -> brigSentence(ctx.getSource(),
-                                                EntityArgument.getPlayer(ctx, "target"),
-                                                IntegerArgumentType.getInteger(ctx, "minutes"),
-                                                StringArgumentType.getString(ctx, "reason"))))));
-    }
-
-    /** OP видит и трогает всё дерево {@code brig}; иначе — только командир/зам с правом BRIG. */
-    private static boolean hasBrigAccess(CommandSourceStack source) {
-        if (source.hasPermission(2)) return true;
-        if (!(source.getEntity() instanceof ServerPlayer player)) return false;
-        FactionMenuService.Authority authority = FactionMenuService.authority(player);
-        return authority.valid() && authority.canBrig();
-    }
-
-    private static int brigSetCell(CommandSourceStack source, String team, int radius) {
-        ServerPlayer actor = requirePlayer(source);
-        if (actor == null) return 0;
-        BrigSavedData.get(actor.getServer()).setCell(team, new BrigSavedData.Cell(
-                actor.level().dimension().location().toString(),
-                actor.getBlockX(), actor.getBlockY(), actor.getBlockZ(), radius));
-        source.sendSuccess(() -> Component.translatable(
-                "commands.pjmbasemod.brig.cell_set", team, radius), true);
-        return 1;
-    }
-
-    private static int brigRelease(CommandSourceStack source, ServerPlayer target) {
-        ServerPlayer actor = requirePlayer(source);
-        if (actor == null) return 0;
-        // BrigService.release() (в отличие от sentence()) сам прав не проверяет — иначе
-        // освободить чужого арестанта смог бы любой игрок. Гейт — тот же authority.canBrig(),
-        // что и у посадки, плюс совпадение фракции target'а с фракцией зрителя.
-        if (!canReleaseFromBrig(actor, target)) {
-            source.sendFailure(Component.translatable("commands.pjmbasemod.brig.fail.no_access"));
-            return 0;
-        }
-        boolean ok = BrigService.release(source.getServer(), target.getUUID());
-        source.sendSuccess(() -> Component.translatable(ok
-                ? "commands.pjmbasemod.brig.released"
-                : "commands.pjmbasemod.brig.not_jailed", target.getName().getString()), true);
-        return ok ? 1 : 0;
-    }
-
-    /**
-     * Освобождать вправе OP либо командир/зам с правом BRIG той же фракции, что и цель.
-     *
-     * <p>Проверяем принадлежность target'а к своей фракции, а не наличие приговора: старая
-     * версия при {@code sentence == null} пропускала любого — команда превращалась в пробник
-     * статуса «сидит/не сидит» произвольного игрока чужой фракции.</p>
-     */
-    private static boolean canReleaseFromBrig(ServerPlayer actor, ServerPlayer target) {
-        if (actor.hasPermissions(2)) return true;
-        FactionMenuService.Authority authority = FactionMenuService.authority(actor);
-        return authority.valid() && authority.canBrig()
-                && authority.teamId().equals(Teams.resolvePlayerTeamId(target));
-    }
-
-    private static int brigSentence(CommandSourceStack source, ServerPlayer target, int minutes, String reason) {
-        ServerPlayer actor = requirePlayer(source);
-        if (actor == null) return 0;
-        BrigService.Result result = BrigService.sentence(actor, target, minutes, reason);
-        if (result != BrigService.Result.OK) {
-            source.sendFailure(Component.translatable(
-                    "commands.pjmbasemod.brig.fail." + result.name().toLowerCase(java.util.Locale.ROOT)));
-            return 0;
-        }
-        // Успех уже виден исполнителю: BrigService.sentence() рассылает title/subtitle всей
-        // фракции, включая его самого (он в той же команде, что и цель) — дублировать в чат не нужно.
-        return 1;
-    }
-
-    /**
-     * OP видит всех сидящих во всех фракциях, командир/зам с правом BRIG — только свою (гейт
-     * {@link #hasBrigAccess} на дереве уже отсёк всех остальных). Истёкшие приговоры не
-     * показываем: {@code onServerTick} закрывает их сам, но раз в секунду возможен зазор.
-     */
-    private static int brigList(CommandSourceStack source) {
-        var server = source.getServer();
-        boolean seesAllTeams = source.hasPermission(2);
-        String ownTeam = null;
-        if (!seesAllTeams) {
-            ServerPlayer actor = requirePlayer(source);
-            if (actor == null) return 0;
-            ownTeam = FactionMenuService.authority(actor).teamId();
-        }
-
-        long now = System.currentTimeMillis();
-        int shown = 0;
-        for (Map.Entry<UUID, BrigSavedData.Sentence> entry : BrigSavedData.get(server).active().entrySet()) {
-            BrigSavedData.Sentence sentence = entry.getValue();
-            if (sentence.releaseAtMs() <= now) continue;
-            if (!seesAllTeams && !ownTeam.equals(sentence.teamId())) continue;
-
-            String name = FactionMenuService.resolveName(server, entry.getKey());
-            long left = (sentence.releaseAtMs() - now) / 60_000L;
-            source.sendSuccess(() -> Component.translatable(
-                    "commands.pjmbasemod.brig.list_entry", name, left, sentence.reason()), false);
-            shown++;
-        }
-        if (shown == 0) {
-            source.sendSuccess(() -> Component.translatable("commands.pjmbasemod.brig.list_empty"), false);
-        }
-        return shown;
-    }
 
     private static int createBaseZone(CommandSourceStack source, String name, @Nullable String displayName) {
         BaseZoneSavedData data = BaseZoneSavedData.get(source.getServer());
