@@ -11,12 +11,17 @@ import ru.liko.pjmbasemod.common.capturepoint.CapturePointManager;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePointSavedData;
 import ru.liko.pjmbasemod.common.logging.LogCategory;
 import ru.liko.pjmbasemod.common.logging.PjmActionLogger;
+import ru.liko.pjmbasemod.common.network.packet.MatchResultsPacket;
+import ru.liko.pjmbasemod.common.rank.RankSavedData;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
 import javax.annotation.Nullable;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * Машина фаз раунда: LOBBY → STAGING → BATTLE → RESULTS → LOBBY.
@@ -240,14 +245,107 @@ public final class MatchManager {
         broadcast(server, announcement);
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE, "матч: " + announcement);
 
-        int bonus = Config.getMatchWinnerXpBonus();
-        if (winner != null && bonus > 0) {
-            // addXp, а не setXp: ранги персистентны, бонус складывается с накопленным.
-            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                if (winner.equals(Teams.resolvePlayerTeamId(player))) {
-                    ru.liko.pjmbasemod.common.rank.RankService.addXp(player, bonus, "match_win");
-                }
+        awardAndAnnounceResults(server, data, winner);
+    }
+
+    /**
+     * Личный счёт → XP, затем адресная рассылка итогов.
+     *
+     * <p>Порядок обязателен: {@code xpBefore} снимается до начислений, иначе полоса на
+     * экране итогов стартовала бы уже с конечного значения и анимации не было бы.</p>
+     */
+    private static void awardAndAnnounceResults(MinecraftServer server, MatchSavedData data,
+                                                @Nullable String winner) {
+        double multiplier = Config.getMatchScoreToXpMultiplier();
+        int winnerBonus = Config.getMatchWinnerXpBonus();
+        Map<UUID, MatchSavedData.RoundStat> stats = data.stats();
+        RankSavedData ranks = RankSavedData.get(server);
+
+        // Получатели — все, кто набрал счёт (в том числе вышедшие), плюс все онлайн:
+        // член победившей фракции без единого очка бонус всё равно заслужил.
+        Set<UUID> recipients = new LinkedHashSet<>(stats.keySet());
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            recipients.add(player.getUUID());
+        }
+
+        Map<UUID, Integer> xpBefore = new LinkedHashMap<>();
+        Map<UUID, Integer> earned = new LinkedHashMap<>();
+        for (UUID id : recipients) {
+            MatchSavedData.RoundStat stat = stats.get(id);
+            ServerPlayer online = server.getPlayerList().getPlayer(id);
+            String team = online != null ? teamOf(online) : (stat == null ? "" : stat.teamId);
+
+            int gain = MatchRules.scoreToXp(stat == null ? 0 : stat.score, multiplier);
+            if (winner != null && winner.equals(team)) gain += winnerBonus;
+
+            xpBefore.put(id, ranks.xp(id));
+            earned.put(id, gain);
+        }
+
+        for (Map.Entry<UUID, Integer> entry : earned.entrySet()) {
+            int gain = entry.getValue();
+            if (gain <= 0) continue;
+            ServerPlayer online = server.getPlayerList().getPlayer(entry.getKey());
+            if (online != null) {
+                ru.liko.pjmbasemod.common.rank.RankService.addXpDirect(online, gain, "match_score");
+            } else {
+                ru.liko.pjmbasemod.common.rank.RankService.addXpOffline(
+                        server, entry.getKey(), gain, "match_score");
             }
+        }
+
+        List<MatchResultsPacket.TeamResult> teams = new java.util.ArrayList<>();
+        Map<String, Integer> points = pointsByTeam(server, data);
+        for (Config.ConfiguredTeam team : Teams.all()) {
+            teams.add(new MatchResultsPacket.TeamResult(
+                    team.id(), Teams.displayName(server, team.id()), Teams.color(server, team.id()),
+                    data.tickets(team.id()), points.getOrDefault(team.id(), 0),
+                    data.isEliminated(team.id())));
+        }
+
+        List<MatchResultsPacket.PlayerResult> rows = new java.util.ArrayList<>();
+        for (UUID id : recipients) {
+            MatchSavedData.RoundStat stat = stats.get(id);
+            ServerPlayer online = server.getPlayerList().getPlayer(id);
+            String name = online != null ? online.getGameProfile().getName()
+                    : (stat == null ? "" : stat.name);
+            if (name.isBlank()) continue; // ник неизвестен — строку рисовать нечем
+            String team = online != null ? teamOf(online) : (stat == null ? "" : stat.teamId);
+            // Звание берётся уже ПОСЛЕ начисления: таблица показывает итоговое,
+            // а не то, с которым игрок входил в раунд.
+            ru.liko.pjmbasemod.common.rank.RankDefinition rank =
+                    ru.liko.pjmbasemod.common.rank.RankRegistry.get().rankForXp(ranks.xp(id));
+            rows.add(new MatchResultsPacket.PlayerResult(id, name, team,
+                    Teams.color(server, team),
+                    stat == null ? 0 : stat.score,
+                    stat == null ? 0 : stat.kills,
+                    stat == null ? 0 : stat.deaths,
+                    stat == null ? 0 : stat.captures,
+                    rank.displayName(), rank.icon()));
+        }
+        rows.sort(java.util.Comparator
+                .comparingInt(MatchResultsPacket.PlayerResult::score).reversed()
+                .thenComparing(MatchResultsPacket.PlayerResult::name));
+
+        List<MatchResultsPacket.RankStep> ladder = new java.util.ArrayList<>();
+        for (ru.liko.pjmbasemod.common.rank.RankDefinition rank
+                : ru.liko.pjmbasemod.common.rank.RankRegistry.get().config().ranks()) {
+            ladder.add(new MatchResultsPacket.RankStep(
+                    rank.minXp(), rank.displayName(), rank.icon(), rank.accentColorRgb()));
+        }
+
+        int duration = Config.getMatchResultsSeconds();
+        String winnerId = winner == null ? "" : winner;
+        String winnerName = winner == null ? "" : Teams.displayName(server, winner);
+        int winnerColor = winner == null ? 0 : Teams.color(server, winner);
+
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            UUID id = player.getUUID();
+            ru.liko.pjmbasemod.common.network.PjmNetworking.sendToPlayer(player,
+                    new MatchResultsPacket(winnerId, winnerName, winnerColor,
+                            List.copyOf(teams), List.copyOf(rows),
+                            xpBefore.getOrDefault(id, 0), earned.getOrDefault(id, 0),
+                            List.copyOf(ladder), duration));
         }
     }
 

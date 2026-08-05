@@ -344,4 +344,10 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     public void matchSync(ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket payload) {
         ru.liko.pjmbasemod.client.match.ClientMatchState.update(payload);
     }
+
+    @Override
+    public void matchResults(ru.liko.pjmbasemod.common.network.packet.MatchResultsPacket payload) {
+        net.minecraft.client.Minecraft.getInstance().setScreen(
+                new ru.liko.pjmbasemod.client.gui.screen.MatchResultsScreen(payload));
+    }
 }

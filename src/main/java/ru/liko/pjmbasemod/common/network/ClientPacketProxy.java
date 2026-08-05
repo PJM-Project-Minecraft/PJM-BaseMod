@@ -109,4 +109,5 @@ public interface ClientPacketProxy {
 
     /** Снимок раундового матча (фаза, таймер, счёт фракций) для HUD. */
     default void matchSync(MatchSyncPacket payload) {}
+    default void matchResults(ru.liko.pjmbasemod.common.network.packet.MatchResultsPacket payload) {}
 }
