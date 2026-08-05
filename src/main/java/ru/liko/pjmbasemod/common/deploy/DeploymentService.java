@@ -195,12 +195,22 @@ public final class DeploymentService {
         String team = Teams.resolvePlayerTeamId(viewer);
         if (server == null || team == null || team.isBlank()) return entries;
 
+        // Запись базы отдаётся ВСЕГДА, пока у игрока есть команда: строки экрана развёртывания
+        // берутся только отсюда, и без неё кликать было бы не по чему — игрок заперт на экране
+        // смерти до страховки autoRespawnMillis(). Возрождение без зоны корректно откатывается
+        // на ванильную точку в deployToBase, недостижимой была именно кнопка.
+        //
+        // Координаты берём у зоны, только если она в измерении зрителя: spawnPos() отдаёт первую
+        // завершённую зону команды в ЛЮБОМ мире, и маркер «БАЗА» ложился бы на чужую карту по
+        // координатам другого измерения — та же дыра, что эта задача закрыла для раций. Врать
+        // маркером нельзя, поэтому запасной вариант — ванильная точка возрождения самого зрителя.
+        // На сам респавн это не влияет: teleportToOwnBase ходит по уровню зоны и переносит верно.
         BaseZoneManager.SpawnPos base = BaseZoneManager.spawnPos(server, team);
-        if (base != null) {
-            entries.add(new DeploymentOptionsPacket.Entry(
-                    DeploymentKind.BASE.id(), DeploymentSelectPacket.NONE, "БАЗА",
-                    BlockPos.containing(base.x(), base.y(), base.z()), 0, -1));
-        }
+        BlockPos basePos = base != null && base.level().dimension().equals(viewer.level().dimension())
+                ? BlockPos.containing(base.x(), base.y(), base.z())
+                : vanillaRespawnPos(viewer);
+        entries.add(new DeploymentOptionsPacket.Entry(
+                DeploymentKind.BASE.id(), DeploymentSelectPacket.NONE, "БАЗА", basePos, 0, -1));
         for (ServerPlayer carrier : RadioSpawnManager.activeCarriers(
                 server, team, viewer, forDeathScreen, viewer.level().dimension())) {
             entries.add(new DeploymentOptionsPacket.Entry(
@@ -209,6 +219,19 @@ public final class DeploymentService {
                     RadioSpawnManager.cooldownSeconds(server, carrier.getUUID()), -1));
         }
         return entries;
+    }
+
+    /**
+     * Ванильная точка возрождения зрителя — координаты метки «БАЗА», когда своей зоны нет
+     * либо она в другом измерении. Кровать/якорь берём только из измерения зрителя, иначе
+     * метка снова показала бы координаты чужого мира; иначе — мировой спавн его измерения.
+     */
+    private static BlockPos vanillaRespawnPos(ServerPlayer viewer) {
+        BlockPos respawn = viewer.getRespawnPosition();
+        if (respawn != null && viewer.getRespawnDimension().equals(viewer.level().dimension())) {
+            return respawn;
+        }
+        return viewer.serverLevel().getSharedSpawnPos();
     }
 
     /** Варианты на экран смерти. Зовётся при смерти и раз в секунду, пока игрок мёртв. */
