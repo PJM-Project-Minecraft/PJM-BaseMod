@@ -15,9 +15,12 @@ import ru.liko.pjmbasemod.Pjmbasemod;
  * {@code icon} — стек оружия для иконки (целиком, а не id: у TACZ-стволов конкретный ствол
  * лежит в компонентах стека, по одному id получилась бы «пустая» модель), {@code vehicleId} —
  * id entity техники SuperbWarfare для 3D-модели (или пусто), {@code distance} — дистанция до
- * убийцы в блоках (0 — неизвестна/сам виноват).
+ * убийцы в блоках (0 — неизвестна/сам виноват). {@code baseDelaySeconds}/{@code radioDelaySeconds} —
+ * задержка респавна на базе/на рации в секундах, отсчитывается от момента смерти; 0 при
+ * выключенных матчах или нулевой настройке — гейт на экране развёртывания ничего не блокирует.
  */
-public record DeathScreenPacket(Component message, ItemStack icon, String vehicleId, float distance)
+public record DeathScreenPacket(Component message, ItemStack icon, String vehicleId, float distance,
+                                int baseDelaySeconds, int radioDelaySeconds)
         implements CustomPacketPayload {
 
     public static final Type<DeathScreenPacket> TYPE = new Type<>(
@@ -29,6 +32,8 @@ public record DeathScreenPacket(Component message, ItemStack icon, String vehicl
                     ItemStack.OPTIONAL_STREAM_CODEC, DeathScreenPacket::icon,
                     ByteBufCodecs.STRING_UTF8, DeathScreenPacket::vehicleId,
                     ByteBufCodecs.FLOAT, DeathScreenPacket::distance,
+                    ByteBufCodecs.VAR_INT, DeathScreenPacket::baseDelaySeconds,
+                    ByteBufCodecs.VAR_INT, DeathScreenPacket::radioDelaySeconds,
                     DeathScreenPacket::new
             );
 

@@ -161,7 +161,10 @@ public final class PjmServerEvents {
         // Дистанция до убийцы на момент смерти; своя смерть/стихия — 0, тогда клиент строку не рисует.
         Entity attacker = source.getEntity();
         float distance = attacker != null && attacker != victim ? victim.distanceTo(attacker) : 0f;
-        PjmNetworking.sendToPlayer(victim, new DeathScreenPacket(message, icon, vehicleId, distance));
+        int baseDelay = Config.isMatchEnabled() ? Config.getMatchRespawnDelaySecondsBase() : 0;
+        int radioDelay = Config.isMatchEnabled() ? Config.getMatchRespawnDelaySecondsRadio() : 0;
+        PjmNetworking.sendToPlayer(victim,
+                new DeathScreenPacket(message, icon, vehicleId, distance, baseDelay, radioDelay));
     }
 
     /**

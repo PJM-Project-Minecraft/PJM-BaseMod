@@ -11,6 +11,7 @@ import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.basezone.BaseZone;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneSavedData;
@@ -69,6 +70,9 @@ public final class RadioSpawnManager {
 
     /** Рации на перезарядке: носитель → игровой тик, начиная с которого рация снова доступна. */
     private static final Map<UUID, Long> COOLDOWNS = new ConcurrentHashMap<>();
+
+    /** Момент смерти игрока, мс — от него отсчитывается задержка респавна на рации. */
+    private static final Map<UUID, Long> DEATH_AT = new ConcurrentHashMap<>();
 
     private static int tickCounter;
 
@@ -259,6 +263,10 @@ public final class RadioSpawnManager {
     }
 
     public static void sendDeathOptions(ServerPlayer victim) {
+        // putIfAbsent, не put: экран развёртывания живёт до выбора точки и этот метод
+        // дёргается раз в секунду из syncMapCarriers, пока игрок мёртв (см. её комментарий) —
+        // безусловный put сдвигал бы момент смерти на каждый тик и держал бы гейт закрытым вечно.
+        DEATH_AT.putIfAbsent(victim.getUUID(), System.currentTimeMillis());
         List<RadioSpawnListPacket.Entry> entries = new ArrayList<>();
         String team = Teams.resolvePlayerTeamId(victim);
         if (team != null && !team.isBlank()) {
@@ -273,12 +281,19 @@ public final class RadioSpawnManager {
 
     /** Обработчик {@code RadioSpawnSelectPacket}: запоминает выбор до респавна. */
     public static void selectSpawn(ServerPlayer player, UUID carrierId) {
+        // Клиент гасит кнопку сам, но выбор рации — серверный путь, и здесь проверка авторитетна.
+        int delay = Config.isMatchEnabled() ? Config.getMatchRespawnDelaySecondsRadio() : 0;
+        Long diedAt = DEATH_AT.get(player.getUUID());
+        if (delay > 0 && diedAt != null && System.currentTimeMillis() - diedAt < delay * 1000L) return;
         PENDING.put(player.getUUID(), carrierId);
     }
 
     @SubscribeEvent
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        // Момент смерти отработан (респавн — база или рация, неважно): следующая смерть
+        // должна запомнить свой собственный момент, а не унаследовать этот через putIfAbsent.
+        DEATH_AT.remove(player.getUUID());
         UUID carrierId = PENDING.remove(player.getUUID());
         if (carrierId == null) return;
 
@@ -318,6 +333,7 @@ public final class RadioSpawnManager {
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         PENDING.remove(event.getEntity().getUUID());
+        DEATH_AT.remove(event.getEntity().getUUID());
         // Слот освободится на ближайшем refresh(); удалять здесь нечего —
         // CLAIMS чистится по фактическому составу онлайна.
     }

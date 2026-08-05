@@ -317,7 +317,8 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
 
     @Override
     public void deathScreen(DeathScreenPacket payload) {
-        PjmDeathScreen.trigger(payload.message(), payload.icon(), payload.vehicleId(), payload.distance());
+        PjmDeathScreen.trigger(payload.message(), payload.icon(), payload.vehicleId(), payload.distance(),
+                payload.baseDelaySeconds(), payload.radioDelaySeconds());
         // Резкий кат в чёрное сразу в момент смерти: не ждём ванильный
         // ClientboundPlayerCombatKillPacket (он приходит позже и мир успевает мелькнуть).
         Minecraft mc = Minecraft.getInstance();

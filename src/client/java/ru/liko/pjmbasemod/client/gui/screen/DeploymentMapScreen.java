@@ -88,6 +88,26 @@ public final class DeploymentMapScreen extends Screen {
         return Math.max(0, (int) Math.ceil(radio.cooldownSeconds() - since / 1000.0));
     }
 
+    /**
+     * Секунд до готовности этой точки: задержка матча, отсчитываемая от момента смерти.
+     * Отдельная от кулдауна рации — тот блокирует саму рацию после чужого возрождения,
+     * а эта задерживает конкретно этого игрока.
+     */
+    private int respawnDelayLeft(SpawnPoint p) {
+        int delay = p.radio() != null
+                ? PjmDeathScreen.radioRespawnDelaySeconds()
+                : PjmDeathScreen.baseRespawnDelaySeconds();
+        if (delay <= 0) return 0;
+        long elapsed = (Util.getMillis() - PjmDeathScreen.deathAtMs()) / 1000L;
+        return (int) Math.max(0, delay - elapsed);
+    }
+
+    /** Отсчёт для отображения: больше из кулдауна рации и задержки респавна матча — визуально одно «не готово». */
+    private int markerCooldown(SpawnPoint p) {
+        int radioCd = p.radio() != null ? cooldownLeft(p.radio()) : 0;
+        return Math.max(radioCd, respawnDelayLeft(p));
+    }
+
     private List<SpawnPoint> spawnPoints() {
         List<SpawnPoint> points = new ArrayList<>();
         BaseZoneView base = ownBase();
@@ -127,11 +147,8 @@ public final class DeploymentMapScreen extends Screen {
             if (p == hovered) { // подсветка наведения
                 gg.fill(sx - 12, sy - 12, sx + 12, sy + 12, PjmGuiUtils.withAlpha(PjmGuiUtils.ACCENT, 0x30));
             }
-            if (p.radio() != null) {
-                MapOverlays.drawRadioMarker(gg, font, sx, sy, p.radio().owner(), cooldownLeft(p.radio()));
-            } else {
-                MapOverlays.drawRadioMarker(gg, font, sx, sy, "БАЗА", 0);
-            }
+            String label = p.radio() != null ? p.radio().owner() : "БАЗА";
+            MapOverlays.drawRadioMarker(gg, font, sx, sy, label, markerCooldown(p));
         }
 
         drawHeader(gg);
@@ -160,7 +177,7 @@ public final class DeploymentMapScreen extends Screen {
         for (SpawnPoint p : points) {
             int ry = rowY(row);
             boolean hover = inRow(mouseX, mouseY, row);
-            int cd = p.radio() != null ? cooldownLeft(p.radio()) : 0;
+            int cd = markerCooldown(p);
             if (hover && cd == 0) gg.fill(PANEL_X + 1, ry - 2, PANEL_X + PANEL_W - 1, ry + ROW_H - 4, PjmGuiUtils.SCREEN_ROW_HOVER);
             String label = p.radio() == null && !hasBase ? p.label() + " (точка возрождения)" : p.label();
             if (cd > 0) label += " — " + cd + "с";
@@ -203,6 +220,7 @@ public final class DeploymentMapScreen extends Screen {
 
     private void deploy(SpawnPoint p) {
         if (deployed || minecraft == null || minecraft.player == null) return;
+        if (respawnDelayLeft(p) > 0) return;
         if (p.radio() != null) {
             if (cooldownLeft(p.radio()) > 0) return;
             PjmNetworking.sendToServer(new RadioSpawnSelectPacket(p.radio().id()));
