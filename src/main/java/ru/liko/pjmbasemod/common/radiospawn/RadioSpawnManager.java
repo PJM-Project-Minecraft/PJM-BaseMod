@@ -152,6 +152,8 @@ public final class RadioSpawnManager {
     /** Живые активные носители рации фракции, кроме самого погибшего и заблокированных врагом. */
     private static List<ServerPlayer> activeCarriers(ServerPlayer victim, String team) {
         List<ServerPlayer> result = new ArrayList<>();
+        // Выбывшая фракция не возрождается: рации гаснут вместе с её тикетами.
+        if (ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(victim.server, team)) return result;
         List<UUID> claims = CLAIMS.getOrDefault(team, List.of());
         for (int i = 0; i < claims.size() && i < MAX_ACTIVE; i++) {
             ServerPlayer p = victim.server.getPlayerList().getPlayer(claims.get(i));

@@ -65,6 +65,19 @@ public final class LobbyService {
     }
 
     /**
+     * Безусловный телепорт в лобби: выбывшая фракция, конец раунда. В отличие от
+     * {@link #onPlayerTick}, не смотрит на то, выбрана ли фракция.
+     */
+    public static void sendToLobby(ServerPlayer player) {
+        if (player == null || player.getServer() == null) return;
+        ServerLevel lobby = player.getServer().getLevel(PjmDimensions.LOBBY);
+        if (lobby == null) return;
+        ensurePlatform(lobby);
+        player.setInvulnerable(true);
+        player.teleportTo(lobby, SPAWN_X, SPAWN_Y, SPAWN_Z, 0.0F, 0.0F);
+    }
+
+    /**
      * Идемпотентно строит платформу под точкой спавна. Проверка по блоку (а не по флагу) корректно
      * переживает перезагрузку мира.
      */

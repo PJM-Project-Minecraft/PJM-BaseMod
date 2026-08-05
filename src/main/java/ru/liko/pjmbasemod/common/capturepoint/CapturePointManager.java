@@ -78,9 +78,16 @@ public final class CapturePointManager {
                     && Config.isCapturePointSequential() && !canAttack(server, data, entry, leader)) {
                 leader = null;
             }
+            // Владельца надо запомнить ДО тика: нейтрализация обнуляет ownerTeamId прямо
+            // в applyTick, и к handleCaptureComplete прежний владелец уже неизвестен.
+            String ownerBefore = entry.ownerTeamId;
             boolean changed = applyTick(entry, leader, teamsInside >= 2, contestedFreeze, interval, decayTicks, requiredTicks);
             if (changed) {
                 anyChanged = true;
+                if (!ownerBefore.isEmpty() && entry.ownerTeamId.isEmpty()) {
+                    ru.liko.pjmbasemod.common.match.MatchManager.onPointLost(
+                            server, ownerBefore, entry.displayName);
+                }
                 handleCaptureComplete(server, entry, requiredTicks);
             }
         }

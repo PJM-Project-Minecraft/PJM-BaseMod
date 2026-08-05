@@ -143,6 +143,7 @@ public final class PjmServerEvents {
         }
         sendDeathScreen(victim, event.getSource());
         ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager.sendDeathOptions(victim);
+        ru.liko.pjmbasemod.common.match.MatchManager.onPlayerDeath(victim);
     }
 
     /** Кинематографичный экран смерти: ванильное сообщение + иконка оружия или 3D-модель техники SBW. */

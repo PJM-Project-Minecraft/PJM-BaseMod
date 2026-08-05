@@ -76,9 +76,10 @@ public final class MatchManager {
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE, "матч: фаза BATTLE");
     }
 
-    /** Тело боя (тикеты, выбывание, финал) добавляется задачей 6. */
     private static void tickBattle(MinecraftServer server, MatchSavedData data, long now) {
-        // Заглушка фазы: пока только таймаут боя, чтобы цикл был замкнут и проверяем.
+        applyDrain(server, data, now);
+        // applyDrain мог завершить раунд через выбывание — второй раз финал не объявляем.
+        if (data.phase() != MatchPhase.BATTLE) return;
         if (now >= data.phaseEndsAtMs()) {
             finishRound(server, data, MatchRules.timeoutWinner(
                     pointsByTeam(server, data), data.ticketsByTeam()), "время боя вышло");
@@ -127,6 +128,121 @@ public final class MatchManager {
                         + Teams.displayName(server, winner) + ".";
         broadcast(server, announcement);
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE, "матч: " + announcement);
+    }
+
+    // --------------------------------------------------------------- тикеты
+
+    /**
+     * Единственная точка списания тикетов. Здесь же ловится выбывание — иначе его
+     * пришлось бы проверять у каждого стока отдельно и один из них рано или поздно забыли бы.
+     */
+    public static void spendTickets(MinecraftServer server, String teamId, int amount, String reason) {
+        if (server == null || !isBattle(server) || teamId == null || teamId.isBlank() || amount <= 0) return;
+        MatchSavedData data = MatchSavedData.get(server);
+        if (data.isEliminated(teamId)) return;
+
+        int left = data.addTickets(teamId, -amount);
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                "матч: " + teamId + " −" + amount + " тикетов (" + reason + "), осталось " + left);
+        if (left <= 0) eliminateTeam(server, data, teamId);
+    }
+
+    /** Возврат тикетов (отменённая сборка гаража на этапе 3). */
+    public static void refundTickets(MinecraftServer server, String teamId, int amount, String reason) {
+        if (server == null || !isBattle(server) || teamId == null || teamId.isBlank() || amount <= 0) return;
+        MatchSavedData data = MatchSavedData.get(server);
+        if (data.isEliminated(teamId)) return;
+        data.addTickets(teamId, amount);
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                "матч: " + teamId + " +" + amount + " тикетов (" + reason + ")");
+    }
+
+    public static boolean isTeamEliminated(MinecraftServer server, String teamId) {
+        if (server == null || !Config.isMatchEnabled() || teamId == null || teamId.isBlank()) return false;
+        return MatchSavedData.get(server).isEliminated(teamId);
+    }
+
+    /**
+     * Фракция выбыла: её точки в нейтраль, игроки в лобби. Со scoreboard-команды их не
+     * снимаем — иначе выбывание обходилось бы переходом в живую фракцию.
+     */
+    private static void eliminateTeam(MinecraftServer server, MatchSavedData data, String teamId) {
+        data.eliminate(teamId);
+
+        CapturePointSavedData points = CapturePointSavedData.get(server);
+        boolean changed = false;
+        for (CapturePointSavedData.Entry entry : points.entries()) {
+            if (!teamId.equals(entry.ownerTeamId)) continue;
+            entry.ownerTeamId = "";
+            entry.ownerColor = Teams.NEUTRAL_COLOR;
+            entry.captureTeamId = "";
+            entry.progressTicks = 0;
+            changed = true;
+        }
+        if (changed) {
+            points.setDirty();
+            CapturePointManager.broadcastMapSync(server, points, "match_elimination");
+        }
+
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (teamId.equals(Teams.resolvePlayerTeamId(player))) {
+                ru.liko.pjmbasemod.common.dimension.LobbyService.sendToLobby(player);
+            }
+        }
+
+        broadcast(server, "Фракция " + Teams.displayName(server, teamId) + " выбыла: тикеты кончились.");
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE, "матч: выбыла фракция " + teamId);
+
+        checkLastSurvivor(server, data);
+    }
+
+    /** Осталась одна невыбывшая фракция — она победитель, раунд заканчивается. */
+    private static void checkLastSurvivor(MinecraftServer server, MatchSavedData data) {
+        String survivor = null;
+        int alive = 0;
+        for (Config.ConfiguredTeam team : Teams.all()) {
+            if (data.isEliminated(team.id())) continue;
+            alive++;
+            survivor = team.id();
+        }
+        if (alive <= 1) finishRound(server, data, survivor, "осталась одна фракция");
+    }
+
+    // ------------------------------------------------------ четыре стока тикетов
+
+    /** Сток 1: смерть игрока. Списывается на смерть, а не на респавн — иначе «умер и вышел» бесплатен. */
+    public static void onPlayerDeath(ServerPlayer victim) {
+        if (victim == null || victim.getServer() == null) return;
+        String team = Teams.resolvePlayerTeamId(victim);
+        spendTickets(victim.getServer(), team, Config.getMatchTicketsPerDeath(), "смерть");
+    }
+
+    /** Сток 2: точка нейтрализована — платит тот, у кого её отобрали. */
+    public static void onPointLost(MinecraftServer server, String previousOwner, String pointDisplayName) {
+        spendTickets(server, previousOwner, Config.getMatchTicketsPerPointLoss(),
+                "потеряна точка «" + pointDisplayName + "»");
+    }
+
+    /** Сток 3: уничтожена техника — платит её фракция по supplyCost из каталога. */
+    public static void onVehicleDestroyed(net.minecraft.world.entity.Entity vehicle) {
+        if (vehicle == null || vehicle.getServer() == null) return;
+        MinecraftServer server = vehicle.getServer();
+        var record = ru.liko.pjmbasemod.common.fleet.VehicleFleetSavedData.get(server)
+                .find(vehicle.getUUID());
+        if (record == null || record.teamId.isBlank()) return;
+        var definition = ru.liko.pjmbasemod.common.garage.VehicleRegistry.get().get(record.defId);
+        if (definition == null) return;
+        int cost = (int) Math.round(definition.supplyCost() * Config.getMatchVehicleTicketMultiplier());
+        spendTickets(server, record.teamId, cost, "уничтожена техника " + record.defId);
+    }
+
+    /** Сток 4: пассивный дренаж отстающих. Вызывается из тика фазы боя. */
+    private static void applyDrain(MinecraftServer server, MatchSavedData data, long now) {
+        if (now < data.lastDrainAtMs() + Config.getMatchDrainIntervalSeconds() * 1000L) return;
+        data.markDrain(now);
+        Map<String, Integer> losses = MatchRules.drain(
+                pointsByTeam(server, data), Config.getMatchDrainPerPointBehind());
+        losses.forEach((team, amount) -> spendTickets(server, team, amount, "отставание по точкам"));
     }
 
     // ------------------------------------------------------------ помощники
