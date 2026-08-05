@@ -217,6 +217,8 @@ public final class KitScreen extends Screen {
     private static final float LIST_MS = 120f;
     private static final float CROSSFADE_MS = 120f;
     private static final float HOVER_MS = 90f;
+    /** Инерция шкал ТТХ: примерно за 220 мс полоса проходит 90% пути до нового значения. */
+    private static final float STAT_FILL_RESPONSE_MS = 96f;
     private static final int SLIDE_DIST = 28;
 
     /** Вид карточки рельса: от него зависят и список, и правая колонка. */
@@ -245,6 +247,9 @@ public final class KitScreen extends Screen {
 
     /** Строка блока ТТХ: ключ подписи, число и доля шкалы (отрицательная — шкалы нет). */
     private record Stat(String key, String value, float fill) {}
+
+    /** Отдельный канал анимации для каждой характеристики каждого оружейного/броневого слота. */
+    private record StatAnimationKey(CardKind kind, String slot, String stat) {}
 
     /** Ключ итоговой отдачи: любое изменение выбранного обвеса инвалидирует значение. */
     private record RecoilKey(String gunId, String slot, Map<String, String> attachments) {}
@@ -319,6 +324,8 @@ public final class KitScreen extends Screen {
     /** Реальные миллисекунды прошлого кадра — от них считается плавность наведения. */
     private long lastFrame;
     private float frameDelta = 16f;
+    /** Необрезанное время кадра: экспонента шкал безопасна даже после длинного лага. */
+    private float statFrameDelta = 16f;
     /** Прогресс кроссфейда кукла↔предмет: 0 — кукла, 1 — предмет. */
     private float itemFade;
     /** Прогресс наведения по зонам: ключ зоны → 0..1. */
@@ -355,6 +362,8 @@ public final class KitScreen extends Screen {
     private static final StatMax NO_STAT_MAX = new StatMax(0f, 0f, 0f, 0f, 0f);
     @Nullable private RecoilKey recoilKey;
     private float recoilValue;
+    /** Текущее визуальное заполнение шкал; целевые числа сами обновляются без задержки. */
+    private final Map<StatAnimationKey, Float> animatedStatFills = new HashMap<>();
 
     public KitScreen() {
         super(Component.translatable("gui.pjmbasemod.kit.title"));
@@ -1104,7 +1113,10 @@ public final class KitScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         long now = Util.getMillis();
         // Реальная длительность кадра: анимации наведения и кроссфейда не зависят от FPS.
-        frameDelta = lastFrame == 0L ? 16f : Mth.clamp(now - lastFrame, 0L, 100L);
+        long elapsed = lastFrame == 0L ? 16L : Math.max(0L, now - lastFrame);
+        statFrameDelta = elapsed;
+        // Остальные линейные анимации зажимаются: в отличие от экспоненты они могут перескочить цель.
+        frameDelta = Mth.clamp(elapsed, 0L, 100L);
         lastFrame = now;
 
         float alpha = intro();
@@ -2037,7 +2049,7 @@ public final class KitScreen extends Screen {
     private void drawStat(GuiGraphics g, int x, int y, int w, Stat stat) {
         if (stat.fill() >= 0f) {
             g.fill(x, y - 2, x + w, y + LINE_H + 2, PjmGuiUtils.SCREEN_ROW_LOCKED);
-            int filled = Math.round(w * stat.fill());
+            int filled = Math.round(w * animatedStatFill(stat));
             if (filled > 0) {
                 g.fill(x, y - 2, x + filled, y + LINE_H + 2,
                         PjmGuiUtils.withAlpha(PjmGuiUtils.ACCENT, 0x44));
@@ -2048,6 +2060,23 @@ public final class KitScreen extends Screen {
         g.drawString(font, PjmGuiUtils.ellipsize(font, label, w - font.width(value) - 6),
                 x, y, PjmGuiUtils.TEXT_LABEL, false);
         g.drawString(font, value, x + w - font.width(value), y, PjmGuiUtils.TEXT_PRIMARY, false);
+    }
+
+    /**
+     * Экспоненциальное приближение не зависит от FPS и не перескакивает цель при длинном кадре.
+     * Первый показ слота начинается с пустой шкалы, а последующие изменения плавно продолжаются
+     * от уже нарисованного значения — в том числе при смене предмета или обвеса в реальном времени.
+     */
+    private float animatedStatFill(Stat stat) {
+        Card active = card(activeCard());
+        StatAnimationKey key = new StatAnimationKey(active.kind(), active.slot(), stat.key());
+        float target = Mth.clamp(stat.fill(), 0f, 1f);
+        float current = animatedStatFills.getOrDefault(key, 0f);
+        float step = 1f - (float) Math.exp(-statFrameDelta / STAT_FILL_RESPONSE_MS);
+        float animated = Mth.lerp(step, current, target);
+        if (Math.abs(animated - target) < 0.001f) animated = target;
+        animatedStatFills.put(key, animated);
+        return animated;
     }
 
     /**
