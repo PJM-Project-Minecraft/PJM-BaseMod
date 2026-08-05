@@ -526,6 +526,7 @@
   "gui.pjmbasemod.faction.order.pick_point": "Target — capture point",
   "gui.pjmbasemod.faction.order.no_points": "No capture points in this dimension",
   "gui.pjmbasemod.faction.order.point_missing": "Capture point not found",
+  "gui.pjmbasemod.faction.order.too_long": "Order text is longer than %s characters",
   "gui.pjmbasemod.faction.order.complete_title": "ORDER COMPLETED",
   "key.pjmbasemod.faction_radio": "Faction radio",
   "gui.pjmbasemod.radio.channel.faction": "FACTION",

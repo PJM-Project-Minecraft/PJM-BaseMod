@@ -526,6 +526,7 @@
   "gui.pjmbasemod.faction.order.pick_point": "Ziel — Eroberungspunkt",
   "gui.pjmbasemod.faction.order.no_points": "Keine Eroberungspunkte in dieser Dimension",
   "gui.pjmbasemod.faction.order.point_missing": "Eroberungspunkt nicht gefunden",
+  "gui.pjmbasemod.faction.order.too_long": "Befehlstext ist länger als %s Zeichen",
   "gui.pjmbasemod.faction.order.complete_title": "BEFEHL ERFÜLLT",
   "key.pjmbasemod.faction_radio": "Fraktionsfunk",
   "gui.pjmbasemod.radio.channel.faction": "FRAKTION",

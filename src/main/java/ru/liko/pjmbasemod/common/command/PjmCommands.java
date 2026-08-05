@@ -36,6 +36,7 @@ import ru.liko.pjmbasemod.common.entity.NotebookEntity;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderSavedData;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
 import ru.liko.pjmbasemod.common.faction.FactionMenuService;
+import ru.liko.pjmbasemod.common.faction.FactionOrderManager;
 import ru.liko.pjmbasemod.common.faction.FactionPermissions;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.report.ReportManager;
@@ -892,6 +893,13 @@ public final class PjmCommands {
                                         .executes(ctx -> factionKick(ctx.getSource(),
                                                 StringArgumentType.getString(ctx, "player"),
                                                 StringArgumentType.getString(ctx, "team"))))))
+                .then(Commands.literal("order")
+                        .then(Commands.literal("clear")
+                                .executes(ctx -> factionOrderClear(ctx.getSource())))
+                        // greedyString: свободный текст приказа может содержать пробелы и кириллицу.
+                        .then(Commands.argument("text", StringArgumentType.greedyString())
+                                .executes(ctx -> factionOrderSet(ctx.getSource(),
+                                        StringArgumentType.getString(ctx, "text")))))
                 .then(Commands.literal("commander")
                         .then(Commands.literal("set")
                                 .requires(PjmCommands::canManageFactionCommanders)
@@ -967,6 +975,40 @@ public final class PjmCommands {
         String team = resolveKickTeam(source, actor, teamArg);
         if (team == null) return 0;
         return FactionMenuService.kickByName(actor, team, playerName) ? 1 : 0;
+    }
+
+    /**
+     * Свободнотекстовый приказ фракции из командной строки — второй вход рядом с боевым
+     * приказом по ПКМ на карте. Права и TTL те же, что у карты: {@link FactionMenuService#managedTeam}
+     * и {@code faction.orderDefaultTtlMinutes}. В отличие от {@link FactionOrderManager#setOrder},
+     * слишком длинный текст не обрезается молча, а отклоняется явно.
+     */
+    private static int factionOrderSet(CommandSourceStack source, String text) {
+        ServerPlayer actor = requirePlayer(source);
+        if (actor == null) return 0;
+        if (FactionMenuService.managedTeam(actor) == null) {
+            source.sendFailure(Component.translatable("gui.pjmbasemod.faction.manage.no_access"));
+            return 0;
+        }
+        int maxLen = Config.getFactionOrderMaxLength();
+        if (text.length() > maxLen) {
+            source.sendFailure(Component.translatable("gui.pjmbasemod.faction.order.too_long", maxLen));
+            return 0;
+        }
+        FactionOrderManager.setOrder(actor, text, Config.getFactionOrderDefaultTtlMinutes());
+        return 1;
+    }
+
+    /** Снятие действующего приказа фракции — права те же, что у выдачи. */
+    private static int factionOrderClear(CommandSourceStack source) {
+        ServerPlayer actor = requirePlayer(source);
+        if (actor == null) return 0;
+        if (FactionMenuService.managedTeam(actor) == null) {
+            source.sendFailure(Component.translatable("gui.pjmbasemod.faction.manage.no_access"));
+            return 0;
+        }
+        FactionOrderManager.clearOrder(actor);
+        return 1;
     }
 
     private static int factionInvite(CommandSourceStack source, String playerName, @Nullable String teamArg, boolean invite) {

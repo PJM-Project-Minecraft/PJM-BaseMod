@@ -526,6 +526,7 @@
   "gui.pjmbasemod.faction.order.pick_point": "Цель — точка захвата",
   "gui.pjmbasemod.faction.order.no_points": "В этом измерении нет точек захвата",
   "gui.pjmbasemod.faction.order.point_missing": "Точка захвата не найдена",
+  "gui.pjmbasemod.faction.order.too_long": "Текст приказа длиннее %s символов",
   "gui.pjmbasemod.faction.order.complete_title": "ПРИКАЗ ВЫПОЛНЕН",
   "key.pjmbasemod.faction_radio": "Рация фракции",
   "gui.pjmbasemod.radio.channel.faction": "ФРАКЦИЯ",

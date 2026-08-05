@@ -526,6 +526,7 @@
   "gui.pjmbasemod.faction.order.pick_point": "目标——占领点",
   "gui.pjmbasemod.faction.order.no_points": "该维度没有占领点",
   "gui.pjmbasemod.faction.order.point_missing": "未找到占领点",
+  "gui.pjmbasemod.faction.order.too_long": "命令文本超过 %s 个字符",
   "gui.pjmbasemod.faction.order.complete_title": "命令已完成",
   "key.pjmbasemod.faction_radio": "阵营电台",
   "gui.pjmbasemod.radio.channel.faction": "阵营",

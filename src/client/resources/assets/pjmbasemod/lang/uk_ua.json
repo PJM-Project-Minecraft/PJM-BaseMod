@@ -526,6 +526,7 @@
   "gui.pjmbasemod.faction.order.pick_point": "Ціль — точка захоплення",
   "gui.pjmbasemod.faction.order.no_points": "У цьому вимірі немає точок захоплення",
   "gui.pjmbasemod.faction.order.point_missing": "Точку захоплення не знайдено",
+  "gui.pjmbasemod.faction.order.too_long": "Текст наказу довший за %s символів",
   "gui.pjmbasemod.faction.order.complete_title": "НАКАЗ ВИКОНАНО",
   "key.pjmbasemod.faction_radio": "Рація фракції",
   "gui.pjmbasemod.radio.channel.faction": "ФРАКЦІЯ",
