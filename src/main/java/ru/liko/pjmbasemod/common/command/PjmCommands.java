@@ -1927,8 +1927,16 @@ public final class PjmCommands {
             // через час после `/pjm match off` попадает в tickBattle с просроченным дедлайном:
             // мгновенный finishRound и следом resetRound снесли бы поле боя — ровно то, ради
             // чего матчи и выключали. Цикл начинается с чистого лобби.
-            ru.liko.pjmbasemod.common.match.MatchSavedData.get(source.getServer())
-                    .setPhase(ru.liko.pjmbasemod.common.match.MatchPhase.LOBBY, 0L);
+            //
+            // Выбывание и тикеты — прогресс раунда, а не фазы: setPhase их не трогает, и без
+            // явной чистки весь новый LOBBY фракция, выбывшая час назад, остаётся «выбыла»
+            // (заперта на экране выбора, выкинута из балансера), а HUD/`/pjm match status`
+            // показывают тикеты прошлого раунда до ближайшего startRound.
+            ru.liko.pjmbasemod.common.match.MatchSavedData data =
+                    ru.liko.pjmbasemod.common.match.MatchSavedData.get(source.getServer());
+            data.setPhase(ru.liko.pjmbasemod.common.match.MatchPhase.LOBBY, 0L);
+            data.clearEliminated();
+            data.clearTickets();
         }
         ru.liko.pjmbasemod.common.match.MatchManager.syncAll(source.getServer());
         source.sendSuccess(() -> Component.literal(

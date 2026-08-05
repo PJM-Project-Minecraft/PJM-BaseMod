@@ -299,11 +299,18 @@ public final class MatchManager {
      *
      * <p>Телепортом не спамит: после первого возврата гасится проверкой измерения. Вне фазы
      * боя и при выключенных матчах молчит, админа в creative/spectator не трогает.</p>
+     *
+     * <p>Арестанта гауптвахты не трогает вовсе: {@code BrigService.onPlayerTick} держит его
+     * в камере на поле боя и при выходе за радиус (в т.ч. смене измерения) телепортирует
+     * обратно туда же — оба гейта идут в одном {@code onPlayerTick} фракции, и без этой
+     * проверки они спорили бы за игрока каждый тик (лобби ↔ камера). Приговор при выбывании
+     * фракции не снимается, так что залипание реально: арестант из выбывшей фракции.</p>
      */
     public static void onPlayerTick(ServerPlayer player) {
         if (player == null || player.getServer() == null || !Config.isMatchEnabled()) return;
         if (player.isSpectator() || player.isCreative()) return;
         if (player.isDeadOrDying() || player.isRemoved()) return;
+        if (ru.liko.pjmbasemod.common.faction.BrigService.isJailed(player)) return;
         if (player.level().dimension() == ru.liko.pjmbasemod.common.dimension.PjmDimensions.LOBBY) return;
 
         MinecraftServer server = player.getServer();
