@@ -88,8 +88,67 @@ public final class MatchManager {
 
     private static void tickResults(MinecraftServer server, MatchSavedData data, long now) {
         if (now < data.phaseEndsAtMs()) return;
-        // Сброс раунда добавляется задачей 7; пока просто возвращаемся в лобби.
+        resetRound(server, data);
         data.setPhase(MatchPhase.LOBBY, 0L);
+        broadcast(server, "Новый раунд: выбирайте фракцию.");
+    }
+
+    /**
+     * Сброс поля боя: прогресс раунда, точки в стартовую расстановку, снятие со
+     * scoreboard-команд, очистка техники и предметов, все в лобби.
+     */
+    private static void resetRound(MinecraftServer server, MatchSavedData data) {
+        ru.liko.pjmbasemod.common.wipe.WipeService.resetForRound(server);
+
+        CapturePointSavedData points = CapturePointSavedData.get(server);
+        Map<String, String> startingOwners = data.startingOwners();
+        for (CapturePointSavedData.Entry entry : points.entries()) {
+            String owner = startingOwners.getOrDefault(entry.id, "");
+            entry.ownerTeamId = owner;
+            entry.ownerColor = owner.isEmpty() ? Teams.NEUTRAL_COLOR : Teams.color(server, owner);
+            entry.captureTeamId = "";
+            entry.progressTicks = 0;
+        }
+        points.setDirty();
+        CapturePointManager.broadcastMapSync(server, points, "match_reset");
+
+        int unteamed = 0;
+        for (Config.ConfiguredTeam team : Teams.all()) {
+            net.minecraft.world.scores.PlayerTeam scoreboardTeam =
+                    server.getScoreboard().getPlayerTeam(team.id());
+            if (scoreboardTeam == null) continue;
+            for (String name : List.copyOf(scoreboardTeam.getPlayers())) {
+                server.getScoreboard().removePlayerFromTeam(name, scoreboardTeam);
+                unteamed++;
+            }
+        }
+
+        int cleared = Config.isMatchClearEntitiesOnReset() ? clearBattlefieldEntities(server) : 0;
+
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            ru.liko.pjmbasemod.common.dimension.LobbyService.sendToLobby(player);
+        }
+
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                "матч: раунд сброшен — снято со scoreboard-команд " + unteamed
+                        + ", удалено entity " + cleared);
+    }
+
+    /** Удаляет технику SBW и лежащие предметы во всех измерениях. */
+    private static int clearBattlefieldEntities(MinecraftServer server) {
+        int removed = 0;
+        for (ServerLevel level : server.getAllLevels()) {
+            java.util.List<net.minecraft.world.entity.Entity> toRemove = new java.util.ArrayList<>();
+            for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+                if (entity instanceof net.minecraft.world.entity.item.ItemEntity
+                        || ru.liko.pjmbasemod.common.compat.SbwVehicleClassifier.isVehicleEntity(entity)) {
+                    toRemove.add(entity);
+                }
+            }
+            for (net.minecraft.world.entity.Entity entity : toRemove) entity.discard();
+            removed += toRemove.size();
+        }
+        return removed;
     }
 
     // -------------------------------------------------------- старт и финал
@@ -116,7 +175,7 @@ public final class MatchManager {
                 "матч: раунд начат (" + reason + ")");
     }
 
-    /** Финал раунда: объявление победителя, фаза RESULTS. Сброс — задача 7. */
+    /** Финал раунда: объявление победителя, фаза RESULTS, XP-бонус победителю. Сброс поля боя — в {@link #resetRound}. */
     static void finishRound(MinecraftServer server, MatchSavedData data, String winner, String reason) {
         CapturePointManager.setEnabled(server, false);
         data.setPhase(MatchPhase.RESULTS,
@@ -128,6 +187,16 @@ public final class MatchManager {
                         + Teams.displayName(server, winner) + ".";
         broadcast(server, announcement);
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE, "матч: " + announcement);
+
+        int bonus = Config.getMatchWinnerXpBonus();
+        if (winner != null && bonus > 0) {
+            // addXp, а не setXp: ранги персистентны, бонус складывается с накопленным.
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                if (winner.equals(Teams.resolvePlayerTeamId(player))) {
+                    ru.liko.pjmbasemod.common.rank.RankService.addXp(player, bonus, "match_win");
+                }
+            }
+        }
     }
 
     // --------------------------------------------------------------- тикеты

@@ -44,11 +44,11 @@ public final class WipeService {
     }
 
     /**
-     * Полный вайп прогресса игроков. Админ-разметка сохраняется.
-     *
+     * Сброс поля боя между раундами. Ранги и XP НЕ трогаются: прогресс игрока
+     * персистентен и раунды переживает — этим сброс раунда отличается от вайпа сезона.
+     * Админ-разметка (зоны, терминалы, скины, баны) сохраняется.
      */
-    public static void wipeAll(MinecraftServer server) {
-        RankSavedData.get(server).clearAll();
+    public static void resetForRound(MinecraftServer server) {
         GarageSavedData.get(server).clearVehicles();
         VehicleFleetSavedData.get(server).clearAll();
         FactionSelectionSavedData.get(server).clearAll();
