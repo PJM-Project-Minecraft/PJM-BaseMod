@@ -83,12 +83,35 @@ public final class MatchManager {
     }
 
     private static void tickStaging(MinecraftServer server, MatchSavedData data, long now) {
+        // Подготовка = все сидят на своих базах. Вышедшего возвращаем: иначе можно
+        // занять точки до сигнала к бою. Набор команд с зоной считаем один раз на тик,
+        // а не на каждого игрока — иначе список зон обходился бы лишний раз в цикле.
+        java.util.Set<String> teamsWithBase = teamsWithOwnBase(server);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (player.isSpectator() || player.isCreative()) continue;
+            String team = Teams.resolvePlayerTeamId(player);
+            if (team == null || team.isBlank() || !teamsWithBase.contains(team)) continue;
+            if (ru.liko.pjmbasemod.common.basezone.BaseZoneManager.isInsideOwnZone(player)) continue;
+            teleportToOwnBase(server, player);
+            player.displayClientMessage(
+                    Component.translatable("gui.pjmbasemod.match.staging_locked"), true);
+        }
+
         if (now < data.phaseEndsAtMs()) return;
         data.setPhase(MatchPhase.BATTLE, now + Config.getMatchBattleMinutes() * 60_000L);
         data.markDrain(now);
         CapturePointManager.setEnabled(server, true);
         broadcast(server, "Бой начался.");
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE, "матч: фаза BATTLE");
+    }
+
+    /** Команды, у которых есть завершённая зона базы — гейт подготовки касается только их. */
+    private static java.util.Set<String> teamsWithOwnBase(MinecraftServer server) {
+        java.util.Set<String> teams = new java.util.HashSet<>();
+        for (BaseZone zone : BaseZoneSavedData.get(server).zones()) {
+            if (zone.isComplete() && !zone.owner().isBlank()) teams.add(zone.owner());
+        }
+        return teams;
     }
 
     /** Дренаж и проверка выбывания — в {@link #onServerTick}, до этого throttled-вызова. */

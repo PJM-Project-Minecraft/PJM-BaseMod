@@ -128,6 +128,14 @@ public final class FactionMenuService {
             return;
         }
 
+        if (ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team)) {
+            player.displayClientMessage(Component.translatable(
+                    "gui.pjmbasemod.match.faction_eliminated",
+                    Teams.displayName(server, team)), true);
+            openSelection(player);
+            return;
+        }
+
         TeamBalanceService.Decision balance = TeamBalanceService.check(server, player, team);
         if (!balance.allowed()) {
             player.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.balance.blocked",

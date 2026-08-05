@@ -716,5 +716,7 @@
   "gui.pjmbasemod.match.phase.lobby": "Лобі",
   "gui.pjmbasemod.match.phase.staging": "Підготовка",
   "gui.pjmbasemod.match.phase.battle": "Бій",
-  "gui.pjmbasemod.match.phase.results": "Підсумки"
+  "gui.pjmbasemod.match.phase.results": "Підсумки",
+  "gui.pjmbasemod.match.staging_locked": "Підготовка: вихід з бази закрито",
+  "gui.pjmbasemod.match.faction_eliminated": "Фракція %s вибула з раунду"
 }

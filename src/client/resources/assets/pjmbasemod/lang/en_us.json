@@ -716,5 +716,7 @@
   "gui.pjmbasemod.match.phase.lobby": "Lobby",
   "gui.pjmbasemod.match.phase.staging": "Staging",
   "gui.pjmbasemod.match.phase.battle": "Battle",
-  "gui.pjmbasemod.match.phase.results": "Results"
+  "gui.pjmbasemod.match.phase.results": "Results",
+  "gui.pjmbasemod.match.staging_locked": "Staging: leaving the base is locked",
+  "gui.pjmbasemod.match.faction_eliminated": "Faction %s is out of the round"
 }

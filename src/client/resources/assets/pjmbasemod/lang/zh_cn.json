@@ -716,5 +716,7 @@
   "gui.pjmbasemod.match.phase.lobby": "大厅",
   "gui.pjmbasemod.match.phase.staging": "准备",
   "gui.pjmbasemod.match.phase.battle": "战斗",
-  "gui.pjmbasemod.match.phase.results": "结算"
+  "gui.pjmbasemod.match.phase.results": "结算",
+  "gui.pjmbasemod.match.staging_locked": "准备阶段：禁止离开基地",
+  "gui.pjmbasemod.match.faction_eliminated": "%s 阵营已被淘汰"
 }
