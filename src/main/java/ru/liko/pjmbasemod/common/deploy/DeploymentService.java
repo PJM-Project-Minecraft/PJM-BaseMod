@@ -4,6 +4,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -17,6 +18,9 @@ import ru.liko.pjmbasemod.common.network.packet.DeploymentMarkerSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket;
 import ru.liko.pjmbasemod.common.network.packet.DeploymentSelectPacket;
 import ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager;
+import ru.liko.pjmbasemod.common.rally.Rally;
+import ru.liko.pjmbasemod.common.rally.RallyManager;
+import ru.liko.pjmbasemod.common.rally.RallySavedData;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
 import java.util.ArrayList;
@@ -161,7 +165,28 @@ public final class DeploymentService {
         Choice choice = PENDING.remove(player.getUUID());
         if (choice == null) return;
         if (choice.kind() == DeploymentKind.RADIO && deployToRadio(player, choice.id())) return;
+        if (choice.kind() == DeploymentKind.RALLY && deployToRally(player, choice.id())) return;
         deployToBase(player);
+    }
+
+    /** Возрождение на точке сбора. {@code false} — точка пропала, зовущий откатит на базу. */
+    private static boolean deployToRally(ServerPlayer player, UUID rallyId) {
+        MinecraftServer server = player.getServer();
+        String team = Teams.resolvePlayerTeamId(player);
+        if (server == null || team == null || team.isBlank()) return false;
+        Rally rally = RallySavedData.get(server).byId(rallyId);
+        if (rally == null || !rally.teamId().equals(team) || !RallyManager.available(server, rally)) {
+            player.sendSystemMessage(Component.literal(
+                    "Точка сбора недоступна — возрождение на базе.").withStyle(ChatFormatting.RED));
+            return false;
+        }
+        ServerLevel level = RallyManager.levelOf(server, rally);
+        if (level == null) return false;
+        player.teleportTo(level, rally.pos().getX() + 0.5, rally.pos().getY(), rally.pos().getZ() + 0.5,
+                player.getYRot(), player.getXRot());
+        // Списываем только после успешного телепорта.
+        RallyManager.consumeSpawn(server, rally);
+        return true;
     }
 
     /** Возрождение на рации. {@code false} — носитель отвалился, зовущий откатит на базу. */
@@ -222,6 +247,15 @@ public final class DeploymentService {
                     DeploymentKind.RADIO.id(), carrier.getUUID(),
                     carrier.getGameProfile().getName(), carrier.blockPosition(),
                     RadioSpawnManager.cooldownSeconds(server, carrier.getUUID()), -1));
+        }
+        for (Rally rally : RallySavedData.get(server).ofTeam(team)) {
+            if (!rally.dimension().equals(viewer.level().dimension().location().toString())) continue;
+            boolean blocked = RallyManager.enemyNearby(server, rally);
+            if (forDeathScreen && blocked) continue;
+            entries.add(new DeploymentOptionsPacket.Entry(
+                    DeploymentKind.RALLY.id(), rally.id(),
+                    "Точка сбора", rally.pos(),
+                    RallyManager.cooldownSeconds(server, rally), rally.remainingSpawns()));
         }
         return entries;
     }

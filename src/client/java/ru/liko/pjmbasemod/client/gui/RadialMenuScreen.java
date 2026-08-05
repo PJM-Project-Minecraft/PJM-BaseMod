@@ -158,6 +158,20 @@ public class RadialMenuScreen extends Screen {
                     p -> ru.liko.pjmbasemod.client.gui.screen.SquadScreen.open()));
         }
 
+        // Точку сбора ставит только лидер отряда — рядовому пункт не показываем вовсе.
+        if (ClientSquadState.enabled() && ClientSquadState.amLeader()) {
+            actions.add(new RadialAction(
+                    Component.translatable("gui.pjmbasemod.radial.rally"),
+                    0xFF7FC8D8,
+                    new ItemStack(Items.BEACON),
+                    null,
+                    null,
+                    null,
+                    true,
+                    p -> PjmNetworking.sendToServer(
+                            ru.liko.pjmbasemod.common.network.packet.PlaceRallyPacket.INSTANCE)));
+        }
+
         if (RadioVolume.available()) {
             actions.add(new RadialAction(
                 Component.translatable("gui.pjmbasemod.radial.radio"),

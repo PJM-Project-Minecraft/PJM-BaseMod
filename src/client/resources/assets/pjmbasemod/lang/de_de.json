@@ -524,6 +524,7 @@
   "message.pjmbasemod.commander.error.recall_self": "Zum Zurücktreten das Amt niederlegen (/pjm commander resign).",
   "message.pjmbasemod.commander.error.already_voted_out": "Deine Abwahlstimme ist bereits gezählt.",
   "gui.pjmbasemod.radial.squad": "Trupp",
+  "gui.pjmbasemod.radial.rally": "Sammelpunkt",
   "gui.pjmbasemod.radial.radio": "Funk",
   "gui.pjmbasemod.radial.radio.center": "Lautstärke: %s%%",
   "gui.pjmbasemod.radial.radio.turn_on": "Funk einschalten",

@@ -15,6 +15,7 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 87 — точки сбора отрядов: добавлен PlaceRallyPacket (C→S).
     // 86 — спавн-сеть: RadioSpawnList/RadioCarrierSync/RadioSpawnSelect заменены на
     //      DeploymentOptions/DeploymentMarkerSync/DeploymentSelect с тегом источника.
     // 84 — выборы командира: FactionCommanderSyncPacket несёт состояние выборов своей
@@ -35,7 +36,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "86";
+    public static final String VERSION = "87";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -81,6 +82,7 @@ public final class PjmNetworking {
         r.playToServer(KitApplyPacket.TYPE,   KitApplyPacket.STREAM_CODEC,   (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitManager.handleApply((ServerPlayer) ctx.player(), p.roleId(), p.loadout())));
         r.playToServer(KitAdminActionPacket.TYPE, KitAdminActionPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitAdminService.handle((ServerPlayer) ctx.player(), p)));
         r.playToServer(KitSelectRolePacket.TYPE, KitSelectRolePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitManager.handlePreviewRole((ServerPlayer) ctx.player(), p.roleId())));
+        r.playToServer(PlaceRallyPacket.TYPE, PlaceRallyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handlePlace((ServerPlayer) ctx.player())));
 
         // ===== Server → Client =====
         r.playToClient(SyncPjmDataPacket.TYPE,  SyncPjmDataPacket.STREAM_CODEC,  (p, ctx) -> ctx.enqueueWork(() -> CLIENT.syncPlayerData(p)));
@@ -132,7 +134,7 @@ public final class PjmNetworking {
         r.playToClient(DeploymentOptionsPacket.TYPE, DeploymentOptionsPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentOptions(p)));
         r.playToClient(DeploymentMarkerSyncPacket.TYPE, DeploymentMarkerSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentMarkerSync(p)));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 76);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 77);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

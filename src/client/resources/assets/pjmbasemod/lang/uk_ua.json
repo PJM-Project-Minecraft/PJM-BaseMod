@@ -524,6 +524,7 @@
   "message.pjmbasemod.commander.error.recall_self": "Щоб піти самому — склади повноваження (/pjm commander resign).",
   "message.pjmbasemod.commander.error.already_voted_out": "Твій голос за зняття вже враховано.",
   "gui.pjmbasemod.radial.squad": "Загін",
+  "gui.pjmbasemod.radial.rally": "Точка збору",
   "gui.pjmbasemod.radial.radio": "Рація",
   "gui.pjmbasemod.radial.radio.center": "Гучність: %s%%",
   "gui.pjmbasemod.radial.radio.turn_on": "Увімкнути рацію",
