@@ -26,8 +26,7 @@ public final class MatchHudOverlay {
     private static final int HEIGHT = 14;
     private static final String SEP = " · ";
     private static final int ELIMINATED_COLOR = 0xFF6B6B6B;
-    // Отступ от краёв экрана. Гарантия: нарисованная ширина плашки НИКОГДА не превышает
-    // guiWidth() - SCREEN_MARGIN*2 (⊆ guiWidth()) — см. распределение бюджета в render().
+    // Отступ от краёв экрана, часть до-скейлового бюджета — см. распределение в render().
     private static final int SCREEN_MARGIN = 12;
 
     private MatchHudOverlay() {}
@@ -43,9 +42,14 @@ public final class MatchHudOverlay {
         String phaseText = Component.translatable(phaseKey(ClientMatchState.phase())).getString()
                 + " " + formatTime(ClientMatchState.secondsRemaining());
 
-        // Распределение бюджета по приоритету, а не по прикидке "на глаз": итоговая ширина
+        // Распределение бюджета по приоритету, а не по прикидке "на глаз": ДО-скейловая ширина
         // обязана влезать в available при ЛЮБЫХ входных данных (число фракций, длины имён,
-        // величины тикетов/точек, ширина экрана) — не только в правдоподобном случае.
+        // величины тикетов/точек, ширина экрана) — не только в правдоподобном случае. Это
+        // необходимое, но не достаточное условие: ниже, при отрисовке, HUD ещё масштабируется
+        // множителем PjmGuiUtils.hudScale(), который считается ТОЛЬКО от guiHeight() и не видит
+        // guiWidth() — на высоком узком окне может уйти к потолку 2.0 и растянуть уже влезающую
+        // по бюджету плашку обратно за края. Поэтому фактический множитель дополнительно
+        // клампится под guiWidth()/width — как HudOverlay.compassScale для компаса.
         //
         // 1. Таймер фазы важнее всего — ему достаётся бюджет первым и обрезается он в
         //    последнюю очередь (fit() — no-op, пока он и так помещается).
@@ -84,7 +88,14 @@ public final class MatchHudOverlay {
         int width = PAD_X + contentW + PAD_X;
         int x = (graphics.guiWidth() - width) / 2;
 
-        PjmGuiUtils.pushHudScale(graphics, graphics.guiWidth() / 2f, 0);
+        // Ручной эквивалент PjmGuiUtils.pushHudScale с клампленным множителем (тот метод
+        // берёт только hudScale(g) и не умеет его подрезать под ширину контента).
+        float pivotX = graphics.guiWidth() / 2f;
+        float scale = clampedScale(graphics, width);
+        graphics.pose().pushPose();
+        graphics.pose().translate(pivotX, 0, 0);
+        graphics.pose().scale(scale, scale, 1f);
+        graphics.pose().translate(-pivotX, 0, 0);
         RenderSystem.enableBlend();
         try {
             graphics.fill(x, TOP, x + width, TOP + HEIGHT, PjmGuiUtils.SCREEN_HEADER);
@@ -112,6 +123,15 @@ public final class MatchHudOverlay {
 
     private static String scoreSuffix(MatchSyncPacket.TeamLine line) {
         return " " + line.tickets() + "·" + line.points();
+    }
+
+    /**
+     * HUD-множитель, дополнительно клампленный под фактическую ширину плашки — тот же приём,
+     * что {@code HudOverlay.compassScale} для компаса. Гарантия: {@code contentWidth * scale
+     * <= guiWidth()} всегда, независимо от того, что скажет {@link PjmGuiUtils#hudScale}.
+     */
+    private static float clampedScale(GuiGraphics g, int contentWidth) {
+        return Math.min(PjmGuiUtils.hudScale(g), g.guiWidth() / (float) Math.max(1, contentWidth));
     }
 
     /**
