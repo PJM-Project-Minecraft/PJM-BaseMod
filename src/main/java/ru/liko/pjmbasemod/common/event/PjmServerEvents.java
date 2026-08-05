@@ -44,7 +44,6 @@ import ru.liko.pjmbasemod.common.dimension.LobbyService;
 import ru.liko.pjmbasemod.common.faction.FactionMenuService;
 import ru.liko.pjmbasemod.common.faction.FactionOrderManager;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
-import ru.liko.pjmbasemod.common.faction.SupplyApprovalManager;
 import ru.liko.pjmbasemod.common.garage.GarageManager;
 import ru.liko.pjmbasemod.common.garage.VehicleDefinition;
 import ru.liko.pjmbasemod.common.garage.VehicleRegistry;
@@ -264,7 +263,6 @@ public final class PjmServerEvents {
             ru.liko.pjmbasemod.common.vanish.VanishService.onPlayerLogout(sp);
             ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerLogout(sp.getUUID());
             ru.liko.pjmbasemod.common.kit.KitManager.onPlayerLogout(sp.getUUID());
-            SupplyApprovalManager.onPlayerLogout(sp.getUUID());
             // Метки вышедшего игрока убираем: команда не должна ориентироваться на
             // разметку того, кого уже нет в игре.
             ru.liko.pjmbasemod.common.mapmarker.MapMarkerManager.removeByOwner(sp.server, sp.getScoreboardName());
@@ -435,7 +433,6 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
         VoicechatBridge.onServerStop();
-        SupplyApprovalManager.onServerStop();
         // Последний шанс дописать лоадауты: запись идёт по флагу «грязно», и если предыдущая
         // попытка упала на вводе-выводе, повторить её больше некому.
         ru.liko.pjmbasemod.common.kit.KitRegistry.get().loadouts().saveIfDirty();
@@ -445,7 +442,6 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         FactionOrderManager.onServerTick(event.getServer());
-        SupplyApprovalManager.onServerTick(event.getServer());
         ModerationService.tick(event.getServer());
         ru.liko.pjmbasemod.common.fleet.VehicleFleetManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.maptrack.MapTrackService.onServerTick(event.getServer());

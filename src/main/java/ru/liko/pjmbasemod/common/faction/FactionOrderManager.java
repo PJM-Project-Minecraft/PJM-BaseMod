@@ -33,12 +33,11 @@ public final class FactionOrderManager {
             String targetPointId, int ttlMinutes) {
         if (actor == null || actor.getServer() == null) return;
         MinecraftServer server = actor.getServer();
-        FactionMenuService.Authority authority = FactionMenuService.authority(actor);
-        if (!authority.valid() || !authority.canSetOrder()) {
+        String team = FactionMenuService.managedTeam(actor);
+        if (team == null) {
             actor.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.manage.no_access"), true);
             return;
         }
-        String team = authority.teamId();
         OrderType orderType = type == null ? OrderType.TEXT : type;
 
         String text = rawText == null ? "" : rawText.trim();
@@ -78,20 +77,18 @@ public final class FactionOrderManager {
                 PjmNetworking.sendToPlayer(member, new NotificationPacket(title, subtitle, color, NOTIFY_DURATION_MS));
             }
         }
-        FactionMenuService.resync(actor);
     }
 
     public static void clearOrder(ServerPlayer actor) {
         if (actor == null || actor.getServer() == null) return;
-        FactionMenuService.Authority authority = FactionMenuService.authority(actor);
-        if (!authority.valid() || !authority.canSetOrder()) {
+        String team = FactionMenuService.managedTeam(actor);
+        if (team == null) {
             actor.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.manage.no_access"), true);
             return;
         }
         MinecraftServer server = actor.getServer();
-        FactionOrderSavedData.get(server).clearOrder(authority.teamId());
-        broadcast(server, authority.teamId());
-        FactionMenuService.resync(actor);
+        FactionOrderSavedData.get(server).clearOrder(team);
+        broadcast(server, team);
     }
 
     /** Отправляет игроку актуальный приказ его команды (или «пусто»). Вызывается при логине. */

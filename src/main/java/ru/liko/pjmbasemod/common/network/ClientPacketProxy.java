@@ -2,12 +2,10 @@ package ru.liko.pjmbasemod.common.network;
 
 import ru.liko.pjmbasemod.common.network.packet.MapMarkerSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.NotificationPacket;
-import ru.liko.pjmbasemod.common.network.packet.FactionManagementSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.FactionOrderSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.HudConfigPacket;
 import ru.liko.pjmbasemod.common.network.packet.GarageSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.LockedSlotsPacket;
-import ru.liko.pjmbasemod.common.network.packet.OpenFactionManagementPacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenFactionInvitePacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenFactionSelectionPacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenGaragePacket;
@@ -61,8 +59,6 @@ public interface ClientPacketProxy {
 
     default void openFactionSelection(OpenFactionSelectionPacket payload) {}
     default void openFactionInvite(OpenFactionInvitePacket payload) {}
-    default void openFactionManagement(OpenFactionManagementPacket payload) {}
-    default void factionManagementSync(FactionManagementSyncPacket payload) {}
     default void factionOrderSync(FactionOrderSyncPacket payload) {}
     default void lockedSlots(LockedSlotsPacket payload) {}
     default void playerSkinSync(PlayerSkinSyncPacket payload) {}

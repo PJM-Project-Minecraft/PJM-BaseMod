@@ -193,16 +193,11 @@ public class TacticalTabOverlay {
         graphics.pose().popPose();
     };
 
-    /** КМД первым, ЗАМ вторым, остальные по алфавиту. */
+    /** КМД первым, остальные по алфавиту. */
     private static List<PlayerInfo> sortColumn(List<PlayerInfo> players) {
         List<PlayerInfo> sorted = new ArrayList<>(players);
         sorted.sort(Comparator
-                .comparingInt((PlayerInfo info) -> {
-                    String text = tabText(info);
-                    if (text.contains("[КМД]")) return 0;
-                    if (text.contains("[ЗАМ]")) return 1;
-                    return 2;
-                })
+                .comparingInt((PlayerInfo info) -> tabText(info).contains("[КМД]") ? 0 : 1)
                 .thenComparing(info -> info.getProfile().getName(), String.CASE_INSENSITIVE_ORDER));
         return sorted;
     }
@@ -226,12 +221,9 @@ public class TacticalTabOverlay {
             currentX += 14;
         }
 
-        // Иконка командира (погоны) или зама (звёзды).
+        // Иконка командира (погоны).
         if (rawText.contains("[КМД]")) {
             FactionRankIcons.draw(graphics, FactionRankIcons.COMMANDER, currentX, y + 1, 10);
-            currentX += 14;
-        } else if (rawText.contains("[ЗАМ]")) {
-            FactionRankIcons.draw(graphics, FactionRankIcons.DEPUTY, currentX, y + 1, 10);
             currentX += 14;
         }
 

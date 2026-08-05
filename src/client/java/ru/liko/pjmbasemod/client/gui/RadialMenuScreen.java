@@ -36,7 +36,6 @@ import ru.liko.pjmbasemod.common.customization.CustomizationType;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.ChangeChatModePacket;
 import ru.liko.pjmbasemod.common.network.packet.EnterVehicleSeatPacket;
-import ru.liko.pjmbasemod.common.network.packet.RequestFactionManagementPacket;
 import ru.liko.pjmbasemod.common.network.packet.SelectCustomizationPacket;
 import ru.liko.pjmbasemod.common.network.packet.SelectRolePacket;
 import ru.liko.pjmbasemod.common.role.CombatRole;
@@ -166,19 +165,6 @@ public class RadialMenuScreen extends Screen {
                 null,
                 true,
                 (SubmenuAction) p -> openCharacterSubmenu()));
-
-        // Командир фракции или заместитель с правом открытия: экран управления (роли/замы/приказ).
-        if (ClientFactionCommanderState.state().active() || ClientFactionCommanderState.state().canManage()) {
-            actions.add(new RadialAction(
-                    Component.translatable("gui.pjmbasemod.radial.faction_management"),
-                    0xFFF0B43A,
-                    ItemStack.EMPTY,
-                    FactionRankIcons.COMMANDER,
-                    null,
-                    null,
-                    true,
-                    p -> PjmNetworking.sendToServer(RequestFactionManagementPacket.INSTANCE)));
-        }
 
         if (actions.isEmpty()) {
             actions.add(new RadialAction(

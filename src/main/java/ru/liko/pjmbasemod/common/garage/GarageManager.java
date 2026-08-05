@@ -21,7 +21,6 @@ import net.minecraft.world.phys.Vec3;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.entity.NotebookEntity;
-import ru.liko.pjmbasemod.common.faction.SupplyApprovalManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.GarageSyncPacket;
@@ -502,14 +501,6 @@ public final class GarageManager {
         }
         if (!canAfford(player, def)) {
             player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.not_enough_resources"));
-            resync(player);
-            return;
-        }
-
-        // Дорогая техника — только с санкции командира. Проверка стоит после canAfford,
-        // чтобы игрока не отправляли ждать одобрения ради отказа по ресурсам.
-        if (SupplyApprovalManager.gate(player, SupplyApprovalManager.Kind.GARAGE_CRAFT, def.id(),
-                def.displayName(), def.supplyCost(), def.requiresApproval())) {
             resync(player);
             return;
         }

@@ -63,12 +63,14 @@
 `FactionMenuService` — управляет открытием GUI выбора фракции.
 `FactionCommanderService`, `FactionCommanderSavedData` — роль командира.
 `FactionJoinActions` — действия при вступлении в фракцию.
-`FactionPermissions`, `FactionManagementSnapshot` — права и синхронизация.
-`FactionDeputySavedData` + enum `DeputyPermission` (ASSIGN_ROLES/SET_ORDER/OPEN_GUI/INVITE/KICK/LAUNCH_MISSILE/APPROVE_SUPPLY) — заместители фракции (teamId → playerId → битмаска), лимит `faction.maxDeputies`.
+`FactionPermissions` — права.
 `FactionInviteSavedData` — приглашения в закрытые фракции (`teams.inviteOnly` в конфиге): teamId → (ник → срок, TTL `faction.inviteTtlMinutes`). Выдаёт командир/зам с правом INVITE/админ — вкладка «Приглашения» в GUI управления или `/pjm faction invite|uninvite|invites` (OP может указать фракцию явно). Закрытая фракция на экране выбора рисуется с замком; серверная проверка — в `FactionMenuService.handleSelection`, приглашение одноразовое. Помимо приглашений — постоянный whitelist в конфиге (`teams.whitelist`: id фракции → список ников): вписанные игроки вступают без приглашения (переживает вайп кампании).
 `FactionOrderSavedData`, `FactionOrderManager` + enum `OrderType` (TEXT/ATTACK/DEFEND) — приказ фракции: свободный текст либо боевая задача по точке захвата. Разовое уведомление + постоянная HUD-плашка у всех членов команды; у боевого приказа цель подсвечивается на карте мира пульсирующей обводкой и пилюлей типа. Выдача — вкладка «Приказ» (переключатель типа + список точек) или ПКМ по точке на карте мира. Выполнение: ATTACK — точка перешла к команде (хук в `CapturePointManager`, приказ снимается сам), DEFEND — точка осталась своей к истечению TTL; XP (`faction.orderCompleteXp`) получают те, кто в зоне задачи (`faction.orderZoneRadius` вокруг bbox точки). Клиент: `ClientFactionOrderState`, `FactionOrderHudOverlay`.
-`SupplyApprovalManager` — заявки на дорогое снабжение (техника дороже `faction.approvalCostThreshold` — поле `supplyCost` в `vehicles/*.json` — условная цена, очками не оплачивается — либо помеченная `requiresApproval`): гейт перед сборкой создаёт заявку вместо неё, командир/зам с правом APPROVE_SUPPLY одобряет/отклоняет во вкладке «Заявки». Одобрение не доигрывает действие за игрока, а выдаёт **талон** (`faction.approvalTtlMinutes` на саму заявку) — игрок повторяет то же действие сам, талон гасится. Никого с правом онлайн — авто-одобрение через `faction.approvalAutoMinutes` (`0` = никогда). Состояние в памяти, не персистентно.
-`FactionMenuService.Authority` — права зрителя. Конфиг-секция `faction` (maxDeputies, orderMaxLength, orderDefaultTtlMinutes, orderMaxTtlMinutes, orderZoneXpMultiplier, approvalCostThreshold, approvalTtlMinutes, approvalAutoMinutes). Экран: вкладки Роль/Зам/Приказ/Заявки, недоступные скрыты; список членов строится по scoreboard-команде и включает **оффлайн**-игроков (роль и зам выдаются им наравне с онлайн), сверху — поиск по нику — [`docs/FACTION_MANAGEMENT.md`](./docs/FACTION_MANAGEMENT.md).
+`FactionMenuService.managedTeam(actor)` — **единственная** проверка прав фракции: возвращает свою
+команду, если игрок её командир либо OP, иначе `null`. Заместителей, заявок на снабжение и экрана
+управления фракцией больше нет; приглашения и кик идут командами `/pjm faction invite|kick`,
+роли — пунктом «Роли» радиалки, приказ — ПКМ по точке на карте мира. Конфиг-секция `faction`
+(orderMaxLength, orderDefaultTtlMinutes, orderMaxTtlMinutes, orderZoneXpMultiplier, inviteTtlMinutes).
 
 ### role
 `RoleService`, `RoleSavedData` — боевая роль игрока (enum `CombatRole`). Игроков во фракции
@@ -87,7 +89,7 @@
 bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankService.ADMIN_GLYPH`). Рисуется везде, где
 показывается звание: чат (`ChatService.decorate`), TAB (`PjmServerEvents.onTabListName`) и
 тактический TAB-оверлей (`TacticalTabOverlay` строку собирает сам и опознаёт админа по глифу в
-присланном display name — как `[КМД]`/`[ЗАМ]`/`[сокр]`). От настроек рангов не зависит.
+присланном display name — как `[КМД]`/`[сокр]`). От настроек рангов не зависит.
 
 **За что дают XP и где это настраивается** (везде 0 = источник выключен, хардкода нет):
 
@@ -115,7 +117,7 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 Непривязанный терминал → общий пул команды (`team:<id>`) либо личный (`player:<uuid>`).
 Очередь `PendingCraft` — сборки И ремонты (сдача повреждённой техники: полный починенный NBT + таймер
 по доле урона). Сборка стоит только предметов (`cost`); `supplyCost` — условная цена позиции
-для порога заявки на снабжение (`faction.approvalCostThreshold`), очками не оплачивается.
+для списания тикетов фракции при уничтожении техники, очками не оплачивается.
 Конфиг-секция `garage`: enabled, assemblySlots (параллельные сборки на тип), repairSecondsPerFullHealth.
 Готовность сборки/ремонта объявляется всей фракции; очередь видна в GUI
 (плашка в сайдбаре). Аварийная очистка: `/pjm garage pending list|clear [фракция]`.
@@ -290,7 +292,7 @@ Slowness, клиент (`ClientStaminaState.enforce` в тике `ClientEvents`)
 
 ## Клиентские GUI
 
-**Экраны** (`client/gui/screen/`): `FactionSelectionScreen`, `FactionManagementScreen`, `GarageScreen`, `TacticalMainMenuScreen`, `RadialMenuScreen` (радиальное меню выбора).
+**Экраны** (`client/gui/screen/`): `FactionSelectionScreen`, `GarageScreen`, `TacticalMainMenuScreen`, `RadialMenuScreen` (радиальное меню выбора).
 GUI — кастомные `Screen` **без `AbstractContainerMenu`**.
 Полноэкранные меню наследуют **`PjmBaseScreen`** (`client/gui/screen/`): автоматическое масштабирование панели через `PoseStack`, чтобы не вылезала за края при любом разрешении. Рисуй в `renderScaled()`, мышь — в `*Scaled`-методах. Подробности и шаблон — [`docs/GUI_SCREENS.md`](./docs/GUI_SCREENS.md).
 
@@ -341,7 +343,6 @@ Brigadier-дерево: `common/command/PjmCommands` (корень `/pjm`).
 | [`docs/ROLES.md`](./docs/ROLES.md) | Система боевых ролей: назначение через radial menu, лимиты. |
 | [`docs/KITS.md`](./docs/KITS.md) | Система китов: кит как снаряжение роли, `kits.json` и `loadouts.json`, выдача и ревалидация, экран игрока и редактор, интеграция с TACZ. |
 | [`docs/FACTION_COMMANDER.md`](./docs/FACTION_COMMANDER.md) | Роль командира фракции (`КМД`), отдельная от XP-званий. |
-| [`docs/FACTION_MANAGEMENT.md`](./docs/FACTION_MANAGEMENT.md) | Экран управления фракцией: командир/зам, права заместителей (`DeputyPermission`), приказ фракции с TTL, заявки на снабжение, конфиг `faction`. |
 | [`docs/SQUADS.md`](./docs/SQUADS.md) | Отряды внутри фракции, приглашения, каналы рации (отряд/командный), страницы радиального меню. |
 | [`docs/MATCH.md`](./docs/MATCH.md) | Раундовые матчи: фазы, тикеты, выбывание, конфиг match. |
 | [`docs/GUI_SCREENS.md`](./docs/GUI_SCREENS.md) | Руководство по полноэкранным `Screen`-меню с масштабированием (`PjmBaseScreen`). |
