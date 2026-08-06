@@ -50,18 +50,34 @@ public record SquadSyncPacket(boolean enabled, int maxSize, List<Entry> squads, 
         return new SquadSyncPacket(true, maxSize, List.of(), -1, false, List.of(), List.of());
     }
 
+    /** Запись одного отряда. Публичная: тем же форматом отряды едут в снимке выбора фракции. */
+    public static void writeEntry(ByteBuf buf, Entry entry) {
+        ByteBufCodecs.VAR_INT.encode(buf, entry.id());
+        ByteBufCodecs.STRING_UTF8.encode(buf, entry.callsign());
+        ByteBufCodecs.STRING_UTF8.encode(buf, entry.name());
+        ByteBufCodecs.STRING_UTF8.encode(buf, entry.leaderName());
+        ByteBufCodecs.VAR_INT.encode(buf, entry.size());
+        buf.writeBoolean(entry.open());
+        buf.writeBoolean(entry.invited());
+    }
+
+    public static Entry readEntry(ByteBuf buf) {
+        return new Entry(
+                ByteBufCodecs.VAR_INT.decode(buf),
+                ByteBufCodecs.STRING_UTF8.decode(buf),
+                ByteBufCodecs.STRING_UTF8.decode(buf),
+                ByteBufCodecs.STRING_UTF8.decode(buf),
+                ByteBufCodecs.VAR_INT.decode(buf),
+                buf.readBoolean(),
+                buf.readBoolean());
+    }
+
     private static void write(ByteBuf buf, SquadSyncPacket packet) {
         buf.writeBoolean(packet.enabled);
         ByteBufCodecs.VAR_INT.encode(buf, packet.maxSize);
         ByteBufCodecs.VAR_INT.encode(buf, packet.squads.size());
         for (Entry entry : packet.squads) {
-            ByteBufCodecs.VAR_INT.encode(buf, entry.id());
-            ByteBufCodecs.STRING_UTF8.encode(buf, entry.callsign());
-            ByteBufCodecs.STRING_UTF8.encode(buf, entry.name());
-            ByteBufCodecs.STRING_UTF8.encode(buf, entry.leaderName());
-            ByteBufCodecs.VAR_INT.encode(buf, entry.size());
-            buf.writeBoolean(entry.open());
-            buf.writeBoolean(entry.invited());
+            writeEntry(buf, entry);
         }
         ByteBufCodecs.VAR_INT.encode(buf, packet.mySquadId);
         buf.writeBoolean(packet.amLeader);
@@ -75,14 +91,7 @@ public record SquadSyncPacket(boolean enabled, int maxSize, List<Entry> squads, 
         int count = ByteBufCodecs.VAR_INT.decode(buf);
         List<Entry> squads = new java.util.ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            squads.add(new Entry(
-                    ByteBufCodecs.VAR_INT.decode(buf),
-                    ByteBufCodecs.STRING_UTF8.decode(buf),
-                    ByteBufCodecs.STRING_UTF8.decode(buf),
-                    ByteBufCodecs.STRING_UTF8.decode(buf),
-                    ByteBufCodecs.VAR_INT.decode(buf),
-                    buf.readBoolean(),
-                    buf.readBoolean()));
+            squads.add(readEntry(buf));
         }
         int mySquadId = ByteBufCodecs.VAR_INT.decode(buf);
         boolean amLeader = buf.readBoolean();

@@ -64,7 +64,16 @@ public final class FactionMenuService {
         PjmNetworking.sendToPlayer(target, new OpenFactionSelectionPacket(selectionSnapshot(target, false)));
     }
 
-    public static void handleSelection(ServerPlayer player, String rawTeamId, String rawRoleId) {
+    /**
+     * Итог мастера выбора. Отряд зачисляется последним и только после успешного вступления
+     * во фракцию с ролью: любая проверка выше возвращает игрока на экран, и попасть в отряд
+     * фракции, членом которой он так и не стал, он не должен.
+     *
+     * @param squadId     id отряда или отрицательное значение, если шаг пропущен
+     * @param createSquad игрок выбрал «создать свой отряд»
+     */
+    public static void handleSelection(ServerPlayer player, String rawTeamId, String rawRoleId,
+                                       int squadId, boolean createSquad) {
         if (player == null || player.getServer() == null) return;
         MinecraftServer server = player.getServer();
 
@@ -146,6 +155,15 @@ public final class FactionMenuService {
                 String.format("%s вступил во фракцию %s (роль %s)",
                         player.getName().getString(), team, role.id()));
         FactionSelectionSavedData.get(server).markComplete(player.getUUID(), player.getName().getString(), team, role);
+
+        // Отряд — последним шагом: SquadManager сам перепроверит фракцию, лимиты и замок,
+        // а свои отказы объявит игроку. Пропущенный шаг = ничего не делаем.
+        if (createSquad) {
+            ru.liko.pjmbasemod.common.squad.SquadManager.create(player);
+        } else if (squadId >= 0) {
+            ru.liko.pjmbasemod.common.squad.SquadManager.join(player, squadId);
+        }
+
         FactionCommanderService.sync(player);
         FactionCommanderService.refreshTabName(player);
         player.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.selection.complete",
@@ -470,7 +488,8 @@ public final class FactionMenuService {
                     Teams.color(server, team.id()),
                     lockedFor(viewer, team.id()),
                     ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team.id()),
-                    roleEntries(server, team.id(), viewer)));
+                    roleEntries(server, team.id(), viewer),
+                    ru.liko.pjmbasemod.common.squad.SquadManager.entriesFor(server, team.id(), viewer.getUUID())));
         }
         return List.copyOf(teams);
     }

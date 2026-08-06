@@ -340,6 +340,30 @@ public final class SquadManager {
         syncAll(server);
     }
 
+    /**
+     * Отряды фракции глазами конкретного игрока: флаг {@code invited} персональный, остальное общее.
+     *
+     * <p>Общий низ для синка своей фракции и для снимка выбора фракции — там игрок в выбранную
+     * команду ещё не вступил, поэтому его собственный {@code SquadSyncPacket} этих отрядов не несёт.</p>
+     */
+    public static List<SquadSyncPacket.Entry> entriesFor(MinecraftServer server, String teamId, UUID viewerId) {
+        if (server == null || teamId == null || !Config.isSquadEnabled()) return List.of();
+        SquadSavedData data = SquadSavedData.get(server);
+        Collection<Squad> squads = data.squadsOf(teamId);
+        List<SquadSyncPacket.Entry> entries = new ArrayList<>(squads.size());
+        for (Squad squad : squads) {
+            entries.add(new SquadSyncPacket.Entry(
+                    squad.id(),
+                    squad.callsign(),
+                    squad.name(),
+                    nameOf(server, squad.leader()),
+                    squad.size(),
+                    squad.isOpen(),
+                    data.hasInvite(viewerId, squad.id())));
+        }
+        return entries;
+    }
+
     // ===== синхронизация =====
 
     public static void syncAll(MinecraftServer server) {
@@ -368,19 +392,7 @@ public final class SquadManager {
             return;
         }
         SquadSavedData data = SquadSavedData.get(server);
-        Collection<Squad> squads = data.squadsOf(team);
-
-        List<SquadSyncPacket.Entry> entries = new ArrayList<>(squads.size());
-        for (Squad squad : squads) {
-            entries.add(new SquadSyncPacket.Entry(
-                    squad.id(),
-                    squad.callsign(),
-                    squad.name(),
-                    nameOf(server, squad.leader()),
-                    squad.size(),
-                    squad.isOpen(),
-                    data.hasInvite(player.getUUID(), squad.id())));
-        }
+        List<SquadSyncPacket.Entry> entries = entriesFor(server, team, player.getUUID());
 
         Squad mine = data.squadOf(player.getUUID());
         List<SquadSyncPacket.Member> members = List.of();

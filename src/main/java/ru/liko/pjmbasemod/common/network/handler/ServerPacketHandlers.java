@@ -88,7 +88,7 @@ public final class ServerPacketHandlers {
 
     public static void handleSubmitFactionSelection(SubmitFactionSelectionPacket p, ServerPlayer player) {
         if (player == null) return;
-        FactionMenuService.handleSelection(player, p.teamId(), p.roleId());
+        FactionMenuService.handleSelection(player, p.teamId(), p.roleId(), p.squadId(), p.createSquad());
     }
 
     public static void handleSetFactionOrder(SetFactionOrderPacket p, ServerPlayer player) {

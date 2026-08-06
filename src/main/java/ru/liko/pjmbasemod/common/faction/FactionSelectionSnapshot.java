@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.common.faction;
 
 import net.minecraft.network.FriendlyByteBuf;
+import ru.liko.pjmbasemod.common.network.packet.SquadSyncPacket;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +20,8 @@ public record FactionSelectionSnapshot(
      * узнаёт об отказе лишь после клика.
      */
     public record TeamEntry(String id, String displayName, int color, boolean locked,
-                            boolean eliminated, List<RoleEntry> roles) {
+                            boolean eliminated, List<RoleEntry> roles,
+                            List<SquadSyncPacket.Entry> squads) {
         /** Выбрать нельзя по любой причине — единственная проверка для всей логики экрана. */
         public boolean unavailable() {
             return locked || eliminated;
@@ -79,6 +81,12 @@ public record FactionSelectionSnapshot(
                 buf.writeBoolean(role.rankLocked());
                 buf.writeUtf(role.requiredRank());
             }
+            // Отряды фракции нужны третьему шагу экрана: на нём игрок ещё не в команде,
+            // и обычный SquadSyncPacket отрядов выбранной фракции ему не покажет.
+            buf.writeVarInt(team.squads().size());
+            for (SquadSyncPacket.Entry squad : team.squads()) {
+                SquadSyncPacket.writeEntry(buf, squad);
+            }
         }
     }
 
@@ -100,7 +108,13 @@ public record FactionSelectionSnapshot(
                 roles.add(new RoleEntry(buf.readUtf(), buf.readUtf(), buf.readVarInt(), buf.readInt(),
                         buf.readVarInt(), buf.readBoolean(), buf.readBoolean(), buf.readUtf()));
             }
-            teams.add(new TeamEntry(id, displayName, color, locked, eliminated, List.copyOf(roles)));
+            int squadCount = buf.readVarInt();
+            List<SquadSyncPacket.Entry> squads = new ArrayList<>(squadCount);
+            for (int j = 0; j < squadCount; j++) {
+                squads.add(SquadSyncPacket.readEntry(buf));
+            }
+            teams.add(new TeamEntry(id, displayName, color, locked, eliminated,
+                    List.copyOf(roles), List.copyOf(squads)));
         }
         return new FactionSelectionSnapshot(List.copyOf(teams), currentTeam, currentRole, required);
     }
