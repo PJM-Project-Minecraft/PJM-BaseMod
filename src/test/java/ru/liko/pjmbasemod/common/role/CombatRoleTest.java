@@ -20,11 +20,11 @@ class CombatRoleTest {
     }
 
     @Test
-    void exposesAllTenRolesInStableOrder() {
+    void exposesAllRolesInStableOrder() {
         assertEquals(List.of(
                 "assault", "machine_gunner", "sniper", "medic",
-                "uav_operator", "ew_specialist", "anti_tank", "air_defense_specialist",
-                "pilot", "crew"),
+                "uav_operator", "ew_specialist", "special_forces", "anti_tank",
+                "air_defense_specialist", "pilot", "crew"),
                 List.of(CombatRole.values()).stream().map(CombatRole::id).toList());
     }
 
@@ -41,9 +41,10 @@ class CombatRoleTest {
     }
 
     @Test
-    void onlyUavAndEwRolesRequireDonatePermissions() {
+    void onlyUavEwAndSpecialForcesRequireDonatePermissions() {
         assertEquals("role.unlock.uav_operator", RoleUnlockPolicy.permissionPath(CombatRole.UAV_OPERATOR));
         assertEquals("role.unlock.ew_specialist", RoleUnlockPolicy.permissionPath(CombatRole.EW_SPECIALIST));
+        assertEquals("role.unlock.special_forces", RoleUnlockPolicy.permissionPath(CombatRole.SPECIAL_FORCES));
         assertEquals("", RoleUnlockPolicy.permissionPath(CombatRole.ANTI_TANK));
         assertEquals("", RoleUnlockPolicy.permissionPath(CombatRole.AIR_DEFENSE_SPECIALIST));
     }

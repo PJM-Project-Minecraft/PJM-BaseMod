@@ -175,18 +175,18 @@ public final class KitScreen extends Screen {
      * ({@link #drawRoleIcon} вернёт {@code false}), поэтому при добавлении роли в enum
      * запись обязана появиться и здесь.
      */
-    private static final Map<CombatRole, RoleIcon> ROLE_ICONS = Map.of(
-            CombatRole.ASSAULT, roleIcon("assault", 16),
-            CombatRole.MACHINE_GUNNER, roleIcon("machine_gunner_icon", 16),
-            CombatRole.SNIPER, roleIcon("sniper", 16),
-            CombatRole.MEDIC, roleIcon("medic", 16),
-            CombatRole.UAV_OPERATOR, roleIcon("drone_icon", 16),
-            CombatRole.EW_SPECIALIST, roleIcon("electronic_warfare_icon", 16),
-            CombatRole.ANTI_TANK, roleIcon("anti-tank", 16),
-            // Своей пиктограммы у ПВО пока нет — делит «поддержку» до появления арта.
-            CombatRole.AIR_DEFENSE_SPECIALIST, roleIcon("support", 16),
-            CombatRole.PILOT, roleIcon("pilot_icon", 16),
-            CombatRole.CREW, roleIcon("crew_icon", 16));
+    private static final Map<CombatRole, RoleIcon> ROLE_ICONS = Map.ofEntries(
+            Map.entry(CombatRole.ASSAULT, roleIcon("assault", 16)),
+            Map.entry(CombatRole.MACHINE_GUNNER, roleIcon("machine_gunner_icon", 16)),
+            Map.entry(CombatRole.SNIPER, roleIcon("sniper", 16)),
+            Map.entry(CombatRole.MEDIC, roleIcon("medic", 16)),
+            Map.entry(CombatRole.UAV_OPERATOR, roleIcon("drone_icon", 16)),
+            Map.entry(CombatRole.EW_SPECIALIST, roleIcon("electronic_warfare_icon", 16)),
+            Map.entry(CombatRole.SPECIAL_FORCES, roleIcon("special_force", 16)),
+            Map.entry(CombatRole.ANTI_TANK, roleIcon("anti-tank", 16)),
+            Map.entry(CombatRole.AIR_DEFENSE_SPECIALIST, roleIcon("anti-air", 16)),
+            Map.entry(CombatRole.PILOT, roleIcon("pilot_icon", 16)),
+            Map.entry(CombatRole.CREW, roleIcon("crew_icon", 16)));
     /** Предел наклона: дальше модель уходит «на спину» и перестаёт читаться. */
     private static final float ROTATE_PITCH_LIMIT = 75f;
     /**

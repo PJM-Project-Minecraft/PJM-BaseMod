@@ -20,6 +20,8 @@ public enum CombatRole {
             "drone_operator", "uav", "operator_uav", "оператор_бпла", "оператор_дрона", "бпла"),
     EW_SPECIALIST("ew_specialist", "Специалист РЭБ", 0x9B68D8,
             "ew", "reb", "рэб", "specialist_reb", "electronic_warfare"),
+    SPECIAL_FORCES("special_forces", "ССО", 0xD84C9B,
+            "sso", "ссо", "spec_ops", "spetsnaz", "спецназ", "special_force"),
     ANTI_TANK("anti_tank", "Противотанковый", 0xD86C3E,
             "antitank", "anti-tank", "at", "пт", "противотанкист"),
     AIR_DEFENSE_SPECIALIST("air_defense_specialist", "Специалист ПВО", 0x69A8D8,
