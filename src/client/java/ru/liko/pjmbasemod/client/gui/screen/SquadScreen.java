@@ -5,6 +5,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
+import ru.liko.pjmbasemod.client.faction.ClientFactionCommanderState;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.client.squad.ClientSquadState;
@@ -28,7 +29,8 @@ import java.util.UUID;
 public final class SquadScreen extends PjmBaseScreen {
 
     private static final int GUI_WIDTH = 520;
-    private static final int GUI_HEIGHT = 300;
+    /** Высоты хватает на полный список отрядов (8 позывных) и три кнопки сайдбара под ним. */
+    private static final int GUI_HEIGHT = 326;
     private static final int HEADER_HEIGHT = 24;
     private static final int SIDEBAR_WIDTH = 190;
 
@@ -141,6 +143,51 @@ public final class SquadScreen extends PjmBaseScreen {
                     Component.translatable("gui.pjmbasemod.squad.disband"),
                     PjmGuiUtils.BTN_RED, PjmGuiUtils.BTN_RED_HOVER, true);
         }
+        CommanderButton commander = commanderButton();
+        drawButton(g, x, commanderButtonY(top), w, mouseX, mouseY,
+                commander.label(), commander.base(), commander.hover(), commander.enabled());
+    }
+
+    // ------------------------------------------------------ пост командира фракции
+
+    /**
+     * Состояние кнопки «Заявиться на пост КМД»: заявиться вправе только лидер отряда,
+     * поэтому у остальных кнопка гаснет с подписью-причиной вместо пропажи.
+     *
+     * @param command команда {@code /pjm commander ...}; пусто у погашенной кнопки
+     */
+    private record CommanderButton(Component label, int base, int hover, boolean enabled, String command) {}
+
+    private CommanderButton commanderButton() {
+        ClientFactionCommanderState.State state = ClientFactionCommanderState.state();
+
+        // Уже командир — кнопка предлагает сложить полномочия, а не заявиться.
+        if (state.active()) {
+            return new CommanderButton(Component.translatable("gui.pjmbasemod.squad.commander.resign"),
+                    PjmGuiUtils.BTN_RED, PjmGuiUtils.BTN_RED_HOVER, true, "pjm commander resign");
+        }
+        if (!ClientSquadState.amLeader()) {
+            return disabledCommanderButton(Component.translatable("gui.pjmbasemod.squad.commander.not_leader"));
+        }
+        int cooldown = ClientFactionCommanderState.reapplyCooldownMinutes();
+        if (cooldown > 0) {
+            return disabledCommanderButton(
+                    Component.translatable("gui.pjmbasemod.squad.commander.cooldown", cooldown));
+        }
+        // Пост занят: заявка всё равно отказала бы — гасим с ником действующего командира.
+        if (state.hasCommander()) {
+            return disabledCommanderButton(
+                    Component.translatable("gui.pjmbasemod.squad.commander.taken", state.commanderName()));
+        }
+        // Идут выборы — заявиться можно, но подпись говорит, что окно уже открыто.
+        return new CommanderButton(Component.translatable(state.electionRunning()
+                        ? "gui.pjmbasemod.squad.commander.apply_election"
+                        : "gui.pjmbasemod.squad.commander.apply"),
+                PjmGuiUtils.BTN_AMBER, PjmGuiUtils.BTN_AMBER_HOVER, true, "pjm commander apply");
+    }
+
+    private CommanderButton disabledCommanderButton(Component label) {
+        return new CommanderButton(label, PjmGuiUtils.BTN_DISABLED, PjmGuiUtils.BTN_DISABLED, false, "");
     }
 
     private void drawDetails(GuiGraphics g, int left, int top, int mouseX, int mouseY) {
@@ -306,6 +353,11 @@ public final class SquadScreen extends PjmBaseScreen {
                 send(SquadActionPacket.simple(SquadActionPacket.Action.DISBAND));
                 return true;
             }
+            CommanderButton commander = commanderButton();
+            if (inside(mouseX, mouseY, x, commanderButtonY(top), w, BTN_H)) {
+                if (commander.enabled()) runCommand(commander.command());
+                return true;
+            }
         }
 
         // Вступление: только из «вне отряда» и только в открытый либо тот, куда позвали.
@@ -421,6 +473,16 @@ public final class SquadScreen extends PjmBaseScreen {
         PjmNetworking.sendToServer(packet);
     }
 
+    /**
+     * Тот же путь, что и у страницы «Командование» радиалки: подсистема выборов своего
+     * C→S-пакета не заводит, права всё равно перепроверяет сервер.
+     */
+    private void runCommand(String command) {
+        PjmUiSounds.playPress(Minecraft.getInstance().getSoundManager());
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection != null) connection.sendCommand(command);
+    }
+
     // ------------------------------------------------------------------ геометрия
 
     private int squadListTop(int top) { return top + HEADER_HEIGHT + 22; }
@@ -430,6 +492,11 @@ public final class SquadScreen extends PjmBaseScreen {
     private int leaveButtonY(int top) { return top + GUI_HEIGHT - 30; }
 
     private int disbandButtonY(int top) { return top + GUI_HEIGHT - 56; }
+
+    /** У рядового бойца ряда «Расформировать» нет — кнопка КМД занимает его место, без дырки. */
+    private int commanderButtonY(int top) {
+        return top + GUI_HEIGHT - (ClientSquadState.amLeader() ? 82 : 56);
+    }
 
     private int detailX(int left) { return left + SIDEBAR_WIDTH + 12; }
 
