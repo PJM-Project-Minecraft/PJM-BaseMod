@@ -726,12 +726,21 @@
   "gui.pjmbasemod.match.results.xp_current": "Поточний",
   "gui.pjmbasemod.match.results.xp_earned": "Отримано",
   "gui.pjmbasemod.match.results.xp_remaining": "До наступного",
-  "gui.pjmbasemod.match.results.winner": "Перемога: %s",
   "gui.pjmbasemod.match.results.no_winner": "Раунд без переможця",
   "gui.pjmbasemod.match.results.no_players": "Ніхто не набрав очок",
   "gui.pjmbasemod.match.results.col_player": "Гравець",
   "gui.pjmbasemod.match.results.col_score": "Рахунок",
   "gui.pjmbasemod.match.results.col_kd": "В/С",
   "gui.pjmbasemod.match.results.col_captures": "Захоплення",
-  "gui.pjmbasemod.match.results.more": "… і ще %s"
+  "gui.pjmbasemod.match.results.more": "… і ще %s",
+  "gui.pjmbasemod.match.results.rank_up": "Нове звання!",
+  "gui.pjmbasemod.match.results.your_round": "Ваш раунд",
+  "gui.pjmbasemod.match.results.place": "Місце",
+  "gui.pjmbasemod.match.results.ratio": "K/D",
+  "gui.pjmbasemod.match.results.team_tickets": "Тікети / точки",
+  "gui.pjmbasemod.match.results.winner_label": "Перемога",
+  "gui.pjmbasemod.match.results.eliminated": "Вибула",
+  "gui.pjmbasemod.match.results.tickets": "Тікети",
+  "gui.pjmbasemod.match.results.points": "Точки",
+  "gui.pjmbasemod.match.results.kills": "Вбивства"
 }

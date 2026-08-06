@@ -726,12 +726,21 @@
   "gui.pjmbasemod.match.results.xp_current": "Current",
   "gui.pjmbasemod.match.results.xp_earned": "Earned",
   "gui.pjmbasemod.match.results.xp_remaining": "Remaining",
-  "gui.pjmbasemod.match.results.winner": "Victory: %s",
   "gui.pjmbasemod.match.results.no_winner": "No winner this round",
   "gui.pjmbasemod.match.results.no_players": "No one scored",
   "gui.pjmbasemod.match.results.col_player": "Player",
   "gui.pjmbasemod.match.results.col_score": "Score",
   "gui.pjmbasemod.match.results.col_kd": "K/D",
   "gui.pjmbasemod.match.results.col_captures": "Captures",
-  "gui.pjmbasemod.match.results.more": "… and %s more"
+  "gui.pjmbasemod.match.results.more": "… and %s more",
+  "gui.pjmbasemod.match.results.rank_up": "Rank up!",
+  "gui.pjmbasemod.match.results.your_round": "Your round",
+  "gui.pjmbasemod.match.results.place": "Place",
+  "gui.pjmbasemod.match.results.ratio": "K/D",
+  "gui.pjmbasemod.match.results.team_tickets": "Tickets / points",
+  "gui.pjmbasemod.match.results.winner_label": "Victory",
+  "gui.pjmbasemod.match.results.eliminated": "Eliminated",
+  "gui.pjmbasemod.match.results.tickets": "Tickets",
+  "gui.pjmbasemod.match.results.points": "Points",
+  "gui.pjmbasemod.match.results.kills": "Kills"
 }
