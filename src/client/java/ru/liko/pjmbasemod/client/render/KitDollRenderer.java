@@ -14,10 +14,17 @@ import org.lwjgl.opengl.GL11;
 /**
  * Собственный render-pass куклы экрана снаряжения.
  *
- * <p>В отличие от общего inventory-хелпера этот проход сохраняет весь GL-state, очищает
- * depth только внутри активного scissor до и после сущности и восстанавливает ориентацию
- * камеры диспетчера. Поэтому сторонний слой рук/TACZ не может оставить глубину, из-за которой
- * следующие GUI-панели оказываются перед одной частью оружия и позади другой.</p>
+ * <p>Сама отрисовка сущности повторяет ванильный {@code InventoryScreen.renderEntityInInventory}
+ * один в один; поверх добавлены только сохранение GL-state, scissor и ориентации камеры
+ * диспетчера, чтобы сторонний слой (TACZ, GeckoLib-броня Curios) не утёк состоянием в
+ * остальной GUI.</p>
+ *
+ * <p><b>Depth здесь не чистится — ни до сущности, ни после.</b> Раньше чистился, и это
+ * ломало кукле взаимное перекрытие: снаряжение Curios рисовалось поверх тела, из-за чего
+ * рюкзаки и листва гилли-костюма «просвечивали сквозь персонажа». Обе очистки к тому же
+ * не нужны: глубину мира под куклой затирает полноэкранный скрим экрана (тип {@code gui}
+ * пишет depth), а выпадающие окна поверх куклы поднимаются на {@code KitScreen.OVERLAY_RENDER_Z}
+ * и выигрывают по глубине без всякой очистки.</p>
  */
 public final class KitDollRenderer {
     private static final float GUI_DEPTH = 50f;
@@ -35,6 +42,9 @@ public final class KitDollRenderer {
         GlStateBackup state = new GlStateBackup();
         ScissorState scissor = ScissorState.capture();
         Quaternionf previousCamera = new Quaternionf(dispatcher.cameraOrientation());
+        // Цвет шейдера GUI (GuiGraphics.setColor) в GlStateBackup не входит, а на куклу он
+        // действует избирательно — см. forceOpaque().
+        float[] previousColor = RenderSystem.getShaderColor().clone();
         PoseStack pose = graphics.pose();
         Throwable renderFailure = null;
 
@@ -50,9 +60,9 @@ public final class KitDollRenderer {
         }
         pose.pushPose();
         try {
-            clearDepth();
             RenderSystem.enableDepthTest();
             RenderSystem.depthMask(true);
+            forceOpaque();
 
             pose.translate(centerX, centerY, GUI_DEPTH);
             pose.scale(scale, scale, -scale);
@@ -75,19 +85,13 @@ public final class KitDollRenderer {
                 dispatcher.overrideCameraOrientation(previousCamera);
                 pose.popPose();
                 Lighting.setupFor3DItems();
+                RenderSystem.setShaderColor(previousColor[0], previousColor[1],
+                        previousColor[2], previousColor[3]);
 
-                // Чужой layer мог изменить scissor/depthMask. Сначала возвращаем
-                // исходную GUI-область, затем чистим depth в ней и ещё раз возвращаем
-                // depthMask в прежнее значение. Цвет куклы при этом остаётся.
+                // Чужой layer мог изменить scissor/depthMask — возвращаем GUI-область и GL-state
+                // как было. Depth при этом НЕ чистим (см. заголовок класса).
                 RenderSystem.restoreGlState(state);
                 scissor.restore();
-                try {
-                    RenderSystem.depthMask(true);
-                    clearDepth();
-                } finally {
-                    RenderSystem.restoreGlState(state);
-                    scissor.restore();
-                }
             } finally {
                 rethrow(flushFailure);
             }
@@ -113,9 +117,24 @@ public final class KitDollRenderer {
         if (failure instanceof Error error) throw error;
     }
 
-    private static void clearDepth() {
-        RenderSystem.clearDepth(1d);
-        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+    /**
+     * Рисует куклу непрозрачной, игнорируя альфу {@code GuiGraphics.setColor}.
+     *
+     * <p>Иначе кукла распадается на два несогласованных слоя. Тело игрока идёт типом
+     * {@code entity_translucent}: он смешивается по альфе и в шейдере отбрасывает фрагменты
+     * с {@code a < 0.1}. Curios от WarBorn рисует GeckoLib типом {@code armor_cutout_no_cull}
+     * с {@code NO_TRANSPARENCY} — блендинга нет, альфа на него не действует вовсе. Любое
+     * затухание экрана (интро 150 мс, кроссфейд кукла↔предмет 120 мс, закрытие 180 мс) гасит
+     * тело и оставляет снаряжение сплошным: рюкзаки, разгрузки и листва гилли-костюма
+     * «просвечивают сквозь персонажа», потому что персонажа под ними уже почти нет, а если
+     * альфа упала ниже 0.1 — тело исчезло целиком вместе со своей глубиной, и наружу вылезает
+     * ещё и изнанка снаряжения.</p>
+     *
+     * <p>Затухание куклы поэтому отменено: она либо рисуется целиком, либо не рисуется вовсе
+     * (за прозрачность отвечает вызывающий — см. {@code KitScreen.drawCenter}).</p>
+     */
+    private static void forceOpaque() {
+        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
     }
 
     /**

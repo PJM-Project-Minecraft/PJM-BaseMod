@@ -1487,14 +1487,14 @@ public final class KitScreen extends Screen {
         float alpha = intro();
         boolean equipment = shown != null && shown.equipment();
 
-        // Кукла гаснет по мере проявления предмета — оба состояния рисуются одновременно
-        // только во время кроссфейда, поэтому наложение длится ~120 мс и не мешает.
+        // Кукла уступает место предмету не затуханием, а сменой на середине кроссфейда:
+        // затухать ей нечем. Тело игрока рисуется типом entity_translucent (альфа работает),
+        // а снаряжение Curios — armor_cutout_no_cull без блендинга, и на полупрозрачной кукле
+        // оно оставалось сплошным, «просвечивая сквозь персонажа» (см. KitDollRenderer.forceOpaque).
         // Снаряжение не подменяем item-иконкой: оно показывается на кукле, чтобы
         // WarBorn/GeckoLib вызвал свой родной 3D armor renderer.
-        if ((itemFade < 0.99f || equipment) && minecraft != null && minecraft.player != null) {
-            g.setColor(1f, 1f, 1f, (equipment ? 1f : 1f - itemFade) * alpha);
+        if ((itemFade < 0.5f || equipment) && minecraft != null && minecraft.player != null) {
             drawDoll(g, box, minecraft.player, equipment ? shown : null);
-            g.setColor(1f, 1f, 1f, alpha);
         }
 
         if (!equipment && itemFade > 0.01f && shown != null && !shown.stack().isEmpty()) {
