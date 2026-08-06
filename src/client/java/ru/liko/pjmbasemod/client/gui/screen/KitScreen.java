@@ -1305,8 +1305,7 @@ public final class KitScreen extends Screen {
             int mid = r.y() + r.h() / 2;
 
             if (expandable) {
-                String openIndicator = opened ? "−" : "+";
-                g.drawCenteredString(font, openIndicator, r.x2() - 9, mid - LINE_H / 2,
+                PjmGuiUtils.drawExpandArrow(g, r.x2() - 9, mid, 3, opened,
                         opened || hovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM);
             }
 
@@ -1946,8 +1945,7 @@ public final class KitScreen extends Screen {
             String value = chosen == null ? "—" : attachmentName(view, attachSlot, chosen);
             g.drawString(font, PjmGuiUtils.ellipsize(font, value, row.w() / 2 - 20),
                     row.x() + row.w() / 2, row.y() + 3, PjmGuiUtils.TEXT_PRIMARY, false);
-            String openIndicator = opened ? "−" : "+";
-            g.drawCenteredString(font, openIndicator, row.x2() - 9, row.y() + 3,
+            PjmGuiUtils.drawExpandArrow(g, row.x2() - 9, row.y() + 3 + LINE_H / 2, 3, opened,
                     opened || hovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM);
         }
         g.disableScissor();

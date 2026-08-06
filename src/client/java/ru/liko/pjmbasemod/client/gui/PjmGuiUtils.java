@@ -236,6 +236,23 @@ public final class PjmGuiUtils {
     }
 
     /**
+     * Стрелка раскрытия той же формы, что акцентная ► главного меню: закрытая смотрит вправо,
+     * открытая — вниз. Рисуется от центра (cx, cy), чтобы вставать на место текстового значка.
+     *
+     * @param size половина длины основания; ширина ► равна size, высота — 2 * size
+     */
+    public static void drawExpandArrow(GuiGraphics g, int cx, int cy, int size, boolean opened, int color) {
+        for (int c = 0; c < size; c++) {
+            int half = size - c;
+            if (opened) {
+                g.fill(cx - half, cy + c - size / 2, cx + half, cy + c + 1 - size / 2, color);
+            } else {
+                g.fill(cx + c - size / 2, cy - half, cx + c + 1 - size / 2, cy + half, color);
+            }
+        }
+    }
+
+    /**
      * Рисует стандартную панель мода (фон + рамка + хедер с акцент-линией + сайдбар).
      * Вызывать до рисования содержимого.
      *
