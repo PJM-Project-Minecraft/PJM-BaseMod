@@ -219,6 +219,7 @@ public final class Config {
 
     public static boolean isMatchEnabled()                 { return data().match.enabled; }
     public static int     getMatchLobbySeconds()           { return data().match.lobbySeconds; }
+    public static int     getMatchMinPlayers()             { return data().match.minPlayers; }
     public static int     getMatchStagingSeconds()         { return data().match.stagingSeconds; }
     public static int     getMatchBattleMinutes()          { return data().match.battleMinutes; }
     public static int     getMatchResultsSeconds()         { return data().match.resultsSeconds; }
@@ -878,6 +879,11 @@ public final class Config {
     static final class Match {
         boolean enabled = false;
         int lobbySeconds = 120;
+        /**
+         * Сколько игроков должно определиться с фракцией, чтобы отсчёт лобби вообще пошёл.
+         * {@code 0} — гейта нет, раунд стартует по таймеру (поведение до появления поля).
+         */
+        int minPlayers = 2;
         int stagingSeconds = 180;
         /** Длительность боя; сценарии этапа 2 смогут переопределять её на раунд. */
         int battleMinutes = 60;
@@ -908,6 +914,7 @@ public final class Config {
 
         void normalize() {
             lobbySeconds = clamp(lobbySeconds, 0, 3600);
+            minPlayers = clamp(minPlayers, 0, 500);
             stagingSeconds = clamp(stagingSeconds, 0, 3600);
             battleMinutes = clamp(battleMinutes, 1, 1440);
             resultsSeconds = clamp(resultsSeconds, 1, 300);

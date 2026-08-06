@@ -36,7 +36,7 @@
 - `ru.liko.pjmbasemod.Pjmbasemod` (`@Mod`, MODID `pjmbasemod`) — регистрирует `DeferredRegister`-ы (`PjmItems`, `PjmEntities`, `PjmSounds` в `common/init/`), сетевые пакеты, config.
 - `client/ClientInit` (`@EventBusSubscriber Dist.CLIENT`) — ставит клиентский прокси, регистрирует рендеры сущностей, кейбайндинги.
 - `server/ServerInit` — серверная точка входа.
-- `Config.java` (корень пакета, не в `common/init/`) — NeoForge Config с секциями: `general`, `hud`, `teams` (TEAM_JOIN_COMMANDS), `garage`, `fleet`, `faction`, `squad`, `antigrief`, `moderation`, `web`, `logging`, `baseZone`, `commands`, `events`, `capturePoints`, `stamina`, `weapons` (лимит переноса: 1 основной + 1 вторичный ствол TACZ, вторичка задаётся `secondaryGunTypes`).
+- `Config.java` (корень пакета, не в `common/init/`) — NeoForge Config с секциями: `general`, `hud`, `teams` (TEAM_JOIN_COMMANDS), `garage`, `fleet`, `faction`, `squad`, `antigrief`, `moderation`, `web`, `logging`, `baseZone`, `commands`, `events`, `capturePoints`, `match`, `stamina`, `weapons` (лимит переноса: 1 основной + 1 вторичный ствол TACZ, вторичка задаётся `secondaryGunTypes`).
 
 ## Сетевой слой
 
@@ -185,12 +185,19 @@ RESULTS (`MatchManager.onServerTick` при `match.enabled = true`; **перех
 зависел от того, каким стоком списан последний тикет); у
 каждой из **трёх** фракций пул тикетов (ресурс респавнов), утекающий из четырёх стоков —
 смерть игрока, потеря точки захвата, уничтожение техники, пассивный дренаж по отставанию
-в точках (`MatchRules.drain`); на нуле фракция выбывает (`MatchManager.eliminateTeam`), её
+в точках (`MatchRules.drain`, плацдармы — точки, привязанные к зоне базы — в счёт точек не
+идут); на нуле фракция выбывает (`MatchManager.eliminateTeam`), её
 точки уходят в нейтраль, игроки — в лобби. Раунд кончается, когда осталась одна невыбывшая
 фракция либо истекло время боя (победитель по числу точек, при равенстве — по тикетам,
 строго больше второго места, `MatchRules.timeoutWinner`). Сброс раунда (`resetRound`) чистит
 поле боя (`WipeService.resetForRound`) и разводит по фазе LOBBY — **ранги и XP не трогаются**,
-персистентны. Команды `/pjm match status|on|off|start|end` — [`docs/MATCH.md`](./docs/MATCH.md).
+персистентны.
+Отсчёт LOBBY держится гейтом `MatchRules.lobbyGate`: `match.minPlayers` выбравших сторону,
+игроки минимум в двух фракциях, у каждой заселённой фракции есть завершённая зона базы;
+закрытый гейт отменяет и уже начатый отсчёт. На входе в BATTLE фракции с пустым ростером
+помечаются выбывшими (`markNonParticipants` — «не играет в этом раунде»), а смена уже выбранной
+стороны в бою запрещена (`MatchManager.canJoinTeam`, гейт в обоих путях `FactionMenuService`).
+Команды `/pjm match status|on|off|start|end|snapshot` — [`docs/MATCH.md`](./docs/MATCH.md).
 HUD боя — `MatchHudOverlay`: лента вверху по центру (иконка и имя своей фракции, зелёная
 полоса своих тикетов, коробки точек захвата с буквами по `order` в цвете владельца, красные
 полосы противников заливкой справа налево, таймер фазы). `MatchSyncPacket` собирается

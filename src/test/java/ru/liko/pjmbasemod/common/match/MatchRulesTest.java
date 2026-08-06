@@ -3,9 +3,12 @@ package ru.liko.pjmbasemod.common.match;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -164,5 +167,84 @@ class MatchRulesTest {
         assertEquals(-1, MatchRules.rankStepIndex(null, 100));
         // Лестница может начинаться не с нуля — тогда ниже первого порога ступени нет.
         assertEquals(-1, MatchRules.rankStepIndex(new int[]{100, 200}, 50));
+    }
+
+    // ------------------------------------------------------- гейт лобби
+
+    private static final long NOW = 1_700_000_000_000L;
+    private static final long LOBBY_MS = 120_000L;
+    private static final List<String> BOTH_BASES = List.of("usa", "ussr");
+
+    @Test
+    void gateWaitsForMinPlayers() {
+        MatchRules.LobbyGate gate = MatchRules.lobbyGate(1, 6, List.of("usa", "ussr"), BOTH_BASES);
+        assertFalse(gate.open());
+        assertEquals("players", gate.reason());
+    }
+
+    @Test
+    void gateWaitsForSecondFaction() {
+        // Игроков хватает, но все в одной фракции: бой в одни ворота раундом не считается.
+        MatchRules.LobbyGate gate = MatchRules.lobbyGate(6, 6, List.of("usa"), BOTH_BASES);
+        assertFalse(gate.open());
+        assertEquals("factions", gate.reason());
+    }
+
+    @Test
+    void gateWaitsForBaseZoneAndNamesTheFaction() {
+        MatchRules.LobbyGate gate = MatchRules.lobbyGate(6, 6, List.of("usa", "ussr"), List.of("usa"));
+        assertFalse(gate.open());
+        assertEquals("base", gate.reason());
+        assertEquals("ussr", gate.teamId());
+    }
+
+    @Test
+    void gateOpensWhenEverythingIsReady() {
+        assertTrue(MatchRules.lobbyGate(6, 6, List.of("usa", "ussr"), BOTH_BASES).open());
+    }
+
+    @Test
+    void gateStillNeedsTwoFactionsWithoutMinPlayers() {
+        // minPlayers = 0 отключает только счётчик игроков, структурное условие остаётся.
+        assertFalse(MatchRules.lobbyGate(0, 0, List.of(), BOTH_BASES).open());
+        assertTrue(MatchRules.lobbyGate(2, 0, List.of("usa", "ussr"), BOTH_BASES).open());
+    }
+
+    @Test
+    void gateKeyDistinguishesReasons() {
+        // Ключ дедупликации не должен склеивать разные причины в одну.
+        assertNotEquals(
+                MatchRules.lobbyGate(6, 6, List.of("usa"), BOTH_BASES).key(),
+                MatchRules.lobbyGate(6, 6, List.of("usa", "ussr"), List.of("usa")).key());
+    }
+
+    // ------------------------------------------------------- отсчёт лобби
+
+    @Test
+    void lobbyDeadlineWaitsWhileGateClosed() {
+        assertEquals(0L, MatchRules.lobbyDeadline(false, 0L, NOW, LOBBY_MS));
+    }
+
+    @Test
+    void lobbyDeadlineStartsCountdownWhenGateOpens() {
+        assertEquals(NOW + LOBBY_MS, MatchRules.lobbyDeadline(true, 0L, NOW, LOBBY_MS));
+    }
+
+    @Test
+    void lobbyDeadlineDoesNotRestartRunningCountdown() {
+        long running = NOW + 30_000L;
+        // Каждый новый игрок иначе отодвигал бы бой на полный lobbySeconds.
+        assertEquals(running, MatchRules.lobbyDeadline(true, running, NOW, LOBBY_MS));
+    }
+
+    @Test
+    void lobbyDeadlineAbortsCountdownWhenGateCloses() {
+        assertEquals(0L, MatchRules.lobbyDeadline(false, NOW + 30_000L, NOW, LOBBY_MS));
+    }
+
+    @Test
+    void lobbyDeadlineWithZeroCountdownStaysNonZero() {
+        // lobbySeconds = 0 не должен читаться как «отсчёт не идёт»: раунд стартует сразу.
+        assertEquals(NOW, MatchRules.lobbyDeadline(true, 0L, NOW, 0L));
     }
 }

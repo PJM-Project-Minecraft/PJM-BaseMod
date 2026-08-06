@@ -210,7 +210,7 @@ public final class CapturePointManager {
      * хранится в точке: у базы он один и меняется командой {@code /pjm basezone owner}.
      */
     @Nullable
-    private static String baseZoneOwner(MinecraftServer server, CapturePointSavedData.Entry entry) {
+    public static String baseZoneOwner(MinecraftServer server, CapturePointSavedData.Entry entry) {
         if (entry.baseZone.isBlank()) return null;
         BaseZone zone = BaseZoneSavedData.get(server).zone(entry.baseZone);
         if (zone == null || zone.owner().isBlank()) return null;

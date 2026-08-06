@@ -38,6 +38,9 @@ public final class MatchManager {
 
     private static int tickCounter;
 
+    /** Последняя объявленная причина ожидания в лобби — чтобы не спамить ею раз в секунду. */
+    private static String lastAnnouncedGate = "";
+
     private MatchManager() {}
 
     public static void onServerTick(MinecraftServer server) {
@@ -74,15 +77,92 @@ public final class MatchManager {
     // ------------------------------------------------------------------ фазы
 
     /**
-     * Лобби просто ведёт отсчёт {@code match.lobbySeconds}: при первом заходе в фазу
-     * (дедлайн ещё не выставлен) запускает его с нуля, по истечении стартует раунд.
+     * Лобби ждёт набора игроков, потом ведёт отсчёт {@code match.lobbySeconds} и стартует раунд.
+     *
+     * <p>Дедлайн {@code 0} означает «отсчёт ещё не пошёл» — ровно то состояние, под которое
+     * {@code MatchSavedData.setPhase} и задумывался. Набор не собран → дедлайн держится в нуле,
+     * а уже начатый отсчёт отменяется: иначе раунд стартовал бы на опустевшем сервере и час
+     * крутил пустой бой, сбрасывая поле боя каждый цикл.</p>
      */
     private static void tickLobby(MinecraftServer server, MatchSavedData data, long now) {
-        if (data.phaseEndsAtMs() == 0L) {
-            data.setPhase(MatchPhase.LOBBY, now + Config.getMatchLobbySeconds() * 1000L);
+        int required = Config.getMatchMinPlayers();
+        Map<String, Integer> populated = readyByTeam(server);
+        int ready = populated.values().stream().mapToInt(Integer::intValue).sum();
+        MatchRules.LobbyGate gate = MatchRules.lobbyGate(ready, required,
+                populated.keySet(), teamsWithOwnBase(server));
+
+        long was = data.phaseEndsAtMs();
+        long deadline = MatchRules.lobbyDeadline(gate.open(), was, now,
+                Config.getMatchLobbySeconds() * 1000L);
+
+        if (deadline != was) {
+            data.setPhase(MatchPhase.LOBBY, deadline);
+            if (deadline == 0L) {
+                broadcast(server, "Условия старта больше не выполнены — отсчёт до боя остановлен.");
+            } else {
+                lastAnnouncedGate = ""; // отменённый отсчёт должен снова объявить статус
+                broadcast(server, "Условия старта выполнены (" + ready + " игр.) — бой через "
+                        + Config.getMatchLobbySeconds() + " сек.");
+            }
+        }
+
+        if (!gate.open()) {
+            announceGate(server, gate, ready, required);
             return;
         }
-        if (now >= data.phaseEndsAtMs()) startRound(server, "истёк отсчёт лобби");
+        if (now >= deadline) startRound(server, "истёк отсчёт лобби");
+    }
+
+    /**
+     * Готовые к бою по фракциям: онлайн, не спектейтор, не creative и уже выбравший боевую
+     * сторону. Считаем именно выбравших, а не всех онлайн: сброс раунда снимает всех со
+     * scoreboard-команд, и «десять человек онлайн, из которых никто не выбрал сторону» — это
+     * ровно тот пустой бой, от которого гейт и защищает. Разбивка по фракциям нужна тому же
+     * гейту: бой в одни ворота не начинается.
+     */
+    private static Map<String, Integer> readyByTeam(MinecraftServer server) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (player.isSpectator() || player.isCreative()) continue;
+            String team = Teams.resolvePlayerTeamId(player);
+            if (team == null || !Teams.isCombatTeam(team)) continue;
+            counts.merge(team, 1, Integer::sum);
+        }
+        return counts;
+    }
+
+    /** Число готовых к бою игроков — для `/pjm match status`. */
+    public static int readyPlayers(MinecraftServer server) {
+        return readyByTeam(server).values().stream().mapToInt(Integer::intValue).sum();
+    }
+
+    /**
+     * Причина ожидания в actionbar — только когда она изменилась: ждать можно часами, и
+     * сообщение раз в секунду было бы спамом. Незакрытая разметка карты уходит ещё и в лог:
+     * игрок её не устранит, а админ в лобби может и не стоять.
+     */
+    private static void announceGate(MinecraftServer server, MatchRules.LobbyGate gate,
+                                     int ready, int required) {
+        String key = gate.key() + ":" + ready;
+        if (key.equals(lastAnnouncedGate)) return;
+        lastAnnouncedGate = key;
+
+        Component message = switch (gate.reason()) {
+            case "factions" -> Component.translatable("gui.pjmbasemod.match.waiting_factions",
+                    MatchRules.MIN_FACTIONS);
+            case "base" -> Component.translatable("gui.pjmbasemod.match.waiting_base",
+                    Teams.displayName(server, gate.teamId()));
+            default -> Component.translatable("gui.pjmbasemod.match.waiting_players",
+                    ready, required);
+        };
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            player.displayClientMessage(message, true);
+        }
+        if ("base".equals(gate.reason())) {
+            PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                    "матч: раунд не стартует — у фракции " + gate.teamId()
+                            + " нет завершённой зоны базы");
+        }
     }
 
     private static void tickStaging(MinecraftServer server, MatchSavedData data, long now) {
@@ -103,9 +183,51 @@ public final class MatchManager {
         if (now < data.phaseEndsAtMs()) return;
         data.setPhase(MatchPhase.BATTLE, now + Config.getMatchBattleMinutes() * 60_000L);
         data.markDrain(now);
+        markNonParticipants(server, data);
         CapturePointManager.setEnabled(server, true);
         broadcast(server, "Бой начался.");
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE, "матч: фаза BATTLE");
+    }
+
+    /**
+     * Фракции без игроков в этом раунде не играют — помечаем их выбывшими на входе в бой.
+     *
+     * <p>Иначе такая фракция тикеты терять не может (умирать некому, точек нет) и до последней
+     * минуты боя блокирует условие «осталась одна фракция»: единственный её сток — пассивный
+     * дренаж, который при дефолтных настройках сжигает пул почти за всю длину раунда. Заодно это
+     * ровно та семантика, которую спека закладывает Invasion-сценариям: сторона, не играющая в
+     * этом раунде, не показывается в выборе фракции и не участвует в балансе.</p>
+     *
+     * <p>Решение снимается один раз, на входе в BATTLE, а не проверяется каждый тик: живая
+     * проверка воевала бы с рестартом сервера посреди раунда — первый же тик с пустым (или
+     * ещё не собравшимся) списком игроков объявил бы победителем ту фракцию, чей игрок
+     * переподключился первым. Гейт лобби к этому моменту уже подтвердил, что игроки есть.</p>
+     *
+     * <p>Состав берётся из ростера scoreboard-команды, а не из онлайна: сброс раунда снимает всех
+     * с команд, поэтому ростер — это ровно «кто выбрал сторону в этом раунде», включая тех, кто
+     * успел отключиться. По онлайну решение зависело бы от секунды: игрок, вышедший ровно на
+     * границе STAGING → BATTLE, вычеркнул бы свою фракцию из раунда целиком.</p>
+     *
+     * <p>Вырожденный раунд, запущенный админом через {@code /pjm match start} в одиночку, не
+     * трогаем вовсе: иначе проверка выжившего закрыла бы его в первый же тик и тестировать
+     * бой соло стало бы нельзя.</p>
+     */
+    private static void markNonParticipants(MinecraftServer server, MatchSavedData data) {
+        Set<String> rostered = new LinkedHashSet<>();
+        for (Config.ConfiguredTeam team : Teams.all()) {
+            net.minecraft.world.scores.PlayerTeam roster =
+                    server.getScoreboard().getPlayerTeam(team.id());
+            if (roster != null && !roster.getPlayers().isEmpty()) rostered.add(team.id());
+        }
+        if (rostered.size() < MatchRules.MIN_FACTIONS) return;
+        for (Config.ConfiguredTeam team : Teams.all()) {
+            if (rostered.contains(team.id()) || data.isEliminated(team.id())) continue;
+            data.eliminate(team.id());
+            broadcast(server, "Фракция " + Teams.displayName(server, team.id())
+                    + " в этом раунде не участвует: нет игроков.");
+            PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                    "матч: фракция " + team.id() + " не участвует в раунде (нет игроков)");
+        }
     }
 
     /** Команды, у которых есть завершённая зона базы — гейт подготовки касается только их. */
@@ -144,6 +266,10 @@ public final class MatchManager {
         // ещё весь LOBBY следующего раунда, до фактического старта STAGING.
         data.clearEliminated();
         data.clearTickets();
+        // Личный счёт уже конвертирован в XP в finishRound и разослан экраном итогов. Держать
+        // его весь следующий LOBBY незачем: beginRound всё равно начнёт с нуля, а до него
+        // stats() отдавал бы статистику прошлого раунда любому новому потребителю.
+        data.clearStats();
 
         CapturePointSavedData points = CapturePointSavedData.get(server);
         Map<String, String> startingOwners = data.startingOwners();
@@ -179,10 +305,14 @@ public final class MatchManager {
                         + ", удалено entity " + cleared);
     }
 
-    /** Удаляет технику SBW и лежащие предметы во всех измерениях. */
+    /**
+     * Удаляет технику SBW и лежащие предметы. Лобби пропускаем: игроки в этот момент уже там,
+     * поле боя — это не оно, а выброшенные в лобби предметы к прошлому раунду отношения не имеют.
+     */
     private static int clearBattlefieldEntities(MinecraftServer server) {
         int removed = 0;
         for (ServerLevel level : server.getAllLevels()) {
+            if (level.dimension() == ru.liko.pjmbasemod.common.dimension.PjmDimensions.LOBBY) continue;
             java.util.List<net.minecraft.world.entity.Entity> toRemove = new java.util.ArrayList<>();
             for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
                 if (entity instanceof net.minecraft.world.entity.item.ItemEntity
@@ -425,6 +555,23 @@ public final class MatchManager {
                 "матч: " + teamId + " +" + amount + " тикетов (" + reason + ")");
     }
 
+    /**
+     * Можно ли игроку встать в эту фракцию прямо сейчас. Запрещена именно **смена** уже выбранной
+     * стороны в фазе BATTLE: перебежчик к лидеру за секунду до конца забирал бы
+     * {@code match.winnerXpBonus} ни за что, а его прежняя фракция теряла бы бойца безнаказанно.
+     *
+     * <p>Первый выбор в раунде разрешён всегда — иначе вошедший посреди боя не смог бы играть
+     * вовсе. OP и админ в creative/spectator гейт не видят: им сторону меняют по делу.</p>
+     */
+    public static boolean canJoinTeam(ServerPlayer player, String targetTeamId) {
+        if (player == null || player.getServer() == null || !Config.isMatchEnabled()) return true;
+        if (player.hasPermissions(2) || player.isCreative() || player.isSpectator()) return true;
+        if (!isBattle(player.getServer())) return true;
+        String current = Teams.resolvePlayerTeamId(player);
+        if (current == null || !Teams.isCombatTeam(current)) return true;
+        return current.equals(targetTeamId);
+    }
+
     public static boolean isTeamEliminated(MinecraftServer server, String teamId) {
         if (server == null || !Config.isMatchEnabled() || teamId == null || teamId.isBlank()) return false;
         return MatchSavedData.get(server).isEliminated(teamId);
@@ -562,6 +709,12 @@ public final class MatchManager {
     /**
      * Число удерживаемых точек по невыбывшим фракциям. Фракции без точек присутствуют
      * с нулём — иначе дренаж не увидел бы того, у кого отобрали всё.
+     *
+     * <p>Плацдармы (точки, привязанные к зоне базы) не считаются: они неотбираемы
+     * ({@code CapturePointManager} форсит владельца каждый тик), то есть спорной территории не
+     * измеряют. Считать их — значит дать фракции с двумя базовыми точками постоянную фору и в
+     * тайбрейке по числу точек, и в дренаже отстающих, причём из-за разметки карты, а не из-за
+     * боя.</p>
      */
     public static Map<String, Integer> pointsByTeam(MinecraftServer server, MatchSavedData data) {
         Map<String, Integer> counts = new LinkedHashMap<>();
@@ -570,9 +723,30 @@ public final class MatchManager {
         }
         for (CapturePointSavedData.Entry entry : CapturePointSavedData.get(server).entries()) {
             if (entry.ownerTeamId.isEmpty()) continue;
+            if (CapturePointManager.baseZoneOwner(server, entry) != null) continue;
             counts.computeIfPresent(entry.ownerTeamId, (id, count) -> count + 1);
         }
         return counts;
+    }
+
+    /**
+     * Пересъём стартовой расстановки по текущим владельцам точек — `/pjm match snapshot`.
+     *
+     * <p>Автоматически снимок берётся один раз, при первом старте матча, и дальше служит
+     * пресетом каждого сброса раунда. Если тот первый старт случился при перекошенной
+     * расстановке (или карту с тех пор переразметили), исправить это иначе было нечем: условие
+     * «снимок пуст» больше не выполняется никогда. Пересъём в конец раунда не вешаем — тогда
+     * пресетом становилась бы итоговая расстановка боя, а не стартовая.</p>
+     *
+     * @return сколько точек попало в снимок
+     */
+    public static int resnapshotStartingOwners(MinecraftServer server) {
+        MatchSavedData data = MatchSavedData.get(server);
+        captureStartingOwners(server, data);
+        int size = data.startingOwners().size();
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                "матч: стартовая расстановка переснята, точек " + size);
+        return size;
     }
 
     /** Снимок текущих владельцев точек — пресет для сброса раунда (до сценариев этапа 2). */

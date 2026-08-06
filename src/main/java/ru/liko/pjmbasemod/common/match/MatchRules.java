@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.common.match;
 
 import javax.annotation.Nullable;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -15,6 +16,51 @@ import java.util.Map;
 public final class MatchRules {
 
     private MatchRules() {}
+
+    /**
+     * Сколько фракций должно быть заселено, чтобы раунд имел смысл. Не настройка: бой в одни
+     * ворота — это не раунд, а {@code checkLastSurvivor} закончил бы его в первый же тик.
+     */
+    public static final int MIN_FACTIONS = 2;
+
+    /**
+     * Что мешает начать отсчёт лобби.
+     *
+     * @param reason {@code players} — не набралось {@code match.minPlayers};
+     *               {@code factions} — все готовые в одной фракции;
+     *               {@code base} — у заселённой фракции {@code teamId} не размечена зона базы
+     * @param teamId фракция, к которой относится причина {@code base}, иначе пусто
+     */
+    public record LobbyGate(boolean open, String reason, String teamId) {
+
+        /** Ключ дедупликации объявлений: пока он не изменился, повторять статус незачем. */
+        public String key() {
+            return reason + ":" + teamId;
+        }
+    }
+
+    /**
+     * Готов ли раунд к старту. Проверки идут от самой частой причины к самой редкой, чтобы
+     * игрок в лобби видел ту, которую сам может устранить.
+     *
+     * <p>Зона базы обязательна каждой играющей фракции: без неё игроков не собрать на STAGING
+     * (гейт подготовки нечем удержать) и негде выдать стартовую позицию. Держать отсчёт — честнее,
+     * чем начать раунд, в котором одна сторона весь STAGING свободно занимает позиции: карту
+     * админ поправит, а трактовать поломанную разметку за него — не наше дело.</p>
+     *
+     * @param populatedTeams фракции, в которых есть готовые игроки
+     * @param teamsWithBase  фракции, у которых есть завершённая зона базы
+     */
+    public static LobbyGate lobbyGate(int ready, int required,
+                                      Collection<String> populatedTeams,
+                                      Collection<String> teamsWithBase) {
+        if (ready < required) return new LobbyGate(false, "players", "");
+        if (populatedTeams.size() < MIN_FACTIONS) return new LobbyGate(false, "factions", "");
+        for (String team : populatedTeams) {
+            if (!teamsWithBase.contains(team)) return new LobbyGate(false, "base", team);
+        }
+        return new LobbyGate(true, "", "");
+    }
 
     /**
      * Пассивный дренаж тикетов: сторона теряет {@code perPointBehind} за каждую точку
@@ -35,6 +81,23 @@ public final class MatchRules {
             if (behind > 0) result.put(entry.getKey(), behind * perPointBehind);
         }
         return result;
+    }
+
+    /**
+     * Дедлайн отсчёта лобби по итогу {@link #lobbyGate}. Ноль означает «отсчёт не идёт» — то же
+     * состояние, что и у {@code MatchSavedData.setPhase(LOBBY, 0)}.
+     *
+     * <p>Гейт закрыт → ноль, и это же отменяет уже начатый отсчёт: иначе раунд стартовал бы на
+     * опустевшем сервере. Гейт открыт → уже идущий отсчёт не перезапускается (иначе каждый
+     * вошедший отодвигал бы бой), а не начатый заводится от {@code nowMs}.</p>
+     *
+     * @param currentDeadlineMs текущий дедлайн фазы, {@code 0} если отсчёт ещё не шёл
+     * @return новый дедлайн; {@code 0} — ждём выполнения условий
+     */
+    public static long lobbyDeadline(boolean gateOpen, long currentDeadlineMs,
+                                     long nowMs, long lobbyMs) {
+        if (!gateOpen) return 0L;
+        return currentDeadlineMs != 0L ? currentDeadlineMs : nowMs + Math.max(0L, lobbyMs);
     }
 
     /**

@@ -99,6 +99,14 @@ public final class FactionMenuService {
             return;
         }
 
+        // Смена стороны посреди боя закрыта (первый выбор в раунде — нет): иначе перебежчик к
+        // лидеру за секунду до конца раунда забирал бы match.winnerXpBonus ни за что.
+        if (!ru.liko.pjmbasemod.common.match.MatchManager.canJoinTeam(player, team)) {
+            player.displayClientMessage(
+                    Component.translatable("gui.pjmbasemod.match.switch_locked"), true);
+            return;
+        }
+
         TeamBalanceService.Decision balance = TeamBalanceService.check(server, player, team);
         if (!balance.allowed()) {
             player.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.balance.blocked",
@@ -409,6 +417,14 @@ public final class FactionMenuService {
             player.displayClientMessage(Component.translatable(
                     "gui.pjmbasemod.match.faction_eliminated",
                     Teams.displayName(server, team)), false);
+            return;
+        }
+
+        // Тот же замок, что и в handleSelection: приглашением нельзя обойти запрет на смену
+        // стороны посреди боя. Приглашение НЕ гасится — примут в следующем раунде.
+        if (!ru.liko.pjmbasemod.common.match.MatchManager.canJoinTeam(player, team)) {
+            player.displayClientMessage(
+                    Component.translatable("gui.pjmbasemod.match.switch_locked"), false);
             return;
         }
 

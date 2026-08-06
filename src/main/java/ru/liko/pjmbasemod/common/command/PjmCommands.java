@@ -1796,7 +1796,9 @@ public final class PjmCommands {
                 .then(Commands.literal("start")
                         .executes(ctx -> matchStart(ctx.getSource())))
                 .then(Commands.literal("end")
-                        .executes(ctx -> matchEnd(ctx.getSource())));
+                        .executes(ctx -> matchEnd(ctx.getSource())))
+                .then(Commands.literal("snapshot")
+                        .executes(ctx -> matchSnapshot(ctx.getSource())));
     }
 
     private static int matchStatus(CommandSourceStack source) {
@@ -1808,8 +1810,16 @@ public final class PjmCommands {
         var data = ru.liko.pjmbasemod.common.match.MatchSavedData.get(server);
         long secondsLeft = data.phaseEndsAtMs() <= 0 ? 0
                 : Math.max(0L, (data.phaseEndsAtMs() - System.currentTimeMillis()) / 1000L);
-        source.sendSuccess(() -> Component.literal(
-                "Фаза: " + data.phase().name() + ", осталось " + secondsLeft + " сек"), false);
+        // Лобби без дедлайна — не «осталось 0 сек», а ожидание набора: показываем чего ждём.
+        if (data.phase() == ru.liko.pjmbasemod.common.match.MatchPhase.LOBBY
+                && data.phaseEndsAtMs() == 0L) {
+            int ready = ru.liko.pjmbasemod.common.match.MatchManager.readyPlayers(server);
+            source.sendSuccess(() -> Component.literal("Фаза: LOBBY, ожидание игроков "
+                    + ready + "/" + Config.getMatchMinPlayers()), false);
+        } else {
+            source.sendSuccess(() -> Component.literal(
+                    "Фаза: " + data.phase().name() + ", осталось " + secondsLeft + " сек"), false);
+        }
         for (Config.ConfiguredTeam team : Teams.all()) {
             String suffix = data.isEliminated(team.id()) ? " (выбыла)" : "";
             source.sendSuccess(() -> Component.literal("  " + Teams.displayName(server, team.id())
@@ -1849,6 +1859,16 @@ public final class PjmCommands {
         }
         ru.liko.pjmbasemod.common.match.MatchManager.startRound(source.getServer(), "команда админа");
         source.sendSuccess(() -> Component.literal("Раунд запущен принудительно."), true);
+        return 1;
+    }
+
+    /** Пересъём стартовой расстановки точек: пресет каждого сброса раунда. */
+    private static int matchSnapshot(CommandSourceStack source) {
+        int points = ru.liko.pjmbasemod.common.match.MatchManager
+                .resnapshotStartingOwners(source.getServer());
+        source.sendSuccess(() -> Component.literal(
+                "Стартовая расстановка переснята: точек " + points
+                        + ". Применится при следующем сбросе раунда."), true);
         return 1;
     }
 

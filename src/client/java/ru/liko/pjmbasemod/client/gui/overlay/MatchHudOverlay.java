@@ -86,8 +86,13 @@ public final class MatchHudOverlay {
         // и только сбивают с толку.
         boolean showBars = !"LOBBY".equals(phase);
         List<CapturePoint> points = visiblePoints(mc);
-        String timer = Component.translatable(phaseKey(phase)).getString()
-                + " " + formatTime(ClientMatchState.secondsRemaining());
+        // Лобби без дедлайна (сервер ждёт match.minPlayers) присылает нулевой остаток —
+        // «Лобби 0:00» читается как сломанный таймер, поэтому подписываем ожидание словом.
+        boolean waiting = !showBars && ClientMatchState.secondsRemaining() <= 0;
+        String timer = waiting
+                ? Component.translatable("gui.pjmbasemod.match.phase.lobby_waiting").getString()
+                : Component.translatable(phaseKey(phase)).getString()
+                        + " " + formatTime(ClientMatchState.secondsRemaining());
 
         // ---- ширина ленты
         int width = PAD_X * 2;
