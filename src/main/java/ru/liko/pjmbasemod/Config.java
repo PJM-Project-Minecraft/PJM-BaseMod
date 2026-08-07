@@ -292,6 +292,12 @@ public final class Config {
     public static boolean isWebProfilerAllowed()   { return data().web.profilerEnabled; }
     public static String  getWebPublicUrl()        { return data().web.publicUrl; }
 
+    public static boolean isBackendEnabled()      { return data().backend.enabled; }
+    public static String  getBackendUrl()         { return data().backend.url.replaceAll("/+$", ""); }
+    public static String  getBackendSecret()      { return data().backend.secret; }
+    public static int     getBackendPushSeconds() { return data().backend.pushSeconds; }
+    public static int     getBackendPollSeconds() { return data().backend.pollSeconds; }
+
     public static List<ConfiguredTeam> getTeams() {
         return parseTeams(data().teams.definitions);
     }
@@ -427,6 +433,7 @@ public final class Config {
         Weapons weapons = new Weapons();
         Rally rally = new Rally();
         RadioSpawn radioSpawn = new RadioSpawn();
+        Backend backend = new Backend();
 
         /** Заменяет null-секции дефолтами и зажимает числовые значения в допустимые диапазоны. */
         void normalize() {
@@ -546,6 +553,12 @@ public final class Config {
             hud.itemSwitchDisplayMs = clamp(hud.itemSwitchDisplayMs, 0L, 60_000L);
             if (!(general.dayCycleRealHours >= 0.0D)) general.dayCycleRealHours = 0.0D; // NaN/мусор → выключено
             if (general.dayCycleRealHours > 720.0D) general.dayCycleRealHours = 720.0D;
+
+            if (backend == null) backend = new Backend();
+            backend.pushSeconds = clamp(backend.pushSeconds, 5, 3_600);
+            backend.pollSeconds = clamp(backend.pollSeconds, 5, 3_600);
+            if (backend.url == null) backend.url = "";
+            if (backend.secret == null) backend.secret = "";
         }
     }
 
@@ -715,6 +728,24 @@ public final class Config {
         int historyMinutes = 120;
         boolean profilerEnabled = true;
         String publicUrl = "";
+    }
+
+    /**
+     * Синхронизация прогресса игроков с бэкендом инфраструктуры (Launcher).
+     * Мод пушит XP/ранг батчем и поллит очередь админских правок; сетевой сбой
+     * игру не задевает — данные копятся и уходят следующей попыткой.
+     * Выключено по умолчанию: без бэкенда подсистема не должна ходить в сеть.
+     */
+    static final class Backend {
+        boolean enabled = false;
+        /** Базовый URL без завершающего слэша: {@code https://launcher.example.com}. */
+        String url = "";
+        /** Общий секрет, заголовок {@code X-Game-Secret}. На бэкенде — {@code GAME_API_SECRET}. */
+        String secret = "";
+        /** Как часто выгружать накопленные изменения XP. */
+        int pushSeconds = 30;
+        /** Как часто спрашивать бэкенд о правках, сделанных из дашборда/бота. */
+        int pollSeconds = 10;
     }
 
     /**
