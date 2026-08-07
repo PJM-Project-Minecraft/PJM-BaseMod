@@ -271,6 +271,8 @@ public final class PjmServerEvents {
             // Метки вышедшего игрока убираем: команда не должна ориентироваться на
             // разметку того, кого уже нет в игре.
             ru.liko.pjmbasemod.common.mapmarker.MapMarkerManager.removeByOwner(sp.server, sp.getScoreboardName());
+            // Игрок ушёл — не ждём следующего тика планировщика, выгружаем сразу.
+            ru.liko.pjmbasemod.common.backend.BackendClient.flushNow(sp.server);
         }
     }
 
@@ -442,6 +444,7 @@ public final class PjmServerEvents {
         // попытка упала на вводе-выводе, повторить её больше некому.
         ru.liko.pjmbasemod.common.kit.KitRegistry.get().loadouts().saveIfDirty();
         PjmActionLogger.instance().stop();
+        ru.liko.pjmbasemod.common.backend.BackendClient.onServerStopping();
     }
 
     @SubscribeEvent
@@ -501,6 +504,7 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.missile.MissileRegistry.get().reload();
         ru.liko.pjmbasemod.common.match.ScenarioRegistry.get().reload();
         ServerEventManager.onServerStarted(event.getServer());
+        ru.liko.pjmbasemod.common.backend.BackendClient.onServerStarted(event.getServer());
 
         List<? extends String> commands = Config.getStartupCommands();
         if (commands.isEmpty()) return;

@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.Config;
+import ru.liko.pjmbasemod.common.backend.BackendClient;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
 import ru.liko.pjmbasemod.common.faction.FactionOrderManager;
 import ru.liko.pjmbasemod.common.faction.FactionOrderSavedData;
@@ -144,6 +145,7 @@ public final class RankService {
         int oldXp = data.xp(playerId);
         int newXp = Math.max(0, oldXp + delta);
         data.setXp(playerId, newXp);
+        BackendClient.markDirty(playerId);
         Pjmbasemod.LOGGER.debug("Rank XP (offline): {} {} -> {} ({}, delta={})",
                 playerId, oldXp, newXp, reason, delta);
     }
@@ -353,6 +355,8 @@ public final class RankService {
         RankRegistry registry = RankRegistry.get();
         RankDefinition oldRank = registry.rankForXp(oldXp);
         data.setXp(player.getUUID(), newXp);
+        // Единственная точка изменения XP онлайн-игрока — здесь и помечаем к выгрузке.
+        BackendClient.markDirty(player.getUUID());
         RankDefinition newRank = registry.rankForXp(newXp);
         RankDefinition nextRank = registry.nextRankAfter(newRank);
         RankSnapshot snapshot = RankSnapshot.of(newXp, registry.config(), newRank, nextRank);
