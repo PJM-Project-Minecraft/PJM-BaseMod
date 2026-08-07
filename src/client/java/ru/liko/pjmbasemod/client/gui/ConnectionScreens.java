@@ -1,6 +1,5 @@
 package ru.liko.pjmbasemod.client.gui;
 
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.StringWidget;
@@ -87,18 +86,20 @@ public final class ConnectionScreens {
         Screen screen = event.getScreen();
         if (dressed(screen) == null) return;
 
-        List<PjmUiButton> buttons = new ArrayList<>();
+        int count = 0;
         for (GuiEventListener listener : screen.children()) {
-            if (listener instanceof PjmUiButton button) buttons.add(button);
+            if (listener instanceof PjmUiButton) count++;
         }
-        if (buttons.isEmpty()) return;
+        if (count == 0) return;
 
         int step = BUTTON_HEIGHT + BUTTON_GAP;
-        int y = screen.height - ConnectionSkin.BUTTON_BOTTOM_MARGIN - (buttons.size() - 1) * step;
-        for (AbstractWidget button : buttons) {
-            button.setX(screen.width / 2 - BUTTON_WIDTH / 2);
-            button.setY(y);
-            y += step;
+        int y = screen.height - ConnectionSkin.BUTTON_BOTTOM_MARGIN - (count - 1) * step;
+        for (GuiEventListener listener : screen.children()) {
+            if (listener instanceof PjmUiButton button) {
+                button.setX(screen.width / 2 - BUTTON_WIDTH / 2);
+                button.setY(y);
+                y += step;
+            }
         }
     }
 

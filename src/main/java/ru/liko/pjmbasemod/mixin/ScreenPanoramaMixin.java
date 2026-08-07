@@ -18,6 +18,12 @@ import ru.liko.pjmbasemod.common.menu.MenuBackdrop;
  *
  * <p>Ванильные {@code renderBlurredBackground} и {@code renderMenuBackground} после нас
  * отрабатывают как обычно — они дают читаемость текста поверх фона.</p>
+ *
+ * <p><b>Внимание:</b> {@code TitleScreen} переопределяет {@code renderPanorama} собственной
+ * реализацией, поэтому инжект в {@code Screen} его не перехватывает. Сейчас это не проблема
+ * только потому, что {@code ClientEvents.onScreenOpening} подменяет {@code TitleScreen} на
+ * {@code TacticalMainMenuScreen}, у которого своей панорамы нет. Уберут подмену — титульный
+ * экран молча вернётся к ванильной панораме, и это придётся чинить здесь же.</p>
  */
 @Mixin(Screen.class)
 public class ScreenPanoramaMixin {
