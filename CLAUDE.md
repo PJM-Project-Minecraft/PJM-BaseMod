@@ -40,7 +40,7 @@
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 90) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 92) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
 - **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
@@ -142,8 +142,19 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 Очередь `PendingCraft` — сборки И ремонты (сдача повреждённой техники: полный починенный NBT + таймер
 по доле урона). Конфиг-секция `garage`: enabled, assemblySlots (параллельные сборки на тип), repairSecondsPerFullHealth.
 Готовность сборки/ремонта объявляется всей фракции; очередь видна в GUI
-(плашка в сайдбаре). Аварийная очистка: `/pjm garage pending list|clear [фракция]`.
-Клиентский экран: `client/gui/screen/GarageScreen`.
+(лента с прогресс-барами в нижней полосе экрана, нормировка — по `QueueEntry.totalSeconds`).
+Аварийная очистка: `/pjm garage pending list|clear [фракция]`.
+Клиентский экран: `client/gui/screen/GarageScreen` — панель 600×340 на `PjmBaseScreen`,
+вёрстка по образцу `KitScreen`: рельс слева (сегмент `Сборка|Гараж|В поле`, поиск, чипы
+категорий), 3D-превью по центру (драг мышью крутит модель), карточка ТТХ справа, кнопки
+действий в нижней полосе. **Клик по строке рельса — выбор, а не действие.** Отбор строк —
+чистый `GarageFilter` (без импортов Minecraft, покрыт `GarageFilterTest`). ТТХ карточки
+снимаются на клиенте с превью-сущности через `common/compat/SbwVehicleStats` (ПР, класс,
+места, вооружение, двигатель, батарея) — по сети не гоняются; брони там нет, в SBW это
+`DamageModifiers`, помеченный `@ServerOnly`. Вкладка «В поле» — техника фракции, уже
+выехавшая в мир (`GarageSnapshot.FieldEntry` из `VehicleFleetSavedData`; чужой команде
+список не отправляется). Тикеты в шапке берутся из `ClientMatchState`, не из снимка.
+Дизайн: [`docs/superpowers/specs/2026-08-07-garage-screen-redesign-design.md`](./docs/superpowers/specs/2026-08-07-garage-screen-redesign-design.md).
 
 ### inventory
 `InventoryLimitService`, `InventoryLimitRegistry`, `InventoryLimitConfig` — блокировка слотов инвентаря.

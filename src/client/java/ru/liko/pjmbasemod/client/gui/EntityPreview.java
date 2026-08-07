@@ -98,6 +98,23 @@ public final class EntityPreview {
      */
     public static void render(GuiGraphics graphics, Font font, Entity entity,
                               int x1, int y1, int x2, int y2, float partialTick, float spinDegrees) {
+        render(graphics, font, entity, x1, y1, x2, y2, partialTick, spinDegrees, 1.0F);
+    }
+
+    /**
+     * Вариант для экранов, рисующих внутри масштабированного {@code PoseStack}
+     * ({@code PjmBaseScreen}).
+     *
+     * <p>{@code GuiGraphics.enableScissor} в NeoForge 21.1 берёт координаты как есть и не
+     * применяет к ним {@code pose()}, поэтому при масштабе меньше единицы область отсечения
+     * оказывается больше нарисованной рамки — и модель вылезает за её край. Здесь тот же
+     * масштаб применяется к прямоугольнику вручную.</p>
+     *
+     * @param guiScale масштаб панели, в которой рисуется превью
+     */
+    public static void render(GuiGraphics graphics, Font font, Entity entity,
+                              int x1, int y1, int x2, int y2, float partialTick, float spinDegrees,
+                              float guiScale) {
         Minecraft minecraft = Minecraft.getInstance();
         EntityRenderDispatcher dispatcher = minecraft.getEntityRenderDispatcher();
         if (dispatcher.getRenderer(entity) == null) {
@@ -118,7 +135,8 @@ public final class EntityPreview {
         // Фиксированный центр по вертикали — не зависит от размера хитбокса
         float centerY = (y1 + y2) / 2.0F;
 
-        graphics.enableScissor(x1, y1, x2, y2);
+        graphics.enableScissor(Math.round(x1 * guiScale), Math.round(y1 * guiScale),
+                Math.round(x2 * guiScale), Math.round(y2 * guiScale));
         graphics.pose().pushPose();
         boolean rendered = false;
         try {
