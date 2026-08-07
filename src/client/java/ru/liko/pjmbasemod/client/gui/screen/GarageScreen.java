@@ -791,10 +791,11 @@ public class GarageScreen extends PjmBaseScreen {
                 line = drawStatRow(graphics, x, line, w,
                         Component.translatable("gui.pjmbasemod.garage.stat_seats").getString(), seats);
             }
-            if (stats.maxSpeedRate() >= 0) {
+            if (stats.maxSpeedKmh() >= 0) {
                 line = drawStatRow(graphics, x, line, w,
                         Component.translatable("gui.pjmbasemod.garage.stat_speed").getString(),
-                        String.format(java.util.Locale.ROOT, "%.2f", stats.maxSpeedRate()));
+                        Component.translatable("gui.pjmbasemod.garage.speed_value",
+                                Math.round(stats.maxSpeedKmh())).getString());
             }
             if (!stats.engine().isEmpty()) {
                 line = drawStatRow(graphics, x, line, w,
@@ -927,7 +928,8 @@ public class GarageScreen extends PjmBaseScreen {
         int color = ratio > 0.66F ? 0x8837674A : ratio > 0.33F ? 0x88806020 : 0x888B3A32;
         graphics.fill(barX, y - 1, barX + fill, y + 9, color);
         graphics.drawString(font, label, barX + 3, y, PjmGuiUtils.TEXT_LABEL, false);
-        String text = Math.round(value) + "/" + Math.round(max);
+        // Процент, а не «500/500»: абсолютные цифры прочности без знания баланса ни о чём не говорят.
+        String text = Math.round(ratio * 100F) + "%";
         graphics.drawString(font, text, barX + barW - 3 - font.width(text), y, PjmGuiUtils.TEXT_PRIMARY, false);
         return y + STAT_ROW_H + 2;
     }

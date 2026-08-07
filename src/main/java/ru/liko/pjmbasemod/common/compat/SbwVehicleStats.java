@@ -38,12 +38,12 @@ public final class SbwVehicleStats {
      * @param weapons      названия систем вооружения (id из данных техники)
      * @param vehicleClass класс техники (TANK / HELICOPTER / …), "" — не задан
      * @param engine       тип двигателя, "" — не задан
-     * @param maxSpeedRate коэффициент максимальной скорости хода; {@code < 0} — неизвестен
+     * @param maxSpeedKmh  максимальная скорость хода в км/ч; {@code < 0} — неизвестна
      * @param maxEnergy    ёмкость батареи у электротехники; 0 — техника не электрическая
      */
     public record Stats(float health, float maxHealth, int seats, int gunnerSeats,
                         List<String> weapons, String vehicleClass, String engine,
-                        float maxSpeedRate, int maxEnergy) {}
+                        float maxSpeedKmh, int maxEnergy) {}
 
     /**
      * Снимает ТТХ с сущности. {@code null} — это не техника SBW либо её данные не прочитались
@@ -66,7 +66,7 @@ public final class SbwVehicleStats {
 
             return new Stats(vehicle.getHealth(), vehicle.getMaxHealth(), seats, gunnerSeats,
                     List.copyOf(weapons), enumName(data.getType()), enumName(data.getEngineType()),
-                    maxSpeedRate(data.getEngineInfo()), Math.max(0, data.getMaxEnergy()));
+                    maxSpeedKmh(data.getEngineInfo()), Math.max(0, data.getMaxEnergy()));
         } catch (Throwable t) {
             return null;
         }
@@ -79,19 +79,27 @@ public final class SbwVehicleStats {
     }
 
     /**
-     * Коэффициент максимальной скорости хода из сырого JSON двигателя.
+     * Блоков за тик → км/ч. Тем же множителем скорость показывает сам SuperbWarfare в HUD
+     * техники ({@code absoluteSpeed * 72}): 20 тиков в секунду × 3.6 = 72.
+     */
+    private static final float TICKS_TO_KMH = 72f;
+
+    /**
+     * Максимальная скорость хода в км/ч из сырого JSON двигателя.
      *
      * <p>Читаем именно JSON, а не типизированный {@code EngineInfo}: у каждого вида двигателя
      * (колесо, гусеница, дирижабль, вертолёт) своя реализация со своими полями, и разбор
      * иерархии сломался бы на первом же новом типе в SBW. Ключ {@code MaxForwardSpeedRate}
-     * общий для наземной техники, {@code MaxUpSpeedRate} — для летающей.</p>
+     * общий для наземной и летающей техники и попадает прямо в {@code targetSpeed} движка
+     * (блоков за тик); {@code MaxUpSpeedRate} — запасной вариант для техники, умеющей только
+     * вертикальный ход.</p>
      */
-    private static float maxSpeedRate(@Nullable JsonObject engineInfo) {
+    private static float maxSpeedKmh(@Nullable JsonObject engineInfo) {
         if (engineInfo == null) return -1f;
         for (String key : new String[]{"MaxForwardSpeedRate", "MaxUpSpeedRate"}) {
             if (!engineInfo.has(key)) continue;
             try {
-                return Math.abs(engineInfo.get(key).getAsFloat());
+                return Math.abs(engineInfo.get(key).getAsFloat()) * TICKS_TO_KMH;
             } catch (RuntimeException ignored) {
                 // Поле есть, но это не число — считаем скорость неизвестной.
             }
