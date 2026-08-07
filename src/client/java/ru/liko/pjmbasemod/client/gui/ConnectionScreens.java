@@ -32,6 +32,14 @@ public final class ConnectionScreens {
     private static final int BUTTON_HEIGHT = 20;
     private static final int BUTTON_GAP = 4;
 
+    /**
+     * Экран, для которого уже сброшена ротация подсказок. {@code Init.Post} прилетает
+     * повторно на каждый ресайз окна (тот же {@code Screen}, просто {@code repositionElements()}
+     * зовёт {@code rebuildWidgets()}) — сравнение по ссылке отличает такой повтор от
+     * действительно нового экрана подключения.
+     */
+    private static Screen tipsResetFor;
+
     private ConnectionScreens() {}
 
     /** Экран одеваем, только если миксин отдал статус (портальные переходы отдают null). */
@@ -47,7 +55,10 @@ public final class ConnectionScreens {
         Screen screen = event.getScreen();
         if (dressed(screen) == null) return;
 
-        ConnectionSkin.resetTips();
+        if (screen != tipsResetFor) {
+            tipsResetFor = screen;
+            ConnectionSkin.resetTips();
+        }
 
         List<Button> vanillaButtons = new ArrayList<>();
         for (GuiEventListener listener : List.copyOf(screen.children())) {
