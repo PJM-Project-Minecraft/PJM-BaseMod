@@ -18,6 +18,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -69,12 +70,6 @@ public final class BackendClient {
         });
         scheduler = exec;
 
-        // Стартовый снимок онлайна: перезапуск сервера не должен оставлять бэкенд
-        // с устаревшими значениями (дисковой ретрай-очереди у нас намеренно нет).
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            QUEUE.markDirty(player.getUUID());
-        }
-
         long push = Config.getBackendPushSeconds();
         long poll = Config.getBackendPollSeconds();
         exec.scheduleWithFixedDelay(() -> safely(() -> pushOnce(server)), push, push, TimeUnit.SECONDS);
@@ -83,10 +78,25 @@ public final class BackendClient {
                 Config.getBackendUrl(), push, poll);
     }
 
+    /**
+     * Игрок вошёл — помечаем грязным. Это и есть механизм восстановления после рестарта:
+     * dirty-набор живёт в памяти, при остановке сервера накопленное за последние
+     * {@code pushSeconds} теряется (а {@code flushNow} на логауте бесполезен — при
+     * остановке {@code ServerStoppingEvent} приходит раньше, чем игроков разлогинивают,
+     * и планировщик уже снят). Перевыгружаем лениво, в следующей сессии игрока.
+     */
+    public static void onPlayerLogin(UUID playerId) {
+        markDirty(playerId);
+    }
+
     public static void onServerStopping() {
         ScheduledExecutorService exec = scheduler;
         scheduler = null;
         if (exec != null) exec.shutdownNow();
+        // Отданные на применение правки уже не выполнятся: задачи серверного треда
+        // с остановкой сервера пропадают. Пометки «в полёте» не должны пережить сессию —
+        // без ACK бэкенд пришлёт эти правки заново, и применить их будет нужно.
+        QUEUE.clearInFlight();
     }
 
     /** Немедленная выгрузка (логаут игрока) — не ждём следующего тика планировщика. */
@@ -126,6 +136,11 @@ public final class BackendClient {
         try {
             body = server.submit(() -> buildSyncBody(server, ids)).get(5, TimeUnit.SECONDS);
         } catch (Exception e) {
+            // Единственный сигнал о залипшем серверном треде — том самом состоянии, которое
+            // задерживает и применение правок. Молча ретраить вечно нельзя, диагностировать
+            // было бы нечем. Не гейтим по linkOk: это не состояние связи, а другая ось.
+            Pjmbasemod.LOGGER.warn("Backend sync: серверный тред не отдал снимок за 5с ({}), "
+                    + "выгрузка {} игроков отложена", e.toString(), ids.size());
             QUEUE.restoreDirty(ids);
             return;
         }
@@ -192,17 +207,51 @@ public final class BackendClient {
         }
         if (list.isEmpty()) return;
 
+        // Отсеиваем то, что уже отдано на применение прошлым опросом и ещё не отработало:
+        // ACK ставится в очередь только на серверном треде, и если он не разгрёб задачи за
+        // pollSeconds, бэкенд без ACK пришлёт те же строки снова — применились бы обе копии.
+        List<JsonObject> batch = new ArrayList<>(list.size());
+        List<Long> claimed = new ArrayList<>(list.size());
+        for (JsonElement element : list) {
+            JsonObject adjustment = element.getAsJsonObject();
+            Long id = adjustmentId(adjustment);
+            // Запись без пригодного id не «в полёте» никогда: опознать её повтор нечем,
+            // applyAdjustment такую просто отбросит с предупреждением, XP не тронув.
+            if (id != null) {
+                if (!QUEUE.claim(id)) continue;
+                claimed.add(id);
+            }
+            batch.add(adjustment);
+        }
+        if (batch.isEmpty()) return;
+
         server.execute(() -> {
-            for (JsonElement element : list) {
-                try {
-                    applyAdjustment(server, element.getAsJsonObject());
-                } catch (Exception e) {
-                    // Одна битая запись не должна останавливать применение остальных
-                    // в пачке — просто пропускаем, backend пришлёт её снова.
-                    Pjmbasemod.LOGGER.warn("Backend sync: пропущена битая правка: {}", e.toString());
+            try {
+                for (JsonObject adjustment : batch) {
+                    try {
+                        applyAdjustment(server, adjustment);
+                    } catch (Exception e) {
+                        // Одна битая запись не должна останавливать применение остальных
+                        // в пачке — просто пропускаем, backend пришлёт её снова.
+                        Pjmbasemod.LOGGER.warn("Backend sync: пропущена битая правка: {}", e.toString());
+                    }
                 }
+            } finally {
+                // Подтверждённые сняты в markApplied; здесь снимаем всё, что до ACK не
+                // дошло (исключение внутри), — иначе id залип бы «в полёте» навсегда
+                // и правка не применилась бы уже никогда.
+                QUEUE.release(claimed);
             }
         });
+    }
+
+    /** Числовой {@code id} правки либо {@code null}, если поля нет или оно не число. */
+    private static Long adjustmentId(JsonObject adjustment) {
+        try {
+            return adjustment.has("id") ? adjustment.get("id").getAsLong() : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** Применение одной правки. Строго на серверном треде (вызывается из {@code server.execute}). */
@@ -212,21 +261,16 @@ public final class BackendClient {
         // мы уже применили XP, применим ещё раз, и так до бесконечности. Поэтому не смогли
         // разобрать id — вообще не трогаем XP игрока, просто выходим. Не «упрощай» обратно
         // на порядок «применили → потом пытаемся подтвердить».
-        if (!adjustment.has("id")) {
+        Long parsed = adjustmentId(adjustment);
+        if (parsed == null) {
             // Без id нечем и подтвердить, и опознать повтор — backend будет присылать этот
             // же битый объект на каждом poll до конца сессии либо пока сам не почини́т данные,
             // и warn будет повторяться вместе с ним. Осознанно не заводим дедуп-множество ради
             // этого редкого краевого случая: шумный, но диагностируемый лог лучше несуществующего.
-            Pjmbasemod.LOGGER.warn("Backend sync: правка без id проигнорирована: {}", adjustment);
+            Pjmbasemod.LOGGER.warn("Backend sync: правка без пригодного id проигнорирована: {}", adjustment);
             return;
         }
-        long id;
-        try {
-            id = adjustment.get("id").getAsLong();
-        } catch (Exception e) {
-            Pjmbasemod.LOGGER.warn("Backend sync: правка с нечисловым id проигнорирована: {}", adjustment);
-            return;
-        }
+        long id = parsed;
 
         UUID playerId;
         try {

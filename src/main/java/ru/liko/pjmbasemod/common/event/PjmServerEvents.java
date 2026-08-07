@@ -93,6 +93,9 @@ public final class PjmServerEvents {
         SkinService.onPlayerLogin(sp);
         ServerEventManager.sendInitialSync(sp);
         ru.liko.pjmbasemod.common.vanish.VanishService.onPlayerLogin(sp);
+        // Ленивое восстановление зеркала: изменения XP, не успевшие выгрузиться до
+        // остановки сервера, уходят при следующем входе игрока.
+        ru.liko.pjmbasemod.common.backend.BackendClient.onPlayerLogin(sp.getUUID());
         if (Config.isWelcomeGuideEnabled()) {
             // Показываем гайд один раз на игрока: флаг в персистентных данных (переживает смерть и рестарт).
             CompoundTag persisted = sp.getPersistentData().getCompound(ServerPlayer.PERSISTED_NBT_TAG);

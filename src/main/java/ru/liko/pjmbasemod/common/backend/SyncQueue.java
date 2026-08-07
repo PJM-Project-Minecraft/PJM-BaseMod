@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.common.backend;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -17,6 +18,14 @@ public final class SyncQueue {
 
     private final Set<UUID> dirty = new LinkedHashSet<>();
     private final List<Long> acks = new ArrayList<>();
+    /**
+     * Правки, отданные на применение, но ещё не подтверждённые. ACK ставится в очередь
+     * только когда правка реально отработала на серверном треде, а опрос идёт по таймеру:
+     * если тред не разгрёб свою очередь задач за {@code pollSeconds} (сохранение мира,
+     * шторм генерации чанков, {@code /reload}), следующий опрос уйдёт без ACK, бэкенд
+     * пришлёт те же строки снова — и XP начислился бы дважды.
+     */
+    private final Set<Long> inFlight = new LinkedHashSet<>();
 
     /** Игрок изменился — выгрузить при следующем флаше. */
     public synchronized void markDirty(UUID playerId) {
@@ -39,8 +48,34 @@ public final class SyncQueue {
         if (ids != null) dirty.addAll(ids);
     }
 
+    /**
+     * Взять правку в работу. {@code false} — она уже отдана на применение прошлым опросом
+     * и ещё не отработала: применять второй раз нельзя.
+     */
+    public synchronized boolean claim(long adjustmentId) {
+        return inFlight.add(adjustmentId);
+    }
+
+    /**
+     * Применение закончилось — снять пометку «в полёте». Зовётся из {@code finally}, то есть
+     * и когда правка упала с исключением: иначе её id залип бы навсегда, бэкенд слал бы её
+     * вечно, а мод вечно отфильтровывал. Подтверждённые {@link #markApplied} тут уже сняты.
+     */
+    public synchronized void release(Collection<Long> ids) {
+        if (ids != null) inFlight.removeAll(ids);
+    }
+
+    /**
+     * Применение уже не случится — задача серверного треда так и не выполнилась (останов
+     * сервера). Набор не должен пережить сессию: правки без ACK бэкенд пришлёт заново.
+     */
+    public synchronized void clearInFlight() {
+        inFlight.clear();
+    }
+
     /** Правка применена в игре — подтвердить бэкенду следующим опросом. */
     public synchronized void markApplied(long adjustmentId) {
+        inFlight.remove(adjustmentId);
         acks.add(adjustmentId);
     }
 

@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SyncQueueTest {
@@ -58,6 +59,46 @@ class SyncQueueTest {
 
         assertEquals(List.of(5L, 7L), queue.drainAcks());
         assertTrue(queue.drainAcks().isEmpty());
+    }
+
+    @Test
+    void claimBlocksSecondCopyOfSameAdjustment() {
+        SyncQueue queue = new SyncQueue();
+        assertTrue(queue.claim(42L), "первый опрос обязан взять правку в работу");
+        // Серверный тред не успел применить за pollSeconds — backend без ACK прислал ту же
+        // строку снова. Применить её второй раз означало бы удвоить XP.
+        assertFalse(queue.claim(42L));
+    }
+
+    @Test
+    void releaseAllowsRetryWhenApplyFailed() {
+        SyncQueue queue = new SyncQueue();
+        queue.claim(42L);
+        queue.release(List.of(42L)); // применение упало, ACK не выставлен
+
+        assertTrue(queue.claim(42L), "неприменённая правка обязана быть повторяемой");
+    }
+
+    @Test
+    void markAppliedReleasesClaim() {
+        SyncQueue queue = new SyncQueue();
+        queue.claim(42L);
+        queue.markApplied(42L);
+
+        assertEquals(List.of(42L), queue.drainAcks());
+        // release пачки после markApplied — не ошибка, id уже снят.
+        queue.release(List.of(42L));
+        assertTrue(queue.claim(42L));
+    }
+
+    @Test
+    void clearInFlightUnsticksAdjustmentsThatWillNeverApply() {
+        SyncQueue queue = new SyncQueue();
+        queue.claim(42L);
+        // Сервер остановлен: задача серверного треда не выполнится, release не позовут.
+        queue.clearInFlight();
+
+        assertTrue(queue.claim(42L), "набор «в полёте» не должен переживать сессию");
     }
 
     @Test
