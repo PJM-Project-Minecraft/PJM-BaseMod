@@ -7,6 +7,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.neoforged.fml.ModList;
 import ru.liko.pjmbasemod.Pjmbasemod;
+import ru.liko.pjmbasemod.common.menu.PjmPalette;
 
 /**
  * Общие UI-константы и утилиты для всех экранов и оверлеев мода.
@@ -41,8 +42,9 @@ public final class PjmGuiUtils {
     /** Выбранная строка — мягкий золотой тинт. */
     public static final int SCREEN_SELECT      = 0x4DE0A83C;
 
-    // Акцентный янтарный
-    public static final int ACCENT             = 0xFFFFB020;
+    // Акцентный янтарный — единый источник в common/menu, чтобы меню-хром из миксинов
+    // и клиентское GUI не разъехались по цвету.
+    public static final int ACCENT             = PjmPalette.ACCENT;
     public static final int ACCENT_DIM         = 0x77FFB020;
 
     // Цвета текста — тёплый офф-вайт вместо чистого белого (мягче контраст)
