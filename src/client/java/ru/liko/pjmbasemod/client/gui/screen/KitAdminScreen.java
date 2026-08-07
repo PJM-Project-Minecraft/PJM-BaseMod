@@ -575,16 +575,17 @@ public final class KitAdminScreen extends PjmBaseScreen {
         dropdownButton(g, cx, y, cw, rankLabel(row.minRank()), mouseX, mouseY, DropKind.RANK, null);
         y += ROW_H;
 
-        if (!row.ammoItemId().isBlank()) {
-            label(g, x, y, "gui.pjmbasemod.kit.admin.field.ammo");
-            int ammo = row.ammoCount();
-            miniButton(g, cx, y, 24, "−10", mouseX, mouseY, () -> setGearAmmo(rowId, ammo - 10));
-            iconButton(g, cx + 27, y, "−", mouseX, mouseY, () -> setGearAmmo(rowId, ammo - 1));
-            g.drawCenteredString(font, String.valueOf(ammo), cx + 68, y + 3, PjmGuiUtils.TEXT_PRIMARY);
-            iconButton(g, cx + 94, y, "+", mouseX, mouseY, () -> setGearAmmo(rowId, ammo + 1));
-            miniButton(g, cx + 111, y, 30, "+10", mouseX, mouseY, () -> setGearAmmo(rowId, ammo + 10));
-            y += ROW_H;
-        }
+        // У оружия SBW это боезапас, у прочего снаряжения — размер выдаваемого стака
+        // (гранаты, аптечки): поле в JSON одно и то же, различается только подпись.
+        label(g, x, y, row.ammoItemId().isBlank()
+                ? "gui.pjmbasemod.kit.admin.field.count" : "gui.pjmbasemod.kit.admin.field.ammo");
+        int ammo = row.ammoCount();
+        miniButton(g, cx, y, 24, "−10", mouseX, mouseY, () -> setGearAmmo(rowId, ammo - 10));
+        iconButton(g, cx + 27, y, "−", mouseX, mouseY, () -> setGearAmmo(rowId, ammo - 1));
+        g.drawCenteredString(font, String.valueOf(ammo), cx + 68, y + 3, PjmGuiUtils.TEXT_PRIMARY);
+        iconButton(g, cx + 94, y, "+", mouseX, mouseY, () -> setGearAmmo(rowId, ammo + 1));
+        miniButton(g, cx + 111, y, 30, "+10", mouseX, mouseY, () -> setGearAmmo(rowId, ammo + 10));
+        y += ROW_H;
 
         label(g, x, y, "gui.pjmbasemod.kit.admin.field.permission");
         editBox(g, permissionBox, cx, y, cw, mouseX, mouseY, row.permission());

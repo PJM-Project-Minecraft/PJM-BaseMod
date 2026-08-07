@@ -53,7 +53,8 @@ public final class KitAdminService {
     }
 
     /**
-     * Слоты снаряжения, которые редактор показывает этому админу: четыре слота брони
+     * Слоты снаряжения, которые редактор показывает этому админу: предмет специалиста,
+     * граната, четыре слота брони
      * ({@link KitManager#ARMOR_ORDER} — ровно те, что понимает выдача) плюс curios-слоты
      * самого админа с префиксом {@code curio:}. Порядок стабильный (броня в анатомическом,
      * curios по алфавиту): {@code Map.copyOf} внутри Curios порядка не гарантирует, и без
@@ -62,6 +63,7 @@ public final class KitAdminService {
     public static List<String> gearSlots(ServerPlayer admin) {
         List<String> slots = new ArrayList<>();
         slots.add(KitManager.CLASS_ITEM_SLOT);
+        slots.add(KitManager.GRENADE_SLOT);
         slots.addAll(KitManager.ARMOR_ORDER);
         List<String> curios = new ArrayList<>(CuriosCompat.slotIds(admin));
         curios.sort(Comparator.naturalOrder());
@@ -562,7 +564,9 @@ public final class KitAdminService {
             ResourceLocation ammoId = ammo.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(ammo.getItem());
             rows.add(new KitAdminSnapshot.GearRow(item.id(), item.itemId(), item.displayName(),
                     item.minRank(), item.permission(), item.allowedTeams(),
-                    KitManager.effectiveAmmoCount(item, ammo),
+                    // У записи без боеприпаса то же поле — размер стака (гранаты, аптечки),
+                    // и обрезать его по вместимости боезапаса нечем: показываем как есть.
+                    ammo.isEmpty() ? item.ammoCount() : KitManager.effectiveAmmoCount(item, ammo),
                     ammoId == null ? "" : ammoId.toString(),
                     item.id().equals(expandId) ? ammoCandidates(item, stack) : List.of()));
         }

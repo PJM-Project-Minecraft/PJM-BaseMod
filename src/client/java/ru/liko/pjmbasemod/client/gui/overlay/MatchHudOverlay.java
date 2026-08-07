@@ -154,10 +154,46 @@ public final class MatchHudOverlay {
                 cx += GAP;
             }
             g.drawString(font, timer, cx, y + (HEIGHT - 8) / 2, PjmGuiUtils.TEXT_GOLD, false);
+            drawSubline(g, font, x, y + HEIGHT + 2, width);
         } finally {
             RenderSystem.disableBlend();
             g.pose().popPose();
         }
+    }
+
+    /**
+     * Строка под лентой: сценарий, роль в штурме и свой счёт раунда. Отдельной строкой, а не
+     * в самой ленте: лента и так упирается в ширину экрана при трёх фракциях, а эти три
+     * величины читаются реже таймера и полос.
+     *
+     * <p>Роль рисуется только в Invasion и только своя — в AAS ролей нет, а чужая роль
+     * выводится из того, кто чем владеет, и подписи не требует.</p>
+     */
+    private static void drawSubline(GuiGraphics g, Font font, int x, int y, int stripWidth) {
+        String scenario = ClientMatchState.scenarioName();
+        String role = ClientMatchState.myRole();
+        int score = ClientMatchState.myScore();
+
+        List<String> parts = new ArrayList<>(3);
+        if (!role.isEmpty()) {
+            parts.add(Component.translatable("attacker".equals(role)
+                    ? "gui.pjmbasemod.match.role.attacker"
+                    : "gui.pjmbasemod.match.role.defender").getString().toUpperCase(Locale.ROOT));
+        }
+        if (!scenario.isEmpty()) parts.add(scenario);
+        if (score != 0) {
+            parts.add(Component.translatable("gui.pjmbasemod.match.score", score).getString());
+        }
+        if (parts.isEmpty()) return;
+
+        String line = String.join("  ·  ", parts);
+        int lineX = x + (stripWidth - font.width(line)) / 2;
+        // Роль — самое важное в строке, поэтому вся строка окрашивается ею: атака золотом,
+        // оборона нейтрально-серым. Без роли строка просто приглушённая.
+        int color = role.isEmpty() ? PjmGuiUtils.TEXT_DIM
+                : "attacker".equals(role) ? PjmGuiUtils.TEXT_GOLD : NEUTRAL;
+        g.fill(lineX - 4, y - 1, lineX + font.width(line) + 4, y + 10, STRIP_BG);
+        g.drawString(font, line, lineX, y + 1, color, false);
     }
 
     /** Иконка фракции (или квадрат её цветом) плюс имя. @return x после блока. */

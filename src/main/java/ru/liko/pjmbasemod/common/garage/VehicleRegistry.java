@@ -168,7 +168,7 @@ public final class VehicleRegistry {
 
         String name = displayName == null || displayName.isBlank() ? uniqueId : displayName;
         VehicleDefinition def = new VehicleDefinition(uniqueId, name, typeId.toString(),
-                "minecraft:minecart", "sbw_imported", 0, List.of());
+                "minecraft:minecart", "sbw_imported", 0, 0);
         if (!addDefinition(def)) {
             Pjmbasemod.LOGGER.warn("Garage: не удалось автоматически создать JSON для техники {}", typeId);
             return def;
@@ -189,10 +189,10 @@ public final class VehicleRegistry {
     public boolean isEmpty() { return definitions.isEmpty(); }
 
     private void writeExamples(Path dir) {
+        // supplyCost — цена в тикетах фракции: и за заказ сборки, и за потерю машины в бою.
         VehicleDefinition tank = new VehicleDefinition(
                 "m1a2", "M1A2 Abrams", "superbwarfare:m_1a_2",
-                "minecraft:iron_block", "tank", 0,
-                List.of(new CostEntry("minecraft:iron_block", 16), new CostEntry("minecraft:redstone_block", 8)),
+                "minecraft:iron_block", "tank", 0, 40,
                 List.of("crew"));
         // garageType не задан: техника SuperbWarfare классифицируется автоматически (m1a2 → наземка).
         // При необходимости можно переопределить вручную: tank.setGarageType("ground").
@@ -200,8 +200,7 @@ public final class VehicleRegistry {
         tank.setAllowedTeams(List.of("team1"));
         VehicleDefinition heli = new VehicleDefinition(
                 "mi28", "Mi-28", "superbwarfare:mi_28",
-                "minecraft:iron_block", "heli", 0,
-                List.of(new CostEntry("minecraft:iron_block", 24), new CostEntry("minecraft:gold_block", 4)),
+                "minecraft:iron_block", "heli", 0, 60,
                 List.of("crew"));
         // mi_28 авто-определяется как авиация (открывается ноутбуком авиагаража).
         // minRank ограничивает выдачу рангом «сержант» и выше.

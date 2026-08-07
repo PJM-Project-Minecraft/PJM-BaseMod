@@ -39,6 +39,21 @@ public final class ClientMatchState {
         return state.myTeamId();
     }
 
+    /** Имя текущего сценария; пусто — сценариев нет. */
+    public static String scenarioName() {
+        return state.active() ? state.scenarioName() : "";
+    }
+
+    /** Роль своей фракции в Invasion: {@code attacker} / {@code defender}; иначе пусто. */
+    public static String myRole() {
+        return state.active() ? state.myRole() : "";
+    }
+
+    /** Личный счёт за текущий раунд — в конце он станет XP. */
+    public static int myScore() {
+        return state.active() ? state.myScore() : 0;
+    }
+
     public static long secondsRemaining() {
         long elapsed = (System.currentTimeMillis() - receivedAtMs) / 1000L;
         return Math.max(0, state.secondsLeft() - elapsed);

@@ -30,16 +30,16 @@ public final class RankHudOverlay {
 
     private static final Queue<XpPopup> POPUPS = new ArrayDeque<>();
     private static final long POPUP_DURATION_MS = 2200L;
-    private static final int POPUP_WIDTH = 178;
-    private static final int POPUP_HEIGHT = 30;
+    private static final int POPUP_HEIGHT = 13;
 
     private RankHudOverlay() {
     }
 
-    public static void showDelta(int delta, String reason, int accentColor) {
+    public static void showDelta(int delta, String reason, int accentColor, boolean score) {
         if (delta == 0) return;
         while (POPUPS.size() >= 5) POPUPS.poll();
-        POPUPS.offer(new XpPopup(delta, reason == null ? "" : reason, accentColor, System.currentTimeMillis()));
+        POPUPS.offer(new XpPopup(delta, reason == null ? "" : reason, accentColor, score,
+                System.currentTimeMillis()));
     }
 
     public static ResourceLocation icon(String raw) {
@@ -197,32 +197,29 @@ public final class RankHudOverlay {
                     : progress < 0.78f ? 1.0f : 1.0f - ((progress - 0.78f) / 0.22f);
             alpha = Mth.clamp(alpha, 0.0f, 1.0f);
 
-            int y = 46 + index * (POPUP_HEIGHT + 5) - (int) (progress * 9.0f);
+            int y = 46 + index * (POPUP_HEIGHT + 2) - (int) (progress * 6.0f);
             int x = 12;
-            String reason = reasonLabel(popup.reason());
 
             int color = popup.delta() > 0
                     ? popup.accentColor() & 0x00FFFFFF
                     : 0xFF5555;
-            String xpText = (popup.delta() > 0 ? "+" : "") + popup.delta() + " XP";
+            String xpText = (popup.delta() > 0 ? "+" : "") + popup.delta()
+                    + (popup.score() ? " ОЧКОВ" : " XP");
+            String reason = reasonLabel(popup.reason());
             int textAlpha = (int) (alpha * 0xFF);
 
-            graphics.fill(x, y, x + POPUP_WIDTH, y + POPUP_HEIGHT, withAlpha(0x0B0F14, (int) (alpha * 0xD8)));
-            graphics.fill(x, y, x + 3, y + POPUP_HEIGHT, withAlpha(color, textAlpha));
-            graphics.fill(x + 3, y, x + POPUP_WIDTH, y + 1, withAlpha(0xFFFFFF, (int) (alpha * 0x28)));
-            graphics.fill(x + 3, y + POPUP_HEIGHT - 1, x + POPUP_WIDTH, y + POPUP_HEIGHT,
-                    withAlpha(0xFFFFFF, (int) (alpha * 0x20)));
+            int textX = x + 6;
+            int width = 6 + mc.font.width(xpText)
+                    + (reason.isBlank() ? 0 : 5 + mc.font.width(reason)) + 6;
 
-            String title = reason.isBlank() ? "ИЗМЕНЕНИЕ ОПЫТА" : reason;
-            graphics.drawString(mc.font, mc.font.plainSubstrByWidth(title, POPUP_WIDTH - 14), x + 9, y + 5,
-                    withAlpha(PjmGuiUtils.TEXT_DIM, textAlpha), false);
-            graphics.drawString(mc.font, xpText, x + 9, y + 17, withAlpha(color, textAlpha), false);
-            graphics.drawString(mc.font, "ОПЫТ", x + 13 + mc.font.width(xpText), y + 17,
-                    withAlpha(PjmGuiUtils.TEXT_LABEL, textAlpha), false);
+            graphics.fill(x, y, x + width, y + POPUP_HEIGHT, withAlpha(0x0B0F14, (int) (alpha * 0xC0)));
+            graphics.fill(x, y, x + 2, y + POPUP_HEIGHT, withAlpha(color, textAlpha));
 
-            int remaining = Math.max(1, Math.round((1.0f - progress) * (POPUP_WIDTH - 3)));
-            graphics.fill(x + 3, y + POPUP_HEIGHT - 2, x + 3 + remaining, y + POPUP_HEIGHT,
-                    withAlpha(color, (int) (alpha * 0xB0)));
+            graphics.drawString(mc.font, xpText, textX, y + 3, withAlpha(color, textAlpha), false);
+            if (!reason.isBlank()) {
+                graphics.drawString(mc.font, reason, textX + mc.font.width(xpText) + 5, y + 3,
+                        withAlpha(PjmGuiUtils.TEXT_DIM, textAlpha), false);
+            }
 
             index++;
         }
@@ -233,7 +230,10 @@ public final class RankHudOverlay {
             case "kill" -> "УБИЙСТВО";
             case "vehicle" -> "УНИЧТОЖЕННАЯ ТЕХНИКА";
             case "teamkill" -> "ТИМКИЛЛ";
-            case "sector" -> "СЕКТОР";
+            case "sector", "capture_point" -> "ТОЧКА";
+            case "radio_spawn" -> "РЕСПАВН НА РАЦИИ";
+            case "revive" -> "ПОДНЯЛ СОКОМАНДНИКА";
+            case "order_complete" -> "ПРИКАЗ ВЫПОЛНЕН";
             case "admin" -> "АДМИН";
             default -> "";
         };
@@ -243,6 +243,6 @@ public final class RankHudOverlay {
         return ((alpha & 0xFF) << 24) | (rgb & 0x00FFFFFF);
     }
 
-    private record XpPopup(int delta, String reason, int accentColor, long createdAtMs) {
+    private record XpPopup(int delta, String reason, int accentColor, boolean score, long createdAtMs) {
     }
 }

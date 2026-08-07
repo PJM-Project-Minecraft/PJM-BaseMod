@@ -24,6 +24,7 @@ import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.client.compat.CuriosPreviewCompat;
 import ru.liko.pjmbasemod.client.compat.TaczClientCompat;
 import ru.liko.pjmbasemod.client.compat.WarbornArmorCompat;
+import ru.liko.pjmbasemod.client.compat.WarbornExplosivesCompat;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.client.kit.ClientKitState;
@@ -487,7 +488,11 @@ public final class KitScreen extends Screen {
         return !snapshot().roleId().equalsIgnoreCase(assignedRole);
     }
 
-    /** Виден ли сейчас предмет вместо куклы: список ролей куклу не подменяет. */
+    /**
+     * Виден ли сейчас предмет вместо куклы из-за раскрытого списка: список ролей куклу
+     * не подменяет. Карточка гранаты/предмета специалиста держит предмет и без списка —
+     * это решается в {@code render} по самому предпросмотру, а не здесь.
+     */
     private boolean showingItem() {
         return ((listOpen || listClosing) && activeKind() != CardKind.ROLE)
                 || !attachmentPanels.isEmpty();
@@ -1182,7 +1187,13 @@ public final class KitScreen extends Screen {
             previewYaw = 0f;
             previewPitch = 0f;
         }
-        float target = showingItem() && shown != null && !shown.stack().isEmpty() ? 1f : 0f;
+        // Гранату и предмет специалиста кукла не носит (см. rendersOnDoll), а в руке у неё
+        // основной ствол — при закрытом списке выбранное в этих слотах не было видно вовсе.
+        // Поэтому их карточка держит предмет по центру постоянно: тот же 3D-рендер модели с
+        // вращением мышью, что и у ствола, а не только на время раскрытого списка.
+        boolean itemCard = showingItem()
+                || (activeKind() == CardKind.GEAR && shown != null && !shown.equipment());
+        float target = itemCard && shown != null && !shown.stack().isEmpty() ? 1f : 0f;
         float step = frameDelta / CROSSFADE_MS;
         itemFade = target > itemFade ? Math.min(target, itemFade + step) : Math.max(target, itemFade - step);
 
@@ -1539,8 +1550,15 @@ public final class KitScreen extends Screen {
         g.enableScissor(scaleReference.x(), scaleReference.y(),
                 scaleReference.x2(), scaleReference.y2());
         try {
-            if (TaczClientCompat.renderGun(g, stack,
-                    (box.x() + box.x2()) / 2f, (box.y() + box.y2()) / 2f,
+            float centerX = (box.x() + box.x2()) / 2f;
+            float centerY = (box.y() + box.y2()) / 2f;
+            if (TaczClientCompat.renderGun(g, stack, centerX, centerY,
+                    scaleReference.w(), scaleReference.h(), previewYaw, previewPitch)) {
+                return;
+            }
+            // Взрывчатка WarBorn: её GUI-перспектива — плоский спрайт, объёмную модель
+            // отдаёт только не-GUI контекст (см. WarbornExplosivesCompat.renderModel).
+            if (WarbornExplosivesCompat.renderModel(g, stack, centerX, centerY,
                     scaleReference.w(), scaleReference.h(), previewYaw, previewPitch)) {
                 return;
             }
@@ -2009,11 +2027,7 @@ public final class KitScreen extends Screen {
         g.enableScissor(card.x(), card.y(), card.x2(), card.y2());
         int sx = card.x() + 8;
         int sw = card.w() - 16;
-        List<Stat> stats = new ArrayList<>();
-        if (!view.ammoItemId().isBlank()) {
-            stats.add(new Stat("ammo", Integer.toString(view.ammoCount()), -1f));
-        }
-        stats.addAll(gearStats(icon));
+        List<Stat> stats = gearStatRows(view);
         if (stats.isEmpty()) {
             g.drawString(font, PjmGuiUtils.ellipsize(font, shortId(view.itemId()), sw),
                     sx, card.y() + 8, PjmGuiUtils.TEXT_DIM, false);
@@ -2100,11 +2114,31 @@ public final class KitScreen extends Screen {
     }
 
     /**
-     * Характеристики обычной брони и собственные баллистические параметры WarBorn.
-     * WarBorn вызывается через необязательную интеграцию, поэтому отсутствие мода не ломает экран.
+     * Полный блок ТТХ записи снаряжения: строка боезапаса/количества плюс характеристики
+     * самого предмета. Единственный источник и для отрисовки, и для предела прокрутки —
+     * иначе последняя строка оказывалась бы недостижимой ровно на эту одну.
+     */
+    private static List<Stat> gearStatRows(KitSnapshot.GearView view) {
+        List<Stat> stats = new ArrayList<>();
+        if (!view.ammoItemId().isBlank()) {
+            stats.add(new Stat("ammo", Integer.toString(view.ammoCount()), -1f));
+        } else if (view.ammoCount() > 1) {
+            // Запись без боеприпаса выдаётся стаком (гранаты, аптечки) — сколько именно.
+            stats.add(new Stat("count", Integer.toString(view.ammoCount()), -1f));
+        }
+        stats.addAll(gearStats(gearStack(view)));
+        return stats;
+    }
+
+    /**
+     * Характеристики обычной брони, баллистика брони WarBorn и параметры взрывчатки
+     * WarBorn Explosives. Обе интеграции необязательные, поэтому отсутствие мода не ломает экран.
      */
     private static List<Stat> gearStats(ItemStack stack) {
         List<Stat> result = new ArrayList<>();
+        List<Stat> grenade = grenadeStats(stack);
+        if (!grenade.isEmpty()) return grenade;
+
         Map<String, Double> warborn = WarbornArmorCompat.armorStats(stack);
         addWarbornStat(result, warborn, ".protection_class", "protection_class", 6f, false, false);
         addWarbornStat(result, warborn, ".bullet_resistance", "bullet_resistance", 1f, true, false);
@@ -2123,6 +2157,53 @@ public final class KitScreen extends Screen {
             result.add(new Stat("durability", Integer.toString(stack.getMaxDamage()), -1f));
         }
         return result;
+    }
+
+    /**
+     * ТТХ гранаты WarBorn Explosives. Порядок тот же, что у ствола: сначала что решает выбор
+     * (тип взрывателя и запал), потом поражение — радиусы и осколки. Шкалы считаются от
+     * максимума по всей взрывчатке мода, а не от константы: «6 м» само по себе игроку ничего
+     * не говорит, а «6 из 10 по арсеналу» — говорит.
+     */
+    private static List<Stat> grenadeStats(ItemStack stack) {
+        Map<String, Double> source = WarbornExplosivesCompat.grenadeStats(stack);
+        if (source.isEmpty()) return List.of();
+
+        List<Stat> result = new ArrayList<>(7);
+        if (source.containsKey("grenade_type")) {
+            // Дымовая шашка: осколков и радиусов у неё нет, показывать нечего кроме типа.
+            result.add(new Stat("grenade_type",
+                    Component.translatable("gui.pjmbasemod.kit.stat.grenade_type.smoke").getString(), -1f));
+            return result;
+        }
+        Double impact = source.get("fuse_type");
+        if (impact != null) {
+            result.add(new Stat("fuse_type", Component.translatable(impact > 0d
+                    ? "gui.pjmbasemod.kit.stat.fuse_type.impact"
+                    : "gui.pjmbasemod.kit.stat.fuse_type.timer").getString(), -1f));
+        }
+        addGrenadeStat(result, source, "fuse", value ->
+                Component.translatable("gui.pjmbasemod.kit.stat.seconds", number(value / 20f)).getString());
+        addGrenadeStat(result, source, "blast_lethal", KitScreen::meters);
+        addGrenadeStat(result, source, "blast_max", KitScreen::meters);
+        addGrenadeStat(result, source, "shrapnel_count", value -> Integer.toString(Math.round(value)));
+        addGrenadeStat(result, source, "shrapnel_damage", value -> number(value));
+        addGrenadeStat(result, source, "shrapnel_range", KitScreen::meters);
+        return result;
+    }
+
+    /** Строка ТТХ гранаты со шкалой от максимума по арсеналу; нулевое значение пропускается. */
+    private static void addGrenadeStat(List<Stat> target, Map<String, Double> source, String key,
+                                       java.util.function.Function<Float, String> format) {
+        Double raw = source.get(key);
+        if (raw == null || Math.abs(raw) < 1.0E-6d) return;
+        float value = raw.floatValue();
+        float max = (float) WarbornExplosivesCompat.maximum(key);
+        target.add(new Stat(key, format.apply(value), max > 0f ? share(value, max) : -1f));
+    }
+
+    private static String meters(float value) {
+        return Component.translatable("gui.pjmbasemod.kit.stat.meters", number(value)).getString();
     }
 
     private static void addWarbornStat(List<Stat> target, Map<String, Double> source, String idSuffix,
@@ -2917,7 +2998,7 @@ public final class KitScreen extends Screen {
                 Rect card = rightBottomCard();
                 int reservedBottom = view.locked() && !view.lockReason().isBlank() ? 18 : 4;
                 int visible = Math.max(0, (card.h() - reservedBottom - 4) / STAT_ROW_H);
-                int max = Math.max(0, gearStats(gearStack(view)).size() - visible);
+                int max = Math.max(0, gearStatRows(view).size() - visible);
                 gearStatsScroll = Mth.clamp(gearStatsScroll - (int) Math.signum(deltaY), 0, max);
                 return true;
             }

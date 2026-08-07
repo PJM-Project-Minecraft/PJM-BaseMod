@@ -15,13 +15,16 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
                              List<QueueEntry> queue, String garageLabel, int assemblySlots,
                              boolean canCraft, boolean canSpawn, boolean canStore) {
 
-    /** Определение каталога + рассчитанная для игрока доступность по ресурсам. */
     /**
+     * Определение каталога + рассчитанная для игрока доступность.
+     *
+     * @param ticketCost     цена в тикетах фракции (0 — бесплатно либо матчи выключены)
+     * @param affordable     хватает ли фракции тикетов прямо сейчас
      * @param pendingCount   сколько таких машин сейчас в сборке
      * @param pendingSeconds секунд до готовности ближайшей (0, если сборок нет)
      */
     public record DefEntry(String id, String displayName, String entityType, String iconItem, String category,
-                           int assemblyTime, List<CostView> cost, boolean affordable,
+                           int assemblyTime, int ticketCost, boolean affordable,
                            boolean roleAllowed, List<String> allowedRoles,
                            boolean rankAllowed, String requiredRankName,
                            int pendingCount, int pendingSeconds, CompoundTag previewNbt) {}
@@ -29,8 +32,6 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
     /** Запись очереди гаража: сборка или ремонт. */
     public record QueueEntry(UUID id, boolean repair, String displayName, String requesterName,
                              int remainingSeconds) {}
-
-    public record CostView(String item, int count, boolean enough) {}
 
     public record InstanceEntry(UUID instanceId, String defId, String displayName,
                                 String entityType, CompoundTag entityNbt,
@@ -60,6 +61,7 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
             buf.writeUtf(def.iconItem());
             buf.writeUtf(def.category());
             buf.writeInt(def.assemblyTime());
+            buf.writeVarInt(def.ticketCost());
             buf.writeBoolean(def.affordable());
             buf.writeBoolean(def.roleAllowed());
             buf.writeVarInt(def.allowedRoles().size());
@@ -71,12 +73,6 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
             buf.writeVarInt(def.pendingCount());
             buf.writeVarInt(def.pendingSeconds());
             buf.writeNbt(def.previewNbt());
-            buf.writeVarInt(def.cost().size());
-            for (CostView cost : def.cost()) {
-                buf.writeUtf(cost.item());
-                buf.writeVarInt(cost.count());
-                buf.writeBoolean(cost.enough());
-            }
         }
 
         buf.writeVarInt(snapshot.instances().size());
@@ -118,6 +114,7 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
             String icon = buf.readUtf();
             String category = buf.readUtf();
             int assemblyTime = buf.readInt();
+            int ticketCost = buf.readVarInt();
             boolean affordable = buf.readBoolean();
             boolean roleAllowed = buf.readBoolean();
             int roleCount = buf.readVarInt();
@@ -130,13 +127,8 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
             int pendingCount = buf.readVarInt();
             int pendingSeconds = buf.readVarInt();
             CompoundTag previewNbt = buf.readNbt();
-            int costCount = buf.readVarInt();
-            List<CostView> cost = new ArrayList<>(costCount);
-            for (int j = 0; j < costCount; j++) {
-                cost.add(new CostView(buf.readUtf(), buf.readVarInt(), buf.readBoolean()));
-            }
             defs.add(new DefEntry(id, displayName, entityType, icon, category, assemblyTime,
-                    List.copyOf(cost), affordable,
+                    ticketCost, affordable,
                     roleAllowed, List.copyOf(allowedRoles),
                     rankAllowed, requiredRankName, pendingCount, pendingSeconds,
                     previewNbt == null ? new CompoundTag() : previewNbt));

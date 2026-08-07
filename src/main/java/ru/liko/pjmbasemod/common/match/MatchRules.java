@@ -54,12 +54,67 @@ public final class MatchRules {
     public static LobbyGate lobbyGate(int ready, int required,
                                       Collection<String> populatedTeams,
                                       Collection<String> teamsWithBase) {
+        return lobbyGate(ready, required, populatedTeams, teamsWithBase, true);
+    }
+
+    /**
+     * @param withinSchedule внутри ли текущее время окна {@code match.scheduleWindows};
+     *                       окон нет — всегда {@code true}
+     */
+    public static LobbyGate lobbyGate(int ready, int required,
+                                      Collection<String> populatedTeams,
+                                      Collection<String> teamsWithBase,
+                                      boolean withinSchedule) {
+        // Расписание проверяется первым: пока окно закрыто, остальные причины игрок всё равно
+        // устранить не сможет, а «ждём 19:00» — единственный честный ответ на вопрос «когда бой».
+        if (!withinSchedule) return new LobbyGate(false, "schedule", "");
         if (ready < required) return new LobbyGate(false, "players", "");
         if (populatedTeams.size() < MIN_FACTIONS) return new LobbyGate(false, "factions", "");
         for (String team : populatedTeams) {
             if (!teamsWithBase.contains(team)) return new LobbyGate(false, "base", team);
         }
         return new LobbyGate(true, "", "");
+    }
+
+    /**
+     * Внутри ли минута суток {@code minuteOfDay} хотя бы одного окна вида {@code "19:00-23:30"}.
+     * Пустой (и целиком мусорный) список окон означает «ограничения нет».
+     *
+     * <p>Окно через полночь ({@code "22:00-02:00"}) считается как объединение двух отрезков —
+     * иначе его пришлось бы писать двумя строками, и половина серверов сделала бы это неверно.
+     * Границы включительные: окно {@code "19:00-19:00"} — ровно одна минута, а не пустота.</p>
+     */
+    public static boolean withinSchedule(Collection<String> windows, int minuteOfDay) {
+        if (windows == null || windows.isEmpty()) return true;
+        boolean anyValid = false;
+        for (String window : windows) {
+            int dash = window == null ? -1 : window.indexOf('-');
+            if (dash <= 0) continue;
+            int from = parseMinute(window.substring(0, dash));
+            int to = parseMinute(window.substring(dash + 1));
+            if (from < 0 || to < 0) continue;
+            anyValid = true;
+            boolean inside = from <= to
+                    ? minuteOfDay >= from && minuteOfDay <= to
+                    : minuteOfDay >= from || minuteOfDay <= to;
+            if (inside) return true;
+        }
+        return !anyValid;
+    }
+
+    /** {@code "19:05"} → 1145; {@code -1}, если строка не разбирается. */
+    private static int parseMinute(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        int colon = value.indexOf(':');
+        if (colon <= 0) return -1;
+        try {
+            int hours = Integer.parseInt(value.substring(0, colon).trim());
+            int minutes = Integer.parseInt(value.substring(colon + 1).trim());
+            if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return -1;
+            return hours * 60 + minutes;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     /**
@@ -132,6 +187,22 @@ public final class MatchRules {
                                        Map<String, Integer> ticketsByTeam) {
         String byPoints = strictLeader(pointsByTeam);
         return byPoints != null ? byPoints : strictLeader(ticketsByTeam);
+    }
+
+    /**
+     * Победитель Invasion-раунда. Общее правило «по числу точек, потом по тикетам» здесь не
+     * действует: оборона выигрывает уже тем, что дотянула до конца, а атакующий — только взяв
+     * всё поле. Выбывание по нулю тикетов сюда не попадает: его ловит общая проверка
+     * последнего выжившего, и она одинакова для обоих режимов.
+     *
+     * @param activePoints сколько точек вообще участвует в сценарии (плацдармы не в счёт)
+     * @return победитель либо {@code null}, если раунд ещё не решён
+     */
+    @Nullable
+    public static String invasionWinner(int attackerPoints, int activePoints, boolean timedOut,
+                                        String attacker, String defender) {
+        if (activePoints > 0 && attackerPoints >= activePoints) return attacker;
+        return timedOut ? defender : null;
     }
 
     /**

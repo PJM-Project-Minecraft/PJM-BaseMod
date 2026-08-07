@@ -77,6 +77,9 @@ public final class KitManager {
     /** Выбираемый предмет, специфичный для роли: ПТУР, ПЗРК, БПЛА, РЭБ-комплекс и т.п. */
     public static final String CLASS_ITEM_SLOT = "class_item";
 
+    /** Выбираемая граната: осколочная, дымовая, светошумовая. Выдаётся в инвентарь. */
+    public static final String GRENADE_SLOT = "grenade";
+
     private KitManager() {}
 
     /**
@@ -319,7 +322,13 @@ public final class KitManager {
             // ракета Javelin не сможет случайно получить патроны автомата.
             if (item != null && item.ammoCount() > 0 && !stack.isEmpty()) {
                 ItemStack ammo = ammoStack(item, stack, loadout.ammoId(slotId));
-                addSplitStacks(extras, ammo, effectiveAmmoCount(item, ammo));
+                if (ammo.isEmpty()) {
+                    // Запись без боеприпаса (граната, аптечка): то же поле задаёт размер
+                    // выдаваемого стака — иначе гранату можно было бы выдать только одну.
+                    stack.setCount(Math.min(item.ammoCount(), stack.getMaxStackSize()));
+                } else {
+                    addSplitStacks(extras, ammo, effectiveAmmoCount(item, ammo));
+                }
             }
 
             if (curio) {
@@ -637,7 +646,10 @@ public final class KitManager {
                 }
                 views.add(new KitSnapshot.GearView(slotId, item.id(), item.itemId(),
                         item.displayName(), !(rank && team && permission), reason, requiredRank,
-                        effectiveAmmoCount(item, ammo), ammoId == null ? "" : ammoId.toString(),
+                        // Без боеприпаса то же поле — размер выдаваемого стака (см. placeGear).
+                        ammo.isEmpty() ? Math.min(item.ammoCount(), stack.getMaxStackSize())
+                                : effectiveAmmoCount(item, ammo),
+                        ammoId == null ? "" : ammoId.toString(),
                         ammoOptions));
             }
             result.put(slotId, views);

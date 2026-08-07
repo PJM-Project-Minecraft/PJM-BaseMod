@@ -40,7 +40,7 @@
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 86) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 90) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
 - **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
@@ -79,7 +79,7 @@
 [`docs/FACTION_COMMANDER.md`](./docs/FACTION_COMMANDER.md).
 `FactionJoinActions` — действия при вступлении в фракцию.
 `FactionPermissions` — права.
-`FactionInviteSavedData` — приглашения в закрытые фракции (`teams.inviteOnly` в конфиге): teamId → (ник → срок, TTL `faction.inviteTtlMinutes`). Выдаёт командир/зам с правом INVITE/админ — вкладка «Приглашения» в GUI управления или `/pjm faction invite|uninvite|invites` (OP может указать фракцию явно). Закрытая фракция на экране выбора рисуется с замком; серверная проверка — в `FactionMenuService.handleSelection`, приглашение одноразовое. Помимо приглашений — постоянный whitelist в конфиге (`teams.whitelist`: id фракции → список ников): вписанные игроки вступают без приглашения (переживает вайп кампании).
+`FactionInviteSavedData` — приглашения в закрытые фракции (`teams.inviteOnly` в конфиге): teamId → (ник → срок, TTL `faction.inviteTtlMinutes`). Выдаёт командир/зам с правом INVITE/админ — вкладка «Приглашения» в GUI управления или `/pjm faction invite|uninvite|invites` (OP может указать фракцию явно). Закрытая фракция на экране выбора рисуется с замком; серверная проверка — в `FactionMenuService.handleSelection`, приглашение одноразовое. Помимо приглашений — постоянный whitelist в конфиге (`teams.whitelist`: id фракции → список ников): вписанные игроки вступают без приглашения (переживает сброс раунда).
 `FactionOrderSavedData`, `FactionOrderManager` + enum `OrderType` (TEXT/ATTACK/DEFEND) — приказ фракции: свободный текст либо боевая задача по точке захвата. Разовое уведомление + постоянная HUD-плашка у всех членов команды; у боевого приказа цель подсвечивается на карте мира пульсирующей обводкой и пилюлей типа. Выдача — вкладка «Приказ» (переключатель типа + список точек) или ПКМ по точке на карте мира. Выполнение: ATTACK — точка перешла к команде (хук в `CapturePointManager`, приказ снимается сам), DEFEND — точка осталась своей к истечению TTL; XP (`faction.orderCompleteXp`) получают те, кто в зоне задачи (`faction.orderZoneRadius` вокруг bbox точки). Клиент: `ClientFactionOrderState`, `FactionOrderHudOverlay`.
 `FactionMenuService.managedTeam(actor)` — **единственная** проверка прав фракции: возвращает свою
 команду, если игрок её командир либо OP, иначе `null`. Заместителей, заявок на снабжение и экрана
@@ -131,13 +131,16 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 `GaragePermissions`, `GarageSnapshot`, `GarageType` — права и снапшот для GUI.
 `GarageType`: `GROUND` / `AVIATION` — два типа гаражей с раздельными слотами.
 `NotebookItem` — предмет, размещающий терминал-«ноутбук» (`NotebookEntity`, GeckoLib).
+**Техника оплачивается тикетами фракции, а не предметами**: `CostEntry`/`VehicleDefinition.cost`
+удалены, `supplyCost` — реальная цена в тикетах (списывается и при заказе сборки, и при
+уничтожении машины, там с `match.vehicleTicketMultiplier`). Сорвавшаяся сборка возвращает тикеты
+(`MatchManager.refundTickets`), ремонт бесплатен, выбывшей фракции гараж закрыт. Цена ноль =
+бесплатно: OP, игрок вне фракции и **весь гараж при `match.enabled = false`**.
 Пул техники: терминал, привязанный к **именованному гаражу** (`/pjm garage create|delete|garages|team|bind|unbind`,
 реестр в `GarageSavedData.named`, ключ `garage:<id>`) → его пул; гараж с фракцией открывается только ей.
 Непривязанный терминал → общий пул команды (`team:<id>`) либо личный (`player:<uuid>`).
 Очередь `PendingCraft` — сборки И ремонты (сдача повреждённой техники: полный починенный NBT + таймер
-по доле урона). Сборка стоит только предметов (`cost`); `supplyCost` — условная цена позиции
-для списания тикетов фракции при уничтожении техники, очками не оплачивается.
-Конфиг-секция `garage`: enabled, assemblySlots (параллельные сборки на тип), repairSecondsPerFullHealth.
+по доле урона). Конфиг-секция `garage`: enabled, assemblySlots (параллельные сборки на тип), repairSecondsPerFullHealth.
 Готовность сборки/ремонта объявляется всей фракции; очередь видна в GUI
 (плашка в сайдбаре). Аварийная очистка: `/pjm garage pending list|clear [фракция]`.
 Клиентский экран: `client/gui/screen/GarageScreen`.
@@ -150,7 +153,8 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 ### kit
 `KitRegistry`, `KitConfig`, `KitDefinition`, `KitWeapon`, `KitAttachment`, `KitFixedItem` — киты ролей
 из `config/pjmbasemod/kits/kits.json`. Кит = снаряжение `CombatRole`, отдельной системы классов нет.
-Слоты: основное оружие + пистолет, броня/curios и `class_item` специалиста выбираются игроком;
+Слоты: основное оружие + пистолет, броня/curios, `class_item` специалиста и `grenade`
+(метательная взрывчатка WarBornExplosives) выбираются игроком;
 остальное — фиксированный список роли. У оружия SuperbWarfare в `class_item` тип боеприпаса
 определяется автоматически, настраивается только `ammoCount`; все боеприпасы выдаются вне hotbar.
 У многозарядных систем (РПГ, ПТУР) тип боеприпаса можно открывать **по званию** — поле `ammo`
@@ -179,7 +183,7 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 
 ### match
 `MatchManager`, `MatchSavedData`, `MatchPhase`, `MatchRules` — раундовые матчи поверх точек
-захвата, заменяют недельную вайповую кампанию. Фазы по кругу LOBBY → STAGING → BATTLE →
+захвата. Фазы по кругу LOBBY → STAGING → BATTLE →
 RESULTS (`MatchManager.onServerTick` при `match.enabled = true`; **переходы фаз** проверяются
 раз в секунду, **дренаж и проверка последнего выжившего — каждый тик**, чтобы исход раунда не
 зависел от того, каким стоком списан последний тикет); у
@@ -197,11 +201,29 @@ RESULTS (`MatchManager.onServerTick` при `match.enabled = true`; **перех
 закрытый гейт отменяет и уже начатый отсчёт. На входе в BATTLE фракции с пустым ростером
 помечаются выбывшими (`markNonParticipants` — «не играет в этом раунде»), а смена уже выбранной
 стороны в бою запрещена (`MatchManager.canJoinTeam`, гейт в обоих путях `FactionMenuService`).
-Команды `/pjm match status|on|off|start|end|snapshot` — [`docs/MATCH.md`](./docs/MATCH.md).
+**Сценарии** (`Scenario`, `ScenarioRegistry`, `config/pjmbasemod/scenarios/*.json`) — пресет
+раунда: стороны с тикетами и стартовой техникой, расстановка владельцев точек, длительность боя,
+режим. Фракция вне `sides` в раунде не играет (нет на экране выбора, помечается выбывшей на
+старте), точка вне `points` выключена (`MatchManager.isPointActive` — гейт в `CapturePointManager`
+и в подсчёте точек). Пустой `points` расстановку не переопределяет, пустой каталог сценариев —
+рабочее состояние (играем по снимку `startingOwners`). Ротация — `match.rotation`, индекс в
+`MatchSavedData`, сдвигается при сбросе раунда.
+**Режим `MatchMode.INVASION`** — асимметричный штурм: ровно две стороны с ролями
+`attacker`/`defender`, храповик взятых точек (`MatchSavedData.lockedPoints`), дренаж выключен,
+таймаут отдаёт победу обороне, победа атаки — все отбираемые точки (`MatchRules.invasionWinner`).
+Гейт лобби умеет окна расписания (`match.scheduleWindows`, локальное время сервера, окно через
+полночь одной строкой) — причина `schedule` в `MatchRules.lobbyGate`, чистая проверка
+`MatchRules.withinSchedule` покрыта `ScheduleWindowTest`.
+Команды `/pjm match status|on|off|start|end|snapshot|scenario [check|<id>]|skip|reload|tickets`.
+Предпросмотр экрана итогов без раунда — `/pjm debug open match_results [игрок]`
+(`MatchManager.previewResults`: мир даёт фракции, лестницу званий и XP, счёт выдуман, прибавка
+подобрана под пересечение ближайшего порога). Подробности — [`docs/MATCH.md`](./docs/MATCH.md).
 HUD боя — `MatchHudOverlay`: лента вверху по центру (иконка и имя своей фракции, зелёная
 полоса своих тикетов, коробки точек захвата с буквами по `order` в цвете владельца, красные
 полосы противников заливкой справа налево, таймер фазы). `MatchSyncPacket` собирается
-**адресно**: поле `myTeamId` говорит клиенту, чья полоса своя. Иконки фракций — по соглашению
+**адресно**: поле `myTeamId` говорит клиенту, чья полоса своя, `myRole`/`myScore` — роль в
+Invasion и личный счёт. Под лентой строка «роль · сценарий · счёт»; свой счёт по ходу боя виден
+ещё и в TAB на своей строке (чужой не присылается вовсе). Иконки фракций — по соглашению
 `textures/icon/team/<teamId>.png`, файла нет → квадрат цветом команды (`PjmOptionalIcons`).
 Личный счёт раунда: в фазе BATTLE `RankService.addXp` кладёт дельту в `MatchSavedData.RoundStat`
 (счёт + убийства/смерти/захваты) вместо XP; в фазе RESULTS `MatchManager.finishRound`

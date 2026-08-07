@@ -33,12 +33,10 @@ public final class VehicleDefinition {
     /** Время сборки в секундах. */
     private int assemblyTime;
     /**
-     * Условная цена позиции. Очками не оплачивается (склада в моде нет) — по ней списываются
-     * тикеты фракции, когда техника уничтожена ({@code match.vehicleTicketMultiplier}).
+     * Цена позиции в тикетах фракции: списывается и при заказе сборки, и при уничтожении
+     * машины (там с множителем {@code match.vehicleTicketMultiplier}).
      */
     private int supplyCost;
-    /** Список ресурсов для сборки. */
-    private List<CostEntry> cost;
     /** Список ролей, которым доступна техника; пусто или null — доступно всем. */
     private List<String> allowedRoles;
     private transient boolean invalidAllowedRoles;
@@ -60,20 +58,20 @@ public final class VehicleDefinition {
     }
 
     public VehicleDefinition(String id, String displayName, String entityType,
-                             String icon, String category, int assemblyTime, List<CostEntry> cost) {
+                             String icon, String category, int assemblyTime, int supplyCost) {
         this.id = id;
         this.displayName = displayName;
         this.entityType = entityType;
         this.icon = icon;
         this.category = category;
         this.assemblyTime = assemblyTime;
-        this.cost = cost;
+        this.supplyCost = supplyCost;
     }
 
     public VehicleDefinition(String id, String displayName, String entityType,
-                             String icon, String category, int assemblyTime, List<CostEntry> cost,
+                             String icon, String category, int assemblyTime, int supplyCost,
                              List<String> allowedRoles) {
-        this(id, displayName, entityType, icon, category, assemblyTime, cost);
+        this(id, displayName, entityType, icon, category, assemblyTime, supplyCost);
         this.allowedRoles = allowedRoles;
     }
 
@@ -90,13 +88,12 @@ public final class VehicleDefinition {
     
     public int assemblyTime() { return assemblyTime; }
 
-    /** Условная цена позиции — по ней списываются тикеты фракции; очками не оплачивается. */
+    /**
+     * Цена позиции в тикетах фракции: списывается при заказе сборки и при уничтожении машины
+     * (там с множителем {@code match.vehicleTicketMultiplier}). Ключ в JSON остался прежним,
+     * чтобы не переписывать все {@code vehicles/*.json}, — сменился только смысл.
+     */
     public int supplyCost() { return Math.max(0, supplyCost); }
-
-
-    public List<CostEntry> cost() {
-        return cost == null ? List.of() : cost;
-    }
 
     public List<String> allowedRoles() {
         return allowedRoles == null ? List.of() : List.copyOf(allowedRoles);
@@ -179,7 +176,7 @@ public final class VehicleDefinition {
 
     /** Нормализует пустые коллекции после загрузки из JSON. */
     public void normalize() {
-        if (cost == null) cost = new ArrayList<>();
+        if (supplyCost < 0) supplyCost = 0;
         if (allowedRoles != null && !allowedRoles.isEmpty()) {
             List<String> normalized = CombatRole.normalizeList(allowedRoles);
             invalidAllowedRoles = normalized.isEmpty();

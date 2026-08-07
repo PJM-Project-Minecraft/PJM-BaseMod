@@ -10,7 +10,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.client.gui.EntityPreview;
-import ru.liko.pjmbasemod.client.gui.GuiItemIcons;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.common.garage.GarageSnapshot;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
@@ -733,21 +732,12 @@ public class GarageScreen extends PjmBaseScreen {
                     : Component.translatable("gui.pjmbasemod.rank.required", def.requiredRankName()).getString();
             graphics.drawString(font, ellipsize(required, Math.max(20, width - buttonWidth - 42)),
                     costX + 14, costY, PjmGuiUtils.TEXT_GOLD, false);
-        } else {
-            // Отрисовка цены с настоящими иконками предметов.
-            for (GarageSnapshot.CostView c : def.cost()) {
-                ItemStack costIcon = GuiItemIcons.stackFor(c.item());
-                graphics.pose().pushPose();
-                graphics.pose().translate(costX, costY - 2, 100.0F);
-                graphics.pose().scale(0.8F, 0.8F, 1.0F);
-                graphics.renderItem(costIcon, 0, 0);
-                graphics.pose().popPose();
-
-                String countText = String.valueOf(c.count());
-                int countColor = c.enough() ? PjmGuiUtils.TEXT_DIM : 0xFFFF5555;
-                graphics.drawString(font, countText, costX + 14, costY, countColor, true);
-                costX += 14 + font.width(countText) + 8;
-            }
+        } else if (def.ticketCost() > 0) {
+            // Цена — тикеты фракции, а не предметы: красным, когда пул их уже не тянет.
+            String price = Component.translatable("gui.pjmbasemod.garage.ticket_cost",
+                    def.ticketCost()).getString();
+            graphics.drawString(font, price, costX, costY,
+                    def.affordable() ? PjmGuiUtils.TEXT_DIM : 0xFFFF5555, false);
         }
         
         String status = roleLocked
@@ -758,7 +748,7 @@ public class GarageScreen extends PjmBaseScreen {
         if (status.equals("gui.pjmbasemod.garage.craft_action")) {
             status = "Собрать";
         } else if (status.equals("gui.pjmbasemod.garage.craft_disabled")) {
-            status = "Нет ресурсов";
+            status = "Нет тикетов";
         }
         
         int buttonX = x + width - buttonWidth - 8;

@@ -234,6 +234,14 @@ public final class Config {
     public static int     getMatchWinnerXpBonus()          { return data().match.winnerXpBonus; }
     public static double  getMatchScoreToXpMultiplier()    { return data().match.scoreToXpMultiplier; }
     public static boolean isMatchClearEntitiesOnReset()    { return data().match.clearEntitiesOnReset; }
+    public static java.util.List<String> getMatchScheduleWindows() {
+        java.util.List<String> windows = data().match.scheduleWindows;
+        return windows == null ? java.util.List.of() : java.util.List.copyOf(windows);
+    }
+    public static java.util.List<String> getMatchRotation() {
+        java.util.List<String> rotation = data().match.rotation;
+        return rotation == null ? java.util.List.of() : java.util.List.copyOf(rotation);
+    }
 
     public static synchronized void setMatchEnabled(boolean enabled) {
         data().match.enabled = enabled;
@@ -874,7 +882,7 @@ public final class Config {
 
     /**
      * Раундовые матчи: LOBBY → STAGING → BATTLE → RESULTS. Тикеты — ресурс респавнов
-     * фракции; на нуле фракция выбывает. Заменяет недельную вайповую кампанию.
+     * фракции; на нуле фракция выбывает.
      */
     static final class Match {
         boolean enabled = false;
@@ -911,8 +919,20 @@ public final class Config {
         double scoreToXpMultiplier = 1.0;
         /** Удалять технику и лежащие предметы при сбросе раунда. */
         boolean clearEntitiesOnReset = true;
+        /**
+         * Порядок сценариев в ротации (id файлов из {@code config/pjmbasemod/scenarios/}).
+         * Пусто — все сценарии папки по алфавиту.
+         */
+        java.util.List<String> rotation = new java.util.ArrayList<>();
+        /**
+         * Окна, в которые раунд вообще может стартовать: {@code ["19:00-23:30"]} по локальному
+         * времени сервера. Пусто — ограничения нет. Окно через полночь писать одной строкой.
+         */
+        java.util.List<String> scheduleWindows = new java.util.ArrayList<>();
 
         void normalize() {
+            if (rotation == null) rotation = new java.util.ArrayList<>();
+            if (scheduleWindows == null) scheduleWindows = new java.util.ArrayList<>();
             lobbySeconds = clamp(lobbySeconds, 0, 3600);
             minPlayers = clamp(minPlayers, 0, 500);
             stagingSeconds = clamp(stagingSeconds, 0, 3600);

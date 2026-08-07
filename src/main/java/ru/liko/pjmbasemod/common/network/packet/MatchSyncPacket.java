@@ -22,7 +22,15 @@ public record MatchSyncPacket(
         String phase,
         int secondsLeft,
         String myTeamId,
-        List<TeamLine> teams
+        List<TeamLine> teams,
+        /** Имя текущего сценария; пусто — каталог сценариев пуст. */
+        String scenarioName,
+        /** {@code aas} / {@code invasion}; пусто — сценария нет. */
+        String mode,
+        /** Роль фракции получателя в Invasion: {@code attacker} / {@code defender}, иначе пусто. */
+        String myRole,
+        /** Личный счёт получателя за раунд — то, что в конце станет XP. */
+        int myScore
 ) implements CustomPacketPayload {
 
     /**
@@ -52,6 +60,10 @@ public record MatchSyncPacket(
                     buf.writeVarInt(line.points());
                     buf.writeBoolean(line.eliminated());
                 }
+                buf.writeUtf(packet.scenarioName());
+                buf.writeUtf(packet.mode());
+                buf.writeUtf(packet.myRole());
+                buf.writeVarInt(packet.myScore());
             },
             buf -> {
                 boolean active = buf.readBoolean();
@@ -64,12 +76,17 @@ public record MatchSyncPacket(
                     teams.add(new TeamLine(buf.readUtf(), buf.readUtf(), buf.readVarInt(),
                             buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean()));
                 }
-                return new MatchSyncPacket(active, phase, secondsLeft, myTeamId, List.copyOf(teams));
+                return new MatchSyncPacket(active, phase, secondsLeft, myTeamId, List.copyOf(teams),
+                        buf.readUtf(), buf.readUtf(), buf.readUtf(), buf.readVarInt());
             }
     );
 
     public static MatchSyncPacket empty() {
-        return new MatchSyncPacket(false, "LOBBY", 0, "", List.of());
+        return new MatchSyncPacket(false, "LOBBY", 0, "", List.of(), "", "", "", 0);
+    }
+
+    public boolean isInvasion() {
+        return "invasion".equals(mode);
     }
 
     @Override

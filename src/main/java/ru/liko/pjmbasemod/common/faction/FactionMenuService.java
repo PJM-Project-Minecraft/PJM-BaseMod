@@ -91,7 +91,8 @@ public final class FactionMenuService {
             return;
         }
 
-        if (ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team)) {
+        if (ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team)
+                || !ru.liko.pjmbasemod.common.match.MatchManager.isTeamPlaying(server, team)) {
             player.displayClientMessage(Component.translatable(
                     "gui.pjmbasemod.match.faction_eliminated",
                     Teams.displayName(server, team)), true);
@@ -499,6 +500,9 @@ public final class FactionMenuService {
         MinecraftServer server = viewer.getServer();
         List<FactionSelectionSnapshot.TeamEntry> teams = new ArrayList<>();
         for (var team : Teams.all()) {
+            // Фракция вне сценария в этом раунде не играет — её не показываем вовсе, иначе
+            // игрок выберет сторону, которая на поле боя не появится.
+            if (!ru.liko.pjmbasemod.common.match.MatchManager.isTeamPlaying(server, team.id())) continue;
             teams.add(new FactionSelectionSnapshot.TeamEntry(team.id(),
                     Teams.displayName(server, team.id()),
                     Teams.color(server, team.id()),

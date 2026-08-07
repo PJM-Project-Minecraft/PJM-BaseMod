@@ -19,7 +19,7 @@ import ru.liko.pjmbasemod.common.teams.Teams;
  * его команде. Убрать можно свою метку; командир фракции и OP — любую метку команды.
  * Лимит {@link #MAX_PER_PLAYER} на игрока — при превышении вытесняется его самая
  * старая метка. Хранение — {@link MapMarkerSavedData} (переживает рестарт);
- * чистится при вайпе кампании, при смене/выходе игрока из фракции и при выходе
+ * чистится при сбросе раунда, при смене/выходе игрока из фракции и при выходе
  * игрока из игры (метки живут ровно столько, сколько их автор онлайн).
  */
 public final class MapMarkerManager {
@@ -92,7 +92,7 @@ public final class MapMarkerManager {
         if (dirty) data.setDirty();
     }
 
-    /** Полная очистка (вайп кампании): все команды получают пустой список. */
+    /** Полная очистка (сброс раунда): все команды получают пустой список. */
     public static void clearAll(MinecraftServer server) {
         MapMarkerSavedData.get(server).clearAll();
         PjmNetworking.sendToAll(server, new MapMarkerSyncPacket(List.of()));

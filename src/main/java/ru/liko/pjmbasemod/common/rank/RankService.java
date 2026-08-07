@@ -100,6 +100,8 @@ public final class RankService {
 
         if (Config.isMatchEnabled() && MatchManager.isBattle(player.getServer())) {
             MatchManager.recordScore(player, delta);
+            // Обратная связь всё равно нужна: в бою счёт — единственная награда за действие.
+            PjmNetworking.sendToPlayer(player, RankXpPacket.score(delta, reason, snapshot(player)));
             return;
         }
         addXpDirect(player, delta, reason);
