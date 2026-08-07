@@ -54,9 +54,24 @@ public final class SyncQueue {
     /**
      * Какой XP должен получиться после правки. {@code setValue != null} — выставить ровно
      * столько (админ задал значение), иначе прибавить дельту. Ниже нуля XP не опускается.
+     *
+     * <p>{@code delta} приходит с внешней границы доверия (веб-панель, Telegram-бот) как
+     * {@code int64} без верхнего предела — сложение с {@code currentXp} обычным {@code +}
+     * может переполнить {@code long} и уйти в отрицательное, а следующий {@code Math.max(0, …)}
+     * тогда обнулит игрока вместо клампа в максимум. {@link Math#addExact} ловит переполнение,
+     * насыщаем в сторону знака дельты.</p>
      */
     public static long resolveXp(long currentXp, long delta, Long setValue) {
-        long result = setValue != null ? setValue : currentXp + delta;
+        long result;
+        if (setValue != null) {
+            result = setValue;
+        } else {
+            try {
+                result = Math.addExact(currentXp, delta);
+            } catch (ArithmeticException overflow) {
+                result = delta > 0 ? Long.MAX_VALUE : Long.MIN_VALUE;
+            }
+        }
         return Math.max(0L, result);
     }
 

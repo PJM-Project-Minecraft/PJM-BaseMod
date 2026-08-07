@@ -45,8 +45,13 @@ public final class BackendClient {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
 
     private static volatile ScheduledExecutorService scheduler;
-    /** Состояние связи: логируем смену, а не каждую неудачную попытку (иначе консоль зашумится). */
-    private static volatile boolean linkOk = false;
+    /**
+     * Состояние связи, трёхзначное: {@code null} — ещё не пробовали в этой сессии,
+     * {@code true}/{@code false} — итог последней попытки. Логируем только смену, а не
+     * каждую попытку — но переход из {@code null} тоже смена: первый сбой при изначально
+     * неверном секрете/адресе обязан попасть в лог, иначе вся сессия проходит в тишине.
+     */
+    private static volatile Boolean linkOk = null;
 
     /** Игрок изменился — выгрузить при ближайшем флаше. */
     public static void markDirty(UUID playerId) {
@@ -56,7 +61,7 @@ public final class BackendClient {
 
     public static void onServerStarted(MinecraftServer server) {
         if (!active() || scheduler != null) return;
-        linkOk = false; // новая сессия — прежнее состояние связи не при делах
+        linkOk = null; // новая сессия — прежнее состояние связи не при делах, снова «неизвестно»
         ScheduledExecutorService exec = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "pjm-backend-sync");
             t.setDaemon(true);
@@ -104,8 +109,8 @@ public final class BackendClient {
             // Сетевые сбои гасятся внутри pushOnce/pollOnce и наружу не летят —
             // сюда долетает только программная ошибка (баг). Планировщик отменяет
             // задачу, выбросившую исключение, поэтому ловим и логируем безусловно:
-            // гейтить лог по linkOk нельзя — тот стартует false и может остаться
-            // false с самого первого сбоя, тогда баг не попал бы в лог ни разу.
+            // это не состояние связи (linkOk тут вообще ни при чём) — редкое и всегда
+            // достойное лога событие, гейтить его по чему-либо нельзя.
             Pjmbasemod.LOGGER.error("Backend sync: непредвиденная ошибка в задаче планировщика", e);
         }
     }
@@ -208,6 +213,10 @@ public final class BackendClient {
         // разобрать id — вообще не трогаем XP игрока, просто выходим. Не «упрощай» обратно
         // на порядок «применили → потом пытаемся подтвердить».
         if (!adjustment.has("id")) {
+            // Без id нечем и подтвердить, и опознать повтор — backend будет присылать этот
+            // же битый объект на каждом poll до конца сессии либо пока сам не почини́т данные,
+            // и warn будет повторяться вместе с ним. Осознанно не заводим дедуп-множество ради
+            // этого редкого краевого случая: шумный, но диагностируемый лог лучше несуществующего.
             Pjmbasemod.LOGGER.warn("Backend sync: правка без id проигнорирована: {}", adjustment);
             return;
         }
@@ -269,26 +278,36 @@ public final class BackendClient {
             HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() / 100 != 2) {
                 // 401 — самая частая тихая поломка: секрет мода не совпал с GAME_API_SECRET.
-                // Гейтим по linkOk так же, как сетевые ошибки ниже — иначе висящий 401
-                // будет ворчать в лог на каждый poll (по умолчанию раз в pollSeconds) вечно.
-                if (linkOk) {
-                    Pjmbasemod.LOGGER.warn("Backend sync: {} ответил {} — проверь backend.secret в конфиге",
-                            path, response.statusCode());
-                    linkOk = false;
-                }
+                reportFailure("Backend sync: {} ответил {} — проверь backend.secret в конфиге",
+                        path, response.statusCode());
                 return null;
             }
-            if (!linkOk) {
-                Pjmbasemod.LOGGER.info("Backend sync: связь с бэкендом установлена");
-                linkOk = true;
-            }
+            reportSuccess();
             return response.body();
         } catch (Exception e) {
-            if (linkOk) {
-                Pjmbasemod.LOGGER.warn("Backend sync: запрос {} не удался: {}", path, e.toString());
-                linkOk = false;
-            }
+            reportFailure("Backend sync: запрос {} не удался: {}", path, e.toString());
             return null;
+        }
+    }
+
+    /**
+     * Лог неудачи запроса — только на переход из «ок» ИЛИ «ещё не пробовали» ({@code null})
+     * в «не ок». {@code null} — тоже переход: если первая же попытка в сессии проваливается
+     * (например, секрет неверен с самого старта), это обязано попасть в лог, иначе состояние
+     * «не ок» никогда не отличалось бы от «ещё не пробовали» и лог молчал бы всю сессию.
+     */
+    private static void reportFailure(String message, Object... args) {
+        if (linkOk == null || linkOk) {
+            Pjmbasemod.LOGGER.warn(message, args);
+            linkOk = false;
+        }
+    }
+
+    /** Лог успеха — на переход из «не ок» или «ещё не пробовали» в «ок». */
+    private static void reportSuccess() {
+        if (linkOk == null || !linkOk) {
+            Pjmbasemod.LOGGER.info("Backend sync: связь с бэкендом установлена");
+            linkOk = true;
         }
     }
 }

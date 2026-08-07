@@ -99,4 +99,27 @@ class SyncQueueTest {
         // иначе (баг, который чиним) currentXp + delta уходит в минус и клампится в 0.
         assertEquals(Integer.MAX_VALUE, currentXp + delta);
     }
+
+    @Test
+    void resolveXpClampsOnLongOverflowInsteadOfGoingNegative() {
+        // currentXp + delta переполняет long и без Math.addExact ушёл бы в отрицательное,
+        // Math.max(0, …) тогда обнулил бы игрока вместо клампа в максимум.
+        long currentXp = 100L;
+        long hugeDelta = Long.MAX_VALUE - 10L;
+
+        assertEquals(Long.MAX_VALUE, SyncQueue.resolveXp(currentXp, hugeDelta, null));
+    }
+
+    @Test
+    void resolveDeltaClampsOnHugeDeltaNotJustHugeSetValue() {
+        // Тот же переполняющий кейс, но через delta (а не setValue) — ровно то поле,
+        // где backend не валидирует верхнюю границу (валидация проверяет только != 0).
+        int currentXp = 100;
+        long hugeDelta = Long.MAX_VALUE - 10L;
+
+        int delta = SyncQueue.resolveDelta(currentXp, hugeDelta, null);
+
+        assertEquals(Integer.MAX_VALUE - currentXp, delta);
+        assertEquals(Integer.MAX_VALUE, currentXp + delta);
+    }
 }
