@@ -36,7 +36,7 @@
 - `ru.liko.pjmbasemod.Pjmbasemod` (`@Mod`, MODID `pjmbasemod`) — регистрирует `DeferredRegister`-ы (`PjmItems`, `PjmEntities`, `PjmSounds` в `common/init/`), сетевые пакеты, config.
 - `client/ClientInit` (`@EventBusSubscriber Dist.CLIENT`) — ставит клиентский прокси, регистрирует рендеры сущностей, кейбайндинги.
 - `server/ServerInit` — серверная точка входа.
-- `Config.java` (корень пакета, не в `common/init/`) — NeoForge Config с секциями: `general`, `hud`, `teams` (TEAM_JOIN_COMMANDS), `garage`, `fleet`, `faction`, `squad`, `antigrief`, `moderation`, `web`, `logging`, `baseZone`, `commands`, `events`, `capturePoints`, `match`, `stamina`, `weapons` (лимит переноса: 1 основной + 1 вторичный ствол TACZ, вторичка задаётся `secondaryGunTypes`).
+- `Config.java` (корень пакета, не в `common/init/`) — NeoForge Config с секциями: `general`, `hud`, `teams` (TEAM_JOIN_COMMANDS), `garage`, `fleet`, `faction`, `squad`, `antigrief`, `moderation`, `web`, `logging`, `baseZone`, `commands`, `events`, `capturePoints`, `match`, `stamina`, `weapons` (лимит переноса: 1 основной + 1 вторичный ствол TACZ, вторичка задаётся `secondaryGunTypes`), `backend` (синхронизация рангов с Launcher).
 
 ## Сетевой слой
 
@@ -139,6 +139,16 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 | `match_win` (победа фракции в раунде) | `config.json` → `match.winnerXpBonus` |
 | `match_score` (конвертация личного счёта в конце раунда) | `config.json` → `match.scoreToXpMultiplier` |
 | `admin` | `/pjm rank addxp\|setxp` | Синхронизируется пакетами `RankSyncPacket` / `RankXpPacket`.
+
+### backend
+`BackendClient`, `SyncQueue` — зеркалирование ранга/XP в Postgres инфраструктуры Launcher по
+HTTP (заголовок `X-Game-Secret`). Своей БД у мода нет: авторитетен `RankSavedData`, бэкенд —
+витрина для дашборда и бота. Правки извне идут очередью `player_xp_adjustments`, мод их поллит
+и применяет через `RankService.addXpDirect`/`addXpOffline`; арифметика применения (`SyncQueue.
+resolveXp`/`resolveDelta`) клампит переполнение int/long, чтобы правка не обнулила игрока.
+Весь HTTP — на своём демон-планировщике, игровой тик сеть не ждёт. Массовый сброс рангов
+(`WipeService.wipeRanks`/`wipeRanksForTeam`) тоже помечает затронутых игроков к перевыгрузке.
+Конфиг-секция `backend` — [`docs/BACKEND_SYNC.md`](./docs/BACKEND_SYNC.md).
 
 ### garage
 `GarageManager`, `GarageSavedData`, `GarageTerminalSavedData`, `GarageTerminalSettings` — управление гаражами.
@@ -435,6 +445,7 @@ Brigadier-дерево: `common/command/PjmCommands` (корень `/pjm`).
 | [`docs/GUI_SCREENS.md`](./docs/GUI_SCREENS.md) | Руководство по полноэкранным `Screen`-меню с масштабированием (`PjmBaseScreen`). |
 | [`docs/DEPENDENCIES.md`](./docs/DEPENDENCIES.md) | Зависимости фронтенда: что UI ожидает от мода, импорты по слоям. |
 | [`docs/WEBPANEL.md`](./docs/WEBPANEL.md) | Веб-панель: конфиг `web`, вход через `/pjm web login`, метрики, профайлер entity, API, reverse proxy. |
+| [`docs/BACKEND_SYNC.md`](./docs/BACKEND_SYNC.md) | Зеркалирование ранга/XP в Postgres инфры Launcher, конфиг `backend`, эндпоинты. |
 
 ## Предостережение по DOCS.md
 
