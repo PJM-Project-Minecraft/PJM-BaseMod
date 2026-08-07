@@ -55,7 +55,7 @@ public final class ConnectionSkin {
 
     /** Подсказки: сколько держится одна и сколько длится переход в следующую. */
     private static final long TIP_MS = 6_000L;
-    private static final long TIP_FADE_MS = 700L;
+    private static final long TIP_FADE_MS = 1_200L;
     private static final int TIP_COUNT = 10;
 
     /**
@@ -230,10 +230,14 @@ public final class ConnectionSkin {
         // наложения двух текстов в одной точке (в середине кросс-фейда оба читались кашей)
         // и без сдвига по вертикали. Двигать текст на несколько пикселей нельзя: строки рисуются
         // по целым координатам, и вместо плавного хода выходит скачок по пикселю за кадр.
+        // Обе половины перехода идут по smoothstep: линейная альфа выдаёт момент старта и
+        // остановки, и переход читается резким даже при большой длительности.
         if (fade < 0.5f) {
-            drawTipLines(g, font, centerX, y + 12, key, enter * (1f - fade * 2f), maxWidth);
+            drawTipLines(g, font, centerX, y + 12, key,
+                    enter * MenuTiming.smooth(1f - fade * 2f), maxWidth);
         } else {
-            drawTipLines(g, font, centerX, y + 12, nextKey(key), enter * (fade - 0.5f) * 2f, maxWidth);
+            drawTipLines(g, font, centerX, y + 12, nextKey(key),
+                    enter * MenuTiming.smooth((fade - 0.5f) * 2f), maxWidth);
         }
     }
 

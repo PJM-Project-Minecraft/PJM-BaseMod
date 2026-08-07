@@ -52,7 +52,8 @@ public final class MenuBackdrop {
 
             draw(g, SLIDES[index], width, height, 1f);
             if (fade > 0f) {
-                draw(g, SLIDES[(index + 1) % SLIDES.length], width, height, fade);
+                // Через smoothstep: на линейной альфе видно, где кадр начал и закончил меняться.
+                draw(g, SLIDES[(index + 1) % SLIDES.length], width, height, MenuTiming.smooth(fade));
             }
         } catch (Exception e) {
             // Отсутствующая текстура сама по себе исключения не бросает — TextureManager

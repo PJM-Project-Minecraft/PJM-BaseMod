@@ -45,4 +45,19 @@ class MenuTimingTest {
         assertEquals(0f, MenuTiming.fadeAt(-5L, 10_000L, 2_000L));
         assertEquals(1f, MenuTiming.fadeAt(9_999L, 10_000L, 50_000L), 0.001f, "фейд длиннее периода обрезается");
     }
+
+    @Test
+    void smoothKeepsEndsAndSoftensTheMiddle() {
+        assertEquals(0f, MenuTiming.smooth(0f), 0.0001f, "начало перехода не смещается");
+        assertEquals(1f, MenuTiming.smooth(1f), 0.0001f, "конец перехода не смещается");
+        assertEquals(0.5f, MenuTiming.smooth(0.5f), 0.0001f, "середина остаётся серединой");
+        assertEquals(0.104f, MenuTiming.smooth(0.2f), 0.001f, "у начала кривая идёт положе прямой");
+        assertEquals(0.896f, MenuTiming.smooth(0.8f), 0.001f, "у конца — тоже");
+    }
+
+    @Test
+    void smoothClampsOutsideRange() {
+        assertEquals(0f, MenuTiming.smooth(-1f));
+        assertEquals(1f, MenuTiming.smooth(2f));
+    }
 }
