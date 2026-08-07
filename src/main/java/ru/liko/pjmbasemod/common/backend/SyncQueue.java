@@ -59,4 +59,18 @@ public final class SyncQueue {
         long result = setValue != null ? setValue : currentXp + delta;
         return Math.max(0L, result);
     }
+
+    /**
+     * Дельта XP (int — как принимает {@code RankService}) для достижения желаемого значения.
+     * Клампим в границы int сам итоговый XP, а НЕ дельту напрямую: если сначала прижать
+     * {@code target - currentXp} к {@code Integer.MAX_VALUE} независимо от {@code currentXp},
+     * то {@code currentXp + delta} у вызывающей стороны (int-арифметика {@code RankService})
+     * переполняется и уходит в отрицательное — а там его клампит в ноль, вместо максимума
+     * получаем обнулённого игрока. Клампнутый target и currentXp оба лежат в границах int,
+     * поэтому их разность гарантированно в них укладывается.
+     */
+    public static int resolveDelta(int currentXp, long delta, Long setValue) {
+        long target = Math.min(resolveXp(currentXp, delta, setValue), Integer.MAX_VALUE);
+        return (int) (target - currentXp);
+    }
 }

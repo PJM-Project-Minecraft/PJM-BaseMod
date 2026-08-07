@@ -56,6 +56,7 @@ public final class BackendClient {
 
     public static void onServerStarted(MinecraftServer server) {
         if (!active() || scheduler != null) return;
+        linkOk = false; // новая сессия — прежнее состояние связи не при делах
         ScheduledExecutorService exec = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "pjm-backend-sync");
             t.setDaemon(true);
@@ -100,12 +101,12 @@ public final class BackendClient {
         try {
             task.run();
         } catch (Exception e) {
-            // Планировщик отменяет задачу, выбросившую исключение — глушим здесь,
-            // иначе одна сетевая ошибка навсегда останавливает синхронизацию.
-            if (linkOk) {
-                Pjmbasemod.LOGGER.warn("Backend sync: ошибка задачи: {}", e.toString());
-                linkOk = false;
-            }
+            // Сетевые сбои гасятся внутри pushOnce/pollOnce и наружу не летят —
+            // сюда долетает только программная ошибка (баг). Планировщик отменяет
+            // задачу, выбросившую исключение, поэтому ловим и логируем безусловно:
+            // гейтить лог по linkOk нельзя — тот стартует false и может остаться
+            // false с самого первого сбоя, тогда баг не попал бы в лог ни разу.
+            Pjmbasemod.LOGGER.error("Backend sync: непредвиденная ошибка в задаче планировщика", e);
         }
     }
 
@@ -123,7 +124,6 @@ public final class BackendClient {
             QUEUE.restoreDirty(ids);
             return;
         }
-        if (body == null) return;
 
         if (!post("/api/game/players/sync", body)) {
             QUEUE.restoreDirty(ids);
@@ -171,17 +171,17 @@ public final class BackendClient {
             return;
         }
 
+        // Ниже — 2xx уже получен: backend читает "ack" из ТЕЛА ЗАПРОСА до того, как
+        // строит ответ, так что наши ack'и приняты независимо от того, что (и разбирается
+        // ли) в теле ответа. Поэтому обе ветки — «нет поля adjustments» и «тело не
+        // распарсилось» — симметрично НЕ возвращают ack'и в очередь: терять их тут нечего,
+        // а повторный уход того же ack набора в следующем poll был бы просто лишним запросом.
         JsonArray list;
         try {
             JsonObject root = JsonParser.parseString(response).getAsJsonObject();
             if (!root.has("adjustments") || !root.get("adjustments").isJsonArray()) return;
             list = root.getAsJsonArray("adjustments");
         } catch (Exception e) {
-            // Ответ пришёл (2xx), но тело не разобрать — считаем как несостоявшийся
-            // обмен и возвращаем ack'и в очередь: повторное подтверждение backend'у
-            // безвредно (идемпотентно), а вот потеря ack'а грозит повторным
-            // применением уже применённой правки.
-            for (Long id : acks) QUEUE.markApplied(id);
             Pjmbasemod.LOGGER.warn("Backend sync: не удалось разобрать ответ поллинга: {}", e.toString());
             return;
         }
@@ -202,12 +202,30 @@ public final class BackendClient {
 
     /** Применение одной правки. Строго на серверном треде (вызывается из {@code server.execute}). */
     private static void applyAdjustment(MinecraftServer server, JsonObject adjustment) {
+        // Порядок принципиален: сначала id, и только потом начисление. Без валидного id
+        // подтвердить правку нечем — backend пришлёт её снова на следующем poll, и если
+        // мы уже применили XP, применим ещё раз, и так до бесконечности. Поэтому не смогли
+        // разобрать id — вообще не трогаем XP игрока, просто выходим. Не «упрощай» обратно
+        // на порядок «применили → потом пытаемся подтвердить».
+        if (!adjustment.has("id")) {
+            Pjmbasemod.LOGGER.warn("Backend sync: правка без id проигнорирована: {}", adjustment);
+            return;
+        }
+        long id;
+        try {
+            id = adjustment.get("id").getAsLong();
+        } catch (Exception e) {
+            Pjmbasemod.LOGGER.warn("Backend sync: правка с нечисловым id проигнорирована: {}", adjustment);
+            return;
+        }
+
         UUID playerId;
         try {
             playerId = UUID.fromString(adjustment.get("uuid").getAsString());
         } catch (Exception e) {
-            // Битую запись подтверждаем, иначе бэкенд будет слать её вечно.
-            if (adjustment.has("id")) QUEUE.markApplied(adjustment.get("id").getAsLong());
+            // uuid битый, но id есть и распознан — подтверждаем: применить всё равно
+            // некому, а без ack backend будет слать эту нерабочую запись вечно.
+            QUEUE.markApplied(id);
             return;
         }
 
@@ -216,8 +234,7 @@ public final class BackendClient {
                 ? adjustment.get("setValue").getAsLong() : null;
 
         int currentXp = RankSavedData.get(server).xp(playerId);
-        long target = SyncQueue.resolveXp(currentXp, delta, setValue);
-        int effective = (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, target - currentXp));
+        int effective = SyncQueue.resolveDelta(currentXp, delta, setValue);
 
         if (effective != 0) {
             ServerPlayer online = server.getPlayerList().getPlayer(playerId);
@@ -230,7 +247,7 @@ public final class BackendClient {
             Pjmbasemod.LOGGER.info("Backend sync: правка XP {} на {} ({})", playerId, effective,
                     adjustment.has("reason") ? adjustment.get("reason").getAsString() : "");
         }
-        if (adjustment.has("id")) QUEUE.markApplied(adjustment.get("id").getAsLong());
+        QUEUE.markApplied(id);
     }
 
     // ---------------------------------------------------------------- транспорт
@@ -252,9 +269,13 @@ public final class BackendClient {
             HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() / 100 != 2) {
                 // 401 — самая частая тихая поломка: секрет мода не совпал с GAME_API_SECRET.
-                Pjmbasemod.LOGGER.warn("Backend sync: {} ответил {} — проверь backend.secret в конфиге",
-                        path, response.statusCode());
-                linkOk = false;
+                // Гейтим по linkOk так же, как сетевые ошибки ниже — иначе висящий 401
+                // будет ворчать в лог на каждый poll (по умолчанию раз в pollSeconds) вечно.
+                if (linkOk) {
+                    Pjmbasemod.LOGGER.warn("Backend sync: {} ответил {} — проверь backend.secret в конфиге",
+                            path, response.statusCode());
+                    linkOk = false;
+                }
                 return null;
             }
             if (!linkOk) {

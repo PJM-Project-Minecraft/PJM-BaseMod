@@ -75,4 +75,28 @@ class SyncQueueTest {
         assertEquals(0L, SyncQueue.resolveXp(100L, -500L, null));
         assertEquals(0L, SyncQueue.resolveXp(100L, 0L, -20L));
     }
+
+    @Test
+    void resolveDeltaAppliesDeltaWhenNoSetValue() {
+        assertEquals(250, SyncQueue.resolveDelta(500, 250L, null));
+    }
+
+    @Test
+    void resolveDeltaNeverGoesNegative() {
+        // currentXp=100, delta=-500 -> target клампится в 0 -> дельта -100
+        assertEquals(-100, SyncQueue.resolveDelta(100, -500L, null));
+    }
+
+    @Test
+    void resolveDeltaClampsTargetInsteadOfOverflowingDelta() {
+        int currentXp = 100;
+        long hugeSetValue = 3_000_000_000L; // заведомо больше Integer.MAX_VALUE
+
+        int delta = SyncQueue.resolveDelta(currentXp, 0L, hugeSetValue);
+
+        assertEquals(Integer.MAX_VALUE - currentXp, delta);
+        // Именно это складывает RankService.addXpDirect — переполнения быть не должно,
+        // иначе (баг, который чиним) currentXp + delta уходит в минус и клампится в 0.
+        assertEquals(Integer.MAX_VALUE, currentXp + delta);
+    }
 }
