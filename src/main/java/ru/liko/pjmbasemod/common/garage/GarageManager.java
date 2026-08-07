@@ -541,7 +541,8 @@ public final class GarageManager {
         if (def.assemblyTime() > 0) {
             long finishTick = player.server.overworld().getGameTime() + def.assemblyTime() * 20L;
             GarageSavedData.get(player.server).addPending(garageKey(player),
-                    GarageSavedData.PendingCraft.craft(UUID.randomUUID(), def.id(), player.getUUID(), finishTick));
+                    GarageSavedData.PendingCraft.craft(UUID.randomUUID(), def.id(), player.getUUID(), finishTick,
+                            def.assemblyTime()));
             player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.assembly_started",
                     def.displayName(), formatDuration(def.assemblyTime())));
             playGarageSound(player, SoundEvents.SMITHING_TABLE_USE, 0.9F, 0.95F);
@@ -1089,7 +1090,7 @@ public final class GarageManager {
             long finishTick = player.server.overworld().getGameTime() + seconds * 20L;
             GarageSavedData.get(player.server).addPending(garageKey(player),
                     GarageSavedData.PendingCraft.repair(UUID.randomUUID(), id, player.getUUID(),
-                            finishTick, tag, displayName));
+                            finishTick, seconds, tag, displayName));
             player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.repair_started",
                     displayName, formatDuration(seconds)));
         } else {
@@ -1257,7 +1258,8 @@ public final class GarageManager {
             }
             int remainingSeconds = (int) Math.max(0L, (craft.finishTick() - now + 19L) / 20L);
             queue.add(new GarageSnapshot.QueueEntry(craft.id(), craft.isRepair(), name,
-                    requesterName(player.server, craft.requester()), remainingSeconds));
+                    requesterName(player.server, craft.requester()), remainingSeconds,
+                    craft.totalSeconds()));
         }
 
         Session session = SESSIONS.get(player.getUUID());
@@ -1284,10 +1286,68 @@ public final class GarageManager {
         }
 
         return new GarageSnapshot(List.copyOf(defs), List.copyOf(instances),
-                List.copyOf(queue), garageLabel, Config.getGarageAssemblySlots(),
+                List.copyOf(queue), buildFieldEntries(player, type),
+                garageLabel, Config.getGarageAssemblySlots(),
                 GaragePermissions.can(player, GaragePermissions.CRAFT),
                 GaragePermissions.can(player, GaragePermissions.SPAWN),
                 GaragePermissions.can(player, GaragePermissions.STORE));
+    }
+
+    /**
+     * Вкладка «В поле»: техника команды игрока, уже выехавшая в мир.
+     *
+     * <p>Реестр флота знает только последнюю записанную позицию, поэтому ПР и того, кто сидит
+     * внутри, снимаем с живой сущности — если она прогружена. Не прогружена (чанк выгружен,
+     * другое измерение) — отдаём ПР {@code -1} и позицию из реестра, GUI покажет запись серой.
+     * Игроку вне команды вкладка приходит пустой: чужую технику подсматривать нельзя.</p>
+     */
+    private static List<GarageSnapshot.FieldEntry> buildFieldEntries(ServerPlayer player, GarageType type) {
+        String teamId = ru.liko.pjmbasemod.common.teams.Teams.resolvePlayerTeamId(player);
+        if (teamId == null || teamId.isBlank()) return List.of();
+
+        List<GarageSnapshot.FieldEntry> result = new ArrayList<>();
+        for (ru.liko.pjmbasemod.common.fleet.FleetRecord record
+                : ru.liko.pjmbasemod.common.fleet.VehicleFleetSavedData.get(player.server).all()) {
+            if (!teamId.equals(record.teamId) || record.type != type) continue;
+
+            VehicleDefinition def = VehicleRegistry.get().get(record.defId);
+            String displayName = def == null ? record.defId : def.displayName();
+            String entityType = def == null ? "" : def.entityTypeString();
+
+            net.minecraft.server.level.ServerLevel level = player.server.getLevel(record.dimension);
+            net.minecraft.world.entity.Entity entity = level == null ? null : level.getEntity(record.entityId);
+
+            float health = -1F;
+            float maxHealth = -1F;
+            String occupant = "";
+            int x = record.lastPos.getX();
+            int y = record.lastPos.getY();
+            int z = record.lastPos.getZ();
+            if (entity != null) {
+                x = entity.getBlockX();
+                y = entity.getBlockY();
+                z = entity.getBlockZ();
+                for (net.minecraft.world.entity.Entity passenger : entity.getPassengers()) {
+                    if (passenger instanceof ServerPlayer rider) {
+                        occupant = rider.getGameProfile().getName();
+                        break;
+                    }
+                }
+                ru.liko.pjmbasemod.common.compat.SbwVehicleStats.Stats stats =
+                        ru.liko.pjmbasemod.common.compat.SbwVehicleClassifier.isVehicleEntity(entity)
+                                ? ru.liko.pjmbasemod.common.compat.SbwVehicleStats.of(entity)
+                                : null;
+                if (stats != null) {
+                    health = stats.health();
+                    maxHealth = stats.maxHealth();
+                }
+            }
+
+            result.add(new GarageSnapshot.FieldEntry(record.entityId, record.defId, displayName,
+                    entityType, health, maxHealth, occupant,
+                    record.dimension.location().toString(), x, y, z));
+        }
+        return List.copyOf(result);
     }
 
     // ---------------------------------------------------------------- утилиты

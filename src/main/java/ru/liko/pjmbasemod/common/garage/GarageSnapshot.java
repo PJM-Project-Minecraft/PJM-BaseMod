@@ -12,7 +12,8 @@ import java.util.UUID;
  * Содержит каталог определений, экземпляры в гараже игрока и его права.
  */
 public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> instances,
-                             List<QueueEntry> queue, String garageLabel, int assemblySlots,
+                             List<QueueEntry> queue, List<FieldEntry> field,
+                             String garageLabel, int assemblySlots,
                              boolean canCraft, boolean canSpawn, boolean canStore) {
 
     /**
@@ -29,9 +30,28 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
                            boolean rankAllowed, String requiredRankName,
                            int pendingCount, int pendingSeconds, CompoundTag previewNbt) {}
 
-    /** Запись очереди гаража: сборка или ремонт. */
+    /**
+     * Запись очереди гаража: сборка или ремонт.
+     *
+     * @param totalSeconds полная длительность — нормировка прогресс-бара; 0 у записей из миров,
+     *                     сохранённых до появления поля (тогда рисуется только остаток)
+     */
     public record QueueEntry(UUID id, boolean repair, String displayName, String requesterName,
-                             int remainingSeconds) {}
+                             int remainingSeconds, int totalSeconds) {}
+
+    /**
+     * Техника фракции, уже выехавшая в мир (вкладка «В поле»). Собирается из реестра флота,
+     * отправляется только своей команде.
+     *
+     * @param health       ПР живой сущности; {@code -1} — сущность не прогружена
+     * @param maxHealth    максимум ПР; {@code -1} — сущность не прогружена
+     * @param occupantName ник того, кто внутри; "" — машина пуста либо не прогружена
+     * @param dimensionId  измерение, в котором стоит техника
+     * @param x            последняя известная позиция (из живой сущности либо из реестра)
+     */
+    public record FieldEntry(UUID entityId, String defId, String displayName, String entityType,
+                             float health, float maxHealth, String occupantName,
+                             String dimensionId, int x, int y, int z) {}
 
     public record InstanceEntry(UUID instanceId, String defId, String displayName,
                                 String entityType, CompoundTag entityNbt,
@@ -51,6 +71,22 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
             buf.writeUtf(entry.displayName());
             buf.writeUtf(entry.requesterName());
             buf.writeVarInt(entry.remainingSeconds());
+            buf.writeVarInt(entry.totalSeconds());
+        }
+
+        buf.writeVarInt(snapshot.field().size());
+        for (FieldEntry entry : snapshot.field()) {
+            buf.writeUUID(entry.entityId());
+            buf.writeUtf(entry.defId());
+            buf.writeUtf(entry.displayName());
+            buf.writeUtf(entry.entityType());
+            buf.writeFloat(entry.health());
+            buf.writeFloat(entry.maxHealth());
+            buf.writeUtf(entry.occupantName());
+            buf.writeUtf(entry.dimensionId());
+            buf.writeInt(entry.x());
+            buf.writeInt(entry.y());
+            buf.writeInt(entry.z());
         }
 
         buf.writeVarInt(snapshot.definitions().size());
@@ -102,7 +138,15 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
         List<QueueEntry> queue = new ArrayList<>(queueCount);
         for (int i = 0; i < queueCount; i++) {
             queue.add(new QueueEntry(buf.readUUID(), buf.readBoolean(), buf.readUtf(), buf.readUtf(),
-                    buf.readVarInt()));
+                    buf.readVarInt(), buf.readVarInt()));
+        }
+
+        int fieldCount = buf.readVarInt();
+        List<FieldEntry> field = new ArrayList<>(fieldCount);
+        for (int i = 0; i < fieldCount; i++) {
+            field.add(new FieldEntry(buf.readUUID(), buf.readUtf(), buf.readUtf(), buf.readUtf(),
+                    buf.readFloat(), buf.readFloat(), buf.readUtf(), buf.readUtf(),
+                    buf.readInt(), buf.readInt(), buf.readInt()));
         }
 
         int defCount = buf.readVarInt();
@@ -156,6 +200,6 @@ public record GarageSnapshot(List<DefEntry> definitions, List<InstanceEntry> ins
         }
 
         return new GarageSnapshot(List.copyOf(defs), List.copyOf(instances), List.copyOf(queue),
-                garageLabel, assemblySlots, canCraft, canSpawn, canStore);
+                List.copyOf(field), garageLabel, assemblySlots, canCraft, canSpawn, canStore);
     }
 }

@@ -51,15 +51,17 @@ public final class GarageSavedData extends SavedData {
      * У ремонта {@code repairNbt} — уже полностью починенный NBT, таймер лишь задерживает выдачу.
      */
     public record PendingCraft(UUID id, String defId, UUID requester, long finishTick,
+                               int totalSeconds,
                                @Nullable CompoundTag repairNbt, String storedName) {
 
-        public static PendingCraft craft(UUID id, String defId, UUID requester, long finishTick) {
-            return new PendingCraft(id, defId, requester, finishTick, null, "");
+        public static PendingCraft craft(UUID id, String defId, UUID requester, long finishTick,
+                                         int totalSeconds) {
+            return new PendingCraft(id, defId, requester, finishTick, totalSeconds, null, "");
         }
 
         public static PendingCraft repair(UUID id, String defId, UUID requester, long finishTick,
-                                          CompoundTag repairNbt, String storedName) {
-            return new PendingCraft(id, defId, requester, finishTick, repairNbt, storedName);
+                                          int totalSeconds, CompoundTag repairNbt, String storedName) {
+            return new PendingCraft(id, defId, requester, finishTick, totalSeconds, repairNbt, storedName);
         }
 
         public boolean isRepair() {
@@ -72,6 +74,7 @@ public final class GarageSavedData extends SavedData {
             tag.putString("DefId", defId);
             tag.putUUID("Requester", requester);
             tag.putLong("FinishTick", finishTick);
+            tag.putInt("TotalSeconds", totalSeconds);
             if (repairNbt != null) {
                 tag.put("RepairNbt", repairNbt);
                 tag.putString("StoredName", storedName);
@@ -85,6 +88,9 @@ public final class GarageSavedData extends SavedData {
                     tag.getString("DefId"),
                     tag.hasUUID("Requester") ? tag.getUUID("Requester") : new UUID(0L, 0L),
                     tag.getLong("FinishTick"),
+                    // Записи из старых миров без TotalSeconds: 0 — «полной длительности не знаем»,
+                    // GUI тогда рисует такой записи только остаток, без прогресс-бара.
+                    tag.getInt("TotalSeconds"),
                     tag.contains("RepairNbt", Tag.TAG_COMPOUND) ? tag.getCompound("RepairNbt") : null,
                     tag.getString("StoredName"));
         }
