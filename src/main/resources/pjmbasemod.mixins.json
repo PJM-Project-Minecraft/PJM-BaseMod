@@ -11,9 +11,13 @@
   ],
   "client": [
     "AbstractClientPlayerMixin",
+    "ConnectScreenMixin",
+    "DisconnectedScreenMixin",
     "KeyBindsEntryNameAccessor",
     "KeyBindsScreenSearchMixin",
     "LightTextureMixin",
+    "ReceivingLevelScreenMixin",
+    "ScreenPanoramaMixin",
     "SkinManagerMixin"
   ],
   "server": [],

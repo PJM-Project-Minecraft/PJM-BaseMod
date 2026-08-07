@@ -19,6 +19,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.Util;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
+import ru.liko.pjmbasemod.common.menu.MenuBackdrop;
+import ru.liko.pjmbasemod.common.menu.PjmPalette;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -37,30 +39,10 @@ public class TacticalMainMenuScreen extends Screen {
 
     // --- Colors --- (единая палитра с PjmGuiUtils)
     private static final int COLOR_ACCENT = PjmGuiUtils.ACCENT;
-    private static final int COLOR_TEXT_IDLE = 0xFFB8BDC4; // стальной бело-серый
+    private static final int COLOR_TEXT_IDLE = PjmPalette.TEXT_IDLE; // стальной бело-серый
 
-    // Background Slideshow
-    private static final ResourceLocation[] BACKGROUNDS = {
-            ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "textures/gui/menu_background_1.png"),
-            ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "textures/gui/menu_background_2.png"),
-            ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "textures/gui/menu_background_3.png"),
-            ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "textures/gui/menu_background_4.png"),
-            ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "textures/gui/menu_background_5.png"),
-            ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "textures/gui/menu_background_6.png"),
-            ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "textures/gui/menu_background_7.png")
-    };
     private static final ResourceLocation LOGO =
             ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "textures/icon/pjm_512x512.png");
-
-    private static final long SLIDE_DURATION = 10000L;
-    private static final long FADE_DURATION = 2000L;
-
-    private static final int TEX_WIDTH = 640;
-    private static final int TEX_HEIGHT = 330;
-
-    private int preloadIndex = 0;
-    private boolean allTexturesPreloaded = false;
-    private long slideshowStartTime = 0L;
 
     // --- State ---
     private long devMessageUntil = 0L;
@@ -195,16 +177,14 @@ public class TacticalMainMenuScreen extends Screen {
 
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        long renderTime = System.currentTimeMillis();
-        
         float scale = getScale();
         int vWidth = getVWidth();
         int vHeight = getVHeight();
         int vMouseX = (int) (mouseX / scale);
         int vMouseY = (int) (mouseY / scale);
 
-        // Полноэкранный слайд-шоу фон (без блюра — как в BF5)
-        renderSlideshowBackground(guiGraphics, renderTime);
+        // Полноэкранный слайд-шоу фон (без блюра — как в BF5), общий с остальными экранами меню.
+        MenuBackdrop.render(guiGraphics, this.width, this.height);
 
         guiGraphics.pose().pushPose();
         guiGraphics.pose().scale(scale, scale, 1.0f);
@@ -383,56 +363,4 @@ public class TacticalMainMenuScreen extends Screen {
         return false;
     }
 
-    private void preloadNextTexture(GuiGraphics guiGraphics) {
-        if (allTexturesPreloaded || preloadIndex >= BACKGROUNDS.length) {
-            allTexturesPreloaded = true;
-            slideshowStartTime = System.currentTimeMillis();
-            return;
-        }
-        try {
-            guiGraphics.blit(BACKGROUNDS[preloadIndex], -1, -1, 1, 1, 0.0f, 0.0f, 1, 1, TEX_WIDTH, TEX_HEIGHT);
-        } catch (Exception ignored) {}
-        preloadIndex++;
-        if (preloadIndex >= BACKGROUNDS.length) {
-            allTexturesPreloaded = true;
-            slideshowStartTime = System.currentTimeMillis();
-        }
-    }
-
-    private void renderSlideshowBackground(GuiGraphics guiGraphics, long currentTime) {
-        try {
-            if (!allTexturesPreloaded) {
-                preloadNextTexture(guiGraphics);
-                RenderSystem.disableBlend();
-                guiGraphics.setColor(1.0f, 1.0f, 1.0f, 1.0f);
-                guiGraphics.blit(BACKGROUNDS[0], 0, 0, this.width, this.height, 0.0f, 0.0f, TEX_WIDTH, TEX_HEIGHT, TEX_WIDTH, TEX_HEIGHT);
-                return;
-            }
-
-            long elapsed = currentTime - slideshowStartTime;
-            long totalLoop = SLIDE_DURATION * BACKGROUNDS.length;
-            long pos = elapsed % totalLoop;
-            int currentIndex = (int) (pos / SLIDE_DURATION);
-            int nextIndex = (currentIndex + 1) % BACKGROUNDS.length;
-            long timeInSlide = pos % SLIDE_DURATION;
-
-            RenderSystem.disableBlend();
-            guiGraphics.setColor(1.0f, 1.0f, 1.0f, 1.0f);
-            guiGraphics.blit(BACKGROUNDS[currentIndex], 0, 0, this.width, this.height, 0.0f, 0.0f, TEX_WIDTH, TEX_HEIGHT, TEX_WIDTH, TEX_HEIGHT);
-
-            if (timeInSlide > (SLIDE_DURATION - FADE_DURATION)) {
-                float alpha = (float) (timeInSlide - (SLIDE_DURATION - FADE_DURATION)) / FADE_DURATION;
-                if (alpha > 1.0f) alpha = 1.0f;
-
-                RenderSystem.enableBlend();
-                RenderSystem.defaultBlendFunc();
-                guiGraphics.setColor(1.0f, 1.0f, 1.0f, alpha);
-                guiGraphics.blit(BACKGROUNDS[nextIndex], 0, 0, this.width, this.height, 0.0f, 0.0f, TEX_WIDTH, TEX_HEIGHT, TEX_WIDTH, TEX_HEIGHT);
-                RenderSystem.disableBlend();
-                guiGraphics.setColor(1.0f, 1.0f, 1.0f, 1.0f);
-            }
-        } catch (Exception e) {
-            guiGraphics.fill(0, 0, this.width, this.height, 0xFF000000);
-        }
-    }
 }

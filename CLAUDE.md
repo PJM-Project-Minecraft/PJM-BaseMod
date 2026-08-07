@@ -87,6 +87,21 @@
 роли — пунктом «Роли» радиалки, приказ — ПКМ по точке на карте мира. Конфиг-секция `faction`
 (orderMaxLength, orderDefaultTtlMinutes, orderMaxTtlMinutes, orderZoneXpMultiplier, inviteTtlMinutes).
 
+### menu
+`MenuBackdrop` — слайд-шоу семи фонов (`textures/gui/menu_background_1..7.png`) вместо ванильной
+панорамы. Единственный источник фона: его зовёт и `TacticalMainMenuScreen`, и `ScreenPanoramaMixin`,
+который глушит `Screen.renderPanorama` — поэтому свой фон стоит на всех экранах без загруженного
+мира (настройки, список серверов, подключение, кик). `MenuTiming` — чистая арифметика циклов
+(индекс кадра, прогресс кросс-фейда), покрыта `MenuTimingTest`. `PjmPalette` — два цвета, общих
+для клиентского GUI и меню-хрома из миксинов.
+`PjmConnectionScreen` — интерфейс-маркер, который через миксины реализуют `ConnectScreen`,
+`ReceivingLevelScreen` и `DisconnectedScreen`: отдаёт статус и пояснение, `null` в статусе означает
+«оставить ванильным» (портальные переходы). Хром рисует клиентский `client/gui/ConnectionSkin`
+из `ScreenEvent.Render.Post`, кнопки меняет на `PjmUiButton` `client/gui/ConnectionScreens` в
+`ScreenEvent.Init.Post`. Реального процента загрузки в 1.21.1 нет ни у одного из трёх экранов —
+индикатор indeterminate. Подсказки: `menu.pjm.tip.1..10` в ротации, `menu.pjm.tip.keybinds`
+закреплена первой.
+
 ### role
 `RoleService`, `RoleSavedData` — боевая роль игрока (enum `CombatRole`). Игроков во фракции
 без роли не бывает: нет записи (новичок, сброс, смена фракции) → `CombatRole.DEFAULT` = штурмовик.
@@ -430,7 +445,7 @@ Brigadier-дерево: `common/command/PjmCommands` (корень `/pjm`).
 - Команды/состояние игроков — через ванильный **scoreboard** (`Teams.resolvePlayerTeamId`, `Teams.all()`, пакет `common/teams/`). Классов `PjmPlayerData`/`PjmPermissions` нет.
 - `SoundEvents` в моде = собственный `SoundEvent` (не ванильный `Holder<SoundEvent>`). Передавай напрямую в `level.playSound(...)`, без `.value()`.
 - Гаражи двух типов: `GarageType.GROUND` и `GarageType.AVIATION` — раздельные слоты и терминалы.
-- Mixins (пакет `mixin/`, конфиг `pjmbasemod.mixins.json`): `SlotMixin` (блокировка инвентаря), `ServerPlayerMixin` (ваниш через `broadcastToPlayer`), клиентский `AbstractClientPlayerMixin`. Миксины в чужие моды — отдельными конфигами с `required=false`: `pjmbasemod.sbw.mixins.json` (SuperbWarfare), `pjmbasemod.tacz.mixins.json` (TACZ, несъёмные обвесы).
+- Mixins (пакет `mixin/`, конфиг `pjmbasemod.mixins.json`): `SlotMixin` (блокировка инвентаря), `ServerPlayerMixin` (ваниш через `broadcastToPlayer`), клиентский `AbstractClientPlayerMixin`, ScreenPanoramaMixin (свой фон вместо панорамы), ConnectScreenMixin/ReceivingLevelScreenMixin/DisconnectedScreenMixin (экраны подключения). Миксины в чужие моды — отдельными конфигами с `required=false`: `pjmbasemod.sbw.mixins.json` (SuperbWarfare), `pjmbasemod.tacz.mixins.json` (TACZ, несъёмные обвесы).
 
 ## Git и контроль версий
 
