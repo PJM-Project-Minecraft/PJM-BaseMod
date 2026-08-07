@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.common.match;
 
 import javax.annotation.Nullable;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -15,6 +16,106 @@ import java.util.Map;
 public final class MatchRules {
 
     private MatchRules() {}
+
+    /**
+     * Сколько фракций должно быть заселено, чтобы раунд имел смысл. Не настройка: бой в одни
+     * ворота — это не раунд, а {@code checkLastSurvivor} закончил бы его в первый же тик.
+     */
+    public static final int MIN_FACTIONS = 2;
+
+    /**
+     * Что мешает начать отсчёт лобби.
+     *
+     * @param reason {@code players} — не набралось {@code match.minPlayers};
+     *               {@code factions} — все готовые в одной фракции;
+     *               {@code base} — у заселённой фракции {@code teamId} не размечена зона базы
+     * @param teamId фракция, к которой относится причина {@code base}, иначе пусто
+     */
+    public record LobbyGate(boolean open, String reason, String teamId) {
+
+        /** Ключ дедупликации объявлений: пока он не изменился, повторять статус незачем. */
+        public String key() {
+            return reason + ":" + teamId;
+        }
+    }
+
+    /**
+     * Готов ли раунд к старту. Проверки идут от самой частой причины к самой редкой, чтобы
+     * игрок в лобби видел ту, которую сам может устранить.
+     *
+     * <p>Зона базы обязательна каждой играющей фракции: без неё игроков не собрать на STAGING
+     * (гейт подготовки нечем удержать) и негде выдать стартовую позицию. Держать отсчёт — честнее,
+     * чем начать раунд, в котором одна сторона весь STAGING свободно занимает позиции: карту
+     * админ поправит, а трактовать поломанную разметку за него — не наше дело.</p>
+     *
+     * @param populatedTeams фракции, в которых есть готовые игроки
+     * @param teamsWithBase  фракции, у которых есть завершённая зона базы
+     */
+    public static LobbyGate lobbyGate(int ready, int required,
+                                      Collection<String> populatedTeams,
+                                      Collection<String> teamsWithBase) {
+        return lobbyGate(ready, required, populatedTeams, teamsWithBase, true);
+    }
+
+    /**
+     * @param withinSchedule внутри ли текущее время окна {@code match.scheduleWindows};
+     *                       окон нет — всегда {@code true}
+     */
+    public static LobbyGate lobbyGate(int ready, int required,
+                                      Collection<String> populatedTeams,
+                                      Collection<String> teamsWithBase,
+                                      boolean withinSchedule) {
+        // Расписание проверяется первым: пока окно закрыто, остальные причины игрок всё равно
+        // устранить не сможет, а «ждём 19:00» — единственный честный ответ на вопрос «когда бой».
+        if (!withinSchedule) return new LobbyGate(false, "schedule", "");
+        if (ready < required) return new LobbyGate(false, "players", "");
+        if (populatedTeams.size() < MIN_FACTIONS) return new LobbyGate(false, "factions", "");
+        for (String team : populatedTeams) {
+            if (!teamsWithBase.contains(team)) return new LobbyGate(false, "base", team);
+        }
+        return new LobbyGate(true, "", "");
+    }
+
+    /**
+     * Внутри ли минута суток {@code minuteOfDay} хотя бы одного окна вида {@code "19:00-23:30"}.
+     * Пустой (и целиком мусорный) список окон означает «ограничения нет».
+     *
+     * <p>Окно через полночь ({@code "22:00-02:00"}) считается как объединение двух отрезков —
+     * иначе его пришлось бы писать двумя строками, и половина серверов сделала бы это неверно.
+     * Границы включительные: окно {@code "19:00-19:00"} — ровно одна минута, а не пустота.</p>
+     */
+    public static boolean withinSchedule(Collection<String> windows, int minuteOfDay) {
+        if (windows == null || windows.isEmpty()) return true;
+        boolean anyValid = false;
+        for (String window : windows) {
+            int dash = window == null ? -1 : window.indexOf('-');
+            if (dash <= 0) continue;
+            int from = parseMinute(window.substring(0, dash));
+            int to = parseMinute(window.substring(dash + 1));
+            if (from < 0 || to < 0) continue;
+            anyValid = true;
+            boolean inside = from <= to
+                    ? minuteOfDay >= from && minuteOfDay <= to
+                    : minuteOfDay >= from || minuteOfDay <= to;
+            if (inside) return true;
+        }
+        return !anyValid;
+    }
+
+    /** {@code "19:05"} → 1145; {@code -1}, если строка не разбирается. */
+    private static int parseMinute(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        int colon = value.indexOf(':');
+        if (colon <= 0) return -1;
+        try {
+            int hours = Integer.parseInt(value.substring(0, colon).trim());
+            int minutes = Integer.parseInt(value.substring(colon + 1).trim());
+            if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return -1;
+            return hours * 60 + minutes;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
 
     /**
      * Пассивный дренаж тикетов: сторона теряет {@code perPointBehind} за каждую точку
@@ -35,6 +136,23 @@ public final class MatchRules {
             if (behind > 0) result.put(entry.getKey(), behind * perPointBehind);
         }
         return result;
+    }
+
+    /**
+     * Дедлайн отсчёта лобби по итогу {@link #lobbyGate}. Ноль означает «отсчёт не идёт» — то же
+     * состояние, что и у {@code MatchSavedData.setPhase(LOBBY, 0)}.
+     *
+     * <p>Гейт закрыт → ноль, и это же отменяет уже начатый отсчёт: иначе раунд стартовал бы на
+     * опустевшем сервере. Гейт открыт → уже идущий отсчёт не перезапускается (иначе каждый
+     * вошедший отодвигал бы бой), а не начатый заводится от {@code nowMs}.</p>
+     *
+     * @param currentDeadlineMs текущий дедлайн фазы, {@code 0} если отсчёт ещё не шёл
+     * @return новый дедлайн; {@code 0} — ждём выполнения условий
+     */
+    public static long lobbyDeadline(boolean gateOpen, long currentDeadlineMs,
+                                     long nowMs, long lobbyMs) {
+        if (!gateOpen) return 0L;
+        return currentDeadlineMs != 0L ? currentDeadlineMs : nowMs + Math.max(0L, lobbyMs);
     }
 
     /**
@@ -69,6 +187,22 @@ public final class MatchRules {
                                        Map<String, Integer> ticketsByTeam) {
         String byPoints = strictLeader(pointsByTeam);
         return byPoints != null ? byPoints : strictLeader(ticketsByTeam);
+    }
+
+    /**
+     * Победитель Invasion-раунда. Общее правило «по числу точек, потом по тикетам» здесь не
+     * действует: оборона выигрывает уже тем, что дотянула до конца, а атакующий — только взяв
+     * всё поле. Выбывание по нулю тикетов сюда не попадает: его ловит общая проверка
+     * последнего выжившего, и она одинакова для обоих режимов.
+     *
+     * @param activePoints сколько точек вообще участвует в сценарии (плацдармы не в счёт)
+     * @return победитель либо {@code null}, если раунд ещё не решён
+     */
+    @Nullable
+    public static String invasionWinner(int attackerPoints, int activePoints, boolean timedOut,
+                                        String attacker, String defender) {
+        if (activePoints > 0 && attackerPoints >= activePoints) return attacker;
+        return timedOut ? defender : null;
     }
 
     /**

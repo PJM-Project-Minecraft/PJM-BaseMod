@@ -33,6 +33,9 @@ public final class MatchSavedData extends SavedData {
     private final Set<String> eliminated = new LinkedHashSet<>();
     private final Map<String, String> startingOwners = new LinkedHashMap<>();
     private final Map<UUID, RoundStat> stats = new LinkedHashMap<>();
+    private String scenarioId = "";
+    private int rotationIndex;
+    private final Set<String> lockedPoints = new LinkedHashSet<>();
 
     /**
      * Личный итог игрока за раунд. Мутабельный намеренно: значения накапливаются
@@ -73,6 +76,13 @@ public final class MatchSavedData extends SavedData {
             data.startingOwners.put(pointId, owners.getString(pointId));
         }
 
+        data.scenarioId = tag.getString("scenario");
+        data.rotationIndex = tag.getInt("rotationIndex");
+        CompoundTag locked = tag.getCompound("lockedPoints");
+        for (String pointId : locked.getAllKeys()) {
+            if (locked.getBoolean(pointId)) data.lockedPoints.add(pointId);
+        }
+
         CompoundTag stats = tag.getCompound("stats");
         for (String key : stats.getAllKeys()) {
             UUID playerId;
@@ -111,6 +121,12 @@ public final class MatchSavedData extends SavedData {
         CompoundTag owners = new CompoundTag();
         startingOwners.forEach(owners::putString);
         tag.put("startingOwners", owners);
+
+        tag.putString("scenario", scenarioId);
+        tag.putInt("rotationIndex", rotationIndex);
+        CompoundTag locked = new CompoundTag();
+        for (String pointId : lockedPoints) locked.putBoolean(pointId, true);
+        tag.put("lockedPoints", locked);
 
         CompoundTag statsTag = new CompoundTag();
         stats.forEach((playerId, stat) -> {
@@ -205,6 +221,39 @@ public final class MatchSavedData extends SavedData {
         setDirty();
     }
 
+    // -------------------------------------------------------- сценарий и ротация
+
+    public String scenarioId() { return scenarioId; }
+
+    public void setScenarioId(String id) {
+        this.scenarioId = id == null ? "" : id;
+        setDirty();
+    }
+
+    public int rotationIndex() { return rotationIndex; }
+
+    public void setRotationIndex(int index) {
+        this.rotationIndex = index;
+        setDirty();
+    }
+
+    // -------------------------------------------------------- храповик Invasion
+
+    public boolean isPointLocked(String pointId) { return lockedPoints.contains(pointId); }
+
+    public void lockPoint(String pointId) {
+        if (pointId == null || pointId.isBlank()) return;
+        if (lockedPoints.add(pointId)) setDirty();
+    }
+
+    public void clearLockedPoints() {
+        if (lockedPoints.isEmpty()) return;
+        lockedPoints.clear();
+        setDirty();
+    }
+
+    public Set<String> lockedPoints() { return Set.copyOf(lockedPoints); }
+
     // ---------------------------------------------------------------- дренаж
 
     public long lastDrainAtMs() { return lastDrainAtMs; }
@@ -260,6 +309,16 @@ public final class MatchSavedData extends SavedData {
         return Map.copyOf(stats);
     }
 
+    /**
+     * Личный счёт одного игрока. Отдельно от {@link #stats()}: тот копирует всю карту, а синк
+     * матча спрашивает счёт на каждого игрока раз в секунду — копия на запрос была бы
+     * квадратом по числу онлайна.
+     */
+    public int score(UUID playerId) {
+        RoundStat stat = stats.get(playerId);
+        return stat == null ? 0 : stat.score;
+    }
+
     public void clearStats() {
         if (stats.isEmpty()) return;
         stats.clear();
@@ -274,6 +333,7 @@ public final class MatchSavedData extends SavedData {
         if (startTickets != null) ticketsByTeam.putAll(startTickets);
         eliminated.clear();
         stats.clear();
+        lockedPoints.clear();
         lastDrainAtMs = nowMs;
         setDirty();
     }

@@ -121,7 +121,7 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
         if (!payload.enabled()) return;
 
         if (payload.showXpPopups()) {
-            RankHudOverlay.showDelta(payload.delta(), payload.reason(), payload.accentColor());
+            RankHudOverlay.showDelta(payload.delta(), payload.reason(), payload.accentColor(), payload.score());
         }
 
         if (payload.rankChanged()) {

@@ -5,6 +5,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import ru.liko.pjmbasemod.Config;
+import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.basezone.BaseZone;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneSavedData;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePointManager;
@@ -37,6 +38,9 @@ import java.util.UUID;
 public final class MatchManager {
 
     private static int tickCounter;
+
+    /** Последняя объявленная причина ожидания в лобби — чтобы не спамить ею раз в секунду. */
+    private static String lastAnnouncedGate = "";
 
     private MatchManager() {}
 
@@ -74,15 +78,111 @@ public final class MatchManager {
     // ------------------------------------------------------------------ фазы
 
     /**
-     * Лобби просто ведёт отсчёт {@code match.lobbySeconds}: при первом заходе в фазу
-     * (дедлайн ещё не выставлен) запускает его с нуля, по истечении стартует раунд.
+     * Лобби ждёт набора игроков, потом ведёт отсчёт {@code match.lobbySeconds} и стартует раунд.
+     *
+     * <p>Дедлайн {@code 0} означает «отсчёт ещё не пошёл» — ровно то состояние, под которое
+     * {@code MatchSavedData.setPhase} и задумывался. Набор не собран → дедлайн держится в нуле,
+     * а уже начатый отсчёт отменяется: иначе раунд стартовал бы на опустевшем сервере и час
+     * крутил пустой бой, сбрасывая поле боя каждый цикл.</p>
      */
     private static void tickLobby(MinecraftServer server, MatchSavedData data, long now) {
-        if (data.phaseEndsAtMs() == 0L) {
-            data.setPhase(MatchPhase.LOBBY, now + Config.getMatchLobbySeconds() * 1000L);
+        // Сценарий выбирается уже здесь, а не на старте раунда: экран выбора фракции в лобби
+        // обязан знать, кто в этом раунде играет, до того как бой начался.
+        ensureScenario(server, data);
+        int required = Config.getMatchMinPlayers();
+        Map<String, Integer> populated = readyByTeam(server);
+        int ready = populated.values().stream().mapToInt(Integer::intValue).sum();
+        MatchRules.LobbyGate gate = MatchRules.lobbyGate(ready, required,
+                populated.keySet(), teamsWithOwnBase(server), withinSchedule());
+
+        long was = data.phaseEndsAtMs();
+        long deadline = MatchRules.lobbyDeadline(gate.open(), was, now,
+                Config.getMatchLobbySeconds() * 1000L);
+
+        if (deadline != was) {
+            data.setPhase(MatchPhase.LOBBY, deadline);
+            if (deadline == 0L) {
+                broadcast(server, "Условия старта больше не выполнены — отсчёт до боя остановлен.");
+            } else {
+                lastAnnouncedGate = ""; // отменённый отсчёт должен снова объявить статус
+                broadcast(server, "Условия старта выполнены (" + ready + " игр.) — бой через "
+                        + Config.getMatchLobbySeconds() + " сек.");
+            }
+        }
+
+        if (!gate.open()) {
+            announceGate(server, gate, ready, required);
             return;
         }
-        if (now >= data.phaseEndsAtMs()) startRound(server, "истёк отсчёт лобби");
+        if (now >= deadline) startRound(server, "истёк отсчёт лобби");
+    }
+
+    /**
+     * Готовые к бою по фракциям: онлайн, не спектейтор, не creative и уже выбравший боевую
+     * сторону. Считаем именно выбравших, а не всех онлайн: сброс раунда снимает всех со
+     * scoreboard-команд, и «десять человек онлайн, из которых никто не выбрал сторону» — это
+     * ровно тот пустой бой, от которого гейт и защищает. Разбивка по фракциям нужна тому же
+     * гейту: бой в одни ворота не начинается.
+     */
+    private static Map<String, Integer> readyByTeam(MinecraftServer server) {
+        Scenario scenario = scenario(server);
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (player.isSpectator() || player.isCreative()) continue;
+            String team = Teams.resolvePlayerTeamId(player);
+            if (team == null || !Teams.isCombatTeam(team)) continue;
+            // Фракция вне сценария в этом раунде не играет: считать её готовых — значит открыть
+            // гейт лобби составом, который в бой не пойдёт.
+            if (scenario != null && !scenario.plays(team)) continue;
+            counts.merge(team, 1, Integer::sum);
+        }
+        return counts;
+    }
+
+    /**
+     * Внутри ли сейчас окно {@code match.scheduleWindows}. Время локальное серверное — то же,
+     * что видит админ в консоли; UTC заставляло бы пересчитывать окна в уме.
+     */
+    public static boolean withinSchedule() {
+        java.time.LocalTime now = java.time.LocalTime.now();
+        return MatchRules.withinSchedule(Config.getMatchScheduleWindows(),
+                now.getHour() * 60 + now.getMinute());
+    }
+
+    /** Число готовых к бою игроков — для `/pjm match status`. */
+    public static int readyPlayers(MinecraftServer server) {
+        return readyByTeam(server).values().stream().mapToInt(Integer::intValue).sum();
+    }
+
+    /**
+     * Причина ожидания в actionbar — только когда она изменилась: ждать можно часами, и
+     * сообщение раз в секунду было бы спамом. Незакрытая разметка карты уходит ещё и в лог:
+     * игрок её не устранит, а админ в лобби может и не стоять.
+     */
+    private static void announceGate(MinecraftServer server, MatchRules.LobbyGate gate,
+                                     int ready, int required) {
+        String key = gate.key() + ":" + ready;
+        if (key.equals(lastAnnouncedGate)) return;
+        lastAnnouncedGate = key;
+
+        Component message = switch (gate.reason()) {
+            case "schedule" -> Component.translatable("gui.pjmbasemod.match.waiting_schedule",
+                    String.join(", ", Config.getMatchScheduleWindows()));
+            case "factions" -> Component.translatable("gui.pjmbasemod.match.waiting_factions",
+                    MatchRules.MIN_FACTIONS);
+            case "base" -> Component.translatable("gui.pjmbasemod.match.waiting_base",
+                    Teams.displayName(server, gate.teamId()));
+            default -> Component.translatable("gui.pjmbasemod.match.waiting_players",
+                    ready, required);
+        };
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            player.displayClientMessage(message, true);
+        }
+        if ("base".equals(gate.reason())) {
+            PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                    "матч: раунд не стартует — у фракции " + gate.teamId()
+                            + " нет завершённой зоны базы");
+        }
     }
 
     private static void tickStaging(MinecraftServer server, MatchSavedData data, long now) {
@@ -101,11 +201,53 @@ public final class MatchManager {
         }
 
         if (now < data.phaseEndsAtMs()) return;
-        data.setPhase(MatchPhase.BATTLE, now + Config.getMatchBattleMinutes() * 60_000L);
+        data.setPhase(MatchPhase.BATTLE, now + battleMinutes(server, data) * 60_000L);
         data.markDrain(now);
+        markNonParticipants(server, data);
         CapturePointManager.setEnabled(server, true);
         broadcast(server, "Бой начался.");
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE, "матч: фаза BATTLE");
+    }
+
+    /**
+     * Фракции без игроков в этом раунде не играют — помечаем их выбывшими на входе в бой.
+     *
+     * <p>Иначе такая фракция тикеты терять не может (умирать некому, точек нет) и до последней
+     * минуты боя блокирует условие «осталась одна фракция»: единственный её сток — пассивный
+     * дренаж, который при дефолтных настройках сжигает пул почти за всю длину раунда. Заодно это
+     * ровно та семантика, которую спека закладывает Invasion-сценариям: сторона, не играющая в
+     * этом раунде, не показывается в выборе фракции и не участвует в балансе.</p>
+     *
+     * <p>Решение снимается один раз, на входе в BATTLE, а не проверяется каждый тик: живая
+     * проверка воевала бы с рестартом сервера посреди раунда — первый же тик с пустым (или
+     * ещё не собравшимся) списком игроков объявил бы победителем ту фракцию, чей игрок
+     * переподключился первым. Гейт лобби к этому моменту уже подтвердил, что игроки есть.</p>
+     *
+     * <p>Состав берётся из ростера scoreboard-команды, а не из онлайна: сброс раунда снимает всех
+     * с команд, поэтому ростер — это ровно «кто выбрал сторону в этом раунде», включая тех, кто
+     * успел отключиться. По онлайну решение зависело бы от секунды: игрок, вышедший ровно на
+     * границе STAGING → BATTLE, вычеркнул бы свою фракцию из раунда целиком.</p>
+     *
+     * <p>Вырожденный раунд, запущенный админом через {@code /pjm match start} в одиночку, не
+     * трогаем вовсе: иначе проверка выжившего закрыла бы его в первый же тик и тестировать
+     * бой соло стало бы нельзя.</p>
+     */
+    private static void markNonParticipants(MinecraftServer server, MatchSavedData data) {
+        Set<String> rostered = new LinkedHashSet<>();
+        for (Config.ConfiguredTeam team : Teams.all()) {
+            net.minecraft.world.scores.PlayerTeam roster =
+                    server.getScoreboard().getPlayerTeam(team.id());
+            if (roster != null && !roster.getPlayers().isEmpty()) rostered.add(team.id());
+        }
+        if (rostered.size() < MatchRules.MIN_FACTIONS) return;
+        for (Config.ConfiguredTeam team : Teams.all()) {
+            if (rostered.contains(team.id()) || data.isEliminated(team.id())) continue;
+            data.eliminate(team.id());
+            broadcast(server, "Фракция " + Teams.displayName(server, team.id())
+                    + " в этом раунде не участвует: нет игроков.");
+            PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                    "матч: фракция " + team.id() + " не участвует в раунде (нет игроков)");
+        }
     }
 
     /** Команды, у которых есть завершённая зона базы — гейт подготовки касается только их. */
@@ -119,7 +261,23 @@ public final class MatchManager {
 
     /** Дренаж и проверка выбывания — в {@link #onServerTick}, до этого throttled-вызова. */
     private static void tickBattle(MinecraftServer server, MatchSavedData data, long now) {
-        if (now >= data.phaseEndsAtMs()) {
+        boolean timedOut = now >= data.phaseEndsAtMs();
+        Scenario scenario = scenario(server);
+
+        if (scenario != null && scenario.mode().isInvasion()) {
+            String attacker = scenario.attacker();
+            String defender = scenario.defender();
+            String winner = MatchRules.invasionWinner(
+                    pointsByTeam(server, data).getOrDefault(attacker, 0),
+                    activePointCount(server, scenario), timedOut, attacker, defender);
+            if (winner != null) {
+                finishRound(server, data, winner,
+                        timedOut ? "время боя вышло — оборона выстояла" : "штурм взял все точки");
+            }
+            return;
+        }
+
+        if (timedOut) {
             finishRound(server, data, MatchRules.timeoutWinner(
                     pointsByTeam(server, data), data.ticketsByTeam()), "время боя вышло");
         }
@@ -144,18 +302,16 @@ public final class MatchManager {
         // ещё весь LOBBY следующего раунда, до фактического старта STAGING.
         data.clearEliminated();
         data.clearTickets();
+        // Личный счёт уже конвертирован в XP в finishRound и разослан экраном итогов. Держать
+        // его весь следующий LOBBY незачем: beginRound всё равно начнёт с нуля, а до него
+        // stats() отдавал бы статистику прошлого раунда любому новому потребителю.
+        data.clearStats();
+        data.clearLockedPoints();
 
-        CapturePointSavedData points = CapturePointSavedData.get(server);
-        Map<String, String> startingOwners = data.startingOwners();
-        for (CapturePointSavedData.Entry entry : points.entries()) {
-            String owner = startingOwners.getOrDefault(entry.id, "");
-            entry.ownerTeamId = owner;
-            entry.ownerColor = owner.isEmpty() ? Teams.NEUTRAL_COLOR : Teams.color(server, owner);
-            entry.captureTeamId = "";
-            entry.progressTicks = owner.isEmpty() ? 0 : Integer.MAX_VALUE;
-        }
-        points.setDirty();
-        CapturePointManager.broadcastMapSync(server, points, "match_reset");
+        // Ротация сдвигается здесь, а не на старте боя: следующий сценарий должен быть известен
+        // уже в лобби — им фильтруется экран выбора фракции и по нему расставляются точки.
+        advanceRotation(data);
+        applyStartingLayout(server, data, scenario(server), "match_reset");
 
         int unteamed = 0;
         for (Config.ConfiguredTeam team : Teams.all()) {
@@ -179,10 +335,14 @@ public final class MatchManager {
                         + ", удалено entity " + cleared);
     }
 
-    /** Удаляет технику SBW и лежащие предметы во всех измерениях. */
+    /**
+     * Удаляет технику SBW и лежащие предметы. Лобби пропускаем: игроки в этот момент уже там,
+     * поле боя — это не оно, а выброшенные в лобби предметы к прошлому раунду отношения не имеют.
+     */
     private static int clearBattlefieldEntities(MinecraftServer server) {
         int removed = 0;
         for (ServerLevel level : server.getAllLevels()) {
+            if (level.dimension() == ru.liko.pjmbasemod.common.dimension.PjmDimensions.LOBBY) continue;
             java.util.List<net.minecraft.world.entity.Entity> toRemove = new java.util.ArrayList<>();
             for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
                 if (entity instanceof net.minecraft.world.entity.item.ItemEntity
@@ -203,21 +363,238 @@ public final class MatchManager {
         MatchSavedData data = MatchSavedData.get(server);
         long now = System.currentTimeMillis();
 
+        Scenario scenario = ensureScenario(server, data);
         if (data.startingOwners().isEmpty()) captureStartingOwners(server, data);
 
         Map<String, Integer> start = new LinkedHashMap<>();
         for (Config.ConfiguredTeam team : Teams.all()) {
-            start.put(team.id(), Config.getMatchStartTickets());
+            Scenario.Side side = scenario == null ? null : scenario.side(team.id());
+            if (scenario != null && side == null) continue; // фракция вне сценария — не играет
+            int tickets = side == null || side.tickets() <= 0
+                    ? Config.getMatchStartTickets() : side.tickets();
+            start.put(team.id(), tickets);
         }
         data.beginRound(now, start);
+        // Расстановка приводится к сценарию и на старте: между сбросом прошлого раунда и этим
+        // моментом её мог сдвинуть админ, а `/pjm match scenario` вообще меняет сценарий в лобби.
+        applyStartingLayout(server, data, scenario, "match_start");
+        if (scenario != null) {
+            for (Config.ConfiguredTeam team : Teams.all()) {
+                if (!scenario.plays(team.id())) data.eliminate(team.id());
+            }
+            spawnStartVehicles(server, scenario);
+        }
         data.setPhase(MatchPhase.STAGING, now + Config.getMatchStagingSeconds() * 1000L);
 
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             teleportToOwnBase(server, player);
         }
-        broadcast(server, "Подготовка к бою: " + Config.getMatchStagingSeconds() + " сек.");
+        broadcast(server, "Подготовка к бою: " + Config.getMatchStagingSeconds() + " сек."
+                + (scenario == null ? "" : " Сценарий: " + scenario.displayName() + "."));
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
-                "матч: раунд начат (" + reason + ")");
+                "матч: раунд начат (" + reason + ")"
+                        + (scenario == null ? "" : ", сценарий " + scenario.id()));
+    }
+
+    // -------------------------------------------------------------- сценарии
+
+    /** Сценарий текущего раунда; {@code null} — каталог пуст, играем по снятой расстановке. */
+    @Nullable
+    public static Scenario scenario(MinecraftServer server) {
+        if (server == null || !Config.isMatchEnabled()) return null;
+        return ScenarioRegistry.get().get(MatchSavedData.get(server).scenarioId());
+    }
+
+    /**
+     * Сценарий раунда, выбирая его по ротации, если он ещё не выбран (первый запуск, удалённый
+     * из папки id, сброс мира). Возвращает {@code null} только при пустом каталоге сценариев.
+     */
+    @Nullable
+    private static Scenario ensureScenario(MinecraftServer server, MatchSavedData data) {
+        Scenario current = ScenarioRegistry.get().get(data.scenarioId());
+        if (current != null) return current;
+        Scenario next = ScenarioRegistry.get().byRotationIndex(data.rotationIndex());
+        if (next != null) data.setScenarioId(next.id());
+        return next;
+    }
+
+    /**
+     * Пропуск сценария без доигрывания раунда: ротация двигается вперёд, расстановка точек
+     * сразу приводится к следующему. Раунд при этом не трогается — команда для лобби.
+     *
+     * @return следующий сценарий или {@code null}, если каталог пуст
+     */
+    @Nullable
+    public static Scenario skipScenario(MinecraftServer server) {
+        MatchSavedData data = MatchSavedData.get(server);
+        advanceRotation(data);
+        Scenario next = ScenarioRegistry.get().get(data.scenarioId());
+        applyStartingLayout(server, data, next, "match_scenario_skipped");
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                "матч: сценарий пропущен, следующий — " + data.scenarioId());
+        return next;
+    }
+
+    /**
+     * Проверка сценария против живого мира: точки существуют, техника есть в каталоге, у каждой
+     * стороны хватает точек спавна гаража под её стартовый пул. Всё это на загрузке JSON проверить
+     * нельзя — карты и каталога тогда ещё нет.
+     *
+     * @return список проблем; пустой — сценарий готов к игре
+     */
+    public static List<String> validateScenario(MinecraftServer server, Scenario scenario) {
+        List<String> problems = new java.util.ArrayList<>();
+
+        CapturePointSavedData points = CapturePointSavedData.get(server);
+        for (String pointId : scenario.points().keySet()) {
+            if (points.entry(pointId) == null) problems.add("нет точки захвата «" + pointId + "»");
+        }
+        long capturable = points.entries().stream()
+                .filter(entry -> scenario.points().isEmpty() || scenario.points().containsKey(entry.id))
+                .filter(entry -> CapturePointManager.baseZoneOwner(server, entry) == null)
+                .count();
+        if (capturable == 0) {
+            problems.add("в сценарии нет ни одной отбираемой точки — раунд не решится по точкам");
+        }
+
+        Set<String> withBase = teamsWithOwnBase(server);
+        scenario.sides().forEach((teamId, side) -> {
+            if (!withBase.contains(teamId)) problems.add("у фракции " + teamId + " нет зоны базы");
+            for (String defId : side.startVehicles()) {
+                if (ru.liko.pjmbasemod.common.garage.VehicleRegistry.get().get(defId) == null) {
+                    problems.add("техники «" + defId + "» нет в каталоге (фракция " + teamId + ")");
+                }
+            }
+            int slots = ru.liko.pjmbasemod.common.garage.GarageManager.starterSpawnSlots(server, teamId);
+            if (side.startVehicles().size() > slots) {
+                problems.add("фракции " + teamId + " не хватит точек спавна гаража: техники "
+                        + side.startVehicles().size() + ", точек " + slots);
+            }
+        });
+        return problems;
+    }
+
+    private static void advanceRotation(MatchSavedData data) {
+        if (ScenarioRegistry.get().isEmpty()) return;
+        data.setRotationIndex(data.rotationIndex() + 1);
+        Scenario next = ScenarioRegistry.get().byRotationIndex(data.rotationIndex());
+        data.setScenarioId(next == null ? "" : next.id());
+    }
+
+    /** Ручной выбор сценария админом: применится со следующим стартом раунда. */
+    public static boolean selectScenario(MinecraftServer server, String scenarioId) {
+        Scenario scenario = ScenarioRegistry.get().get(scenarioId);
+        if (scenario == null) return false;
+        MatchSavedData data = MatchSavedData.get(server);
+        data.setScenarioId(scenario.id());
+        applyStartingLayout(server, data, scenario, "match_scenario_selected");
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                "матч: выбран сценарий " + scenario.id());
+        return true;
+    }
+
+    /**
+     * Расстановка владельцев точек под сценарий. Точка, не перечисленная в сценарии, уходит в
+     * нейтраль: в раунде она всё равно выключена ({@link #isPointActive}), а оставлять на ней
+     * прошлого владельца — значит рисовать на карте цвет, за который никто не воюет.
+     *
+     * <p>Сценарий с пустым списком точек расстановку не переопределяет: пресетом остаётся снимок
+     * {@code startingOwners}. Так сценарии можно заводить до того, как размечена карта.</p>
+     */
+    private static void applyStartingLayout(MinecraftServer server, MatchSavedData data,
+                                            @Nullable Scenario scenario, String reason) {
+        Map<String, String> preset = scenario == null || scenario.points().isEmpty()
+                ? data.startingOwners() : scenario.points();
+        boolean fromScenario = scenario != null && !scenario.points().isEmpty();
+
+        CapturePointSavedData points = CapturePointSavedData.get(server);
+        for (CapturePointSavedData.Entry entry : points.entries()) {
+            String owner = preset.getOrDefault(entry.id, "");
+            if (!owner.isEmpty() && !Teams.isCombatTeam(owner)) {
+                Pjmbasemod.LOGGER.warn("Match: сценарий {} назначает точке {} неизвестного владельца {}",
+                        scenario == null ? "-" : scenario.id(), entry.id, owner);
+                owner = "";
+            }
+            entry.ownerTeamId = owner;
+            entry.ownerColor = owner.isEmpty() ? Teams.NEUTRAL_COLOR : Teams.color(server, owner);
+            entry.captureTeamId = "";
+            entry.progressTicks = owner.isEmpty() ? 0 : Integer.MAX_VALUE;
+        }
+        if (fromScenario) {
+            for (String pointId : preset.keySet()) {
+                if (points.entry(pointId) == null) {
+                    Pjmbasemod.LOGGER.warn("Match: сценарий {} ссылается на несуществующую точку {}",
+                            scenario.id(), pointId);
+                }
+            }
+        }
+        points.setDirty();
+        CapturePointManager.broadcastMapSync(server, points, reason);
+    }
+
+    /** Стартовый пул техники сторон — бесплатно, на точки спавна их гаражей. */
+    private static void spawnStartVehicles(MinecraftServer server, Scenario scenario) {
+        scenario.sides().forEach((teamId, side) -> {
+            for (String defId : side.startVehicles()) {
+                if (!ru.liko.pjmbasemod.common.garage.GarageManager
+                        .spawnStarterVehicle(server, teamId, defId)) {
+                    Pjmbasemod.LOGGER.warn("Match: сценарий {} — не удалось выдать {} фракции {} "
+                                    + "(нет в каталоге либо нет свободной точки спавна гаража)",
+                            scenario.id(), defId, teamId);
+                }
+            }
+        });
+    }
+
+    /**
+     * Играет ли фракция в текущем раунде. Отличается от выбывания: выбывшая фракция раунд
+     * начинала, а эта в нём не участвует вовсе — её не показывают в выборе стороны.
+     */
+    public static boolean isTeamPlaying(MinecraftServer server, String teamId) {
+        Scenario scenario = scenario(server);
+        return scenario == null || scenario.plays(teamId);
+    }
+
+    /** Участвует ли точка в текущем сценарии: выключенная не тикает и не считается в дренаже. */
+    public static boolean isPointActive(MinecraftServer server, String pointId) {
+        Scenario scenario = scenario(server);
+        return scenario == null || scenario.points().isEmpty() || scenario.points().containsKey(pointId);
+    }
+
+    /** Сколько отбираемых точек участвует в сценарии — знаменатель условия победы Invasion. */
+    private static int activePointCount(MinecraftServer server, Scenario scenario) {
+        int count = 0;
+        for (CapturePointSavedData.Entry entry : CapturePointSavedData.get(server).entries()) {
+            if (!isPointActive(server, entry.id)) continue;
+            if (CapturePointManager.baseZoneOwner(server, entry) != null) continue;
+            count++;
+        }
+        return count;
+    }
+
+    /**
+     * Храповик Invasion: точка, взятая атакующим, обратно не отбирается. Вызывается из
+     * {@code CapturePointManager} в момент завершённого захвата.
+     */
+    public static void onPointCaptured(MinecraftServer server, String pointId, String newOwner) {
+        if (!isBattle(server)) return;
+        Scenario scenario = scenario(server);
+        if (scenario == null || !scenario.mode().isInvasion()) return;
+        if (!newOwner.equals(scenario.attacker())) return;
+        MatchSavedData.get(server).lockPoint(pointId);
+    }
+
+    /** Заперта ли точка храповиком — обороне её уже не вернуть. */
+    public static boolean isPointRatcheted(MinecraftServer server, String pointId) {
+        if (server == null || !Config.isMatchEnabled()) return false;
+        return MatchSavedData.get(server).isPointLocked(pointId);
+    }
+
+    /** Длительность боя: сценарий переопределяет {@code match.battleMinutes}. */
+    private static int battleMinutes(MinecraftServer server, MatchSavedData data) {
+        Scenario scenario = ScenarioRegistry.get().get(data.scenarioId());
+        return scenario != null && scenario.battleMinutes() > 0
+                ? scenario.battleMinutes() : Config.getMatchBattleMinutes();
     }
 
     /** Принудительный финал раунда админом: победитель считается как по таймауту. */
@@ -349,6 +726,91 @@ public final class MatchManager {
         }
     }
 
+    // ------------------------------------------------- предпросмотр итогов
+
+    /**
+     * Экран итогов с выдуманными числами — `/pjm debug open match_results`. Раунд играть,
+     * чтобы посмотреть на вёрстку трёх страниц, не нужно, а RESULTS длится `resultsSeconds`
+     * и повторить его иначе нельзя.
+     *
+     * <p>Всё, что можно взять из мира, берётся из мира: фракции, их цвета и иконки, лестница
+     * званий, текущий XP зрителя, живые ники онлайна. Выдуманы только счёт, K/D/захваты и
+     * прибавка XP — иначе предпросмотр показывал бы вёрстку, но не то, как она наполняется.</p>
+     *
+     * <p>Прибавка подбирается так, чтобы пересечь ближайший порог звания: анимация подъёма по
+     * лестнице — главное, ради чего этот экран и смотрят.</p>
+     */
+    public static MatchResultsPacket previewResults(ServerPlayer viewer) {
+        MinecraftServer server = viewer.getServer();
+        MatchSavedData data = MatchSavedData.get(server);
+        Map<String, Integer> points = pointsByTeam(server, data);
+
+        List<Config.ConfiguredTeam> configured = Teams.all();
+        String viewerTeam = Teams.resolvePlayerTeamId(viewer);
+        String winner = viewerTeam != null && !viewerTeam.isBlank() ? viewerTeam
+                : (configured.isEmpty() ? "" : configured.get(0).id());
+
+        List<MatchResultsPacket.TeamResult> teams = new java.util.ArrayList<>();
+        for (int i = 0; i < configured.size(); i++) {
+            String id = configured.get(i).id();
+            int tickets = data.tickets(id);
+            teams.add(new MatchResultsPacket.TeamResult(id, Teams.displayName(server, id),
+                    Teams.color(server, id),
+                    tickets > 0 ? tickets : Math.max(0, 180 - i * 70),
+                    points.getOrDefault(id, Math.max(0, 3 - i)),
+                    false));
+        }
+
+        // Топ-3 — отдельная страница с моделями игроков, поэтому строк нужно минимум три:
+        // на пустом сервере добираем ботами, иначе смотреть там будет нечего.
+        List<MatchResultsPacket.PlayerResult> rows = new java.util.ArrayList<>();
+        List<ServerPlayer> online = server.getPlayerList().getPlayers();
+        int score = 900;
+        for (ServerPlayer player : online) {
+            String team = teamOf(player);
+            if (team.isBlank() && !configured.isEmpty()) team = configured.get(0).id();
+            var rank = ru.liko.pjmbasemod.common.rank.RankRegistry.get()
+                    .rankForXp(RankSavedData.get(server).xp(player.getUUID()));
+            rows.add(new MatchResultsPacket.PlayerResult(player.getUUID(),
+                    player.getGameProfile().getName(), team, Teams.color(server, team),
+                    score, score / 100, Math.max(0, 9 - score / 120), score / 300,
+                    rank.displayName(), rank.icon()));
+            score = Math.max(50, score - 170);
+        }
+        var firstRank = ru.liko.pjmbasemod.common.rank.RankRegistry.get().rankForXp(0);
+        for (int i = rows.size(); i < 3; i++) {
+            String team = configured.isEmpty() ? "" : configured.get(i % configured.size()).id();
+            rows.add(new MatchResultsPacket.PlayerResult(
+                    UUID.nameUUIDFromBytes(("pjm-preview-" + i).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                    "Боец-" + (i + 1), team, Teams.color(server, team),
+                    Math.max(50, 400 - i * 130), 4 - i, i + 1, i,
+                    firstRank.displayName(), firstRank.icon()));
+        }
+        rows.sort(java.util.Comparator
+                .comparingInt(MatchResultsPacket.PlayerResult::score).reversed()
+                .thenComparing(MatchResultsPacket.PlayerResult::name));
+
+        List<MatchResultsPacket.RankStep> ladder = new java.util.ArrayList<>();
+        for (ru.liko.pjmbasemod.common.rank.RankDefinition rank
+                : ru.liko.pjmbasemod.common.rank.RankRegistry.get().config().ranks()) {
+            ladder.add(new MatchResultsPacket.RankStep(
+                    rank.minXp(), rank.displayName(), rank.icon(), rank.accentColorRgb()));
+        }
+
+        int xpBefore = RankSavedData.get(server).xp(viewer.getUUID());
+        int earned = 500;
+        for (MatchResultsPacket.RankStep step : ladder) {
+            if (step.minXp() > xpBefore) {
+                earned = step.minXp() - xpBefore + 40;
+                break;
+            }
+        }
+
+        return new MatchResultsPacket(winner, Teams.displayName(server, winner),
+                Teams.color(server, winner), List.copyOf(teams), List.copyOf(rows),
+                xpBefore, earned, List.copyOf(ladder), Config.getMatchResultsSeconds());
+    }
+
     // ------------------------------------------------- статистика раунда
 
     /**
@@ -405,24 +867,54 @@ public final class MatchManager {
      * пришлось бы проверять у каждого стока отдельно и один из них рано или поздно забыли бы.
      */
     public static void spendTickets(MinecraftServer server, String teamId, int amount, String reason) {
-        if (server == null || !isBattle(server) || teamId == null || teamId.isBlank() || amount <= 0) return;
+        if (!ticketsLive(server) || teamId == null || teamId.isBlank() || amount <= 0) return;
         MatchSavedData data = MatchSavedData.get(server);
         if (data.isEliminated(teamId)) return;
 
         int left = data.addTickets(teamId, -amount);
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
                 "матч: " + teamId + " −" + amount + " тикетов (" + reason + "), осталось " + left);
-        if (left <= 0) eliminateTeam(server, data, teamId);
+        // Выбывание — исход боя, а не подготовки: уйти в ноль на закупке в STAGING и вылететь
+        // из раунда, не начав его, фракция не должна.
+        if (left <= 0 && isBattle(server)) eliminateTeam(server, data, teamId);
     }
 
-    /** Возврат тикетов (отменённая сборка гаража на этапе 3). */
+    /**
+     * Живы ли тикеты прямо сейчас: пул существует со старта раунда, то есть уже в STAGING —
+     * там фракция закупает технику в гараже, и списание обязано работать. Вне этих двух фаз
+     * тикетов нет вовсе (LOBBY их обнуляет, RESULTS уже подвёл итог).
+     */
+    public static boolean ticketsLive(MinecraftServer server) {
+        if (server == null || !Config.isMatchEnabled()) return false;
+        MatchPhase phase = MatchSavedData.get(server).phase();
+        return phase == MatchPhase.STAGING || phase == MatchPhase.BATTLE;
+    }
+
+    /** Возврат тикетов (сорвавшаяся сборка гаража). */
     public static void refundTickets(MinecraftServer server, String teamId, int amount, String reason) {
-        if (server == null || !isBattle(server) || teamId == null || teamId.isBlank() || amount <= 0) return;
+        if (!ticketsLive(server) || teamId == null || teamId.isBlank() || amount <= 0) return;
         MatchSavedData data = MatchSavedData.get(server);
         if (data.isEliminated(teamId)) return;
         data.addTickets(teamId, amount);
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
                 "матч: " + teamId + " +" + amount + " тикетов (" + reason + ")");
+    }
+
+    /**
+     * Можно ли игроку встать в эту фракцию прямо сейчас. Запрещена именно **смена** уже выбранной
+     * стороны в фазе BATTLE: перебежчик к лидеру за секунду до конца забирал бы
+     * {@code match.winnerXpBonus} ни за что, а его прежняя фракция теряла бы бойца безнаказанно.
+     *
+     * <p>Первый выбор в раунде разрешён всегда — иначе вошедший посреди боя не смог бы играть
+     * вовсе. OP и админ в creative/spectator гейт не видят: им сторону меняют по делу.</p>
+     */
+    public static boolean canJoinTeam(ServerPlayer player, String targetTeamId) {
+        if (player == null || player.getServer() == null || !Config.isMatchEnabled()) return true;
+        if (player.hasPermissions(2) || player.isCreative() || player.isSpectator()) return true;
+        if (!isBattle(player.getServer())) return true;
+        String current = Teams.resolvePlayerTeamId(player);
+        if (current == null || !Teams.isCombatTeam(current)) return true;
+        return current.equals(targetTeamId);
     }
 
     public static boolean isTeamEliminated(MinecraftServer server, String teamId) {
@@ -541,6 +1033,10 @@ public final class MatchManager {
 
     /** Сток 4: пассивный дренаж отстающих. Вызывается из тика фазы боя. */
     private static void applyDrain(MinecraftServer server, MatchSavedData data, long now) {
+        // В Invasion дренажа нет вовсе: атакующий стартует с нулём точек и вытек бы за минуты
+        // до первого захвата — отставание там не признак проигрыша, а условие задачи.
+        Scenario scenario = scenario(server);
+        if (scenario != null && scenario.mode().isInvasion()) return;
         if (now < data.lastDrainAtMs() + Config.getMatchDrainIntervalSeconds() * 1000L) return;
         data.markDrain(now);
         Map<String, Integer> losses = MatchRules.drain(
@@ -562,6 +1058,12 @@ public final class MatchManager {
     /**
      * Число удерживаемых точек по невыбывшим фракциям. Фракции без точек присутствуют
      * с нулём — иначе дренаж не увидел бы того, у кого отобрали всё.
+     *
+     * <p>Плацдармы (точки, привязанные к зоне базы) не считаются: они неотбираемы
+     * ({@code CapturePointManager} форсит владельца каждый тик), то есть спорной территории не
+     * измеряют. Считать их — значит дать фракции с двумя базовыми точками постоянную фору и в
+     * тайбрейке по числу точек, и в дренаже отстающих, причём из-за разметки карты, а не из-за
+     * боя.</p>
      */
     public static Map<String, Integer> pointsByTeam(MinecraftServer server, MatchSavedData data) {
         Map<String, Integer> counts = new LinkedHashMap<>();
@@ -570,9 +1072,31 @@ public final class MatchManager {
         }
         for (CapturePointSavedData.Entry entry : CapturePointSavedData.get(server).entries()) {
             if (entry.ownerTeamId.isEmpty()) continue;
+            if (!isPointActive(server, entry.id)) continue;
+            if (CapturePointManager.baseZoneOwner(server, entry) != null) continue;
             counts.computeIfPresent(entry.ownerTeamId, (id, count) -> count + 1);
         }
         return counts;
+    }
+
+    /**
+     * Пересъём стартовой расстановки по текущим владельцам точек — `/pjm match snapshot`.
+     *
+     * <p>Автоматически снимок берётся один раз, при первом старте матча, и дальше служит
+     * пресетом каждого сброса раунда. Если тот первый старт случился при перекошенной
+     * расстановке (или карту с тех пор переразметили), исправить это иначе было нечем: условие
+     * «снимок пуст» больше не выполняется никогда. Пересъём в конец раунда не вешаем — тогда
+     * пресетом становилась бы итоговая расстановка боя, а не стартовая.</p>
+     *
+     * @return сколько точек попало в снимок
+     */
+    public static int resnapshotStartingOwners(MinecraftServer server) {
+        MatchSavedData data = MatchSavedData.get(server);
+        captureStartingOwners(server, data);
+        int size = data.startingOwners().size();
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                "матч: стартовая расстановка переснята, точек " + size);
+        return size;
     }
 
     /** Снимок текущих владельцев точек — пресет для сброса раунда (до сценариев этапа 2). */
@@ -675,10 +1199,21 @@ public final class MatchManager {
         long secondsLeft = data.phaseEndsAtMs() <= 0 ? 0
                 : Math.max(0L, (data.phaseEndsAtMs() - System.currentTimeMillis()) / 1000L);
         String myTeam = Teams.resolvePlayerTeamId(player);
+        Scenario scenario = ScenarioRegistry.get().get(data.scenarioId());
+
+        String role = "";
+        if (scenario != null && scenario.mode().isInvasion() && myTeam != null) {
+            Scenario.Side side = scenario.side(myTeam);
+            if (side != null) role = side.role();
+        }
         return new ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket(
                 true, data.phase().name(),
                 (int) Math.min(Integer.MAX_VALUE, secondsLeft),
                 myTeam == null ? "" : myTeam,
-                lines);
+                lines,
+                scenario == null ? "" : scenario.displayName(),
+                scenario == null ? "" : scenario.mode().name().toLowerCase(java.util.Locale.ROOT),
+                role,
+                data.score(player.getUUID()));
     }
 }

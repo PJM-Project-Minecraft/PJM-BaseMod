@@ -60,6 +60,8 @@ public final class CapturePointManager {
         boolean anyChanged = false;
 
         for (CapturePointSavedData.Entry entry : data.entries()) {
+            // Точка вне текущего сценария в раунде не участвует: не тикает и не рисуется.
+            if (!ru.liko.pjmbasemod.common.match.MatchManager.isPointActive(server, entry.id)) continue;
             // Точка, привязанная к зоне базы, из боя выключена: это стартовый плацдарм фракции.
             String baseOwner = baseZoneOwner(server, entry);
             if (baseOwner != null) {
@@ -76,6 +78,12 @@ public final class CapturePointManager {
             // только владея order-соседней точкой на линии фронта. Иначе — гейт.
             if (leader != null && !leader.equals(entry.ownerTeamId)
                     && Config.isCapturePointSequential() && !canAttack(server, data, entry, leader)) {
+                leader = null;
+            }
+            // Храповик Invasion: взятую атакующим точку обороне уже не вернуть — фронт идёт
+            // только вперёд. Владельцу точки тик не мешает: он её удерживает, а не отбирает.
+            if (leader != null && !leader.equals(entry.ownerTeamId)
+                    && ru.liko.pjmbasemod.common.match.MatchManager.isPointRatcheted(server, entry.id)) {
                 leader = null;
             }
             // Владельца надо запомнить ДО тика: нейтрализация обнуляет ownerTeamId прямо
@@ -140,7 +148,12 @@ public final class CapturePointManager {
 
     public static void broadcastMapSync(MinecraftServer server, CapturePointSavedData data, String reason) {
         int requiredTicks = requiredCaptureTicks();
-        List<CapturePoint> points = data.snapshots(requiredTicks, null);
+        // Точки вне сценария на карту не уезжают вовсе: игрок не должен видеть цель, которую
+        // в этом раунде нельзя ни взять, ни потерять.
+        List<CapturePoint> points = data.snapshots(requiredTicks, null).stream()
+                .filter(point -> ru.liko.pjmbasemod.common.match.MatchManager
+                        .isPointActive(server, point.id()))
+                .toList();
         PjmNetworking.sendToAll(server, new CapturePointMapSyncPacket(points, Config.isCapturePointSequential()));
         mapSyncRevision++;
         lastMapSyncAtMs = System.currentTimeMillis();
@@ -210,7 +223,7 @@ public final class CapturePointManager {
      * хранится в точке: у базы он один и меняется командой {@code /pjm basezone owner}.
      */
     @Nullable
-    private static String baseZoneOwner(MinecraftServer server, CapturePointSavedData.Entry entry) {
+    public static String baseZoneOwner(MinecraftServer server, CapturePointSavedData.Entry entry) {
         if (entry.baseZone.isBlank()) return null;
         BaseZone zone = BaseZoneSavedData.get(server).zone(entry.baseZone);
         if (zone == null || zone.owner().isBlank()) return null;
@@ -321,6 +334,7 @@ public final class CapturePointManager {
                     String.format("точка «%s» захвачена командой %s (%s)", entry.displayName, entry.ownerTeamId, entry.dimension));
             RankService.rewardCapturePoint(server, entry.id, entry.dimension, entry.vertices, entry.ownerTeamId);
             ru.liko.pjmbasemod.common.faction.FactionOrderManager.onPointCaptured(server, entry.id, entry.ownerTeamId);
+            ru.liko.pjmbasemod.common.match.MatchManager.onPointCaptured(server, entry.id, entry.ownerTeamId);
         }
     }
 
@@ -336,6 +350,7 @@ public final class CapturePointManager {
         CapturePointSavedData.Entry inside = null;
         for (CapturePointSavedData.Entry entry : data.entries()) {
             if (!entry.dimension.equals(dim) || entry.vertices.size() < 3) continue;
+            if (!ru.liko.pjmbasemod.common.match.MatchManager.isPointActive(server, entry.id)) continue;
             if (CapturePoint.contains(entry.vertices, blockX, blockZ)) {
                 inside = entry;
                 break;

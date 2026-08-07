@@ -26,6 +26,9 @@ public final class VehicleFleetManager {
 
     private static final String TEAM_TAG = "PjmVehicleTeam";
 
+    /** Владелец техники, выданной сценарием: игрока за ней нет, лимит на игрока она не занимает. */
+    private static final UUID NO_OWNER = new UUID(0L, 0L);
+
     private VehicleFleetManager() {}
 
     private static int maxPerTeam(GarageType type) {
@@ -107,6 +110,22 @@ public final class VehicleFleetManager {
                 entity.level().dimension(), now, now, false, entity.blockPosition());
         data.put(record);
         data.setLastSpawn(player.getUUID(), now);
+    }
+
+    /**
+     * Регистрация техники, выданной не игроком, а сценарием раунда (стартовый пул). Владельца
+     * у неё нет: лимит флота на игрока такая машина не занимает и «брошенной» по владельцу не
+     * считается — она принадлежит фракции, а не бойцу.
+     */
+    public static void registerForTeam(Entity entity, MinecraftServer server, String team,
+                                       String defId, GarageType type) {
+        String teamId = team == null ? "" : team;
+        entity.getPersistentData().putString(TEAM_TAG, teamId);
+
+        if (!Config.isFleetEnabled()) return;
+        long now = server.overworld().getGameTime();
+        VehicleFleetSavedData.get(server).put(new FleetRecord(entity.getUUID(), NO_OWNER, teamId, defId,
+                type, entity.level().dimension(), now, now, false, entity.blockPosition()));
     }
 
     /** Команда, которой принадлежит техника на момент её выдачи из гаража. */

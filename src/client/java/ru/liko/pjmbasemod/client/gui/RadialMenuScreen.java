@@ -902,6 +902,7 @@ public class RadialMenuScreen extends Screen {
             case MEDIC -> new ItemStack(Items.GOLDEN_APPLE);
             case UAV_OPERATOR -> new ItemStack(Items.COMPASS);
             case EW_SPECIALIST -> new ItemStack(Items.REPEATER);
+            case SPECIAL_FORCES -> new ItemStack(Items.NETHERITE_SWORD);
             case ANTI_TANK -> new ItemStack(Items.TNT);
             case AIR_DEFENSE_SPECIALIST -> new ItemStack(Items.TARGET);
             case PILOT -> new ItemStack(Items.ELYTRA);

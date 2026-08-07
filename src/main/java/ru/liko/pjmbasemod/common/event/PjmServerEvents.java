@@ -493,6 +493,7 @@ public final class PjmServerEvents {
         DroneRaidRegistry.get().reload();
         SignalHuntRegistry.get().reload();
         ru.liko.pjmbasemod.common.missile.MissileRegistry.get().reload();
+        ru.liko.pjmbasemod.common.match.ScenarioRegistry.get().reload();
         ServerEventManager.onServerStarted(event.getServer());
 
         List<? extends String> commands = Config.getStartupCommands();

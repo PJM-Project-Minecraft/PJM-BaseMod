@@ -134,6 +134,9 @@ public final class FactionCommanderService {
         String commanderName = "";
         List<String> candidates = List.of();
         int secondsLeft = 0;
+        // Кулдаун переизбрания нужен экрану отрядов: кнопка «Заявиться» гасится с остатком.
+        int cooldown = FactionCommanderSavedData.get(player.getServer())
+                .reapplyCooldownMinutes(player.getUUID(), System.currentTimeMillis());
         if (ownTeam != null) {
             FactionCommanderSavedData.CommanderEntry entry =
                     FactionCommanderSavedData.get(player.getServer()).commander(ownTeam);
@@ -145,7 +148,7 @@ public final class FactionCommanderService {
             }
         }
         PjmNetworking.sendToPlayer(player, FactionCommanderSyncPacket.from(
-                player, team, canCommand, commanderName, candidates, secondsLeft));
+                player, team, canCommand, commanderName, candidates, secondsLeft, cooldown));
     }
 
     /** Синк всей фракции — состояние выборов общее, а не персональное. */

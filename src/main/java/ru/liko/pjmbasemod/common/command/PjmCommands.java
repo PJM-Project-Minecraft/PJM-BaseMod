@@ -236,7 +236,25 @@ public final class PjmCommands {
                                         .executes(ctx -> debugOpenGarage(ctx.getSource(), requirePlayer(ctx.getSource()), "aviation"))
                                         .then(Commands.argument("target", EntityArgument.player())
                                                 .executes(ctx -> debugOpenGarage(ctx.getSource(),
-                                                        EntityArgument.getPlayer(ctx, "target"), "aviation"))))));
+                                                        EntityArgument.getPlayer(ctx, "target"), "aviation")))))
+                        .then(Commands.literal("match_results")
+                                .executes(ctx -> debugOpenMatchResults(ctx.getSource(), requirePlayer(ctx.getSource())))
+                                .then(Commands.argument("target", EntityArgument.player())
+                                        .executes(ctx -> debugOpenMatchResults(ctx.getSource(),
+                                                EntityArgument.getPlayer(ctx, "target"))))));
+    }
+
+    /**
+     * Предпросмотр экрана итогов раунда. Фаза матча не трогается — экран открывается
+     * присланным пакетом, как в настоящем финале, и сам закроется через `match.resultsSeconds`.
+     */
+    private static int debugOpenMatchResults(CommandSourceStack source, @Nullable ServerPlayer target) {
+        if (target == null) return 0;
+        ru.liko.pjmbasemod.common.network.PjmNetworking.sendToPlayer(target,
+                ru.liko.pjmbasemod.common.match.MatchManager.previewResults(target));
+        source.sendSuccess(() -> Component.literal(
+                "Открыт предпросмотр итогов раунда у игрока " + target.getName().getString()), false);
+        return 1;
     }
 
     private static int debugOpenSelection(CommandSourceStack source, @Nullable ServerPlayer target) {
@@ -818,7 +836,7 @@ public final class PjmCommands {
         String cleanId = VehicleRegistry.sanitizeId(id);
         VehicleDefinition def = new VehicleDefinition(cleanId,
                 displayName == null || displayName.isBlank() ? cleanId : displayName,
-                entityType, "minecraft:iron_block", "", 0, new java.util.ArrayList<>());
+                entityType, "minecraft:iron_block", "", 0, 0);
         if (def.entityTypeId() == null) {
             source.sendFailure(Component.literal("Некорректный entityType: " + entityType));
             return 0;
@@ -1796,7 +1814,111 @@ public final class PjmCommands {
                 .then(Commands.literal("start")
                         .executes(ctx -> matchStart(ctx.getSource())))
                 .then(Commands.literal("end")
-                        .executes(ctx -> matchEnd(ctx.getSource())));
+                        .executes(ctx -> matchEnd(ctx.getSource())))
+                .then(Commands.literal("snapshot")
+                        .executes(ctx -> matchSnapshot(ctx.getSource())))
+                .then(Commands.literal("scenario")
+                        .executes(ctx -> matchScenarioList(ctx.getSource()))
+                        .then(Commands.literal("check")
+                                .executes(ctx -> matchScenarioCheck(ctx.getSource())))
+                        .then(Commands.argument("id", StringArgumentType.word())
+                                .executes(ctx -> matchScenario(ctx.getSource(),
+                                        StringArgumentType.getString(ctx, "id")))))
+                .then(Commands.literal("skip")
+                        .executes(ctx -> matchSkip(ctx.getSource())))
+                .then(Commands.literal("reload")
+                        .executes(ctx -> matchReload(ctx.getSource())))
+                .then(Commands.literal("tickets")
+                        .then(Commands.argument("team", StringArgumentType.word())
+                                .then(Commands.argument("amount", IntegerArgumentType.integer(0))
+                                        .executes(ctx -> matchTickets(ctx.getSource(),
+                                                StringArgumentType.getString(ctx, "team"),
+                                                IntegerArgumentType.getInteger(ctx, "amount"))))));
+    }
+
+    /** Список сценариев с пометкой текущего — без него `scenario <id>` пришлось бы угадывать. */
+    private static int matchScenarioList(CommandSourceStack source) {
+        var registry = ru.liko.pjmbasemod.common.match.ScenarioRegistry.get();
+        if (registry.isEmpty()) {
+            source.sendSuccess(() -> Component.literal(
+                    "Сценариев нет: config/pjmbasemod/scenarios/ пуст, раунд играет по снятой расстановке."), false);
+            return 1;
+        }
+        String current = ru.liko.pjmbasemod.common.match.MatchSavedData
+                .get(source.getServer()).scenarioId();
+        source.sendSuccess(() -> Component.literal("Сценарии (порядок ротации: "
+                + String.join(", ", registry.rotation()) + "):"), false);
+        for (var scenario : registry.all()) {
+            String mark = scenario.id().equals(current) ? " ← текущий" : "";
+            source.sendSuccess(() -> Component.literal("  " + scenario.id() + " — "
+                    + scenario.displayName() + " [" + scenario.mode().name().toLowerCase(java.util.Locale.ROOT)
+                    + ", сторон " + scenario.sides().size() + "]" + mark), false);
+        }
+        return 1;
+    }
+
+    /** Перезагрузка каталога сценариев с диска — без неё правку JSON видел бы только рестарт. */
+    private static int matchReload(CommandSourceStack source) {
+        int count = ru.liko.pjmbasemod.common.match.ScenarioRegistry.get().reload();
+        source.sendSuccess(() -> Component.literal("Сценарии перезагружены: " + count + " шт."), true);
+        return matchScenarioCheck(source);
+    }
+
+    /** Проверка текущего сценария против живой карты, каталога техники и разметки баз. */
+    private static int matchScenarioCheck(CommandSourceStack source) {
+        MinecraftServer server = source.getServer();
+        var scenario = ru.liko.pjmbasemod.common.match.MatchManager.scenario(server);
+        if (scenario == null) {
+            source.sendSuccess(() -> Component.literal(
+                    "Сценарий не выбран — раунд играет по снятой расстановке точек."), false);
+            return 1;
+        }
+        var problems = ru.liko.pjmbasemod.common.match.MatchManager.validateScenario(server, scenario);
+        if (problems.isEmpty()) {
+            source.sendSuccess(() -> Component.literal("Сценарий «" + scenario.id()
+                    + "» проверен: проблем нет."), false);
+            return 1;
+        }
+        source.sendSuccess(() -> Component.literal("Сценарий «" + scenario.id() + "» — проблемы:"), false);
+        for (String problem : problems) {
+            source.sendSuccess(() -> Component.literal("  • " + problem), false);
+        }
+        return problems.size();
+    }
+
+    private static int matchSkip(CommandSourceStack source) {
+        var next = ru.liko.pjmbasemod.common.match.MatchManager.skipScenario(source.getServer());
+        if (next == null) {
+            source.sendFailure(Component.literal("Пропускать нечего: каталог сценариев пуст."));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Следующий сценарий: " + next.displayName()
+                + " (" + next.id() + ")"), true);
+        return 1;
+    }
+
+    private static int matchScenario(CommandSourceStack source, String scenarioId) {
+        if (!ru.liko.pjmbasemod.common.match.MatchManager.selectScenario(source.getServer(), scenarioId)) {
+            source.sendFailure(Component.literal("Сценарий «" + scenarioId + "» не найден."));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Сценарий «" + scenarioId
+                + "» выбран: применится со стартом раунда, расстановка точек уже обновлена."), true);
+        return 1;
+    }
+
+    private static int matchTickets(CommandSourceStack source, String teamId, int amount) {
+        String team = Teams.normalize(teamId);
+        if (!Teams.isCombatTeam(team)) {
+            source.sendFailure(Component.literal("Неизвестная фракция: " + teamId));
+            return 0;
+        }
+        MinecraftServer server = source.getServer();
+        ru.liko.pjmbasemod.common.match.MatchSavedData.get(server).setTickets(team, amount);
+        ru.liko.pjmbasemod.common.match.MatchManager.syncAll(server);
+        source.sendSuccess(() -> Component.literal("Тикеты " + Teams.displayName(server, team)
+                + " → " + amount), true);
+        return 1;
     }
 
     private static int matchStatus(CommandSourceStack source) {
@@ -1808,12 +1930,31 @@ public final class PjmCommands {
         var data = ru.liko.pjmbasemod.common.match.MatchSavedData.get(server);
         long secondsLeft = data.phaseEndsAtMs() <= 0 ? 0
                 : Math.max(0L, (data.phaseEndsAtMs() - System.currentTimeMillis()) / 1000L);
-        source.sendSuccess(() -> Component.literal(
-                "Фаза: " + data.phase().name() + ", осталось " + secondsLeft + " сек"), false);
+        // Лобби без дедлайна — не «осталось 0 сек», а ожидание набора: показываем чего ждём.
+        if (data.phase() == ru.liko.pjmbasemod.common.match.MatchPhase.LOBBY
+                && data.phaseEndsAtMs() == 0L) {
+            int ready = ru.liko.pjmbasemod.common.match.MatchManager.readyPlayers(server);
+            source.sendSuccess(() -> Component.literal("Фаза: LOBBY, ожидание игроков "
+                    + ready + "/" + Config.getMatchMinPlayers()), false);
+        } else {
+            source.sendSuccess(() -> Component.literal(
+                    "Фаза: " + data.phase().name() + ", осталось " + secondsLeft + " сек"), false);
+        }
         for (Config.ConfiguredTeam team : Teams.all()) {
             String suffix = data.isEliminated(team.id()) ? " (выбыла)" : "";
             source.sendSuccess(() -> Component.literal("  " + Teams.displayName(server, team.id())
                     + ": " + data.tickets(team.id()) + " тикетов" + suffix), false);
+        }
+        var scenario = ru.liko.pjmbasemod.common.match.MatchManager.scenario(server);
+        source.sendSuccess(() -> Component.literal("Сценарий: " + (scenario == null
+                ? "нет (расстановка по снимку)"
+                : scenario.displayName() + " [" + scenario.id() + ", "
+                        + scenario.mode().name().toLowerCase(java.util.Locale.ROOT) + "]")), false);
+        var windows = Config.getMatchScheduleWindows();
+        if (!windows.isEmpty()) {
+            source.sendSuccess(() -> Component.literal("Расписание: " + String.join(", ", windows)
+                    + (ru.liko.pjmbasemod.common.match.MatchManager.withinSchedule()
+                            ? " — окно открыто" : " — окно закрыто")), false);
         }
         return 1;
     }
@@ -1849,6 +1990,16 @@ public final class PjmCommands {
         }
         ru.liko.pjmbasemod.common.match.MatchManager.startRound(source.getServer(), "команда админа");
         source.sendSuccess(() -> Component.literal("Раунд запущен принудительно."), true);
+        return 1;
+    }
+
+    /** Пересъём стартовой расстановки точек: пресет каждого сброса раунда. */
+    private static int matchSnapshot(CommandSourceStack source) {
+        int points = ru.liko.pjmbasemod.common.match.MatchManager
+                .resnapshotStartingOwners(source.getServer());
+        source.sendSuccess(() -> Component.literal(
+                "Стартовая расстановка переснята: точек " + points
+                        + ". Применится при следующем сбросе раунда."), true);
         return 1;
     }
 

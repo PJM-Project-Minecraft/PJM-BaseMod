@@ -15,6 +15,12 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 90 — MatchSyncPacket несёт сценарий, режим, роль в Invasion и личный счёт получателя.
+    // 89 — гараж на тикетах: GarageSnapshot.DefEntry.ticketCost вместо списка CostView.
+    // 88 — плашка «+N ОЧКОВ»: RankXpPacket.score (дельта ушла в счёт раунда, а не в XP).
+    // 87 — шаг «Отряд» в мастере выбора: FactionSelectionSnapshot.TeamEntry несёт отряды
+    //      фракции, SubmitFactionSelectionPacket — выбранный отряд, FactionCommanderSyncPacket —
+    //      остаток кулдауна переизбрания (кнопка «Заявиться» в экране отрядов).
     // 86 — итоги раунда: MatchResultsPacket (личный счёт, статистика, лестница званий).
     // 84 — выборы командира: FactionCommanderSyncPacket несёт состояние выборов своей
     //      фракции (ник командира, кандидаты в порядке заявок, остаток окна голосования).
@@ -34,7 +40,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "86";
+    public static final String VERSION = "90";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 

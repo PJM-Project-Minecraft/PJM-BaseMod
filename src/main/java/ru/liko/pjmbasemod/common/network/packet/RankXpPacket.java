@@ -24,7 +24,9 @@ public record RankXpPacket(
         boolean enabled,
         boolean showRankHud,
         boolean showXpPopups,
-        boolean showTabPrefix
+        boolean showTabPrefix,
+        /** Дельта ушла в личный счёт раунда, а не в XP: плашка подписывается «ОЧКОВ». */
+        boolean score
 ) implements CustomPacketPayload {
 
     public static final Type<RankXpPacket> TYPE = new Type<>(
@@ -49,6 +51,7 @@ public record RankXpPacket(
                 buf.writeBoolean(packet.showRankHud());
                 buf.writeBoolean(packet.showXpPopups());
                 buf.writeBoolean(packet.showTabPrefix());
+                buf.writeBoolean(packet.score());
             },
             buf -> new RankXpPacket(
                     buf.readVarInt(),
@@ -67,11 +70,22 @@ public record RankXpPacket(
                     buf.readBoolean(),
                     buf.readBoolean(),
                     buf.readBoolean(),
+                    buf.readBoolean(),
                     buf.readBoolean()
             )
     );
 
+    /** Плашка «+N ОЧКОВ»: XP не менялся, снапшот идёт как есть. */
+    public static RankXpPacket score(int delta, String reason, RankSnapshot snapshot) {
+        return from(delta, reason, false, false, snapshot, true);
+    }
+
     public static RankXpPacket from(int delta, String reason, boolean rankChanged, boolean promoted, RankSnapshot snapshot) {
+        return from(delta, reason, rankChanged, promoted, snapshot, false);
+    }
+
+    private static RankXpPacket from(int delta, String reason, boolean rankChanged, boolean promoted,
+                                     RankSnapshot snapshot, boolean score) {
         return new RankXpPacket(
                 delta,
                 reason == null ? "" : reason,
@@ -89,7 +103,8 @@ public record RankXpPacket(
                 snapshot.enabled(),
                 snapshot.showRankHud(),
                 snapshot.showXpPopups(),
-                snapshot.showTabPrefix()
+                snapshot.showTabPrefix(),
+                score
         );
     }
 

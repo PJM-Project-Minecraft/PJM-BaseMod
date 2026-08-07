@@ -131,6 +131,14 @@ public final class GarageManager {
         if (garageAccessDenied(player)) {
             return true;
         }
+        // Выбывшей фракции гараж закрыт: её раунд кончился, а тикетов на заказ у неё уже нет.
+        String team = ru.liko.pjmbasemod.common.teams.Teams.resolvePlayerTeamId(player);
+        if (team != null && ru.liko.pjmbasemod.common.match.MatchManager
+                .isTeamEliminated(player.server, team)) {
+            player.sendSystemMessage(Component.translatable("gui.pjmbasemod.match.faction_eliminated",
+                    ru.liko.pjmbasemod.common.teams.Teams.displayName(player.server, team)));
+            return true;
+        }
         Session session = SESSIONS.get(player.getUUID());
         if (session != null && session.terminalBacked() && !withinTerminalReach(player, session)) {
             player.sendSystemMessage(Component.translatable("gui.pjmbasemod.garage.too_far"));
@@ -641,7 +649,7 @@ public final class GarageManager {
                 if (nbt == null) {
                     Pjmbasemod.LOGGER.warn("Garage: сборка '{}' отменена — определение или тип сущности недоступны.",
                             craft.defId());
-                    // Ресурсы уже списаны и не возвращаются — молчать об этом нельзя.
+                    refundCraft(server, entry.getKey(), def);
                     notifyGarageAudience(server, entry.getKey(), craft.requester(),
                             Component.translatable("gui.pjmbasemod.garage.assembly_cancelled", craft.defId()));
                     continue;
@@ -651,6 +659,35 @@ public final class GarageManager {
                         Component.translatable("gui.pjmbasemod.garage.assembly_done", def.displayName()));
             }
         }
+    }
+
+    /**
+     * Возврат тикетов за сорвавшуюся сборку. Фракция определяется по ключу гаража: личный
+     * гараж её не имеет, и возвращать там нечего — оплаты не было.
+     *
+     * <p>Определение позиции к этому моменту могло исчезнуть из каталога (его правку и ловит
+     * вызывающий) — тогда цену взять неоткуда и возврат просто не делается.</p>
+     */
+    private static void refundCraft(MinecraftServer server, String garageKey,
+                                    @Nullable VehicleDefinition def) {
+        if (def == null || def.supplyCost() <= 0) return;
+        String team = teamOfGarageKey(server, garageKey);
+        if (team.isBlank()) return;
+        ru.liko.pjmbasemod.common.match.MatchManager.refundTickets(server, team, def.supplyCost(),
+                "отменена сборка " + def.id());
+    }
+
+    /** Фракция, которой принадлежит гараж: командный пул напрямую, именованный — через привязку. */
+    private static String teamOfGarageKey(MinecraftServer server, String garageKey) {
+        if (garageKey.startsWith(GarageSavedData.TEAM_KEY_PREFIX)) {
+            return garageKey.substring(GarageSavedData.TEAM_KEY_PREFIX.length());
+        }
+        if (garageKey.startsWith(GarageSavedData.NAMED_KEY_PREFIX)) {
+            String named = GarageSavedData.get(server)
+                    .namedTeam(garageKey.substring(GarageSavedData.NAMED_KEY_PREFIX.length()));
+            return named == null ? "" : named;
+        }
+        return "";
     }
 
     /** Человекочитаемая длительность: "1ч 5м", "5м 30с", "45с". */
@@ -1103,6 +1140,74 @@ public final class GarageManager {
         return true;
     }
 
+    /**
+     * Стартовая техника сценария: бесплатно ставится на свободную точку спавна терминала,
+     * привязанного к именованному гаражу этой фракции. Игрока в этой выдаче нет вовсе — ни
+     * прав, ни лимитов флота на владельца не проверяем, это ресурс раунда, а не заказ бойца.
+     *
+     * <p>ponytail: терминалы перебираются линейно на каждую машину — их единицы, и вызывается
+     * это раз в раунд. Если пул станет большим, точки стоит собрать один раз в список.</p>
+     *
+     * @return {@code false}, если техники нет в каталоге либо у фракции не нашлось свободной точки
+     */
+    public static boolean spawnStarterVehicle(MinecraftServer server, String teamId, String defId) {
+        VehicleDefinition def = VehicleRegistry.get().get(defId);
+        if (def == null || def.entityTypeId() == null) return false;
+        EntityType<?> type = resolveType(def.entityTypeId());
+        if (type == null) return false;
+
+        GarageSavedData garages = GarageSavedData.get(server);
+        for (GarageTerminalSettings settings : GarageTerminalSavedData.get(server).all()) {
+            if (settings.garageId().isBlank()) continue;
+            if (!teamId.equals(garages.namedTeam(settings.garageId()))) continue;
+            ServerLevel level = levelByName(server, settings.dimension());
+            if (level == null) continue;
+
+            for (GarageSpawnPoint point : settings.resolvedSpawnPoints()) {
+                if (!isSpawnPointFree(level, point)) continue;
+                CompoundTag nbt = buildDefaultNbt(level, def);
+                if (nbt == null) return false;
+                Entity entity = type.create(level);
+                if (entity == null) return false;
+
+                nbt.remove("UUID");
+                entity.load(nbt);
+                entity.setUUID(UUID.randomUUID());
+                entity.moveTo(point.pos().getX() + 0.5D, point.pos().getY(), point.pos().getZ() + 0.5D,
+                        point.yaw(), 0F);
+                entity.setYHeadRot(point.yaw());
+                entity.setYBodyRot(point.yaw());
+                level.addFreshEntity(entity);
+                ru.liko.pjmbasemod.common.fleet.VehicleFleetManager.registerForTeam(entity, server,
+                        teamId, def.id(), vehicleGarageType(def, def.entityTypeId()));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Сколько всего точек спавна у гаражей фракции — потолок стартового пула сценария.
+     * Занятость не считается: проверка идёт в лобби, когда поле боя ещё чистое.
+     */
+    public static int starterSpawnSlots(MinecraftServer server, String teamId) {
+        GarageSavedData garages = GarageSavedData.get(server);
+        int slots = 0;
+        for (GarageTerminalSettings settings : GarageTerminalSavedData.get(server).all()) {
+            if (settings.garageId().isBlank()) continue;
+            if (!teamId.equals(garages.namedTeam(settings.garageId()))) continue;
+            slots += settings.resolvedSpawnPoints().size();
+        }
+        return slots;
+    }
+
+    private static ServerLevel levelByName(MinecraftServer server, String dimension) {
+        for (ServerLevel level : server.getAllLevels()) {
+            if (level.dimension().location().toString().equals(dimension)) return level;
+        }
+        return null;
+    }
+
     // ---------------------------------------------------------------- снимок для GUI
 
     public static GarageSnapshot buildSnapshot(ServerPlayer player) {
@@ -1117,15 +1222,8 @@ public final class GarageManager {
             if (def.garageType() != type) continue;
             // Техника, ограниченная по командам, не показывается чужим командам в каталоге.
             if (!teamAllows(player, def)) continue;
-            List<GarageSnapshot.CostView> costViews = new ArrayList<>();
-            boolean affordable = true;
-            for (CostEntry cost : def.cost()) {
-                Item item = cost.resolveItem();
-                int have = item == null ? 0 : countItem(player.getInventory(), item);
-                boolean enough = admin || (item != null && have >= cost.count());
-                if (!enough) affordable = false;
-                costViews.add(new GarageSnapshot.CostView(cost.item(), cost.count(), enough));
-            }
+            int ticketCost = ticketPrice(player, def);
+            boolean affordable = admin || canAfford(player, def);
             String iconItem = def.iconStack().getItem().builtInRegistryHolder().key().location().toString();
             boolean roleAllowed = RoleService.hasAllowedRole(player, def.allowedRoles());
             boolean rankAllowed = RankService.meetsMinRank(player, def.minRank());
@@ -1141,7 +1239,7 @@ public final class GarageManager {
             int pendingSeconds = pendingCount == 0 ? 0
                     : (int) Math.max(0L, (earliestFinish - now + 19L) / 20L);
             defs.add(new GarageSnapshot.DefEntry(def.id(), def.displayName(), def.entityTypeString(), iconItem,
-                    def.category(), def.assemblyTime(), List.copyOf(costViews), affordable,
+                    def.category(), def.assemblyTime(), ticketCost, affordable,
                     roleAllowed, def.allowedRoles(), rankAllowed, requiredRankName,
                     pendingCount, pendingSeconds,
                     def.extraNbt() == null ? new CompoundTag() : def.extraNbt().copy()));
@@ -1580,47 +1678,34 @@ public final class GarageManager {
         };
     }
 
-    /** OP не платит предметами. */
+    /**
+     * Цена сборки в тикетах фракции игрока. Ноль означает «бесплатно»: у позиции не задан
+     * {@code supplyCost}, игрок вне фракции, заказывает OP либо матчи выключены — тикетов тогда
+     * не существует, и списывать нечего.
+     */
+    private static int ticketPrice(ServerPlayer player, VehicleDefinition def) {
+        if (GaragePermissions.can(player, GaragePermissions.ADMIN)) return 0;
+        // Тикеты существуют только внутри раунда: вне его (и при выключенных матчах) списывать
+        // нечего, и показывать цену, которую не спишут, было бы враньём.
+        if (!ru.liko.pjmbasemod.common.match.MatchManager.ticketsLive(player.server)) return 0;
+        String team = ru.liko.pjmbasemod.common.teams.Teams.resolvePlayerTeamId(player);
+        if (team == null || team.isBlank()) return 0;
+        return def.supplyCost();
+    }
+
     private static boolean canAfford(ServerPlayer player, VehicleDefinition def) {
-        if (GaragePermissions.can(player, GaragePermissions.ADMIN)) return true;
-        Inventory inv = player.getInventory();
-        for (CostEntry cost : def.cost()) {
-            Item item = cost.resolveItem();
-            if (item == null || countItem(inv, item) < cost.count()) return false;
-        }
-        return true;
+        int price = ticketPrice(player, def);
+        if (price <= 0) return true;
+        String team = ru.liko.pjmbasemod.common.teams.Teams.resolvePlayerTeamId(player);
+        return ru.liko.pjmbasemod.common.match.MatchSavedData.get(player.server).tickets(team) >= price;
     }
 
     private static void consumeCost(ServerPlayer player, VehicleDefinition def) {
-        if (GaragePermissions.can(player, GaragePermissions.ADMIN)) return;
-        Inventory inv = player.getInventory();
-        for (CostEntry cost : def.cost()) {
-            Item item = cost.resolveItem();
-            if (item == null) continue;
-            removeItems(inv, item, cost.count());
-        }
+        int price = ticketPrice(player, def);
+        if (price <= 0) return;
+        String team = ru.liko.pjmbasemod.common.teams.Teams.resolvePlayerTeamId(player);
+        ru.liko.pjmbasemod.common.match.MatchManager.spendTickets(player.server, team, price,
+                "сборка техники " + def.id());
     }
 
-    private static int countItem(Inventory inv, Item item) {
-        int total = 0;
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            ItemStack stack = inv.getItem(i);
-            if (!stack.isEmpty() && stack.is(item)) total += stack.getCount();
-        }
-        return total;
-    }
-
-    private static void removeItems(Inventory inv, Item item, int count) {
-        int remaining = count;
-        for (int i = 0; i < inv.getContainerSize() && remaining > 0; i++) {
-            ItemStack stack = inv.getItem(i);
-            if (stack.isEmpty() || !stack.is(item)) continue;
-            int take = Math.min(remaining, stack.getCount());
-            stack.shrink(take);
-            remaining -= take;
-        }
-        if (remaining > 0) {
-            Pjmbasemod.LOGGER.warn("Garage: не удалось списать {}x {} у игрока {}", count, item, inv.player.getName().getString());
-        }
-    }
 }

@@ -244,9 +244,29 @@ public class TacticalTabOverlay {
         String pingText = (ping < 0 ? "??" : String.valueOf(ping)) + "ms";
         int pingWidth = font.width(pingText) + PADDING;
 
-        String name = font.plainSubstrByWidth(rawName, colRight - PADDING - pingWidth - currentX);
+        // Личный счёт раунда — только на своей строке: пакет матча адресный, чужой счёт
+        // клиенту не присылается вовсе (и присылать его было бы лишним каналом разведки).
+        String scoreText = selfScoreText(rawName);
+        int scoreWidth = scoreText.isEmpty() ? 0 : font.width(scoreText) + PADDING;
+
+        String name = font.plainSubstrByWidth(rawName,
+                colRight - PADDING - pingWidth - scoreWidth - currentX);
         PjmGuiUtils.drawOutlinedString(graphics, font, name, currentX, y, teamColor);
+        if (!scoreText.isEmpty()) {
+            graphics.drawString(font, scoreText,
+                    colRight - PADDING - font.width(pingText) - scoreWidth, y,
+                    PjmGuiUtils.TEXT_GOLD, false);
+        }
         graphics.drawString(font, pingText, colRight - PADDING - font.width(pingText), y, pingColor(ping), false);
+    }
+
+    /** Счёт раунда для своей строки TAB; пусто для чужих строк и при нулевом счёте. */
+    private static String selfScoreText(String rowPlayerName) {
+        var self = net.minecraft.client.Minecraft.getInstance().player;
+        if (self == null || !self.getGameProfile().getName().equals(rowPlayerName)) return "";
+        int score = ru.liko.pjmbasemod.client.match.ClientMatchState.myScore();
+        return score == 0 ? "" : net.minecraft.network.chat.Component
+                .translatable("gui.pjmbasemod.match.score", score).getString();
     }
 
     /** Цвет пинга по латентности: зелёный < 80, оранжевый < 160, красный иначе. */

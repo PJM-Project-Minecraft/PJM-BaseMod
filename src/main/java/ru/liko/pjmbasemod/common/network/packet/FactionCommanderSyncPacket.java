@@ -28,7 +28,9 @@ public record FactionCommanderSyncPacket(
         /** Кандидаты идущих выборов в порядке подачи заявок; пусто — выборы не идут. */
         List<String> candidates,
         /** Сколько секунд осталось окну голосования; 0 — окна нет. */
-        int voteSecondsLeft
+        int voteSecondsLeft,
+        /** Сколько минут получателю ещё нельзя заявляться после снятия голосованием; 0 — можно. */
+        int reapplyCooldownMinutes
 ) implements CustomPacketPayload {
 
     public static final Type<FactionCommanderSyncPacket> TYPE = new Type<>(
@@ -48,6 +50,7 @@ public record FactionCommanderSyncPacket(
                 buf.writeVarInt(packet.candidates().size());
                 for (String candidate : packet.candidates()) buf.writeUtf(candidate);
                 buf.writeVarInt(packet.voteSecondsLeft());
+                buf.writeVarInt(packet.reapplyCooldownMinutes());
             },
             buf -> {
                 UUID playerId = buf.readUUID();
@@ -64,12 +67,13 @@ public record FactionCommanderSyncPacket(
                 for (int i = 0; i < count; i++) candidates.add(buf.readUtf());
                 return new FactionCommanderSyncPacket(playerId, active, canCommand, teamId, teamName,
                         teamColor, roleShortName, roleDisplayName, commanderName,
-                        List.copyOf(candidates), buf.readVarInt());
+                        List.copyOf(candidates), buf.readVarInt(), buf.readVarInt());
             }
     );
 
     public static FactionCommanderSyncPacket from(ServerPlayer player, @Nullable String teamId, boolean canCommand,
-                                                  String commanderName, List<String> candidates, int voteSecondsLeft) {
+                                                  String commanderName, List<String> candidates, int voteSecondsLeft,
+                                                  int reapplyCooldownMinutes) {
         boolean active = teamId != null && !teamId.isBlank();
         String team = active ? teamId : "";
         return new FactionCommanderSyncPacket(
@@ -83,7 +87,8 @@ public record FactionCommanderSyncPacket(
                 FactionCommanderService.ROLE_DISPLAY_NAME,
                 commanderName,
                 List.copyOf(candidates),
-                voteSecondsLeft
+                voteSecondsLeft,
+                reapplyCooldownMinutes
         );
     }
 

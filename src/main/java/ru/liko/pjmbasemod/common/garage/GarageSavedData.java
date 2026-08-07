@@ -42,7 +42,7 @@ public final class GarageSavedData extends SavedData {
     private final Map<String, List<StoredVehicle>> garages = new LinkedHashMap<>();
     /** Техника в сборке/ремонте: ключ гаража → очередь. Ресурсы уже списаны при старте сборки. */
     private final Map<String, List<PendingCraft>> pending = new LinkedHashMap<>();
-    /** Именованные гаражи: id → фракция-владелец ("" — доступен всем). Переживает вайп кампании. */
+    /** Именованные гаражи: id → фракция-владелец ("" — доступен всем). Переживает сброс раунда. */
     private final Map<String, String> named = new LinkedHashMap<>();
 
     /**

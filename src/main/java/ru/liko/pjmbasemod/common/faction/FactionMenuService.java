@@ -64,7 +64,16 @@ public final class FactionMenuService {
         PjmNetworking.sendToPlayer(target, new OpenFactionSelectionPacket(selectionSnapshot(target, false)));
     }
 
-    public static void handleSelection(ServerPlayer player, String rawTeamId, String rawRoleId) {
+    /**
+     * Итог мастера выбора. Отряд зачисляется последним и только после успешного вступления
+     * во фракцию с ролью: любая проверка выше возвращает игрока на экран, и попасть в отряд
+     * фракции, членом которой он так и не стал, он не должен.
+     *
+     * @param squadId     id отряда или отрицательное значение, если шаг пропущен
+     * @param createSquad игрок выбрал «создать свой отряд»
+     */
+    public static void handleSelection(ServerPlayer player, String rawTeamId, String rawRoleId,
+                                       int squadId, boolean createSquad) {
         if (player == null || player.getServer() == null) return;
         MinecraftServer server = player.getServer();
 
@@ -82,11 +91,20 @@ public final class FactionMenuService {
             return;
         }
 
-        if (ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team)) {
+        if (ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team)
+                || !ru.liko.pjmbasemod.common.match.MatchManager.isTeamPlaying(server, team)) {
             player.displayClientMessage(Component.translatable(
                     "gui.pjmbasemod.match.faction_eliminated",
                     Teams.displayName(server, team)), true);
             openSelection(player);
+            return;
+        }
+
+        // Смена стороны посреди боя закрыта (первый выбор в раунде — нет): иначе перебежчик к
+        // лидеру за секунду до конца раунда забирал бы match.winnerXpBonus ни за что.
+        if (!ru.liko.pjmbasemod.common.match.MatchManager.canJoinTeam(player, team)) {
+            player.displayClientMessage(
+                    Component.translatable("gui.pjmbasemod.match.switch_locked"), true);
             return;
         }
 
@@ -146,6 +164,15 @@ public final class FactionMenuService {
                 String.format("%s вступил во фракцию %s (роль %s)",
                         player.getName().getString(), team, role.id()));
         FactionSelectionSavedData.get(server).markComplete(player.getUUID(), player.getName().getString(), team, role);
+
+        // Отряд — последним шагом: SquadManager сам перепроверит фракцию, лимиты и замок,
+        // а свои отказы объявит игроку. Пропущенный шаг = ничего не делаем.
+        if (createSquad) {
+            ru.liko.pjmbasemod.common.squad.SquadManager.create(player);
+        } else if (squadId >= 0) {
+            ru.liko.pjmbasemod.common.squad.SquadManager.join(player, squadId);
+        }
+
         FactionCommanderService.sync(player);
         FactionCommanderService.refreshTabName(player);
         player.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.selection.complete",
@@ -394,6 +421,14 @@ public final class FactionMenuService {
             return;
         }
 
+        // Тот же замок, что и в handleSelection: приглашением нельзя обойти запрет на смену
+        // стороны посреди боя. Приглашение НЕ гасится — примут в следующем раунде.
+        if (!ru.liko.pjmbasemod.common.match.MatchManager.canJoinTeam(player, team)) {
+            player.displayClientMessage(
+                    Component.translatable("gui.pjmbasemod.match.switch_locked"), false);
+            return;
+        }
+
         // Автобаланс проверяем и здесь: иначе приглашениями можно было бы обойти ограничение
         // на перекос составов. Приглашение при отказе НЕ гасится — примут, когда баланс позволит.
         TeamBalanceService.Decision balance = TeamBalanceService.check(server, player, team);
@@ -465,12 +500,16 @@ public final class FactionMenuService {
         MinecraftServer server = viewer.getServer();
         List<FactionSelectionSnapshot.TeamEntry> teams = new ArrayList<>();
         for (var team : Teams.all()) {
+            // Фракция вне сценария в этом раунде не играет — её не показываем вовсе, иначе
+            // игрок выберет сторону, которая на поле боя не появится.
+            if (!ru.liko.pjmbasemod.common.match.MatchManager.isTeamPlaying(server, team.id())) continue;
             teams.add(new FactionSelectionSnapshot.TeamEntry(team.id(),
                     Teams.displayName(server, team.id()),
                     Teams.color(server, team.id()),
                     lockedFor(viewer, team.id()),
                     ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team.id()),
-                    roleEntries(server, team.id(), viewer)));
+                    roleEntries(server, team.id(), viewer),
+                    ru.liko.pjmbasemod.common.squad.SquadManager.entriesFor(server, team.id(), viewer.getUUID())));
         }
         return List.copyOf(teams);
     }

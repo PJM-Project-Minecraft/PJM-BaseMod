@@ -1,6 +1,8 @@
 package ru.liko.pjmbasemod.client.gui.screen;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -10,39 +12,107 @@ import ru.liko.pjmbasemod.client.match.ClientMatchState;
 import ru.liko.pjmbasemod.common.match.MatchRules;
 import ru.liko.pjmbasemod.common.network.packet.MatchResultsPacket;
 
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 
 /**
- * Итоги раунда: три страницы с автолистанием — ВАШ ПРОГРЕСС (анимация прибавления XP
- * к званию), ЛУЧШИЕ ИГРОКИ (карточки топ-3) и ИТОГИ МАТЧА (полная таблица).
+ * Итоги раунда: три страницы с автолистанием — ВАШ ПРОГРЕСС (звание, анимация прибавления
+ * XP и разбор своего раунда), ЛУЧШИЕ ИГРОКИ (подиум топ-3) и ИТОГИ МАТЧА (сводка по
+ * фракциям и полная таблица).
+ *
+ * <p>Экран <b>полноэкранный</b> и потому единственный в моде, кто не наследует
+ * {@link PjmBaseScreen}: тот центрирует панель фиксированного размера, а итогам нужен весь
+ * экран. Вёрстка идёт прямо в {@code width}/{@code height}, контент собран в центральную
+ * колонку не шире {@link #CONTENT_W}, чтобы на широких мониторах таблица не расползалась.</p>
+ *
+ * <p>Всё, что показано сверх пакета — место в таблице, K/D, убийства фракции, факт
+ * повышения звания — считается здесь же из {@link MatchResultsPacket}. Расширять пакет
+ * ради производных величин незачем.</p>
  *
  * <p>Экран блокирующий, но не ставит игру на паузу ({@link #isPauseScreen} → {@code false}):
  * сервер продолжает тикать, фаза итогов идёт своим чередом. Закрывается по последней
  * странице, по Esc и при выходе фазы из RESULTS — раунд может закончить админ командой.</p>
  */
-public class MatchResultsScreen extends PjmBaseScreen {
+public class MatchResultsScreen extends Screen {
 
-    private static final int GUI_W = 420;
-    private static final int GUI_H = 240;
     private static final int PAGES = 3;
+
+    /** Максимальная ширина центральной колонки контента. */
+    private static final int CONTENT_W = 520;
+    private static final int HEADER_H = 34;
+    private static final int FOOTER_H = 28;
 
     /** Минимум на страницу: при коротком {@code match.resultsSeconds} листать быстрее бессмысленно. */
     private static final long MIN_PAGE_MS = 3_000L;
-    private static final long XP_DELAY_MS = 500L;
+    private static final long XP_DELAY_MS = 700L;
     private static final long XP_RUN_MS = 2_500L;
+    /** Кросс-фейд между страницами: обе рисуются разом, одна гаснет, другая проявляется. */
+    private static final long FADE_MS = 320L;
+    /** Сдвиг страницы за время перехода: уходящая уезжает влево, входящая приезжает справа. */
+    private static final float FADE_SHIFT = 30f;
 
     private final MatchResultsPacket results;
     private final int[] ladderMinXp;
 
+    /** Суммарные убийства по фракциям — считаются из таблицы игроков один раз при открытии. */
+    private final Map<String, Integer> teamKills = new HashMap<>();
+    /** Место игрока в таблице (1-based) или 0, если он в неё не попал. */
+    private int myPlace;
+    private MatchResultsPacket.PlayerResult mySelf;
+    /** Ступень звания до раунда — по ней видно, было ли повышение. */
+    private final int stepBefore;
+
     private int page;
     private long pageStartedAtMs = System.currentTimeMillis();
+    /** Уходящая страница на время кросс-фейда; -1 — перехода нет (первое открытие). */
+    private int prevPage = -1;
+    /**
+     * Время начала уходящей страницы. Хранится отдельно, потому что её анимации
+     * (бег XP, стаггер карточек) обязаны продолжаться с той же точки, а не стартовать заново.
+     */
+    private long prevPageStartedAtMs;
+    /**
+     * Горизонтальный сдвиг текущей рисуемой страницы. {@code enableScissor} идёт мимо
+     * {@code pose()}, поэтому обрезка модели игрока обязана знать про сдвиг сама.
+     */
+    private int pageShiftX;
+    /** Прозрачность текущей рисуемой страницы — модель игрока гасится через неё масштабом. */
+    private float pageAlpha = 1f;
+    /**
+     * Экран уже видел фазу RESULTS в синке матча. Пока не видел — выход из фазы его не
+     * закрывает: предпросмотр вёрстки ({@code /pjm debug open match_results}) открывается
+     * вне раунда, а при выключенном матче клиенту вообще приходит {@code MatchSyncPacket.empty()}
+     * с фазой LOBBY. Прежняя безусловная проверка закрывала такой экран в первом же тике,
+     * то есть мгновенно.
+     */
+    private boolean sawResults;
 
     public MatchResultsScreen(MatchResultsPacket results) {
-        super(Component.translatable("gui.pjmbasemod.match.results.title"), GUI_W, GUI_H);
+        super(Component.translatable("gui.pjmbasemod.match.results.title"));
         this.results = results;
         this.ladderMinXp = new int[results.ladder().size()];
         for (int i = 0; i < ladderMinXp.length; i++) {
             ladderMinXp[i] = results.ladder().get(i).minXp();
+        }
+        this.stepBefore = MatchRules.rankStepIndex(ladderMinXp, results.xpBefore());
+        for (MatchResultsPacket.PlayerResult row : results.players()) {
+            teamKills.merge(row.teamId(), row.kills(), Integer::sum);
+        }
+    }
+
+    @Override
+    protected void init() {
+        // Своя строка ищется здесь, а не в конструкторе: minecraft.player там ещё не привязан.
+        UUID self = minecraft == null || minecraft.player == null ? null : minecraft.player.getUUID();
+        if (self == null) return;
+        for (int i = 0; i < results.players().size(); i++) {
+            if (self.equals(results.players().get(i).uuid())) {
+                myPlace = i + 1;
+                mySelf = results.players().get(i);
+                return;
+            }
         }
     }
 
@@ -51,6 +121,23 @@ public class MatchResultsScreen extends PjmBaseScreen {
         return false;
     }
 
+    // --------------------------------------------------------------- геометрия
+
+    private int contentW() {
+        return Math.min(CONTENT_W, width - 40);
+    }
+
+    private int contentLeft() {
+        return (width - contentW()) / 2;
+    }
+
+    /** Вертикальный центр области между хедером и футером. */
+    private int contentMid() {
+        return (HEADER_H + height - FOOTER_H) / 2;
+    }
+
+    // ------------------------------------------------------------- листание
+
     private long pageDurationMs() {
         return Math.max(MIN_PAGE_MS, results.durationSeconds() * 1000L / PAGES);
     }
@@ -58,7 +145,10 @@ public class MatchResultsScreen extends PjmBaseScreen {
     @Override
     public void tick() {
         // Раунд мог кончиться досрочно (/pjm match start поверх итогов) — экран не должен висеть.
-        if (!"RESULTS".equals(ClientMatchState.phase())) {
+        // Но только если раунд вообще был: см. sawResults.
+        if ("RESULTS".equals(ClientMatchState.phase())) {
+            sawResults = true;
+        } else if (sawResults) {
             onClose();
             return;
         }
@@ -71,34 +161,139 @@ public class MatchResultsScreen extends PjmBaseScreen {
             onClose();
             return;
         }
+        prevPage = page;
+        prevPageStartedAtMs = pageStartedAtMs;
         page++;
         pageStartedAtMs = System.currentTimeMillis();
     }
 
+    /** 0 → 1 за {@link #FADE_MS} от начала страницы, со сглаживанием краёв. */
+    private float fade() {
+        return smooth(Mth.clamp((System.currentTimeMillis() - pageStartedAtMs) / (float) FADE_MS, 0f, 1f));
+    }
+
+    private static float smooth(float t) {
+        return t * t * (3f - 2f * t);
+    }
+
+    // ---------------------------------------------------------------- рендер
+
     @Override
-    protected void renderScaled(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.render(g, mouseX, mouseY, partialTick); // блюр + затемнение мира
+        g.fill(0, 0, width, height, PjmGuiUtils.SCREEN_SCRIM);
+
+        drawHeader(g);
+        drawFooter(g, mouseX, mouseY);
+
+        // Кросс-фейд: уходящая страница гаснет и уезжает влево, входящая приезжает справа.
+        float t = fade();
+        if (prevPage >= 0) {
+            if (t >= 1f) {
+                prevPage = -1;
+            } else {
+                renderPage(g, prevPage, prevPageStartedAtMs, 1f - t, -FADE_SHIFT * t);
+            }
+        }
+        renderPage(g, page, pageStartedAtMs, t, FADE_SHIFT * (1f - t));
+    }
+
+    /**
+     * Одна страница со своей прозрачностью и сдвигом. Альфа задаётся глобально через
+     * {@link RenderSystem#setShaderColor} с флашем до и после: иначе её пришлось бы
+     * протаскивать в каждый {@code fill}/{@code drawString} всех трёх страниц.
+     * Модель игрока этой альфы не слушается (её шейдер без блендинга) — ей фейд заменён
+     * масштабом, см. {@link #drawPlayerModel}.
+     */
+    private void renderPage(GuiGraphics g, int p, long startedAt, float alpha, float dx) {
+        boolean fading = alpha < 1f;
+        pageShiftX = Math.round(dx);
+        pageAlpha = alpha;
+        g.pose().pushPose();
+        g.pose().translate(dx, 0f, 0f);
+        if (fading) {
+            g.flush();
+            RenderSystem.setShaderColor(1f, 1f, 1f, alpha);
+        }
+        switch (p) {
+            case 0 -> renderProgress(g, startedAt);
+            case 1 -> renderTopPlayers(g, startedAt);
+            default -> renderSummary(g);
+        }
+        if (fading) {
+            g.flush();
+            RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+        }
+        g.pose().popPose();
+        pageShiftX = 0;
+        pageAlpha = 1f;
+    }
+
+    /** Таймер слева, крупный заголовок страницы по центру, индикатор страниц справа. */
+    private void drawHeader(GuiGraphics g) {
+        g.fill(0, 0, width, HEADER_H, PjmGuiUtils.SCREEN_HEADER);
+        PjmGuiUtils.drawAccentLine(g, 0, HEADER_H - 2, width);
+
+        g.drawString(font, formatTime(ClientMatchState.secondsRemaining()), 20,
+                (HEADER_H - font.lineHeight) / 2, PjmGuiUtils.TEXT_GOLD, false);
+
         String title = switch (page) {
             case 0 -> Component.translatable("gui.pjmbasemod.match.results.progress").getString();
             case 1 -> Component.translatable("gui.pjmbasemod.match.results.top").getString();
             default -> Component.translatable("gui.pjmbasemod.match.results.summary").getString();
         };
-        String header = title.toUpperCase(Locale.ROOT);
-        int titleX = (GUI_W - font.width(header)) / 2;
-        PjmGuiUtils.drawOutlinedString(g, font, header, titleX, 10, PjmGuiUtils.TEXT_PRIMARY);
-        PjmGuiUtils.drawAccentLine(g, 40, 24, GUI_W - 80);
+        drawCentered(g, title.toUpperCase(Locale.ROOT), width / 2f, 8f, 1.6f, PjmGuiUtils.TEXT_PRIMARY);
 
-        // Отсчёт до конца фазы слева вверху и «Пропустить» справа внизу — одинаковы на всех страницах.
-        String left = formatTime(ClientMatchState.secondsRemaining());
-        g.drawString(font, left, 10, 10, PjmGuiUtils.TEXT_GOLD, false);
-        String skip = Component.translatable("gui.pjmbasemod.match.results.skip").getString();
-        g.drawString(font, skip, GUI_W - 10 - font.width(skip), GUI_H - 16,
-                PjmGuiUtils.TEXT_MUTED, false);
-
-        switch (page) {
-            case 0 -> renderProgress(g);
-            case 1 -> renderTopPlayers(g);
-            default -> renderSummary(g);
+        for (int i = 0; i < PAGES; i++) {
+            int dotX = width - 20 - (PAGES - i) * 12;
+            g.fill(dotX, HEADER_H / 2 - 3, dotX + 8, HEADER_H / 2 + 2,
+                    i == page ? PjmGuiUtils.ACCENT : 0x55FFFFFF);
         }
+    }
+
+    private void drawFooter(GuiGraphics g, int mouseX, int mouseY) {
+        int top = height - FOOTER_H;
+        g.fill(0, top, width, height, PjmGuiUtils.SCREEN_HEADER);
+        g.fill(0, top, width, top + 1, PjmGuiUtils.SCREEN_BORDER);
+
+        String skip = Component.translatable("gui.pjmbasemod.match.results.skip").getString();
+        g.drawString(font, skip, width - 20 - font.width(skip), top + (FOOTER_H - font.lineHeight) / 2,
+                inSkip(mouseX, mouseY) ? PjmGuiUtils.TEXT_GOLD : PjmGuiUtils.TEXT_MUTED, false);
+    }
+
+    private boolean inSkip(int mouseX, int mouseY) {
+        return mouseY >= height - FOOTER_H && mouseX >= width - 140;
+    }
+
+    // ------------------------------------------------------------ примитивы
+
+    /** Текст по центру относительно {@code cx}, увеличенный в {@code scale} раз. */
+    private void drawCentered(GuiGraphics g, String text, float cx, float y, float scale, int color) {
+        g.pose().pushPose();
+        g.pose().translate(cx, y, 0f);
+        g.pose().scale(scale, scale, 1f);
+        g.drawString(font, text, -font.width(text) / 2, 0, color, false);
+        g.pose().popPose();
+    }
+
+    /** Плитка статистики: крупное значение по центру и подпись под ним. */
+    private void drawTile(GuiGraphics g, int x, int y, int w, int h,
+                          String value, String label, int color) {
+        g.fill(x, y, x + w, y + h, PjmGuiUtils.SCREEN_ROW);
+        PjmGuiUtils.drawBorder(g, x, y, w, h, PjmGuiUtils.SCREEN_BORDER);
+        drawCentered(g, value, x + w / 2f, y + 12f, 1.6f, color);
+        String caption = label.toUpperCase(Locale.ROOT);
+        g.drawString(font, caption, x + (w - font.width(caption)) / 2, y + h - 13,
+                PjmGuiUtils.TEXT_LABEL, false);
+    }
+
+    /** «Убийства / смерти» в отношение: без смертей делить не на что — показываем сами убийства. */
+    private static String ratio(int kills, int deaths) {
+        return String.format(Locale.ROOT, "%.2f", deaths == 0 ? (float) kills : kills / (float) deaths);
+    }
+
+    private static String tr(String key, Object... args) {
+        return Component.translatable(key, args).getString();
     }
 
     // ------------------------------------------------------ страница 1: прогресс
@@ -106,10 +301,11 @@ public class MatchResultsScreen extends PjmBaseScreen {
     /**
      * Полоса едет от {@code xpBefore} к {@code xpBefore + xpEarned}. Звание ищется по
      * лестнице на каждом кадре — поэтому переход через порог сам меняет иконку, название
-     * и акцент, а полоса начинает следующий отрезок с нуля.
+     * и акцент, а полоса начинает следующий отрезок с нуля. Под званием — разбор своего
+     * раунда плитками: то, что игрок хочет увидеть про себя, не листая общую таблицу.
      */
-    private void renderProgress(GuiGraphics g) {
-        long elapsed = System.currentTimeMillis() - pageStartedAtMs - XP_DELAY_MS;
+    private void renderProgress(GuiGraphics g, long startedAt) {
+        long elapsed = System.currentTimeMillis() - startedAt - XP_DELAY_MS;
         float t = results.xpEarned() <= 0 ? 1f
                 : Mth.clamp(elapsed / (float) XP_RUN_MS, 0f, 1f);
         float eased = 1f - (1f - t) * (1f - t) * (1f - t);
@@ -120,108 +316,195 @@ public class MatchResultsScreen extends PjmBaseScreen {
         MatchResultsPacket.RankStep step = index < 0 ? null : results.ladder().get(index);
         MatchResultsPacket.RankStep next = index >= 0 && index + 1 < results.ladder().size()
                 ? results.ladder().get(index + 1) : null;
-
-        int panelX = 40;
-        int panelY = 80;
-        int panelW = GUI_W - 80;
-        int panelH = 52;
-        g.fill(panelX, panelY, panelX + panelW, panelY + panelH, PjmGuiUtils.SCREEN_HEADER);
-        PjmGuiUtils.drawBorder(g, panelX, panelY, panelW, panelH, PjmGuiUtils.SCREEN_BORDER);
-
         int accent = step == null ? PjmGuiUtils.ACCENT : 0xFF000000 | (step.accentColor() & 0xFFFFFF);
+
+        int w = contentW();
+        int x = contentLeft();
+        int tileH = 46;
+        int tileGap = 6;
+        int blockH = 84 + 18 + tileH * 2 + tileGap;
+        int y = Math.max(HEADER_H + 10, contentMid() - blockH / 2);
+
+        // --- блок звания
+        g.fill(x, y, x + w, y + 84, PjmGuiUtils.SCREEN_HEADER);
+        PjmGuiUtils.drawBorder(g, x, y, w, 84, PjmGuiUtils.SCREEN_BORDER);
+
         if (step != null) {
             ResourceLocation icon = RankHudOverlay.icon(step.icon());
-            PjmGuiUtils.drawSmoothIcon(g, icon, panelX + 10, panelY + 14, 24, 24);
+            PjmGuiUtils.drawSmoothIcon(g, icon, x + 14, y + 14, 56, 56);
         }
 
+        int col = x + 84;
+        int colW = w - 98;
         String rankName = (step == null ? "" : step.displayName()).toUpperCase(Locale.ROOT);
-        PjmGuiUtils.drawOutlinedString(g, font, rankName,
-                panelX + 44 + (panelW - 54 - font.width(rankName)) / 2, panelY + 12, accent);
+        g.pose().pushPose();
+        g.pose().translate(col, y + 14f, 0f);
+        g.pose().scale(2f, 2f, 1f);
+        g.drawString(font, rankName, 0, 0, accent, false);
+        g.pose().popPose();
 
-        int barX = panelX + 44;
-        int barY = panelY + 28;
-        int barW = panelW - 54;
-        int barH = 8;
-        g.fill(barX, barY, barX + barW, barY + barH, 0xC0121212);
-        PjmGuiUtils.drawBorder(g, barX, barY, barW, barH, 0x66000000);
+        // Прибавка — рядом со званием, справа, чтобы её не приходилось искать глазами.
+        String gain = "+" + shownGain + " EXP";
+        drawCentered(g, gain, col + colW - font.width(gain) * 0.65f, y + 16f, 1.3f, 0xFF6ED86A);
+
+        int barY = y + 44;
+        int barH = 14;
+        g.fill(col, barY, col + colW, barY + barH, 0xC0121212);
+        PjmGuiUtils.drawBorder(g, col, barY, colW, barH, PjmGuiUtils.SCREEN_BORDER);
 
         // Доля внутри текущей ступени; у последней ступени полоса остаётся полной.
         float ratio = 1f;
         if (step != null && next != null && next.minXp() > step.minXp()) {
             ratio = Mth.clamp((shownXp - step.minXp()) / (float) (next.minXp() - step.minXp()), 0f, 1f);
         }
-        g.fill(barX, barY, barX + Math.round(barW * ratio), barY + barH, accent);
+        g.fill(col, barY, col + Math.round(colW * ratio), barY + barH, accent);
 
-        int textX = barX;
-        int textY = panelY + panelH + 6;
-        drawStat(g, textX, textY, shownXp, "gui.pjmbasemod.match.results.xp_current", PjmGuiUtils.TEXT_GOLD);
-        drawStat(g, textX + 120, textY, shownGain, "gui.pjmbasemod.match.results.xp_earned", 0xFF6ED86A);
-        int remaining = next == null ? 0 : Math.max(0, next.minXp() - shownXp);
-        drawStat(g, textX + 240, textY, remaining, "gui.pjmbasemod.match.results.xp_remaining",
-                PjmGuiUtils.TEXT_MUTED);
+        String current = shownXp + " EXP";
+        g.drawString(font, current, col, barY + barH + 5, PjmGuiUtils.TEXT_GOLD, false);
+        if (next != null) {
+            String remaining = tr("gui.pjmbasemod.match.results.xp_remaining")
+                    + ": " + Math.max(0, next.minXp() - shownXp) + " EXP";
+            g.drawString(font, remaining, col + colW - font.width(remaining), barY + barH + 5,
+                    PjmGuiUtils.TEXT_MUTED, false);
+        }
+
+        // Повышение — плашка поверх правого верхнего угла блока, пульсирует, пока видна.
+        if (index > stepBefore) {
+            String up = tr("gui.pjmbasemod.match.results.rank_up").toUpperCase(Locale.ROOT);
+            int pulse = 0xFF000000 | PjmGuiUtils.lerpColor(0xFFFFB020, 0xFFFFF0C0,
+                    (Mth.sin((System.currentTimeMillis() % 1000L) / 1000f * Mth.TWO_PI) + 1f) / 2f);
+            int upW = font.width(up) + 12;
+            g.fill(x + w - upW - 6, y - 9, x + w - 6, y + 5, 0xE0121212);
+            PjmGuiUtils.drawBorder(g, x + w - upW - 6, y - 9, upW, 14, pulse);
+            g.drawString(font, up, x + w - upW, y - 6, pulse, false);
+        }
+
+        // --- разбор раунда плитками
+        int tilesY = y + 84 + 18;
+        String header = tr("gui.pjmbasemod.match.results.your_round").toUpperCase(Locale.ROOT);
+        g.drawString(font, header, x, tilesY - 14, PjmGuiUtils.TEXT_LABEL, false);
+        PjmGuiUtils.drawAccentLine(g, x + font.width(header) + 8, tilesY - 11, w - font.width(header) - 8);
+
+        int tileW = (w - tileGap * 2) / 3;
+        int kills = mySelf == null ? 0 : mySelf.kills();
+        int deaths = mySelf == null ? 0 : mySelf.deaths();
+        drawTile(g, x, tilesY, tileW, tileH,
+                mySelf == null ? "0" : String.valueOf(mySelf.score()),
+                tr("gui.pjmbasemod.match.results.col_score"), PjmGuiUtils.TEXT_GOLD);
+        drawTile(g, x + tileW + tileGap, tilesY, tileW, tileH,
+                myPlace == 0 ? "—" : "#" + myPlace,
+                tr("gui.pjmbasemod.match.results.place"), PjmGuiUtils.TEXT_PRIMARY);
+        drawTile(g, x + (tileW + tileGap) * 2, tilesY, tileW, tileH,
+                mySelf == null ? "0" : String.valueOf(mySelf.captures()),
+                tr("gui.pjmbasemod.match.results.col_captures"), PjmGuiUtils.TEXT_PRIMARY);
+
+        int row2 = tilesY + tileH + tileGap;
+        drawTile(g, x, row2, tileW, tileH, kills + " / " + deaths,
+                tr("gui.pjmbasemod.match.results.col_kd"), PjmGuiUtils.TEXT_PRIMARY);
+        drawTile(g, x + tileW + tileGap, row2, tileW, tileH, ratio(kills, deaths),
+                tr("gui.pjmbasemod.match.results.ratio"), PjmGuiUtils.TEXT_DIM);
+        MatchResultsPacket.TeamResult myTeam = myTeam();
+        drawTile(g, x + (tileW + tileGap) * 2, row2, tileW, tileH,
+                myTeam == null ? "—" : myTeam.tickets() + " / " + myTeam.points(),
+                tr("gui.pjmbasemod.match.results.team_tickets"),
+                myTeam == null ? PjmGuiUtils.TEXT_MUTED : 0xFF000000 | (myTeam.color() & 0xFFFFFF));
     }
 
-    private void drawStat(GuiGraphics g, int x, int y, int value, String labelKey, int color) {
-        String number = value + " EXP";
-        PjmGuiUtils.drawOutlinedString(g, font, number, x, y, color);
-        String label = Component.translatable(labelKey).getString().toUpperCase(Locale.ROOT);
-        g.drawString(font, label, x, y + 10, PjmGuiUtils.TEXT_LABEL, false);
+    private MatchResultsPacket.TeamResult myTeam() {
+        if (mySelf == null) return null;
+        for (MatchResultsPacket.TeamResult team : results.teams()) {
+            if (team.teamId().equals(mySelf.teamId())) return team;
+        }
+        return null;
     }
 
-    // ---------------------------------------------------- страница 2: топ-3
+    // ---------------------------------------------------- страница 2: подиум топ-3
 
     /**
-     * Три карточки по центру. Модель строится из {@link RemotePlayer} по профилю, а не
+     * Подиум: первое место по центру и крупнее, второе слева, третье справа, под каждой
+     * карточкой ступень с номером. Модель строится из {@code RemotePlayer} по профилю, а не
      * берётся из мира: в фазе итогов игроки разбросаны по измерениям и у клиента чаще
      * всего не загружены, а карточки обязаны выглядеть одинаково независимо от этого.
      * Снаряжения на модели нет — данных о нём в пакете нет и слать их ради декорации не будем.
      */
-    private void renderTopPlayers(GuiGraphics g) {
+    private void renderTopPlayers(GuiGraphics g, long startedAt) {
         int count = Math.min(3, results.players().size());
         if (count == 0) {
-            String empty = Component.translatable("gui.pjmbasemod.match.results.no_players").getString();
-            g.drawString(font, empty, (GUI_W - font.width(empty)) / 2, GUI_H / 2,
-                    PjmGuiUtils.TEXT_MUTED, false);
+            drawCentered(g, tr("gui.pjmbasemod.match.results.no_players"),
+                    width / 2f, contentMid() - 5f, 1.3f, PjmGuiUtils.TEXT_MUTED);
             return;
         }
 
-        int cardW = 96;
-        int cardH = 150;
-        int gap = 12;
-        int totalW = count * cardW + (count - 1) * gap;
-        int startX = (GUI_W - totalW) / 2;
-        int y = 44;
+        // Порядок слева направо — 2, 1, 3: место в списке → позиция на подиуме.
+        int[] order = count == 1 ? new int[]{0} : count == 2 ? new int[]{1, 0} : new int[]{1, 0, 2};
+        int gap = 16;
+        int sideW = 118;
+        int midW = 138;
+        int avail = contentW();
+        if (sideW * 2 + midW + gap * 2 > avail) {          // узкое окно — ужимаем карточки
+            sideW = (avail - gap * 2) * 2 / 7;
+            midW = avail - gap * 2 - sideW * 2;
+        }
 
-        for (int i = 0; i < count; i++) {
-            MatchResultsPacket.PlayerResult row = results.players().get(i);
-            int x = startX + i * (cardW + gap);
+        int maxH = height - HEADER_H - FOOTER_H - 24;
+        int midH = Math.min(206, maxH - 46);
+        int sideH = midH - 26;
+        int podiumMid = 46;
+        int baseline = Math.min(contentMid() + (midH + podiumMid) / 2, height - FOOTER_H - 10);
+
+        int totalW = sideW * 2 + midW + gap * 2;
+        int cursorX = (width - totalW) / 2;
+        long elapsed = System.currentTimeMillis() - startedAt;
+
+        for (int slot = 0; slot < order.length; slot++) {
+            int rank = order[slot];
+            MatchResultsPacket.PlayerResult row = results.players().get(rank);
+            boolean first = rank == 0;
+            int cardW = first ? midW : sideW;
+            int podiumH = first ? podiumMid : rank == 1 ? 30 : 22;
+            int cardH = first ? midH : sideH;
+            int x = cursorX;
+            cursorX += cardW + gap;
+
+            // Карточки выезжают снизу по очереди — иначе страница появляется одним рывком.
+            int lift = Math.round((1f - smooth(Mth.clamp((elapsed - slot * 90L) / 260f, 0f, 1f))) * 20f);
+            int podiumY = baseline - podiumH + lift;
+            int y = podiumY - cardH;
+
+            // Ступень подиума.
             int color = 0xFF000000 | (row.color() & 0xFFFFFF);
+            g.fill(x, podiumY, x + cardW, podiumY + podiumH,
+                    first ? PjmGuiUtils.ACCENT : PjmGuiUtils.SCREEN_ROW_HOVER);
+            PjmGuiUtils.drawBorder(g, x, podiumY, cardW, podiumH, PjmGuiUtils.SCREEN_BORDER);
+            drawCentered(g, String.valueOf(rank + 1), x + cardW / 2f, podiumY + podiumH / 2f - 8f,
+                    2f, first ? 0xFF1A1206 : PjmGuiUtils.TEXT_PRIMARY);
 
+            // Карточка.
             g.fill(x, y, x + cardW, y + cardH, PjmGuiUtils.SCREEN_ROW);
             PjmGuiUtils.drawBorder(g, x, y, cardW, cardH,
-                    i == 0 ? PjmGuiUtils.ACCENT : PjmGuiUtils.SCREEN_BORDER);
+                    first ? PjmGuiUtils.ACCENT : PjmGuiUtils.SCREEN_BORDER);
 
-            drawPlayerModel(g, x, y + 6, cardW, cardH - 52, row);
+            int footer = 58;
+            drawPlayerModel(g, x, y + 6, cardW, cardH - footer - 6, row);
+            g.fill(x, y + cardH - footer, x + cardW, y + cardH - footer + 1, PjmGuiUtils.SCREEN_BORDER);
 
-            String name = PjmGuiUtils.ellipsize(font, row.name().toUpperCase(Locale.ROOT), cardW - 8);
-            PjmGuiUtils.drawOutlinedString(g, font, name,
-                    x + (cardW - font.width(name)) / 2, y + cardH - 40, color);
+            int fy = y + cardH - footer + 6;
+            String name = PjmGuiUtils.ellipsize(font, row.name().toUpperCase(Locale.ROOT), cardW - 10);
+            PjmGuiUtils.drawOutlinedString(g, font, name, x + (cardW - font.width(name)) / 2, fy, color);
 
-            String rank = PjmGuiUtils.ellipsize(font, row.rankName(), cardW - 8);
-            g.drawString(font, rank, x + (cardW - font.width(rank)) / 2, y + cardH - 29,
-                    PjmGuiUtils.TEXT_MUTED, false);
+            // Иконка звания и его название одной центрированной группой.
+            String rankName = PjmGuiUtils.ellipsize(font, row.rankName(), cardW - 26);
+            int groupW = 11 + font.width(rankName);
+            int gx = x + (cardW - groupW) / 2;
+            PjmGuiUtils.drawSmoothIcon(g, RankHudOverlay.icon(row.rankIcon()), gx, fy + 11, 9, 9);
+            g.drawString(font, rankName, gx + 11, fy + 12, PjmGuiUtils.TEXT_MUTED, false);
 
-            // Иконка звания слева, счёт справа — как жетоны под именем на карточке.
-            PjmGuiUtils.drawSmoothIcon(g, RankHudOverlay.icon(row.rankIcon()),
-                    x + cardW / 2 - 26, y + cardH - 18, 16, 16);
-            String score = String.valueOf(row.score());
-            PjmGuiUtils.drawOutlinedString(g, font, score,
-                    x + cardW / 2 + 6, y + cardH - 14, PjmGuiUtils.TEXT_GOLD);
+            drawCentered(g, String.valueOf(row.score()), x + cardW / 2f, fy + 24f, 1.6f,
+                    PjmGuiUtils.TEXT_GOLD);
 
-            if (i == 0) {
-                g.fill(x - 4, y - 4, x + 12, y + 12, PjmGuiUtils.ACCENT);
-                PjmGuiUtils.drawOutlinedString(g, font, "1", x + 2, y, 0xFF000000);
-            }
+            String line = row.kills() + "/" + row.deaths() + "  ·  " + row.captures();
+            g.drawString(font, line, x + (cardW - font.width(line)) / 2, fy + 42,
+                    PjmGuiUtils.TEXT_DIM, false);
         }
     }
 
@@ -229,12 +512,14 @@ public class MatchResultsScreen extends PjmBaseScreen {
      * Кэш моделей на время жизни экрана: карточек три, пересоздавать сущность каждый
      * кадр незачем. В мир они не добавляются — только рисуются.
      */
-    private final java.util.Map<java.util.UUID, net.minecraft.client.player.RemotePlayer> models =
-            new java.util.HashMap<>();
+    private final Map<UUID, net.minecraft.client.player.RemotePlayer> models = new HashMap<>();
 
     private void drawPlayerModel(GuiGraphics g, int x, int y, int w, int h,
                                  MatchResultsPacket.PlayerResult row) {
-        if (minecraft == null || minecraft.level == null) return;
+        if (minecraft == null || minecraft.level == null || h <= 20) return;
+        // Кросс-фейд модель не берёт (шейдер сущности без блендинга) — вместо прозрачности
+        // она схлопывается в точку, иначе на уходящей странице висели бы призраки.
+        if (pageAlpha <= 0.02f) return;
         net.minecraft.client.player.RemotePlayer model = models.get(row.uuid());
         if (model == null) {
             try {
@@ -254,8 +539,9 @@ public class MatchResultsScreen extends PjmBaseScreen {
         model.setXRot(0f);
         model.yHeadRot = yaw;
         model.yHeadRotO = yaw;
-        float scale = (h - 10f) / 1.8f / model.getScale();
-        g.enableScissor(x, y, x + w, y + h);
+        float scale = (h - 12f) / 1.8f / model.getScale() * pageAlpha;
+        // enableScissor берёт координаты как есть, мимо pose() — сдвиг страницы учитываем сами.
+        g.enableScissor(x + pageShiftX, y, x + w + pageShiftX, y + h);
         try {
             net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventory(
                     g, x + w / 2f, y + h / 2f, scale,
@@ -272,73 +558,166 @@ public class MatchResultsScreen extends PjmBaseScreen {
 
     // ------------------------------------------------- страница 3: полная таблица
 
-    /** Победитель, счёт по фракциям и таблица игроков; своя строка подсвечена. */
+    /**
+     * Победитель, карточки фракций и таблица игроков; своя строка подсвечена, а если она
+     * не влезла — дублируется под таблицей, чтобы своё место не пришлось искать.
+     */
     private void renderSummary(GuiGraphics g) {
-        String winner = results.winnerTeamId().isEmpty()
-                ? Component.translatable("gui.pjmbasemod.match.results.no_winner").getString()
-                : Component.translatable("gui.pjmbasemod.match.results.winner",
-                        results.winnerDisplayName()).getString();
-        int winnerColor = results.winnerTeamId().isEmpty()
-                ? PjmGuiUtils.TEXT_MUTED : 0xFF000000 | (results.winnerColor() & 0xFFFFFF);
-        PjmGuiUtils.drawOutlinedString(g, font, winner,
-                (GUI_W - font.width(winner)) / 2, 32, winnerColor);
+        int x = contentLeft();
+        int w = contentW();
 
-        int y = 48;
-        for (MatchResultsPacket.TeamResult team : results.teams()) {
-            String line = team.displayName() + " — " + team.tickets() + " / " + team.points();
-            int color = team.eliminated() ? PjmGuiUtils.TEXT_MUTED
-                    : 0xFF000000 | (team.color() & 0xFFFFFF);
-            g.drawString(font, line, 40, y, color, false);
-            y += 10;
+        boolean draw = !results.winnerTeamId().isEmpty();
+        String winner = draw ? results.winnerDisplayName()
+                : tr("gui.pjmbasemod.match.results.no_winner");
+        int winnerColor = draw ? 0xFF000000 | (results.winnerColor() & 0xFFFFFF)
+                : PjmGuiUtils.TEXT_MUTED;
+
+        int y = HEADER_H + 12;
+        if (draw) {
+            String label = tr("gui.pjmbasemod.match.results.winner_label").toUpperCase(Locale.ROOT);
+            g.drawString(font, label, width / 2 - font.width(label) / 2, y, PjmGuiUtils.TEXT_LABEL, false);
+            y += 12;
+        }
+        drawCentered(g, winner.toUpperCase(Locale.ROOT), width / 2f, y, 2f, winnerColor);
+        y += 26;
+
+        y = drawTeamCards(g, x, y, w) + 14;
+
+        // --- шапка таблицы
+        int colNum = x + 6;
+        int colName = x + 42;
+        int colScore = x + w - 210;
+        int colKd = x + w - 150;
+        int colRatio = x + w - 96;
+        int colCap = x + w - 42;
+
+        g.drawString(font, "#", colNum, y, PjmGuiUtils.TEXT_LABEL, false);
+        g.drawString(font, tr("gui.pjmbasemod.match.results.col_player"), colName, y,
+                PjmGuiUtils.TEXT_LABEL, false);
+        g.drawString(font, tr("gui.pjmbasemod.match.results.col_score"), colScore, y,
+                PjmGuiUtils.TEXT_LABEL, false);
+        g.drawString(font, tr("gui.pjmbasemod.match.results.col_kd"), colKd, y,
+                PjmGuiUtils.TEXT_LABEL, false);
+        g.drawString(font, tr("gui.pjmbasemod.match.results.ratio"), colRatio, y,
+                PjmGuiUtils.TEXT_LABEL, false);
+        g.drawString(font, tr("gui.pjmbasemod.match.results.col_captures"), colCap, y,
+                PjmGuiUtils.TEXT_LABEL, false);
+        y += 11;
+        PjmGuiUtils.drawAccentLine(g, x, y, w);
+        y += 7;
+
+        // Место под таблицу; если своя строка ниже отсечки — последнюю строку отдаём ей.
+        int bottom = height - FOOTER_H - 8;
+        int maxRows = Math.max(1, (bottom - y) / 12);
+        int total = results.players().size();
+        boolean pinSelf = myPlace > maxRows;
+        int shown = Math.min(pinSelf ? maxRows - 1 : maxRows, total);
+
+        for (int i = 0; i < shown; i++) {
+            drawPlayerRow(g, results.players().get(i), i + 1, x, y, w,
+                    colNum, colName, colScore, colKd, colRatio, colCap);
+            y += 12;
         }
 
-        y += 6;
-        g.drawString(font, "#", 40, y, PjmGuiUtils.TEXT_LABEL, false);
-        g.drawString(font, Component.translatable("gui.pjmbasemod.match.results.col_player").getString(),
-                70, y, PjmGuiUtils.TEXT_LABEL, false);
-        g.drawString(font, Component.translatable("gui.pjmbasemod.match.results.col_score").getString(),
-                240, y, PjmGuiUtils.TEXT_LABEL, false);
-        g.drawString(font, Component.translatable("gui.pjmbasemod.match.results.col_kd").getString(),
-                300, y, PjmGuiUtils.TEXT_LABEL, false);
-        g.drawString(font, Component.translatable("gui.pjmbasemod.match.results.col_captures").getString(),
-                350, y, PjmGuiUtils.TEXT_LABEL, false);
-        y += 12;
-
-        java.util.UUID self = minecraft == null || minecraft.player == null
-                ? null : minecraft.player.getUUID();
-        int maxRows = (GUI_H - 20 - y) / 11;
-        int shown = Math.min(maxRows, results.players().size());
-        for (int i = 0; i < shown; i++) {
-            MatchResultsPacket.PlayerResult row = results.players().get(i);
-            boolean isSelf = self != null && self.equals(row.uuid());
-            if (isSelf) g.fill(36, y - 1, GUI_W - 36, y + 9, PjmGuiUtils.SCREEN_SELECT);
-            int color = 0xFF000000 | (row.color() & 0xFFFFFF);
-            g.drawString(font, String.valueOf(i + 1), 40, y, PjmGuiUtils.TEXT_MUTED, false);
-            PjmGuiUtils.drawSmoothIcon(g, RankHudOverlay.icon(row.rankIcon()), 56, y - 1, 9, 9);
-            g.drawString(font, PjmGuiUtils.ellipsize(font, row.name(), 160), 70, y, color, false);
-            g.drawString(font, String.valueOf(row.score()), 240, y, PjmGuiUtils.TEXT_GOLD, false);
-            g.drawString(font, row.kills() + "/" + row.deaths(), 300, y, PjmGuiUtils.TEXT_DIM, false);
-            g.drawString(font, String.valueOf(row.captures()), 350, y, PjmGuiUtils.TEXT_DIM, false);
-            y += 11;
+        int hidden = total - shown;
+        if (pinSelf && mySelf != null) {
+            g.fill(x, y, x + w, y + 1, PjmGuiUtils.SCREEN_BORDER);
+            y += 2;
+            drawPlayerRow(g, mySelf, myPlace, x, y, w,
+                    colNum, colName, colScore, colKd, colRatio, colCap);
+            hidden--;
+            y += 12;
         }
         // Обрезание вниз — осознанное: скролл на экране с автолистанием только мешает,
         // прокрутить и дочитать всё равно не успеть.
-        if (results.players().size() > shown) {
-            String more = Component.translatable("gui.pjmbasemod.match.results.more",
-                    results.players().size() - shown).getString();
-            g.drawString(font, more, 70, y, PjmGuiUtils.TEXT_MUTED, false);
+        if (hidden > 0) {
+            String more = tr("gui.pjmbasemod.match.results.more", hidden);
+            g.drawString(font, more, colName, y, PjmGuiUtils.TEXT_MUTED, false);
         }
+    }
+
+    /** Карточки фракций в ряд: тикеты, точки и суммарные убийства. Возвращает нижний край. */
+    private int drawTeamCards(GuiGraphics g, int x, int y, int w) {
+        int n = results.teams().size();
+        if (n == 0) return y;
+        int gap = 8;
+        int cardW = (w - gap * (n - 1)) / n;
+        int cardH = 50;
+
+        for (int i = 0; i < n; i++) {
+            MatchResultsPacket.TeamResult team = results.teams().get(i);
+            int cx = x + i * (cardW + gap);
+            boolean out = team.eliminated();
+            int color = out ? PjmGuiUtils.TEXT_MUTED : 0xFF000000 | (team.color() & 0xFFFFFF);
+            boolean winner = team.teamId().equals(results.winnerTeamId());
+
+            g.fill(cx, y, cx + cardW, y + cardH,
+                    out ? PjmGuiUtils.SCREEN_ROW_LOCKED : PjmGuiUtils.SCREEN_ROW);
+            PjmGuiUtils.drawBorder(g, cx, y, cardW, cardH,
+                    winner ? PjmGuiUtils.ACCENT : PjmGuiUtils.SCREEN_BORDER);
+            g.fill(cx, y, cx + cardW, y + 3, color);
+
+            String name = PjmGuiUtils.ellipsize(font, team.displayName().toUpperCase(Locale.ROOT),
+                    cardW - 10);
+            g.drawString(font, name, cx + (cardW - font.width(name)) / 2, y + 9, color, false);
+
+            if (out) {
+                String dead = tr("gui.pjmbasemod.match.results.eliminated").toUpperCase(Locale.ROOT);
+                g.drawString(font, dead, cx + (cardW - font.width(dead)) / 2, y + 22,
+                        PjmGuiUtils.TEXT_MUTED, false);
+            }
+
+            // Три мини-стата в ряд: тикеты, точки, убийства фракции.
+            int third = cardW / 3;
+            drawMini(g, cx + third / 2, y + 24, String.valueOf(team.tickets()),
+                    tr("gui.pjmbasemod.match.results.tickets"), out);
+            drawMini(g, cx + third + third / 2, y + 24, String.valueOf(team.points()),
+                    tr("gui.pjmbasemod.match.results.points"), out);
+            drawMini(g, cx + third * 2 + third / 2, y + 24,
+                    String.valueOf(teamKills.getOrDefault(team.teamId(), 0)),
+                    tr("gui.pjmbasemod.match.results.kills"), out);
+        }
+        return y + cardH;
+    }
+
+    private void drawMini(GuiGraphics g, int cx, int y, String value, String label, boolean dim) {
+        String v = value;
+        g.drawString(font, v, cx - font.width(v) / 2, y,
+                dim ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_PRIMARY, false);
+        String caption = label.toUpperCase(Locale.ROOT);
+        g.drawString(font, caption, cx - font.width(caption) / 2, y + 11,
+                PjmGuiUtils.TEXT_LABEL, false);
+    }
+
+    private void drawPlayerRow(GuiGraphics g, MatchResultsPacket.PlayerResult row, int place,
+                               int x, int y, int w, int colNum, int colName, int colScore,
+                               int colKd, int colRatio, int colCap) {
+        boolean isSelf = mySelf != null && mySelf.uuid().equals(row.uuid());
+        if (isSelf) g.fill(x, y - 2, x + w, y + 10, PjmGuiUtils.SCREEN_SELECT);
+        else if ((place & 1) == 0) g.fill(x, y - 2, x + w, y + 10, 0x22000000);
+
+        int color = 0xFF000000 | (row.color() & 0xFFFFFF);
+        g.drawString(font, String.valueOf(place), colNum, y, PjmGuiUtils.TEXT_MUTED, false);
+        // Цветной чип фракции — по нему стороны различаются даже при похожих цветах ников.
+        g.fill(colNum + 16, y - 1, colNum + 19, y + 9, color);
+        PjmGuiUtils.drawSmoothIcon(g, RankHudOverlay.icon(row.rankIcon()), colName - 14, y - 1, 10, 10);
+        g.drawString(font, PjmGuiUtils.ellipsize(font, row.name(), colScore - colName - 10),
+                colName, y, color, false);
+        g.drawString(font, String.valueOf(row.score()), colScore, y, PjmGuiUtils.TEXT_GOLD, false);
+        g.drawString(font, row.kills() + "/" + row.deaths(), colKd, y, PjmGuiUtils.TEXT_DIM, false);
+        g.drawString(font, ratio(row.kills(), row.deaths()), colRatio, y, PjmGuiUtils.TEXT_DIM, false);
+        g.drawString(font, String.valueOf(row.captures()), colCap, y, PjmGuiUtils.TEXT_DIM, false);
     }
 
     // ------------------------------------------------------------------ ввод
 
     @Override
-    protected boolean mouseClickedScaled(int mouseX, int mouseY, int button) {
-        if (button == 0 && mouseY >= GUI_H - 20 && mouseX >= GUI_W - 80) {
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && inSkip((int) mouseX, (int) mouseY)) {
             advance();
             return true;
         }
-        return false;
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
