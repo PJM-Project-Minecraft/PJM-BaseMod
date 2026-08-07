@@ -1,0 +1,273 @@
+package ru.liko.pjmbasemod.common.backend;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import ru.liko.pjmbasemod.Config;
+import ru.liko.pjmbasemod.Pjmbasemod;
+import ru.liko.pjmbasemod.common.rank.RankRegistry;
+import ru.liko.pjmbasemod.common.rank.RankSavedData;
+import ru.liko.pjmbasemod.common.rank.RankService;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Мост к бэкенду инфраструктуры (Launcher): выгружает XP/ранг игроков и забирает
+ * правки, сделанные из дашборда или Telegram-бота.
+ *
+ * <p>Весь HTTP идёт на своём планировщике: игровой тик сеть не ждёт никогда.
+ * Применение правок возвращается на серверный тред через {@code server.execute}.
+ * Сбой связи не мешает игре — выгрузка копится в {@link SyncQueue} и уходит следующей
+ * попыткой; правки бэкенд повторит сам, пока не получит подтверждение.</p>
+ */
+public final class BackendClient {
+
+    private BackendClient() {}
+
+    private static final SyncQueue QUEUE = new SyncQueue();
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .build();
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
+
+    private static volatile ScheduledExecutorService scheduler;
+    /** Состояние связи: логируем смену, а не каждую неудачную попытку (иначе консоль зашумится). */
+    private static volatile boolean linkOk = false;
+
+    /** Игрок изменился — выгрузить при ближайшем флаше. */
+    public static void markDirty(UUID playerId) {
+        if (!Config.isBackendEnabled()) return;
+        QUEUE.markDirty(playerId);
+    }
+
+    public static void onServerStarted(MinecraftServer server) {
+        if (!active() || scheduler != null) return;
+        ScheduledExecutorService exec = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "pjm-backend-sync");
+            t.setDaemon(true);
+            return t;
+        });
+        scheduler = exec;
+
+        // Стартовый снимок онлайна: перезапуск сервера не должен оставлять бэкенд
+        // с устаревшими значениями (дисковой ретрай-очереди у нас намеренно нет).
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            QUEUE.markDirty(player.getUUID());
+        }
+
+        long push = Config.getBackendPushSeconds();
+        long poll = Config.getBackendPollSeconds();
+        exec.scheduleWithFixedDelay(() -> safely(() -> pushOnce(server)), push, push, TimeUnit.SECONDS);
+        exec.scheduleWithFixedDelay(() -> safely(() -> pollOnce(server)), poll, poll, TimeUnit.SECONDS);
+        Pjmbasemod.LOGGER.info("Backend sync: включён ({}, push {}с, poll {}с)",
+                Config.getBackendUrl(), push, poll);
+    }
+
+    public static void onServerStopping() {
+        ScheduledExecutorService exec = scheduler;
+        scheduler = null;
+        if (exec != null) exec.shutdownNow();
+    }
+
+    /** Немедленная выгрузка (логаут игрока) — не ждём следующего тика планировщика. */
+    public static void flushNow(MinecraftServer server) {
+        ScheduledExecutorService exec = scheduler;
+        if (exec == null || !active()) return;
+        exec.execute(() -> safely(() -> pushOnce(server)));
+    }
+
+    private static boolean active() {
+        return Config.isBackendEnabled()
+                && !Config.getBackendUrl().isBlank()
+                && !Config.getBackendSecret().isBlank();
+    }
+
+    private static void safely(Runnable task) {
+        try {
+            task.run();
+        } catch (Exception e) {
+            // Планировщик отменяет задачу, выбросившую исключение — глушим здесь,
+            // иначе одна сетевая ошибка навсегда останавливает синхронизацию.
+            if (linkOk) {
+                Pjmbasemod.LOGGER.warn("Backend sync: ошибка задачи: {}", e.toString());
+                linkOk = false;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- выгрузка
+
+    private static void pushOnce(MinecraftServer server) {
+        Set<UUID> ids = QUEUE.drainDirty();
+        if (ids.isEmpty()) return;
+
+        // Чтение SavedData — на серверном треде; собираем тело там же и отдаём сюда.
+        String body;
+        try {
+            body = server.submit(() -> buildSyncBody(server, ids)).get(5, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            QUEUE.restoreDirty(ids);
+            return;
+        }
+        if (body == null) return;
+
+        if (!post("/api/game/players/sync", body)) {
+            QUEUE.restoreDirty(ids);
+        }
+    }
+
+    private static String buildSyncBody(MinecraftServer server, Set<UUID> ids) {
+        RankSavedData data = RankSavedData.get(server);
+        JsonArray players = new JsonArray();
+        for (UUID id : ids) {
+            int xp = data.xp(id);
+            JsonObject entry = new JsonObject();
+            entry.addProperty("uuid", id.toString());
+            entry.addProperty("name", displayName(server, id));
+            entry.addProperty("xp", xp);
+            entry.addProperty("rankId", RankRegistry.get().rankForXp(xp).id());
+            players.add(entry);
+        }
+        JsonObject root = new JsonObject();
+        root.add("players", players);
+        return root.toString();
+    }
+
+    /** Ник для отображения в панели. Офлайн-игрока в кеше профилей может не быть — тогда пусто. */
+    private static String displayName(MinecraftServer server, UUID id) {
+        ServerPlayer online = server.getPlayerList().getPlayer(id);
+        if (online != null) return online.getGameProfile().getName();
+        return server.getProfileCache() == null ? ""
+                : server.getProfileCache().get(id).map(p -> p.getName()).orElse("");
+    }
+
+    // ---------------------------------------------------------------- опрос правок
+
+    private static void pollOnce(MinecraftServer server) {
+        List<Long> acks = QUEUE.drainAcks();
+        JsonArray ackArray = new JsonArray();
+        for (Long id : acks) ackArray.add(id);
+        JsonObject request = new JsonObject();
+        request.add("ack", ackArray);
+
+        String response = postForBody("/api/game/adjustments/poll", request.toString());
+        if (response == null) {
+            // Подтверждения не доехали — вернём их в очередь, иначе правка прилетит повторно.
+            for (Long id : acks) QUEUE.markApplied(id);
+            return;
+        }
+
+        JsonArray list;
+        try {
+            JsonObject root = JsonParser.parseString(response).getAsJsonObject();
+            if (!root.has("adjustments") || !root.get("adjustments").isJsonArray()) return;
+            list = root.getAsJsonArray("adjustments");
+        } catch (Exception e) {
+            // Ответ пришёл (2xx), но тело не разобрать — считаем как несостоявшийся
+            // обмен и возвращаем ack'и в очередь: повторное подтверждение backend'у
+            // безвредно (идемпотентно), а вот потеря ack'а грозит повторным
+            // применением уже применённой правки.
+            for (Long id : acks) QUEUE.markApplied(id);
+            Pjmbasemod.LOGGER.warn("Backend sync: не удалось разобрать ответ поллинга: {}", e.toString());
+            return;
+        }
+        if (list.isEmpty()) return;
+
+        server.execute(() -> {
+            for (JsonElement element : list) {
+                try {
+                    applyAdjustment(server, element.getAsJsonObject());
+                } catch (Exception e) {
+                    // Одна битая запись не должна останавливать применение остальных
+                    // в пачке — просто пропускаем, backend пришлёт её снова.
+                    Pjmbasemod.LOGGER.warn("Backend sync: пропущена битая правка: {}", e.toString());
+                }
+            }
+        });
+    }
+
+    /** Применение одной правки. Строго на серверном треде (вызывается из {@code server.execute}). */
+    private static void applyAdjustment(MinecraftServer server, JsonObject adjustment) {
+        UUID playerId;
+        try {
+            playerId = UUID.fromString(adjustment.get("uuid").getAsString());
+        } catch (Exception e) {
+            // Битую запись подтверждаем, иначе бэкенд будет слать её вечно.
+            if (adjustment.has("id")) QUEUE.markApplied(adjustment.get("id").getAsLong());
+            return;
+        }
+
+        long delta = adjustment.has("delta") ? adjustment.get("delta").getAsLong() : 0L;
+        Long setValue = adjustment.has("setValue") && !adjustment.get("setValue").isJsonNull()
+                ? adjustment.get("setValue").getAsLong() : null;
+
+        int currentXp = RankSavedData.get(server).xp(playerId);
+        long target = SyncQueue.resolveXp(currentXp, delta, setValue);
+        int effective = (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, target - currentXp));
+
+        if (effective != 0) {
+            ServerPlayer online = server.getPlayerList().getPlayer(playerId);
+            if (online != null) {
+                RankService.addXpDirect(online, effective, "admin");
+            } else {
+                RankService.addXpOffline(server, playerId, effective, "admin");
+            }
+            QUEUE.markDirty(playerId);
+            Pjmbasemod.LOGGER.info("Backend sync: правка XP {} на {} ({})", playerId, effective,
+                    adjustment.has("reason") ? adjustment.get("reason").getAsString() : "");
+        }
+        if (adjustment.has("id")) QUEUE.markApplied(adjustment.get("id").getAsLong());
+    }
+
+    // ---------------------------------------------------------------- транспорт
+
+    private static boolean post(String path, String body) {
+        return postForBody(path, body) != null;
+    }
+
+    /** {@code null} — запрос не удался (сеть, не-2xx). Тело ответа — при успехе. */
+    private static String postForBody(String path, String body) {
+        if (!active()) return null;
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(Config.getBackendUrl() + path))
+                    .timeout(REQUEST_TIMEOUT)
+                    .header("Content-Type", "application/json")
+                    .header("X-Game-Secret", Config.getBackendSecret())
+                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() / 100 != 2) {
+                // 401 — самая частая тихая поломка: секрет мода не совпал с GAME_API_SECRET.
+                Pjmbasemod.LOGGER.warn("Backend sync: {} ответил {} — проверь backend.secret в конфиге",
+                        path, response.statusCode());
+                linkOk = false;
+                return null;
+            }
+            if (!linkOk) {
+                Pjmbasemod.LOGGER.info("Backend sync: связь с бэкендом установлена");
+                linkOk = true;
+            }
+            return response.body();
+        } catch (Exception e) {
+            if (linkOk) {
+                Pjmbasemod.LOGGER.warn("Backend sync: запрос {} не удался: {}", path, e.toString());
+                linkOk = false;
+            }
+            return null;
+        }
+    }
+}
