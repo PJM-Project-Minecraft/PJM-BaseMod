@@ -53,12 +53,10 @@ public final class ConnectionSkin {
     private static final int SWEEP_SLICES = 8;
     private static final long SWEEP_MS = 1_600L;
 
-    /** Подсказки: сколько держится одна и сколько длится кросс-фейд в следующую. */
+    /** Подсказки: сколько держится одна и сколько длится переход в следующую. */
     private static final long TIP_MS = 6_000L;
     private static final long TIP_FADE_MS = 700L;
     private static final int TIP_COUNT = 10;
-    /** На сколько пикселей уходящая подсказка всплывает, а приходящая подтягивается снизу. */
-    private static final int TIP_DRIFT = 4;
 
     /**
      * Момент открытия экрана. Первой всегда идёт подсказка про бинды: дефолты мода конфликтуют
@@ -89,27 +87,32 @@ public final class ConnectionSkin {
 
         int centerX = width / 2;
         int statusY = height / 2 - 40;
-        // Центральный блок доезжает снизу: к концу появления сдвиг равен нулю.
-        int lift = Math.round((1f - enter) * ENTER_SHIFT);
 
-        drawStatus(g, font, centerX, statusY + lift, status, enter);
-        drawSweep(g, centerX - TRACK_WIDTH / 2, statusY + 26 + lift, enter);
+        // Центральный блок доезжает снизу. Сдвиг задаём матрицей, а не целым числом в координатах:
+        // на дробных долях пикселя ход плавный, а с округлением до int получился бы скачок
+        // по пикселю за кадр — то же, из-за чего убрано движение у подсказок.
+        g.pose().pushPose();
+        g.pose().translate(0f, (1f - enter) * ENTER_SHIFT, 0f);
+
+        drawStatus(g, font, centerX, statusY, status, enter);
+        drawSweep(g, centerX - TRACK_WIDTH / 2, statusY + 26, enter);
 
         // Причина отключения (бан с датой/ссылкой на апелляцию) бывает длиннее одной строки —
         // переносим по словам, как ваниль делала через MultiLineTextWidget, иначе текст обрезается
         // по краям экрана. Подсказку сдвигаем на фактическую высоту блока, не на константу.
-        int tipY = statusY + 48 + lift;
+        int tipY = statusY + 48;
         if (detail != null) {
-            int detailY = statusY + 44 + lift;
+            int detailY = statusY + 44;
             List<FormattedCharSequence> lines = font.split(detail, textWidth(width));
             for (FormattedCharSequence line : lines) {
                 g.drawCenteredString(font, line, centerX, detailY, withAlpha(0xFFFF6B6B, enter));
                 detailY += 11;
             }
-            tipY = statusY + 44 + 22 + Math.max(0, lines.size() - 1) * 11 + lift;
+            tipY = statusY + 44 + 22 + Math.max(0, lines.size() - 1) * 11;
         }
 
         drawTip(g, font, centerX, tipY, width, elapsed, enter);
+        g.pose().popPose();
     }
 
     private static void drawStatus(GuiGraphics g, Font font, int centerX, int y,
@@ -128,17 +131,19 @@ public final class ConnectionSkin {
     }
 
     private static void drawWordmark(GuiGraphics g, Font font, float enter) {
-        // Шапка подъезжает слева — то же движение, что у пунктов главного меню.
-        int shift = Math.round((1f - enter) * ENTER_SHIFT * 2);
+        // Шапка подъезжает слева — то же движение, что у пунктов главного меню. Сдвиг живёт
+        // в матрице, чтобы ход был на дробных долях пикселя, а не рывками по целому.
+        g.pose().pushPose();
+        g.pose().translate(-(1f - enter) * ENTER_SHIFT * 2, 0f, 0f);
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         g.setColor(1f, 1f, 1f, enter);
-        g.blit(LOGO, 2 - shift, 10, LOGO_SIZE, LOGO_SIZE, 0f, 0f, 512, 512, 512, 512);
+        g.blit(LOGO, 2, 10, LOGO_SIZE, LOGO_SIZE, 0f, 0f, 512, 512, 512, 512);
         g.setColor(1f, 1f, 1f, 1f);
         RenderSystem.disableBlend();
 
-        int textX = 2 + LOGO_SIZE + 16 - shift;
+        int textX = 2 + LOGO_SIZE + 16;
         g.pose().pushPose();
         g.pose().translate(textX, 14, 0);
         g.pose().scale(2.0f, 2.0f, 1.0f);
@@ -147,6 +152,7 @@ public final class ConnectionSkin {
         g.pose().popPose();
         // Акцент-черта прочерчивается слева направо, а не проявляется целиком.
         g.fill(textX, 55, textX + Math.round(46 * enter), 57, withAlpha(PjmGuiUtils.ACCENT, enter));
+        g.pose().popPose();
     }
 
     /** Версия мода не меняется во время работы клиента — лукап по мод-листу считаем один раз. */
@@ -220,13 +226,14 @@ public final class ConnectionSkin {
         g.drawCenteredString(font, tipPrefixCache, centerX, y,
                 withAlpha(PjmGuiUtils.ACCENT, enter));
 
-        // Настоящий кросс-фейд: уходящая подсказка гаснет и всплывает, приходящая проявляется
-        // и подтягивается снизу. Раньше альфа падала до четверти и скачком возвращалась.
-        drawTipLines(g, font, centerX, y + 12 - Math.round(fade * TIP_DRIFT),
-                key, enter * (1f - fade), maxWidth);
-        if (fade > 0f) {
-            drawTipLines(g, font, centerX, y + 12 + Math.round((1f - fade) * TIP_DRIFT),
-                    nextKey(key), enter * fade, maxWidth);
+        // Переход последовательный: подсказка гасне́т до нуля, меняется, проявляется — без
+        // наложения двух текстов в одной точке (в середине кросс-фейда оба читались кашей)
+        // и без сдвига по вертикали. Двигать текст на несколько пикселей нельзя: строки рисуются
+        // по целым координатам, и вместо плавного хода выходит скачок по пикселю за кадр.
+        if (fade < 0.5f) {
+            drawTipLines(g, font, centerX, y + 12, key, enter * (1f - fade * 2f), maxWidth);
+        } else {
+            drawTipLines(g, font, centerX, y + 12, nextKey(key), enter * (fade - 0.5f) * 2f, maxWidth);
         }
     }
 
