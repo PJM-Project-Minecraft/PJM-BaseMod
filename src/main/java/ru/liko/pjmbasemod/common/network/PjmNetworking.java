@@ -15,6 +15,8 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 91 — слиты спавн-сеть и раундовые сценарии: обе ветки независимо дошли до своих
+    //      87-90, состав пакетов объединён, поэтому версия поднята выше обеих.
     // 90 — MatchSyncPacket несёт сценарий, режим, роль в Invasion и личный счёт получателя.
     // 89 — гараж на тикетах: GarageSnapshot.DefEntry.ticketCost вместо списка CostView.
     // 88 — плашка «+N ОЧКОВ»: RankXpPacket.score (дельта ушла в счёт раунда, а не в XP).
@@ -22,6 +24,9 @@ public final class PjmNetworking {
     //      фракции, SubmitFactionSelectionPacket — выбранный отряд, FactionCommanderSyncPacket —
     //      остаток кулдауна переизбрания (кнопка «Заявиться» в экране отрядов).
     // 86 — итоги раунда: MatchResultsPacket (личный счёт, статистика, лестница званий).
+    //      Со стороны спавн-сети в 91 вошли: PlaceRallyPacket (C→S, точки сбора отрядов)
+    //      и замена RadioSpawnList/RadioCarrierSync/RadioSpawnSelect на
+    //      DeploymentOptions/DeploymentMarkerSync/DeploymentSelect с тегом источника.
     // 84 — выборы командира: FactionCommanderSyncPacket несёт состояние выборов своей
     //      фракции (ник командира, кандидаты в порядке заявок, остаток окна голосования).
     // 83 — вырезаны заместители, заявки на снабжение и экран управления фракцией:
@@ -40,7 +45,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "90";
+    public static final String VERSION = "91";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -75,6 +80,7 @@ public final class PjmNetworking {
         r.playToServer(ModerationActionPacket.TYPE,    ModerationActionPacket.STREAM_CODEC,    (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleModerationAction(p, (ServerPlayer) ctx.player())));
         r.playToServer(CapturePointEditorActionPacket.TYPE, CapturePointEditorActionPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.capturepoint.CapturePointManager.handleEditorAction(p, (ServerPlayer) ctx.player())));
         r.playToServer(DeployToRadioPacket.TYPE,       DeployToRadioPacket.STREAM_CODEC,       (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager.handleDeploy((ServerPlayer) ctx.player(), p.carrierId())));
+        r.playToServer(DeploymentSelectPacket.TYPE, DeploymentSelectPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.deploy.DeploymentService.select((ServerPlayer) ctx.player(), ru.liko.pjmbasemod.common.deploy.DeploymentKind.byId(p.kind()), p.id())));
         r.playToServer(SubmitReportPacket.TYPE,        SubmitReportPacket.STREAM_CODEC,        (p, ctx) -> ctx.enqueueWork(() -> ReportManager.submit((ServerPlayer) ctx.player(), p.category(), p.text())));
         r.playToServer(RequestReportsPacket.TYPE,      RequestReportsPacket.STREAM_CODEC,      (p, ctx) -> ctx.enqueueWork(() -> ReportManager.openAdmin((ServerPlayer) ctx.player())));
         r.playToServer(ReportActionPacket.TYPE,        ReportActionPacket.STREAM_CODEC,        (p, ctx) -> ctx.enqueueWork(() -> ReportManager.handleAction((ServerPlayer) ctx.player(), p.id(), p.action(), p.text())));
@@ -85,6 +91,7 @@ public final class PjmNetworking {
         r.playToServer(KitApplyPacket.TYPE,   KitApplyPacket.STREAM_CODEC,   (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitManager.handleApply((ServerPlayer) ctx.player(), p.roleId(), p.loadout())));
         r.playToServer(KitAdminActionPacket.TYPE, KitAdminActionPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitAdminService.handle((ServerPlayer) ctx.player(), p)));
         r.playToServer(KitSelectRolePacket.TYPE, KitSelectRolePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitManager.handlePreviewRole((ServerPlayer) ctx.player(), p.roleId())));
+        r.playToServer(PlaceRallyPacket.TYPE, PlaceRallyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handlePlace((ServerPlayer) ctx.player())));
 
         // ===== Server → Client =====
         r.playToClient(SyncPjmDataPacket.TYPE,  SyncPjmDataPacket.STREAM_CODEC,  (p, ctx) -> ctx.enqueueWork(() -> CLIENT.syncPlayerData(p)));
@@ -112,7 +119,6 @@ public final class PjmNetworking {
         r.playToClient(SignalHuntHudPacket.TYPE, SignalHuntHudPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.signalHuntHud(p)));
         r.playToClient(CapturePointMapSyncPacket.TYPE, CapturePointMapSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.capturePointMapSync(p)));
         r.playToClient(BaseZoneMapSyncPacket.TYPE, BaseZoneMapSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.baseZoneMapSync(p)));
-        r.playToClient(RadioCarrierSyncPacket.TYPE, RadioCarrierSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.radioCarrierSync(p)));
         r.playToClient(MapTrackSyncPacket.TYPE, MapTrackSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.mapTrackSync(p)));
         r.playToClient(CapturePointHudPacket.TYPE, CapturePointHudPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.capturePointHud(p)));
         r.playToClient(OpenReportsPacket.TYPE, OpenReportsPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openReports(p)));
@@ -120,7 +126,6 @@ public final class PjmNetworking {
         r.playToClient(PlayerReportThreadPacket.TYPE, PlayerReportThreadPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.playerReportThread(p)));
         r.playToClient(OpenWelcomeGuidePacket.TYPE, OpenWelcomeGuidePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openWelcomeGuide(p)));
         r.playToClient(DeathScreenPacket.TYPE, DeathScreenPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deathScreen(p)));
-        r.playToClient(RadioSpawnListPacket.TYPE, RadioSpawnListPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.radioSpawnList(p)));
         r.playToClient(MapMarkerSyncPacket.TYPE, MapMarkerSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.mapMarkerSync(p)));
         r.playToClient(MissileCatalogSyncPacket.TYPE, MissileCatalogSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.missileCatalogSync(p)));
         r.playToClient(MissileAudioSyncPacket.TYPE, MissileAudioSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.missileAudioSync(p)));
@@ -128,7 +133,6 @@ public final class PjmNetworking {
         r.playToClient(MissileAlertPacket.TYPE, MissileAlertPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.missileAlert(p)));
         r.playToClient(MissileTrackPacket.TYPE, MissileTrackPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.missileTrack(p)));
         r.playToClient(StaminaSyncPacket.TYPE, StaminaSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.staminaSync(p)));
-        r.playToServer(RadioSpawnSelectPacket.TYPE, RadioSpawnSelectPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager.selectSpawn((ServerPlayer) ctx.player(), p.radioId())));
         r.playToClient(OpenKitPacket.TYPE, OpenKitPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openKit(p)));
         r.playToClient(KitSyncPacket.TYPE, KitSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.kitSync(p)));
         r.playToClient(KitAdminSyncPacket.TYPE, KitAdminSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.kitAdminSync(p)));
@@ -138,8 +142,10 @@ public final class PjmNetworking {
                 (p, ctx) -> ctx.enqueueWork(() -> CLIENT.matchSync(p)));
         r.playToClient(MatchResultsPacket.TYPE, MatchResultsPacket.STREAM_CODEC,
                 (p, ctx) -> ctx.enqueueWork(() -> CLIENT.matchResults(p)));
+        r.playToClient(DeploymentOptionsPacket.TYPE, DeploymentOptionsPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentOptions(p)));
+        r.playToClient(DeploymentMarkerSyncPacket.TYPE, DeploymentMarkerSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentMarkerSync(p)));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 87);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 78);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

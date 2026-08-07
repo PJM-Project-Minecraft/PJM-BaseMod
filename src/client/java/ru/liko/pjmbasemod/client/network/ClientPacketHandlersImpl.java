@@ -43,7 +43,7 @@ import ru.liko.pjmbasemod.common.network.ClientPacketProxy;
 import ru.liko.pjmbasemod.common.network.packet.FactionCommanderSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.NotificationPacket;
 import ru.liko.pjmbasemod.common.network.packet.DeathScreenPacket;
-import ru.liko.pjmbasemod.common.network.packet.RadioSpawnListPacket;
+import ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket;
 import ru.liko.pjmbasemod.client.gui.screen.PjmDeathScreen;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointMapSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointHudPacket;
@@ -221,8 +221,8 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     }
 
     @Override
-    public void radioCarrierSync(ru.liko.pjmbasemod.common.network.packet.RadioCarrierSyncPacket payload) {
-        ru.liko.pjmbasemod.client.radiospawn.ClientRadioCarrierState.update(payload);
+    public void deploymentMarkerSync(ru.liko.pjmbasemod.common.network.packet.DeploymentMarkerSyncPacket payload) {
+        ru.liko.pjmbasemod.client.deploy.ClientDeploymentState.update(payload);
     }
 
     @Override
@@ -320,8 +320,8 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     }
 
     @Override
-    public void radioSpawnList(RadioSpawnListPacket payload) {
-        PjmDeathScreen.setRadioOptions(payload.entries());
+    public void deploymentOptions(DeploymentOptionsPacket payload) {
+        PjmDeathScreen.setDeploymentOptions(payload.entries());
     }
 
     @Override

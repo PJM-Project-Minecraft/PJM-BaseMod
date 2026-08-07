@@ -17,10 +17,11 @@ import ru.liko.pjmbasemod.client.worldmap.data.MapConstants;
 import ru.liko.pjmbasemod.client.worldmap.gui.MapRenderer;
 import ru.liko.pjmbasemod.client.worldmap.overlay.MapOverlays;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneView;
+import ru.liko.pjmbasemod.common.deploy.DeploymentKind;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
+import ru.liko.pjmbasemod.common.network.packet.DeploymentSelectPacket;
+import ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket;
 import ru.liko.pjmbasemod.common.network.packet.MapMarkerActionPacket;
-import ru.liko.pjmbasemod.common.network.packet.RadioSpawnListPacket;
-import ru.liko.pjmbasemod.common.network.packet.RadioSpawnSelectPacket;
 
 /**
  * Экран развёртывания после смерти (Squad-style): полноэкранная карта, на которой
@@ -39,8 +40,8 @@ public final class DeploymentMapScreen extends Screen {
     private double downMouseX, downMouseY, downCamX, downCamZ;
     private boolean deployed; // защита от двойного клика
 
-    /** Точка спавна на карте: база или рация. */
-    private record SpawnPoint(String label, int x, int z, RadioSpawnListPacket.Entry radio) {}
+    /** Точка спавна на карте: база, рация или ралли. */
+    private record SpawnPoint(String label, int x, int z, DeploymentOptionsPacket.Entry entry) {}
 
     public DeploymentMapScreen() {
         super(Component.literal("Развёртывание"));
@@ -82,10 +83,10 @@ public final class DeploymentMapScreen extends Screen {
     }
 
     /** Отсчёт от момента получения списка, а не от смерти: сервер обновляет его раз в секунду. */
-    private int cooldownLeft(RadioSpawnListPacket.Entry radio) {
-        if (radio.cooldownSeconds() <= 0) return 0;
-        long since = Util.getMillis() - PjmDeathScreen.radioOptionsAt();
-        return Math.max(0, (int) Math.ceil(radio.cooldownSeconds() - since / 1000.0));
+    private int cooldownLeft(DeploymentOptionsPacket.Entry e) {
+        if (e.cooldownSeconds() <= 0) return 0;
+        long since = Util.getMillis() - PjmDeathScreen.deploymentOptionsAt();
+        return Math.max(0, (int) Math.ceil(e.cooldownSeconds() - since / 1000.0));
     }
 
     /**
@@ -94,9 +95,9 @@ public final class DeploymentMapScreen extends Screen {
      * а эта задерживает конкретно этого игрока.
      */
     private int respawnDelayLeft(SpawnPoint p) {
-        int delay = p.radio() != null
-                ? PjmDeathScreen.radioRespawnDelaySeconds()
-                : PjmDeathScreen.baseRespawnDelaySeconds();
+        int delay = DeploymentKind.byId(p.entry().kind()) == DeploymentKind.BASE
+                ? PjmDeathScreen.baseRespawnDelaySeconds()
+                : PjmDeathScreen.radioRespawnDelaySeconds();
         if (delay <= 0) return 0;
         long elapsed = (Util.getMillis() - PjmDeathScreen.deathAtMs()) / 1000L;
         return (int) Math.max(0, delay - elapsed);
@@ -104,22 +105,30 @@ public final class DeploymentMapScreen extends Screen {
 
     /** Отсчёт для отображения: больше из кулдауна рации и задержки респавна матча — визуально одно «не готово». */
     private int markerCooldown(SpawnPoint p) {
-        int radioCd = p.radio() != null ? cooldownLeft(p.radio()) : 0;
-        return Math.max(radioCd, respawnDelayLeft(p));
+        return Math.max(cooldownLeft(p.entry()), respawnDelayLeft(p));
     }
 
     private List<SpawnPoint> spawnPoints() {
         List<SpawnPoint> points = new ArrayList<>();
-        BaseZoneView base = ownBase();
-        // «База» есть всегда — без зоны это обычный ванильный респавн.
-        points.add(new SpawnPoint("БАЗА",
-                base != null ? (base.minX() + base.maxX()) / 2 : 0,
-                base != null ? (base.minZ() + base.maxZ()) / 2 : 0,
-                null));
-        for (RadioSpawnListPacket.Entry r : PjmDeathScreen.radioOptions()) {
-            points.add(new SpawnPoint("Рация: " + r.owner(), r.pos().getX(), r.pos().getZ(), r));
+        for (DeploymentOptionsPacket.Entry e : PjmDeathScreen.deploymentOptions()) {
+            // Развилка трёхсторонняя, а не «база / всё остальное»: с появлением точек сбора
+            // прежнее «остальное» подписывало ралли как «Рация: Точка сбора».
+            String label = switch (DeploymentKind.byId(e.kind())) {
+                case BASE -> e.label();
+                case RADIO -> "Рация: " + e.label();
+                // Остаток возрождений — главный ресурс точки сбора, без него строка ни о чём.
+                case RALLY -> e.label() + " ×" + e.remainingSpawns();
+            };
+            points.add(new SpawnPoint(label, e.pos().getX(), e.pos().getZ(), e));
         }
         return points;
+    }
+
+    /** Цвет готового маяка: ралли и рация рисуются одной формой и различаются только им. */
+    private static int markerRgb(DeploymentOptionsPacket.Entry e) {
+        return DeploymentKind.byId(e.kind()) == DeploymentKind.RALLY
+                ? MapOverlays.RALLY_READY_RGB
+                : MapOverlays.RADIO_READY_RGB;
     }
 
     // ─── рендер ───
@@ -136,23 +145,21 @@ public final class DeploymentMapScreen extends Screen {
             MapOverlays.drawTacticalMarkers(gg, font, cameraX, cameraZ, scale, width, height, dimStr());
         }
 
-        BaseZoneView base = ownBase();
         List<SpawnPoint> points = spawnPoints();
-        SpawnPoint hovered = pointAtScreen(points, mouseX, mouseY, base != null);
+        SpawnPoint hovered = pointAtScreen(points, mouseX, mouseY);
         for (SpawnPoint p : points) {
-            if (p.radio() == null && base == null) continue; // безымянная «база» — только в панели
             int sx = (int) MapRenderer.worldToScreenX(p.x() + 0.5, cameraX, scale, width);
             int sy = (int) MapRenderer.worldToScreenY(p.z() + 0.5, cameraZ, scale, height);
             if (sx < -40 || sx > width + 40 || sy < -40 || sy > height + 40) continue;
             if (p == hovered) { // подсветка наведения
                 gg.fill(sx - 12, sy - 12, sx + 12, sy + 12, PjmGuiUtils.withAlpha(PjmGuiUtils.ACCENT, 0x30));
             }
-            String label = p.radio() != null ? p.radio().owner() : "БАЗА";
-            MapOverlays.drawRadioMarker(gg, font, sx, sy, label, markerCooldown(p));
+            MapOverlays.drawSpawnMarker(gg, font, sx, sy, p.entry().label(), markerCooldown(p),
+                    markerRgb(p.entry()));
         }
 
         drawHeader(gg);
-        drawPanel(gg, mouseX, mouseY, points, base != null);
+        drawPanel(gg, mouseX, mouseY, points);
     }
 
     private void drawHeader(GuiGraphics gg) {
@@ -168,7 +175,7 @@ public final class DeploymentMapScreen extends Screen {
 
     private static final int PANEL_X = 8, PANEL_Y = 8, PANEL_W = 190, ROW_H = 16, HEADER_H = 18;
 
-    private void drawPanel(GuiGraphics gg, int mouseX, int mouseY, List<SpawnPoint> points, boolean hasBase) {
+    private void drawPanel(GuiGraphics gg, int mouseX, int mouseY, List<SpawnPoint> points) {
         int rows = points.size() + 1; // + «Главное меню»
         int h = HEADER_H + rows * ROW_H + 6;
         PjmGuiUtils.drawScreenPanel(gg, PANEL_X, PANEL_Y, PANEL_W, h, 0, HEADER_H);
@@ -179,7 +186,7 @@ public final class DeploymentMapScreen extends Screen {
             boolean hover = inRow(mouseX, mouseY, row);
             int cd = markerCooldown(p);
             if (hover && cd == 0) gg.fill(PANEL_X + 1, ry - 2, PANEL_X + PANEL_W - 1, ry + ROW_H - 4, PjmGuiUtils.SCREEN_ROW_HOVER);
-            String label = p.radio() == null && !hasBase ? p.label() + " (точка возрождения)" : p.label();
+            String label = p.label();
             if (cd > 0) label += " — " + cd + "с";
             gg.drawString(font, PjmGuiUtils.ellipsize(font, label, PANEL_W - 12), PANEL_X + 6, ry,
                     cd > 0 ? PjmGuiUtils.TEXT_MUTED : (hover ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_PRIMARY));
@@ -202,11 +209,10 @@ public final class DeploymentMapScreen extends Screen {
 
     // ─── выбор точки ───
 
-    private SpawnPoint pointAtScreen(List<SpawnPoint> points, double mx, double my, boolean hasBase) {
+    private SpawnPoint pointAtScreen(List<SpawnPoint> points, double mx, double my) {
         SpawnPoint best = null;
         double bestSq = (double) HIT_RADIUS * HIT_RADIUS;
         for (SpawnPoint p : points) {
-            if (p.radio() == null && !hasBase) continue;
             double sx = MapRenderer.worldToScreenX(p.x() + 0.5, cameraX, scale, width);
             double sy = MapRenderer.worldToScreenY(p.z() + 0.5, cameraZ, scale, height);
             double d = (sx - mx) * (sx - mx) + (sy - my) * (sy - my);
@@ -220,13 +226,10 @@ public final class DeploymentMapScreen extends Screen {
 
     private void deploy(SpawnPoint p) {
         if (deployed || minecraft == null || minecraft.player == null) return;
-        if (respawnDelayLeft(p) > 0) return;
-        if (p.radio() != null) {
-            if (cooldownLeft(p.radio()) > 0) return;
-            PjmNetworking.sendToServer(new RadioSpawnSelectPacket(p.radio().id()));
-        }
+        if (respawnDelayLeft(p) > 0 || cooldownLeft(p.entry()) > 0) return;
+        PjmNetworking.sendToServer(new DeploymentSelectPacket(p.entry().kind(), p.entry().id()));
+        // Респавн инициирует сервер: только он знает, истекла ли задержка.
         deployed = true;
-        minecraft.player.respawn();
     }
 
     // ─── ввод ───
@@ -247,7 +250,7 @@ public final class DeploymentMapScreen extends Screen {
             return true;
         }
         // иконка на карте
-        SpawnPoint hit = pointAtScreen(points, mouseX, mouseY, ownBase() != null);
+        SpawnPoint hit = pointAtScreen(points, mouseX, mouseY);
         if (hit != null) {
             deploy(hit);
             return true;

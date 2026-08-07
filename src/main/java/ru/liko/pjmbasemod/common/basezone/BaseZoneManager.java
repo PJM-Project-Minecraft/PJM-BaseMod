@@ -19,6 +19,7 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.levelgen.Heightmap;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.teams.Teams;
@@ -104,6 +105,49 @@ public final class BaseZoneManager {
         if (zone == null) return false;
         String team = Teams.resolvePlayerTeamId(player);
         return !zone.owner().isBlank() && zone.owner().equals(team);
+    }
+
+    /** Позиция возрождения на базе: измерение и точные координаты. */
+    public record SpawnPos(ServerLevel level, double x, double y, double z) {}
+
+    /**
+     * Точка возрождения фракции — центр её завершённой зоны базы, посаженный на поверхность.
+     * {@code null}, если у фракции нет завершённой зоны: тогда возрождение остаётся ванильным.
+     *
+     * <p>Раньше этот расчёт жил приватным в {@code MatchManager} и обслуживал только фазу
+     * STAGING. Потребителей теперь два — телепорт живого и респавн мёртвого, — поэтому метод
+     * возвращает позицию, а не двигает игрока.</p>
+     */
+    @Nullable
+    public static SpawnPos spawnPos(MinecraftServer server, String team) {
+        if (server == null || team == null || team.isBlank()) return null;
+        for (BaseZone zone : BaseZoneSavedData.get(server).zones()) {
+            if (!zone.isComplete() || !zone.owner().equals(team)) continue;
+            ServerLevel level = levelByName(server, zone.dimension());
+            if (level == null) return null;
+            double x = (zone.minX() + zone.maxX()) / 2.0 + 0.5;
+            double z = (zone.minZ() + zone.maxZ()) / 2.0 + 0.5;
+            double y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                    (int) Math.floor(x), (int) Math.floor(z));
+            return new SpawnPos(level, x, Math.max(y, zone.minY()), z);
+        }
+        return null;
+    }
+
+    /** Телепорт в центр своей базы. {@code false} — у фракции нет зоны, игрока не трогали. */
+    public static boolean teleportToOwnBase(MinecraftServer server, ServerPlayer player) {
+        String team = Teams.resolvePlayerTeamId(player);
+        SpawnPos pos = spawnPos(server, team);
+        if (pos == null) return false;
+        player.teleportTo(pos.level(), pos.x(), pos.y(), pos.z(), player.getYRot(), player.getXRot());
+        return true;
+    }
+
+    private static ServerLevel levelByName(MinecraftServer server, String dimension) {
+        for (ServerLevel level : server.getAllLevels()) {
+            if (level.dimension().location().toString().equals(dimension)) return level;
+        }
+        return null;
     }
 
     // --- Синхронизация зон на карту (S→C) ---

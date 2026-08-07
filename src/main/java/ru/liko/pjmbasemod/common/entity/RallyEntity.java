@@ -1,0 +1,107 @@
+package ru.liko.pjmbasemod.common.entity;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import ru.liko.pjmbasemod.common.rally.RallySavedData;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.util.GeckoLibUtil;
+
+import javax.annotation.Nullable;
+
+/**
+ * Визуализация точки сбора. Состояния не держит вовсе: источник истины — запись в
+ * {@code RallySavedData}, и её id равен UUID этой сущности, так что связь двусторонняя
+ * без единого поля — запись находит сущность через {@code ServerLevel.getEntity(UUID)}.
+ * Живёт и умирает по команде {@code RallyManager}.
+ */
+public class RallyEntity extends Entity implements GeoEntity {
+
+    private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("animation.rally_point.static");
+
+    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+
+    /** Якорь: сущность возвращается сюда, если её сдвинули взрывом или крючком. */
+    @Nullable
+    private Vec3 anchor;
+
+    public RallyEntity(EntityType<?> type, Level level) {
+        super(type, level);
+        this.noPhysics = false;
+        this.blocksBuilding = false;
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        // нет синхронизируемых полей
+    }
+
+    @Override
+    public void tick() {
+        // Осиротевшая сущность убирает себя сама: запись могли снести, пока чанк был выгружен,
+        // а сущность выгруженного чанка не существует в памяти и снаружи её не достать.
+        // Раз в секунду, а не каждый тик: это страховка, а не горячий путь.
+        if (!level().isClientSide() && tickCount % 20 == 0 && level().getServer() != null
+                && RallySavedData.get(level().getServer()).byId(getUUID()) == null) {
+            discard();
+            return;
+        }
+        if (anchor == null) anchor = position();
+        this.setDeltaMovement(0, 0, 0);
+        if (getX() != anchor.x || getY() != anchor.y || getZ() != anchor.z) {
+            this.setPos(anchor.x, anchor.y, anchor.z);
+        }
+        super.tick();
+    }
+
+    @Override
+    protected void readAdditionalSaveData(CompoundTag tag) {
+        if (tag.contains("FacingYaw")) {
+            float yaw = tag.getFloat("FacingYaw");
+            this.setYRot(yaw);
+            this.yRotO = yaw;
+        }
+    }
+
+    @Override
+    protected void addAdditionalSaveData(CompoundTag tag) {
+        tag.putFloat("FacingYaw", this.getYRot());
+    }
+
+    @Override
+    public boolean isPickable() {
+        return true;
+    }
+
+    @Override
+    public boolean canBeCollidedWith() {
+        return false;
+    }
+
+    @Override
+    public boolean isPushable() {
+        return false;
+    }
+
+    @Override
+    protected boolean canRide(Entity vehicle) {
+        return false;
+    }
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        controllers.add(new AnimationController<>(this, "idle", 0, state -> state.setAndContinue(IDLE)));
+    }
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return cache;
+    }
+}

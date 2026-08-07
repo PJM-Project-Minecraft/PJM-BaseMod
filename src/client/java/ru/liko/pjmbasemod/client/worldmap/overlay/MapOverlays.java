@@ -19,14 +19,15 @@ import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.mapmarker.ClientMapMarkerState;
 import ru.liko.pjmbasemod.client.maptrack.ClientMapTrackState;
-import ru.liko.pjmbasemod.client.radiospawn.ClientRadioCarrierState;
+import ru.liko.pjmbasemod.client.deploy.ClientDeploymentState;
 import ru.liko.pjmbasemod.client.worldmap.MapSettings;
 import ru.liko.pjmbasemod.client.worldmap.gui.MapRenderer;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneView;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
 import ru.liko.pjmbasemod.common.network.packet.MapMarkerSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.MapTrackSyncPacket;
-import ru.liko.pjmbasemod.common.network.packet.RadioSpawnListPacket;
+import ru.liko.pjmbasemod.common.deploy.DeploymentKind;
+import ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
 /**
@@ -179,17 +180,30 @@ public final class MapOverlays {
     /** Носители рации своей команды (точки десанта). Данные уже отфильтрованы сервером по измерению. */
     public static void drawRadioCarriers(GuiGraphics gg, Font font, double camX, double camZ,
                                          double scale, int width, int height) {
-        for (RadioSpawnListPacket.Entry e : ClientRadioCarrierState.carriers()) {
+        for (DeploymentOptionsPacket.Entry e : ClientDeploymentState.markers()) {
+            // В списке лежат все точки развёртывания команды — рисуем только рации:
+            // база уже показана своей зоной, у неё свой маркер.
+            if (DeploymentKind.byId(e.kind()) != DeploymentKind.RADIO) continue;
             int sx = (int) MapRenderer.worldToScreenX(e.pos().getX() + 0.5, camX, scale, width);
             int sy = (int) MapRenderer.worldToScreenY(e.pos().getZ() + 0.5, camZ, scale, height);
             if (sx < -24 || sx > width + 24 || sy < -32 || sy > height + 24) continue;
-            drawRadioMarker(gg, font, sx, sy, e.owner(), e.cooldownSeconds());
+            drawSpawnMarker(gg, font, sx, sy, e.label(), e.cooldownSeconds(), RADIO_READY_RGB);
         }
     }
 
-    /** Маяк рации: диск с тёмной обводкой и точкой + расходящийся пинг; серый с отсчётом на перезарядке. */
-    public static void drawRadioMarker(GuiGraphics gg, Font font, int sx, int sy, String name, int cooldown) {
-        int rgb = cooldown > 0 ? 0x9AA0A6 : 0x4CE05A;
+    /** Цвет готового маяка рации. */
+    public static final int RADIO_READY_RGB = 0x4CE05A;
+    /** Цвет готовой точки сбора — тот же, что у пункта радиалки, лишь бы не путался с рацией. */
+    public static final int RALLY_READY_RGB = 0x7FC8D8;
+
+    /**
+     * Маяк точки возрождения: диск с тёмной обводкой и точкой + расходящийся пинг;
+     * серый с отсчётом на перезарядке. Цвет готового маяка задаёт вызывающий — рация и точка
+     * сбора рисуются одной формой и различаются только им.
+     */
+    public static void drawSpawnMarker(GuiGraphics gg, Font font, int sx, int sy, String name,
+                                       int cooldown, int readyRgb) {
+        int rgb = cooldown > 0 ? 0x9AA0A6 : readyRgb;
         if (cooldown == 0) {
             float t = (Util.getMillis() % 1600L) / 1600f;
             blitSprite(gg, PING, sx, sy, 12 + t * 18, PING_TW, PING_TH, rgb, (1f - t) * 0.7f);

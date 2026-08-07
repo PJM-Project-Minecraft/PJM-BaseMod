@@ -243,6 +243,17 @@ public final class Config {
         return rotation == null ? java.util.List.of() : java.util.List.copyOf(rotation);
     }
 
+    public static boolean isRallyEnabled()                 { return data().rally.enabled; }
+    public static int     getRallySpawns()                 { return data().rally.spawns; }
+    public static int     getRallyCooldownSeconds()        { return data().rally.cooldownSeconds; }
+    public static double  getRallyEnemyBlockRadius()       { return data().rally.enemyBlockRadius; }
+    public static int     getRallyEnemyDestroySeconds()    { return data().rally.enemyDestroySeconds; }
+    public static int     getRallyMinDistance()            { return data().rally.minDistance; }
+
+    public static int     getRadioSpawnMaxActive()         { return data().radioSpawn.maxActive; }
+    public static int     getRadioSpawnCooldownSeconds()   { return data().radioSpawn.cooldownSeconds; }
+    public static double  getRadioSpawnEnemyBlockRadius()  { return data().radioSpawn.enemyBlockRadius; }
+
     public static synchronized void setMatchEnabled(boolean enabled) {
         data().match.enabled = enabled;
         persist();
@@ -414,6 +425,8 @@ public final class Config {
         CapturePoints capturePoints = new CapturePoints();
         Match match = new Match();
         Weapons weapons = new Weapons();
+        Rally rally = new Rally();
+        RadioSpawn radioSpawn = new RadioSpawn();
 
         /** Заменяет null-секции дефолтами и зажимает числовые значения в допустимые диапазоны. */
         void normalize() {
@@ -504,6 +517,12 @@ public final class Config {
 
             if (weapons == null) weapons = new Weapons();
             weapons.normalize();
+
+            if (rally == null) rally = new Rally();
+            rally.normalize();
+
+            if (radioSpawn == null) radioSpawn = new RadioSpawn();
+            radioSpawn.normalize();
 
             if (teams.definitions == null) teams.definitions = new ArrayList<>();
             if (teams.joinCommands == null) teams.joinCommands = new ArrayList<>();
@@ -950,6 +969,56 @@ public final class Config {
             winnerXpBonus = clamp(winnerXpBonus, 0, 1_000_000);
             scoreToXpMultiplier = scoreToXpMultiplier < 0.0
                     ? 0.0 : Math.min(scoreToXpMultiplier, 100.0);
+        }
+    }
+
+    /**
+     * Точки сбора отрядов. {@code enabled=false} отбивает постановку, перестаёт тикать точки
+     * и убирает уже стоящие из вариантов развёртывания — возрождать они перестают сразу.
+     *
+     * <p>Чего флаг НЕ делает: не сносит уже поставленные точки (сущности остаются в мире
+     * до сброса раунда) и не прячет пункт радиального меню — клиент про флаг не знает,
+     * нажатие просто получит отказ с сервера. Полный откат подсистемы — это
+     * {@code RallyManager.clearAll}, который проводится сбросом раунда.</p>
+     */
+    static final class Rally {
+        boolean enabled = true;
+        /** Возрождений на одну точку; исчерпалась — исчезает. */
+        int spawns = 9;
+        /** Кулдаун между возрождениями на одной точке, секунды. */
+        int cooldownSeconds = 20;
+        /** Радиус, в котором живой противник блокирует возрождение и постановку. */
+        double enemyBlockRadius = 15.0;
+        /** Сколько секунд НЕПРЕРЫВНО противник должен простоять рядом, чтобы снести точку; 0 — не сносится. */
+        int enemyDestroySeconds = 30;
+        /** Минимум между двумя точками одной фракции, блоки. */
+        int minDistance = 100;
+
+        void normalize() {
+            spawns = clamp(spawns, 1, 1000);
+            cooldownSeconds = clamp(cooldownSeconds, 0, 3600);
+            enemyBlockRadius = Math.min(Math.max(enemyBlockRadius, 0.0), 512.0);
+            enemyDestroySeconds = clamp(enemyDestroySeconds, 0, 3600);
+            minDistance = clamp(minDistance, 0, 10_000);
+        }
+    }
+
+    /**
+     * Спавн на радио-рюкзаках. Значения раньше были константами в {@code RadioSpawnManager};
+     * рядом с настраиваемым ралли хардкод выглядел бы произволом.
+     */
+    static final class RadioSpawn {
+        /** Максимум активных раций на фракцию. */
+        int maxActive = 3;
+        /** Перезарядка рации после возрождения на ней, секунды. */
+        int cooldownSeconds = 20;
+        /** Радиус, в котором противник блокирует возрождение на рации. */
+        double enemyBlockRadius = 15.0;
+
+        void normalize() {
+            maxActive = clamp(maxActive, 0, 64);
+            cooldownSeconds = clamp(cooldownSeconds, 0, 3600);
+            enemyBlockRadius = Math.min(Math.max(enemyBlockRadius, 0.0), 512.0);
         }
     }
 }

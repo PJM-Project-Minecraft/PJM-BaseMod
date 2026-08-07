@@ -2,10 +2,12 @@ package ru.liko.pjmbasemod.common.teams;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Team;
 import ru.liko.pjmbasemod.Config;
+import ru.liko.pjmbasemod.common.vanish.VanishService;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -111,6 +113,31 @@ public final class Teams {
 
     public static String normalize(String value) {
         return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Есть ли живой противник команды {@code team} в радиусе {@code radius} от точки.
+     * Общая проверка для всех точек возрождения: рации ({@code RadioSpawnManager}) блокирует,
+     * точки сбора ({@code RallyManager}) — блокирует и со временем сносит. Копии разъехались бы:
+     * ваниш забыли ровно в обеих.
+     *
+     * <p>Ванишнутый администратор противником НЕ считается: невидимый модератор, зависший рядом
+     * с чужой точкой, иначе гасил бы её возрождение, а точку сбора и вовсе уничтожал бы
+     * «противником», которого в мире нет. Тот же фильтр стоит в {@code MapTrackService}.</p>
+     *
+     * <p>Игрока в самой точке отдельно исключать не нужно: он на своей команде и отсекается
+     * проверкой команды.</p>
+     */
+    public static boolean enemyNearby(ServerLevel level, double x, double y, double z,
+                                      String team, double radius) {
+        double r2 = radius * radius;
+        for (ServerPlayer other : level.players()) {
+            if (other.isSpectator() || other.isDeadOrDying() || VanishService.isVanished(other)) continue;
+            String otherTeam = resolvePlayerTeamId(other);
+            if (otherTeam == null || otherTeam.isBlank() || otherTeam.equals(team)) continue;
+            if (other.distanceToSqr(x, y, z) <= r2) return true;
+        }
+        return false;
     }
 
     public static boolean isCombatTeam(String id) {

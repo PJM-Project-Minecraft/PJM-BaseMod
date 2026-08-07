@@ -18,9 +18,7 @@ import ru.liko.pjmbasemod.common.network.packet.SignalHuntHudPacket;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointMapSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointHudPacket;
 import ru.liko.pjmbasemod.common.network.packet.BaseZoneMapSyncPacket;
-import ru.liko.pjmbasemod.common.network.packet.RadioCarrierSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.DeathScreenPacket;
-import ru.liko.pjmbasemod.common.network.packet.RadioSpawnListPacket;
 import ru.liko.pjmbasemod.common.network.packet.ModerationSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenWelcomeGuidePacket;
 import ru.liko.pjmbasemod.common.network.packet.PlayerSkinSyncPacket;
@@ -71,14 +69,12 @@ public interface ClientPacketProxy {
     default void capturePointMapSync(CapturePointMapSyncPacket payload) {}
     default void capturePointHud(CapturePointHudPacket payload) {}
     default void baseZoneMapSync(BaseZoneMapSyncPacket payload) {}
-    default void radioCarrierSync(RadioCarrierSyncPacket payload) {}
     default void mapTrackSync(ru.liko.pjmbasemod.common.network.packet.MapTrackSyncPacket payload) {}
     default void openReports(OpenReportsPacket payload) {}
     default void reportSync(ReportSyncPacket payload) {}
     default void playerReportThread(PlayerReportThreadPacket payload) {}
     default void openWelcomeGuide(OpenWelcomeGuidePacket payload) {}
     default void deathScreen(DeathScreenPacket payload) {}
-    default void radioSpawnList(RadioSpawnListPacket payload) {}
     default void mapMarkerSync(MapMarkerSyncPacket payload) {}
     default void missileCatalogSync(MissileCatalogSyncPacket payload) {}
 
@@ -109,5 +105,12 @@ public interface ClientPacketProxy {
 
     /** Снимок раундового матча (фаза, таймер, счёт фракций) для HUD. */
     default void matchSync(MatchSyncPacket payload) {}
+    /** Итоги раунда: личный счёт, статистика и лестница званий. */
     default void matchResults(ru.liko.pjmbasemod.common.network.packet.MatchResultsPacket payload) {}
+
+    /** Варианты развёртывания на экран смерти. */
+    default void deploymentOptions(ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket payload) {}
+
+    /** Точки развёртывания своей команды для карты мира. */
+    default void deploymentMarkerSync(ru.liko.pjmbasemod.common.network.packet.DeploymentMarkerSyncPacket payload) {}
 }

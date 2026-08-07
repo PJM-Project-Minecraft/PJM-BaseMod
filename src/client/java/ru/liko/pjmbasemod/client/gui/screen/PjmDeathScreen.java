@@ -17,7 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import java.util.List;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
-import ru.liko.pjmbasemod.common.network.packet.RadioSpawnListPacket;
+import ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket;
 
 /**
  * Кинематографичный экран смерти, полностью заменяющий ванильный {@code DeathScreen}
@@ -51,11 +51,11 @@ public class PjmDeathScreen extends Screen {
     private static int radioDelaySeconds = 0;
     private static Entity previewEntity;
     private static String cachedVehicleId = "";
-    // Радио-рюкзаки команды (мобильные точки возрождения), приходят RadioSpawnListPacket.
+    // Точки развёртывания команды (база, рации, ралли), приходят DeploymentOptionsPacket.
     // Сервер шлёт пакет раз в секунду, пока игрок мёртв, — список живой (позиции, перезарядки,
-    // появившиеся/пропавшие носители), поэтому храним ещё и момент получения.
-    private static volatile List<RadioSpawnListPacket.Entry> radioOptions = List.of();
-    private static volatile long radioOptionsAt = 0L;
+    // появившиеся/пропавшие точки), поэтому храним ещё и момент получения.
+    private static volatile List<DeploymentOptionsPacket.Entry> deploymentOptions = List.of();
+    private static volatile long deploymentOptionsAt = 0L;
 
     public PjmDeathScreen() {
         super(Component.translatable("pjmbasemod.death.title"));
@@ -86,20 +86,20 @@ public class PjmDeathScreen extends Screen {
     /** Секунд задержки перед возрождением на рации; 0 — не блокирует. */
     public static int radioRespawnDelaySeconds() { return radioDelaySeconds; }
 
-    /** Список радио-рюкзаков команды. Вызывается из {@code ClientPacketHandlersImpl}. */
-    public static void setRadioOptions(List<RadioSpawnListPacket.Entry> options) {
-        radioOptions = options == null ? List.of() : List.copyOf(options);
-        radioOptionsAt = Util.getMillis();
+    /** Список точек развёртывания команды. Вызывается из {@code ClientPacketHandlersImpl}. */
+    public static void setDeploymentOptions(List<DeploymentOptionsPacket.Entry> options) {
+        deploymentOptions = options == null ? List.of() : List.copyOf(options);
+        deploymentOptionsAt = Util.getMillis();
     }
 
-    /** Актуальный список раций для экрана развёртывания. */
-    public static List<RadioSpawnListPacket.Entry> radioOptions() {
-        return radioOptions;
+    /** Актуальный список точек для экрана развёртывания. */
+    public static List<DeploymentOptionsPacket.Entry> deploymentOptions() {
+        return deploymentOptions;
     }
 
     /** Момент получения списка — от него клиент досчитывает перезарядки. */
-    public static long radioOptionsAt() {
-        return radioOptionsAt;
+    public static long deploymentOptionsAt() {
+        return deploymentOptionsAt;
     }
 
     private static float elapsed() {
