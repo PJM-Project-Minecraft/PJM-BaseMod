@@ -33,13 +33,20 @@ public final class WipeService {
 
     /** Сброс званий (XP) у всех игроков. */
     public static void wipeRanks(MinecraftServer server) {
-        RankSavedData.get(server).clearAll();
+        RankSavedData data = RankSavedData.get(server);
+        // Снимок нужен до очистки: иначе после clearAll() узнать, кого затронул сброс,
+        // уже неоткуда — а без пометки бэкенд бессрочно останется с довайповыми значениями,
+        // особенно для офлайн-игроков, у которых XP больше никогда не изменится.
+        Set<UUID> affected = data.playerIds();
+        data.clearAll();
+        affected.forEach(ru.liko.pjmbasemod.common.backend.BackendClient::markDirty);
         resyncAll(server);
     }
 
     /** Сброс званий (XP) у указанного набора игроков (членов команды). */
     public static void wipeRanksForTeam(MinecraftServer server, Set<UUID> members) {
         RankSavedData.get(server).clearPlayers(members);
+        members.forEach(ru.liko.pjmbasemod.common.backend.BackendClient::markDirty);
         resyncAll(server);
     }
 

@@ -82,4 +82,13 @@ public final class RankSavedData extends SavedData {
         }
         if (changed) setDirty();
     }
+
+    /**
+     * Снимок UUID всех игроков с записанным XP. Нужен перед {@link #clearAll()}: после очистки
+     * узнать, кого затронул сброс, уже неоткуда, а вызывающему (массовый вайп) это нужно, чтобы
+     * пометить их к выгрузке в бэкенд.
+     */
+    public java.util.Set<UUID> playerIds() {
+        return new java.util.LinkedHashSet<>(xpByPlayer.keySet());
+    }
 }
