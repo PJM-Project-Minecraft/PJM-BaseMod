@@ -27,11 +27,21 @@ public record MatchResultsPacket(
         int xpBefore,
         int xpEarned,
         List<RankStep> ladder,
-        int durationSeconds
+        int durationSeconds,
+        List<ScenarioOption> candidates
 ) implements CustomPacketPayload {
 
     public record TeamResult(String teamId, String displayName, int color,
                              int tickets, int points, boolean eliminated) {}
+
+    /**
+     * Кандидат в голосовании за следующий раунд. Едет прямо в итогах, а не отдельным
+     * «открыть голосование»: экран и так один, а список известен уже в момент финала.
+     * Пустой — каталог сценариев пуст, страницы голосования не будет.
+     *
+     * @param mode {@code aas} / {@code invasion} — только для бейджа, правил клиент не знает
+     */
+    public record ScenarioOption(String id, String displayName, String mode) {}
 
     /**
      * Строка итоговой таблицы; {@code players} приходит отсортированным по счёту убыв.
@@ -85,6 +95,12 @@ public record MatchResultsPacket(
                             buf.writeVarInt(step.accentColor());
                         }
                         buf.writeVarInt(packet.durationSeconds());
+                        buf.writeVarInt(packet.candidates().size());
+                        for (ScenarioOption option : packet.candidates()) {
+                            buf.writeUtf(option.id());
+                            buf.writeUtf(option.displayName());
+                            buf.writeUtf(option.mode());
+                        }
                     },
                     buf -> {
                         String winnerTeamId = buf.readUtf();
@@ -118,9 +134,16 @@ public record MatchResultsPacket(
                         }
 
                         int durationSeconds = buf.readVarInt();
+
+                        int optionCount = buf.readVarInt();
+                        List<ScenarioOption> candidates = new ArrayList<>(optionCount);
+                        for (int i = 0; i < optionCount; i++) {
+                            candidates.add(new ScenarioOption(buf.readUtf(), buf.readUtf(), buf.readUtf()));
+                        }
+
                         return new MatchResultsPacket(winnerTeamId, winnerDisplayName, winnerColor,
                                 List.copyOf(teams), List.copyOf(players), xpBefore, xpEarned,
-                                List.copyOf(ladder), durationSeconds);
+                                List.copyOf(ladder), durationSeconds, List.copyOf(candidates));
                     }
             );
 

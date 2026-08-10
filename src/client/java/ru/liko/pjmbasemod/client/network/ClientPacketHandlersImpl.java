@@ -350,4 +350,13 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
         net.minecraft.client.Minecraft.getInstance().setScreen(
                 new ru.liko.pjmbasemod.client.gui.screen.MatchResultsScreen(payload));
     }
+
+    @Override
+    public void matchVoteSync(ru.liko.pjmbasemod.common.network.packet.MatchVoteSyncPacket payload) {
+        // Голоса нужны единственному экрану, отдельного state-класса заводить не за чем.
+        if (net.minecraft.client.Minecraft.getInstance().screen
+                instanceof ru.liko.pjmbasemod.client.gui.screen.MatchResultsScreen screen) {
+            screen.onVoteSync(payload);
+        }
+    }
 }

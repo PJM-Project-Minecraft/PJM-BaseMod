@@ -228,6 +228,40 @@ public final class MatchRules {
     }
 
     /**
+     * Победитель голосования за сценарий следующего раунда.
+     *
+     * <p>Ничья и полное отсутствие голосов дают первого кандидата — а первым идёт следующий по
+     * ротации. То есть пустой сервер (и сервер, где никто не проголосовал) ведёт себя ровно
+     * как раньше, до появления голосования: ротация просто едет дальше.</p>
+     *
+     * <p>Голоса за то, чего нет в списке кандидатов, игнорируются: список мог смениться между
+     * отправкой экрана и кликом (перезагрузка сценариев командой админа).</p>
+     *
+     * @param candidates кандидаты в порядке ротации; пустой список — {@code null}
+     * @param votes      голоса игроков (значение — id сценария), по одному на игрока
+     */
+    @Nullable
+    public static String voteWinner(java.util.List<String> candidates, Collection<String> votes) {
+        if (candidates == null || candidates.isEmpty()) return null;
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (String candidate : candidates) counts.put(candidate, 0);
+        if (votes != null) {
+            for (String vote : votes) counts.computeIfPresent(vote, (id, count) -> count + 1);
+        }
+
+        String best = candidates.get(0);
+        int bestCount = counts.get(best);
+        for (String candidate : candidates) {
+            // Строго больше: при равенстве побеждает тот, кто раньше в ротации.
+            if (counts.get(candidate) > bestCount) {
+                best = candidate;
+                bestCount = counts.get(candidate);
+            }
+        }
+        return best;
+    }
+
+    /**
      * Индекс ступени звания для набранного XP — последняя ступень, чей порог не выше
      * {@code xp}. Пороги обязаны идти по возрастанию, именно так их отдаёт
      * {@code ranks.json} после нормализации.

@@ -42,6 +42,14 @@ public final class MatchManager {
     /** Последняя объявленная причина ожидания в лобби — чтобы не спамить ею раз в секунду. */
     private static String lastAnnouncedGate = "";
 
+    /**
+     * Голосование за сценарий следующего раунда: кандидаты и голоса живут в памяти, как
+     * {@code CommanderElection}. Персистить нечего — фаза итогов длится {@code resultsSeconds},
+     * а рестарт посреди неё и так гасит экран у всех.
+     */
+    private static final List<String> voteCandidates = new java.util.ArrayList<>();
+    private static final Map<UUID, String> votes = new LinkedHashMap<>();
+
     private MatchManager() {}
 
     public static void onServerTick(MinecraftServer server) {
@@ -310,7 +318,7 @@ public final class MatchManager {
 
         // Ротация сдвигается здесь, а не на старте боя: следующий сценарий должен быть известен
         // уже в лобби — им фильтруется экран выбора фракции и по нему расставляются точки.
-        advanceRotation(data);
+        applyVote(server, data);
         applyStartingLayout(server, data, scenario(server), "match_reset");
 
         int unteamed = 0;
@@ -365,6 +373,10 @@ public final class MatchManager {
 
         Scenario scenario = ensureScenario(server, data);
         if (data.startingOwners().isEmpty()) captureStartingOwners(server, data);
+        // Раунд мог быть запущен админом прямо поверх фазы итогов — голоса за следующий
+        // сценарий тогда уже не к чему применять, а до следующего финала они бы дожили.
+        voteCandidates.clear();
+        votes.clear();
 
         Map<String, Integer> start = new LinkedHashMap<>();
         for (Config.ConfiguredTeam team : Teams.all()) {
@@ -472,6 +484,98 @@ public final class MatchManager {
             }
         });
         return problems;
+    }
+
+    // ------------------------------------------- голосование за следующий сценарий
+
+    /** Сколько сценариев показывать на голосовании. Больше трёх карточек на страницу не влезает. */
+    private static final int VOTE_CANDIDATES = 3;
+
+    /**
+     * Кандидаты в порядке ротации, начиная со следующего. Дедуп нужен для коротких ротаций:
+     * при одном-двух сценариях {@code byRotationIndex} по модулю вернёт один и тот же id.
+     */
+    private static List<String> candidatesFrom(int rotationIndex) {
+        List<String> ids = new java.util.ArrayList<>(VOTE_CANDIDATES);
+        for (int offset = 1; offset <= VOTE_CANDIDATES; offset++) {
+            Scenario next = ScenarioRegistry.get().byRotationIndex(rotationIndex + offset);
+            if (next != null && !ids.contains(next.id())) ids.add(next.id());
+        }
+        return ids;
+    }
+
+    /** Голос игрока с экрана итогов. Чужой id молча игнорируется — каталог мог перезагрузиться. */
+    public static void vote(ServerPlayer player, String scenarioId) {
+        if (player == null || player.getServer() == null) return;
+        if (MatchSavedData.get(player.getServer()).phase() != MatchPhase.RESULTS) return;
+        String clean = ScenarioRegistry.sanitizeId(scenarioId);
+        if (!voteCandidates.contains(clean)) return;
+        votes.put(player.getUUID(), clean);
+        broadcastVotes(player.getServer());
+    }
+
+    /** Счётчики голосов всем онлайн; {@code myVote} персонален получателю. */
+    private static void broadcastVotes(MinecraftServer server) {
+        if (voteCandidates.isEmpty()) return;
+        List<Integer> counts = new java.util.ArrayList<>(voteCandidates.size());
+        for (String candidate : voteCandidates) {
+            int count = 0;
+            for (String vote : votes.values()) if (candidate.equals(vote)) count++;
+            counts.add(count);
+        }
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            ru.liko.pjmbasemod.common.network.PjmNetworking.sendToPlayer(player,
+                    new ru.liko.pjmbasemod.common.network.packet.MatchVoteSyncPacket(
+                            List.copyOf(counts), votes.getOrDefault(player.getUUID(), "")));
+        }
+    }
+
+    /** Кандидаты для {@code MatchResultsPacket}: id, имя и режим — остального клиенту знать незачем. */
+    private static List<MatchResultsPacket.ScenarioOption> voteOptions(List<String> ids) {
+        List<MatchResultsPacket.ScenarioOption> options = new java.util.ArrayList<>();
+        for (String id : ids) {
+            Scenario scenario = ScenarioRegistry.get().get(id);
+            if (scenario == null) continue;
+            options.add(new MatchResultsPacket.ScenarioOption(scenario.id(), scenario.displayName(),
+                    scenario.mode().name().toLowerCase(java.util.Locale.ROOT)));
+        }
+        return options;
+    }
+
+    /**
+     * Итог голосования вместо простого сдвига ротации. Индекс ротации переставляется на
+     * победителя, чтобы дальше ротация продолжалась от него, а не от пропущенного сценария.
+     *
+     * <p>Голосования не было (пустой каталог, кандидаты не собрались) — обычный
+     * {@link #advanceRotation}. Ничья и ноль голосов дают первого кандидата, то есть ровно
+     * то же, что дал бы сдвиг ротации на единицу.</p>
+     */
+    private static void applyVote(MinecraftServer server, MatchSavedData data) {
+        String winner = MatchRules.voteWinner(List.copyOf(voteCandidates), votes.values());
+        if (winner == null) {
+            advanceRotation(data);
+            return;
+        }
+        // Индекс ищем в той же окрестности, из которой собирались кандидаты, — id в ротации
+        // может встречаться не один раз, и брать первое вхождение по всему списку неверно.
+        for (int offset = 1; offset <= VOTE_CANDIDATES; offset++) {
+            Scenario candidate = ScenarioRegistry.get().byRotationIndex(data.rotationIndex() + offset);
+            if (candidate != null && winner.equals(candidate.id())) {
+                data.setRotationIndex(data.rotationIndex() + offset);
+                data.setScenarioId(winner);
+                Scenario scenario = ScenarioRegistry.get().get(winner);
+                broadcast(server, "Следующий бой: " + (scenario == null ? winner : scenario.displayName())
+                        + " (голосов: " + votes.size() + ").");
+                PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                        "матч: голосованием выбран сценарий " + winner + ", голосов " + votes.size());
+                voteCandidates.clear();
+                votes.clear();
+                return;
+            }
+        }
+        advanceRotation(data); // победитель исчез из ротации (перезагрузка каталога) — едем дальше
+        voteCandidates.clear();
+        votes.clear();
     }
 
     private static void advanceRotation(MatchSavedData data) {
@@ -633,6 +737,12 @@ public final class MatchManager {
      */
     private static void awardAndAnnounceResults(MinecraftServer server, MatchSavedData data,
                                                 @Nullable String winner) {
+        // Кандидаты собираются до рассылки итогов: список едет прямо в пакете.
+        voteCandidates.clear();
+        votes.clear();
+        voteCandidates.addAll(candidatesFrom(data.rotationIndex()));
+        List<MatchResultsPacket.ScenarioOption> candidates = voteOptions(voteCandidates);
+
         double multiplier = Config.getMatchScoreToXpMultiplier();
         int winnerBonus = Config.getMatchWinnerXpBonus();
         Map<UUID, MatchSavedData.RoundStat> stats = data.stats();
@@ -722,7 +832,7 @@ public final class MatchManager {
                     new MatchResultsPacket(winnerId, winnerName, winnerColor,
                             List.copyOf(teams), List.copyOf(rows),
                             xpBefore.getOrDefault(id, 0), earned.getOrDefault(id, 0),
-                            List.copyOf(ladder), duration));
+                            List.copyOf(ladder), duration, candidates));
         }
     }
 
@@ -806,9 +916,12 @@ public final class MatchManager {
             }
         }
 
+        // Кандидаты — настоящие, из ротации, но состояние голосования не трогаем: предпросмотр
+        // может открываться посреди боя, и обнулять им живые голоса нельзя.
         return new MatchResultsPacket(winner, Teams.displayName(server, winner),
                 Teams.color(server, winner), List.copyOf(teams), List.copyOf(rows),
-                xpBefore, earned, List.copyOf(ladder), Config.getMatchResultsSeconds());
+                xpBefore, earned, List.copyOf(ladder), Config.getMatchResultsSeconds(),
+                voteOptions(candidatesFrom(data.rotationIndex())));
     }
 
     // ------------------------------------------------- статистика раунда

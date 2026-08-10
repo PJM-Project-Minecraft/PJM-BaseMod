@@ -40,7 +40,7 @@
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 92) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 93) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
 - **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
@@ -265,8 +265,11 @@ Invasion и личный счёт. Под лентой строка «роль �
 (счёт + убийства/смерти/захваты) вместо XP; в фазе RESULTS `MatchManager.finishRound`
 конвертирует счёт (`MatchRules.scoreToXp`, множитель `match.scoreToXpMultiplier`), добавляет
 `match.winnerXpBonus` победителям и шлёт адресный `MatchResultsPacket` → `MatchResultsScreen`
-(три страницы с автолистанием: прогресс с анимацией XP по лестнице званий, топ-3 с моделями
-игроков, итоговая таблица). Прямой путь мимо счёта — `RankService.addXpDirect` (админ-команды
+(страницы с автолистанием: прогресс с анимацией XP по лестнице званий, топ-3 с моделями
+игроков, итоговая таблица и — если каталог сценариев не пуст — **голосование за сценарий
+следующего раунда**: три кандидата по ротации, `MatchVotePacket`/`MatchVoteSyncPacket`, итог
+считает `MatchRules.voteWinner` и применяет `resetRound` вместо сдвига ротации; ничья и ноль
+голосов дают первого кандидата, то есть прежнее поведение). Прямой путь мимо счёта — `RankService.addXpDirect` (админ-команды
 и сама конвертация), для офлайн-игроков — `addXpOffline`: выход до конца раунда заработанное
 не сжигает. В фазе RESULTS лента HUD не рисуется — её заменяет экран.
 

@@ -37,7 +37,12 @@ import java.util.UUID;
  */
 public class MatchResultsScreen extends Screen {
 
-    private static final int PAGES = 3;
+    /**
+     * Три страницы итогов плюс, если каталог сценариев не пуст, четвёртая — голосование за
+     * следующий бой. Считается по пакету, а не константой: на сервере без сценариев
+     * голосовать не за что и лишняя пустая страница только тянула бы фазу.
+     */
+    private final int pages;
 
     /** Максимальная ширина центральной колонки контента. */
     private static final int CONTENT_W = 520;
@@ -89,9 +94,19 @@ public class MatchResultsScreen extends Screen {
      */
     private boolean sawResults;
 
+    /** Голоса по кандидатам в порядке {@code results.candidates()}; до первого синка — нули. */
+    private int[] voteCounts;
+    /** id сценария, за который проголосовал сам игрок; пусто — ещё не голосовал. */
+    private String myVote = "";
+    /** Прямоугольники карточек голосования — считаются при отрисовке, читаются по клику. */
+    private final int[][] voteCardBounds;
+
     public MatchResultsScreen(MatchResultsPacket results) {
         super(Component.translatable("gui.pjmbasemod.match.results.title"));
         this.results = results;
+        this.pages = results.candidates().isEmpty() ? 3 : 4;
+        this.voteCounts = new int[results.candidates().size()];
+        this.voteCardBounds = new int[results.candidates().size()][4];
         this.ladderMinXp = new int[results.ladder().size()];
         for (int i = 0; i < ladderMinXp.length; i++) {
             ladderMinXp[i] = results.ladder().get(i).minXp();
@@ -139,7 +154,7 @@ public class MatchResultsScreen extends Screen {
     // ------------------------------------------------------------- листание
 
     private long pageDurationMs() {
-        return Math.max(MIN_PAGE_MS, results.durationSeconds() * 1000L / PAGES);
+        return Math.max(MIN_PAGE_MS, results.durationSeconds() * 1000L / pages);
     }
 
     @Override
@@ -157,8 +172,10 @@ public class MatchResultsScreen extends Screen {
     }
 
     private void advance() {
-        if (page >= PAGES - 1) {
-            onClose();
+        if (page >= pages - 1) {
+            // На странице голосования экран остаётся до конца фазы: закрыть его автолистанием
+            // значило бы отнять голос у всех, кто ещё не выбрал.
+            if (!votePage()) onClose();
             return;
         }
         prevPage = page;
@@ -182,6 +199,7 @@ public class MatchResultsScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick); // блюр + затемнение мира
         g.fill(0, 0, width, height, PjmGuiUtils.SCREEN_SCRIM);
+        hoveredVote = voteAt(mouseX, mouseY);
 
         drawHeader(g);
         drawFooter(g, mouseX, mouseY);
@@ -218,7 +236,8 @@ public class MatchResultsScreen extends Screen {
         switch (p) {
             case 0 -> renderProgress(g, startedAt);
             case 1 -> renderTopPlayers(g, startedAt);
-            default -> renderSummary(g);
+            case 2 -> renderSummary(g);
+            default -> renderVote(g, startedAt);
         }
         if (fading) {
             g.flush();
@@ -240,12 +259,13 @@ public class MatchResultsScreen extends Screen {
         String title = switch (page) {
             case 0 -> Component.translatable("gui.pjmbasemod.match.results.progress").getString();
             case 1 -> Component.translatable("gui.pjmbasemod.match.results.top").getString();
-            default -> Component.translatable("gui.pjmbasemod.match.results.summary").getString();
+            case 2 -> Component.translatable("gui.pjmbasemod.match.results.summary").getString();
+            default -> Component.translatable("gui.pjmbasemod.match.results.vote").getString();
         };
         drawCentered(g, title.toUpperCase(Locale.ROOT), width / 2f, 8f, 1.6f, PjmGuiUtils.TEXT_PRIMARY);
 
-        for (int i = 0; i < PAGES; i++) {
-            int dotX = width - 20 - (PAGES - i) * 12;
+        for (int i = 0; i < pages; i++) {
+            int dotX = width - 20 - (pages - i) * 12;
             g.fill(dotX, HEADER_H / 2 - 3, dotX + 8, HEADER_H / 2 + 2,
                     i == page ? PjmGuiUtils.ACCENT : 0x55FFFFFF);
         }
@@ -256,13 +276,20 @@ public class MatchResultsScreen extends Screen {
         g.fill(0, top, width, height, PjmGuiUtils.SCREEN_HEADER);
         g.fill(0, top, width, top + 1, PjmGuiUtils.SCREEN_BORDER);
 
+        // На последней странице листать некуда — подсказку заменяем на статус голосования.
+        if (votePage()) {
+            String note = tr("gui.pjmbasemod.match.results.vote_open");
+            g.drawString(font, note, width - 20 - font.width(note),
+                    top + (FOOTER_H - font.lineHeight) / 2, PjmGuiUtils.TEXT_MUTED, false);
+            return;
+        }
         String skip = Component.translatable("gui.pjmbasemod.match.results.skip").getString();
         g.drawString(font, skip, width - 20 - font.width(skip), top + (FOOTER_H - font.lineHeight) / 2,
                 inSkip(mouseX, mouseY) ? PjmGuiUtils.TEXT_GOLD : PjmGuiUtils.TEXT_MUTED, false);
     }
 
     private boolean inSkip(int mouseX, int mouseY) {
-        return mouseY >= height - FOOTER_H && mouseX >= width - 140;
+        return !votePage() && mouseY >= height - FOOTER_H && mouseX >= width - 140;
     }
 
     // ------------------------------------------------------------ примитивы
@@ -709,13 +736,127 @@ public class MatchResultsScreen extends Screen {
         g.drawString(font, String.valueOf(row.captures()), colCap, y, PjmGuiUtils.TEXT_DIM, false);
     }
 
+    // -------------------------------------------- страница 4: голосование за сценарий
+
+    /** Сейчас открыта страница голосования — на ней автолистание останавливается. */
+    private boolean votePage() {
+        return pages == 4 && page == 3;
+    }
+
+    /** Счётчики голосов с сервера. Список кандидатов не меняется — сверяем только длину. */
+    public void onVoteSync(ru.liko.pjmbasemod.common.network.packet.MatchVoteSyncPacket payload) {
+        if (payload.votes().size() != results.candidates().size()) return;
+        int[] counts = new int[payload.votes().size()];
+        for (int i = 0; i < counts.length; i++) counts[i] = payload.votes().get(i);
+        voteCounts = counts;
+        myVote = payload.myVote();
+    }
+
+    /**
+     * Карточки кандидатов в ряд: название сценария, бейдж режима и счётчик голосов полосой.
+     * Клик — голос; переголосовать можно, пока идёт фаза итогов.
+     */
+    private void renderVote(GuiGraphics g, long startedAt) {
+        java.util.List<MatchResultsPacket.ScenarioOption> options = results.candidates();
+        if (options.isEmpty()) return;
+
+        drawCentered(g, tr("gui.pjmbasemod.match.results.vote_hint"), width / 2f,
+                HEADER_H + 16f, 1f, PjmGuiUtils.TEXT_MUTED);
+
+        int total = 0;
+        for (int count : voteCounts) total += count;
+
+        int gap = 12;
+        int avail = contentW();
+        int cardW = (avail - gap * (options.size() - 1)) / options.size();
+        int cardH = Math.min(150, height - HEADER_H - FOOTER_H - 60);
+        int y = contentMid() - cardH / 2;
+        int x0 = contentLeft();
+        long elapsed = System.currentTimeMillis() - startedAt;
+
+        for (int i = 0; i < options.size(); i++) {
+            MatchResultsPacket.ScenarioOption option = options.get(i);
+            int x = x0 + i * (cardW + gap);
+            // Карточки выезжают снизу по очереди — как подиум на странице топ-3.
+            int lift = Math.round((1f - smooth(Mth.clamp((elapsed - i * 90L) / 260f, 0f, 1f))) * 20f);
+            int cy = y + lift;
+            boolean chosen = option.id().equals(myVote);
+            boolean hovered = hoveredVote == i;
+
+            voteCardBounds[i][0] = x;
+            voteCardBounds[i][1] = cy;
+            voteCardBounds[i][2] = cardW;
+            voteCardBounds[i][3] = cardH;
+
+            g.fill(x, cy, x + cardW, cy + cardH,
+                    chosen ? PjmGuiUtils.SCREEN_SELECT
+                            : hovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW);
+            PjmGuiUtils.drawBorder(g, x, cy, cardW, cardH,
+                    chosen ? PjmGuiUtils.ACCENT : PjmGuiUtils.SCREEN_BORDER);
+
+            // Бейдж режима: Invasion выделен акцентом — он заметно меняет правила раунда.
+            boolean invasion = "invasion".equals(option.mode());
+            String badge = tr(invasion ? "gui.pjmbasemod.match.mode.invasion"
+                    : "gui.pjmbasemod.match.mode.aas").toUpperCase(Locale.ROOT);
+            int badgeW = font.width(badge) + 10;
+            g.fill(x + (cardW - badgeW) / 2, cy + 12, x + (cardW + badgeW) / 2, cy + 24,
+                    invasion ? PjmGuiUtils.ACCENT : 0xC0121212);
+            g.drawString(font, badge, x + (cardW - font.width(badge)) / 2, cy + 14,
+                    invasion ? 0xFF1A1206 : PjmGuiUtils.TEXT_MUTED, false);
+
+            String name = PjmGuiUtils.ellipsize(font, option.displayName().toUpperCase(Locale.ROOT),
+                    cardW - 12);
+            drawCentered(g, name, x + cardW / 2f, cy + 40f, 1.2f, PjmGuiUtils.TEXT_PRIMARY);
+
+            // Полоса голосов — доля от всех поданных, а не от онлайна: онлайна клиент не знает.
+            int count = i < voteCounts.length ? voteCounts[i] : 0;
+            int barY = cy + cardH - 38;
+            int barW = cardW - 24;
+            g.fill(x + 12, barY, x + 12 + barW, barY + 10, 0xC0121212);
+            if (total > 0) {
+                g.fill(x + 12, barY, x + 12 + Math.round(barW * (count / (float) total)), barY + 10,
+                        chosen ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM);
+            }
+            String votes = tr("gui.pjmbasemod.match.results.vote_count", count);
+            g.drawString(font, votes, x + (cardW - font.width(votes)) / 2, barY + 16,
+                    PjmGuiUtils.TEXT_GOLD, false);
+        }
+    }
+
+    /** Индекс карточки под курсором или -1 — считается в {@link #render}, читается при отрисовке. */
+    private int hoveredVote = -1;
+
+    private int voteAt(int mouseX, int mouseY) {
+        if (!votePage()) return -1;
+        for (int i = 0; i < voteCardBounds.length; i++) {
+            int[] b = voteCardBounds[i];
+            if (b[2] == 0) continue; // карточка ещё не рисовалась — границ нет
+            if (mouseX >= b[0] && mouseX < b[0] + b[2] && mouseY >= b[1] && mouseY < b[1] + b[3]) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     // ------------------------------------------------------------------ ввод
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && inSkip((int) mouseX, (int) mouseY)) {
-            advance();
-            return true;
+        if (button == 0) {
+            int index = voteAt((int) mouseX, (int) mouseY);
+            if (index >= 0) {
+                // Ответ придёт синком — локально ничего не выставляем, чтобы не рисовать
+                // выбор, который сервер отверг (каталог мог перезагрузиться).
+                ru.liko.pjmbasemod.common.network.PjmNetworking.sendToServer(
+                        new ru.liko.pjmbasemod.common.network.packet.MatchVotePacket(
+                                results.candidates().get(index).id()));
+                ru.liko.pjmbasemod.client.gui.PjmUiSounds.playPress();
+                return true;
+            }
+            if (inSkip((int) mouseX, (int) mouseY)) {
+                advance();
+                return true;
+            }
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }

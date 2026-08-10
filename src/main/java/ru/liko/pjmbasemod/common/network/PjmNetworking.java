@@ -15,6 +15,8 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 93 — голосование за сценарий следующего раунда: MatchResultsPacket.candidates,
+    //      MatchVotePacket (C→S), MatchVoteSyncPacket (S→C).
     // 91 — слиты спавн-сеть и раундовые сценарии: обе ветки независимо дошли до своих
     //      87-90, состав пакетов объединён, поэтому версия поднята выше обеих.
     // 90 — MatchSyncPacket несёт сценарий, режим, роль в Invasion и личный счёт получателя.
@@ -45,7 +47,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "92";
+    public static final String VERSION = "93";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -92,6 +94,7 @@ public final class PjmNetworking {
         r.playToServer(KitAdminActionPacket.TYPE, KitAdminActionPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitAdminService.handle((ServerPlayer) ctx.player(), p)));
         r.playToServer(KitSelectRolePacket.TYPE, KitSelectRolePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitManager.handlePreviewRole((ServerPlayer) ctx.player(), p.roleId())));
         r.playToServer(PlaceRallyPacket.TYPE, PlaceRallyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handlePlace((ServerPlayer) ctx.player())));
+        r.playToServer(MatchVotePacket.TYPE, MatchVotePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.match.MatchManager.vote((ServerPlayer) ctx.player(), p.scenarioId())));
 
         // ===== Server → Client =====
         r.playToClient(SyncPjmDataPacket.TYPE,  SyncPjmDataPacket.STREAM_CODEC,  (p, ctx) -> ctx.enqueueWork(() -> CLIENT.syncPlayerData(p)));
@@ -142,10 +145,12 @@ public final class PjmNetworking {
                 (p, ctx) -> ctx.enqueueWork(() -> CLIENT.matchSync(p)));
         r.playToClient(MatchResultsPacket.TYPE, MatchResultsPacket.STREAM_CODEC,
                 (p, ctx) -> ctx.enqueueWork(() -> CLIENT.matchResults(p)));
+        r.playToClient(MatchVoteSyncPacket.TYPE, MatchVoteSyncPacket.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> CLIENT.matchVoteSync(p)));
         r.playToClient(DeploymentOptionsPacket.TYPE, DeploymentOptionsPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentOptions(p)));
         r.playToClient(DeploymentMarkerSyncPacket.TYPE, DeploymentMarkerSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentMarkerSync(p)));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 78);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 80);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

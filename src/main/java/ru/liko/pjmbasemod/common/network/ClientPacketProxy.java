@@ -108,6 +108,8 @@ public interface ClientPacketProxy {
     /** Итоги раунда: личный счёт, статистика и лестница званий. */
     default void matchResults(ru.liko.pjmbasemod.common.network.packet.MatchResultsPacket payload) {}
 
+    default void matchVoteSync(ru.liko.pjmbasemod.common.network.packet.MatchVoteSyncPacket payload) {}
+
     /** Варианты развёртывания на экран смерти. */
     default void deploymentOptions(ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket payload) {}
 
