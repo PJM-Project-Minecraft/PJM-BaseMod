@@ -55,8 +55,8 @@ public final class RegionTexture {
                 }
                 // Внутри региона читаем соседей напрямую; на кромке — через движок (соседний регион).
                 int hN = (lz > 0) ? hgt[idx - side] : engine.heightAt(minX + lx, minZ + lz - 1);
-                int hNW = (lx > 0 && lz > 0) ? hgt[idx - side - 1] : engine.heightAt(minX + lx - 1, minZ + lz - 1);
-                int shaded = PixelShader.shade(base[idx], h, hN, hNW);
+                int hW = (lx > 0) ? hgt[idx - 1] : engine.heightAt(minX + lx - 1, minZ + lz);
+                int shaded = PixelShader.shade(base[idx], h, hN, hW);
                 img.setPixelRGBA(lx, lz, toAbgr(shaded));
             }
         }

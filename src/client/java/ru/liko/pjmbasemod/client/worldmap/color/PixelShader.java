@@ -4,9 +4,13 @@ import ru.liko.pjmbasemod.client.worldmap.data.MapConstants;
 
 /**
  * Чистое затенение пикселя карты по высотам (портировано из Xaero MapPixel, режим slopes>=2).
- * Из высоты столбца и высот соседей N/NW строится нормаль поверхности, скалярно умножается на
+ * Из высоты столбца и высот соседей N/W строится нормаль поверхности, скалярно умножается на
  * фиксированное направление света → яркость. Плюс лёгкое затенение по абсолютной высоте.
  * Тень (shadowRGB) в Фазе 1 белая (1.0), поэтому множитель одинаков по каналам.
+ *
+ * <p>Соседи — северный и <b>западный</b>, как в {@code TerrainPixelShader} карты разведки
+ * PJM-Drones. Формула от этого не меняется (та же нормаль, тот же {@code DIRECT_LUT}),
+ * меняется только характер рельефных теней.</p>
  */
 public final class PixelShader {
 
@@ -49,17 +53,17 @@ public final class PixelShader {
      * @param baseColor 0xAARRGGBB до затенения
      * @param h         высота поверхности этого пикселя
      * @param hN        высота соседа на север (z-1); HEIGHT_UNSET → без уклона
-     * @param hNW       высота соседа на северо-запад (x-1,z-1); HEIGHT_UNSET → без уклона
+     * @param hW        высота соседа на запад (x-1); HEIGHT_UNSET → без уклона
      * @return          затенённый 0xFFRRGGBB, либо 0 (прозрачный) для неотсканированного столбца
      */
-    public static int shade(int baseColor, int h, int hN, int hNW) {
+    public static int shade(int baseColor, int h, int hN, int hW) {
         if (h == MapConstants.HEIGHT_UNSET) {
             return 0; // прозрачно — покажется фон карты
         }
         int nN = (hN == MapConstants.HEIGHT_UNSET) ? h : hN;
-        int nNW = (hNW == MapConstants.HEIGHT_UNSET) ? h : hNW;
+        int nW = (hW == MapConstants.HEIGHT_UNSET) ? h : hW;
         int vSlope = clamp(h - nN, -128, 127);
-        int dSlope = clamp(h - nNW, -128, 127);
+        int dSlope = clamp(h - nW, -128, 127);
 
         double depth = Math.max(0.9, Math.min(1.0, h / 63.0));
         double direct = DIRECT_LUT[(vSlope + 128) * 256 + (dSlope + 128)];

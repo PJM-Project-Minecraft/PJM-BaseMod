@@ -17,7 +17,6 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.MapColor;
-import ru.liko.pjmbasemod.client.worldmap.color.ColorPipeline;
 import ru.liko.pjmbasemod.client.worldmap.data.MapConstants;
 import ru.liko.pjmbasemod.client.worldmap.data.Region;
 import ru.liko.pjmbasemod.client.worldmap.data.RegionKey;
@@ -342,15 +341,16 @@ public final class WorldMapEngine {
                     } else if (s.getBlock() instanceof BushBlock || s.getRenderShape() == RenderShape.INVISIBLE) {
                         continue; // трава/цветы/невидимые — не поверхность
                     }
-                    int mapCol;
+                    MapColor mc0;
                     try {
-                        MapColor mc0 = eff.getMapColor(level, scanPos);
-                        mapCol = (mc0 == null) ? 0 : mc0.col;
+                        mc0 = eff.getMapColor(level, scanPos);
                     } catch (Throwable t) {
                         continue;
                     }
-                    if (mapCol == 0) continue; // невидимые/бесцветные (стекло, воздух-подобные) — не поверхность
-                    base = ColorPipeline.compute(eff, level, scanPos); // текстурный цвет + биом-тинт + glow
+                    if (mc0 == null || mc0.col == 0) continue; // невидимые/бесцветные (стекло, воздух-подобные) — не поверхность
+                    // Плоская палитра ванильной карты, а не усреднённая текстура блока: цвета
+                    // читаемые и откровенно пиксельные — так же сделана карта разведки в PJM-Drones.
+                    base = 0xFF000000 | mc0.calculateRGBColor(MapColor.Brightness.NORMAL);
                     surfY = h;
                     break;
                 }
