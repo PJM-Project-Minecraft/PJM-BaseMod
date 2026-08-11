@@ -11,6 +11,7 @@ import ru.liko.pjmbasemod.client.gui.screen.FactionInviteScreen;
 import ru.liko.pjmbasemod.client.gui.screen.FactionSelectionScreen;
 import ru.liko.pjmbasemod.client.gui.screen.GarageScreen;
 import ru.liko.pjmbasemod.client.gui.screen.ModerationScreen;
+import ru.liko.pjmbasemod.client.gui.screen.MatchResultsScreen;
 import ru.liko.pjmbasemod.client.gui.screen.ReportAdminScreen;
 import ru.liko.pjmbasemod.client.gui.screen.ReportScreen;
 import ru.liko.pjmbasemod.common.network.packet.OpenReportsPacket;
@@ -22,6 +23,7 @@ import ru.liko.pjmbasemod.client.config.ClientHudConfig;
 import ru.liko.pjmbasemod.client.customization.ClientSkinState;
 import ru.liko.pjmbasemod.client.inventory.LockedSlotsClientState;
 import ru.liko.pjmbasemod.client.moderation.ClientModerationState;
+import ru.liko.pjmbasemod.client.match.ClientMatchState;
 import ru.liko.pjmbasemod.common.customization.PlayerSkinClientCache;
 import ru.liko.pjmbasemod.common.network.packet.HudConfigPacket;
 import ru.liko.pjmbasemod.common.network.packet.PlayerSkinSyncPacket;
@@ -52,6 +54,7 @@ import ru.liko.pjmbasemod.common.network.packet.RankSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.RankXpPacket;
 import ru.liko.pjmbasemod.common.network.packet.RoleSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.SyncPjmDataPacket;
+import ru.liko.pjmbasemod.common.match.MatchLifecycleRules;
 
 public final class ClientPacketHandlersImpl implements ClientPacketProxy {
 
@@ -306,14 +309,19 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
 
     @Override
     public void deathScreen(DeathScreenPacket payload) {
+        Minecraft mc = Minecraft.getInstance();
+        if (MatchLifecycleRules.suppressDeathScreen(ClientMatchState.phase(),
+                mc.screen instanceof MatchResultsScreen)) return;
+
         PjmDeathScreen.trigger(payload.message(), payload.icon(), payload.vehicleId(), payload.distance(),
                 payload.baseDelaySeconds(), payload.radioDelaySeconds());
         // Резкий кат в чёрное сразу в момент смерти: не ждём ванильный
         // ClientboundPlayerCombatKillPacket (он приходит позже и мир успевает мелькнуть).
-        Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
             if (mc.player != null && mc.level != null && !mc.level.getLevelData().isHardcore()
-                    && !(mc.screen instanceof PjmDeathScreen)) {
+                    && !(mc.screen instanceof PjmDeathScreen)
+                    && !MatchLifecycleRules.suppressDeathScreen(ClientMatchState.phase(),
+                            mc.screen instanceof MatchResultsScreen)) {
                 mc.setScreen(new PjmDeathScreen());
             }
         });
@@ -347,8 +355,7 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
 
     @Override
     public void matchResults(ru.liko.pjmbasemod.common.network.packet.MatchResultsPacket payload) {
-        net.minecraft.client.Minecraft.getInstance().setScreen(
-                new ru.liko.pjmbasemod.client.gui.screen.MatchResultsScreen(payload));
+        Minecraft.getInstance().setScreen(new MatchResultsScreen(payload));
     }
 
     @Override

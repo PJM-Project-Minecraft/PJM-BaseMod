@@ -21,16 +21,20 @@ import ru.liko.pjmbasemod.client.chat.ClientChatModeState;
 import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
 import ru.liko.pjmbasemod.client.faction.ClientFactionCommanderState;
 import ru.liko.pjmbasemod.client.gui.RadialMenuScreen;
+import ru.liko.pjmbasemod.client.gui.screen.DeploymentMapScreen;
+import ru.liko.pjmbasemod.client.gui.screen.MatchResultsScreen;
 import ru.liko.pjmbasemod.client.gui.screen.PjmDeathScreen;
 import ru.liko.pjmbasemod.client.gui.screen.TacticalMainMenuScreen;
 import ru.liko.pjmbasemod.client.gui.screen.TacticalPauseMenuScreen;
 import ru.liko.pjmbasemod.client.input.ModKeyBindings;
 import ru.liko.pjmbasemod.client.inventory.LockedSlotsClientState;
+import ru.liko.pjmbasemod.client.match.ClientMatchState;
 import ru.liko.pjmbasemod.client.radio.RadioManager;
 import ru.liko.pjmbasemod.client.radio.VoiceChatActionBarHud;
 import ru.liko.pjmbasemod.client.radio.VoiceChatBridge;
 import ru.liko.pjmbasemod.client.role.ClientRoleState;
 import ru.liko.pjmbasemod.common.chat.ChatMode;
+import ru.liko.pjmbasemod.common.match.MatchLifecycleRules;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.ChangeChatModePacket;
 import ru.liko.pjmbasemod.common.network.packet.RequestModerationPacket;
@@ -57,9 +61,12 @@ public final class ClientEvents {
         if (event.getNewScreen() instanceof DeathScreen) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.screen instanceof PjmDeathScreen
-                    || mc.screen instanceof ru.liko.pjmbasemod.client.gui.screen.DeploymentMapScreen) {
+                    || mc.screen instanceof DeploymentMapScreen
+                    || MatchLifecycleRules.suppressDeathScreen(ClientMatchState.phase(),
+                            mc.screen instanceof MatchResultsScreen)) {
                 // Наш экран смерти/карта развёртывания уже открыты по DeathScreenPacket —
-                // не пересоздаём, иначе сбросился бы прогресс кинематики/выбора.
+                // не пересоздаём, иначе сбросился бы прогресс кинематики/выбора. Итоги
+                // также не перекрываем: vanilla death-пакет приходит позже пакета итогов.
                 event.setCanceled(true);
             } else if (mc.level != null && !mc.level.getLevelData().isHardcore()) {
                 event.setNewScreen(new PjmDeathScreen());
@@ -71,6 +78,17 @@ public final class ClientEvents {
     public static void onScreenInit(ScreenEvent.Init.Post event) {
         // Пиксельный курсор — глобально во всех GUI игры (как ресурс-пак), не только на экранах мода.
         ru.liko.pjmbasemod.client.gui.PjmCursor.applyDefault();
+    }
+
+    @SubscribeEvent
+    public static void onPlayerClone(ClientPlayerNetworkEvent.Clone event) {
+        Minecraft mc = Minecraft.getInstance();
+        // ClientPacketListener при респавне сам закрывает только ванильный DeathScreen.
+        // Наша карта развёртывания иначе остаётся открытой над новым LocalPlayer и
+        // перехватывает мышь, из-за чего TaCZ не получает стрельбу и прицеливание.
+        if (mc.screen instanceof PjmDeathScreen || mc.screen instanceof DeploymentMapScreen) {
+            mc.setScreen(null);
+        }
     }
 
     @SubscribeEvent

@@ -132,6 +132,10 @@ public final class PjmServerEvents {
     public static void onLivingDeath(LivingDeathEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer victim)) return;
         if (victim.level().isClientSide()) return;
+        // Итоги уже подведены: bypass-урон (/kill, void, сторонний мод) не должен
+        // начислять награды, запускать экран смерти или новый цикл развёртывания.
+        // MatchManager возродит такого игрока на ближайшем server tick.
+        if (ru.liko.pjmbasemod.common.match.MatchManager.isResults(victim.getServer())) return;
 
         Entity sourceEntity = event.getSource().getEntity();
         ServerPlayer killer = sourceEntity instanceof ServerPlayer player ? player : null;
@@ -330,6 +334,10 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer victim)) return;
+        if (ru.liko.pjmbasemod.common.match.MatchManager.isResults(victim.getServer())) {
+            event.setCanceled(true);
+            return;
+        }
         if (BaseZoneManager.shouldCancelPlayerDamage(event.getSource().getEntity(), victim)) {
             event.setCanceled(true);
             return;

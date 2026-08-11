@@ -4,6 +4,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.basezone.BaseZone;
@@ -57,6 +58,9 @@ public final class MatchManager {
 
         MatchSavedData data = MatchSavedData.get(server);
         long now = System.currentTimeMillis();
+        // Награды уже зафиксированы, а урон гасит PjmServerEvents. Мёртвых
+        // возрождаем здесь, на безопасной границе server tick, а не внутри LivingDeathEvent.
+        if (data.phase() == MatchPhase.RESULTS) stabilizeResultsPlayers(server, data);
 
         // Каждый реальный тик, а не раз в секунду вместе с остальной машиной фаз: дренаж —
         // такой же сток тикетов, как смерть/точка/техника, только живёт не во внешнем
@@ -303,6 +307,9 @@ public final class MatchManager {
      * scoreboard-команд, очистка техники и предметов, все в лобби.
      */
     private static void resetRound(MinecraftServer server, MatchSavedData data) {
+        // После рестарта сервера статического pending-состояния нет, поэтому перед
+        // cross-dimension телепортом ещё раз гарантируем, что в лобби едет живой player.
+        List<ServerPlayer> lobbyPlayers = ensureAlivePlayers(server, true);
         ru.liko.pjmbasemod.common.wipe.WipeService.resetForRound(server);
         // Выбывание — состояние закончившегося раунда, не всего поля боя (WipeService про
         // MatchSavedData не знает и им не пользуется общий /pjm wipe all confirm). Чистим
@@ -334,7 +341,7 @@ public final class MatchManager {
 
         int cleared = Config.isMatchClearEntitiesOnReset() ? clearBattlefieldEntities(server) : 0;
 
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+        for (ServerPlayer player : lobbyPlayers) {
             ru.liko.pjmbasemod.common.dimension.LobbyService.sendToLobby(player);
         }
 
@@ -398,7 +405,9 @@ public final class MatchManager {
         }
         data.setPhase(MatchPhase.STAGING, now + Config.getMatchStagingSeconds() * 1000L);
 
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+        // /pjm match start разрешён прямо поверх RESULTS: мёртвый игрок не должен
+        // попасть в STAGING трупом, а защита фазы итогов обязана сниматься.
+        for (ServerPlayer player : ensureAlivePlayers(server, false)) {
             ru.liko.pjmbasemod.common.basezone.BaseZoneManager.teleportToOwnBase(server, player);
         }
         broadcast(server, "Подготовка к бою: " + Config.getMatchStagingSeconds() + " сек."
@@ -704,13 +713,11 @@ public final class MatchManager {
     /** Принудительный финал раунда админом: победитель считается как по таймауту. */
     public static void endRoundByCommand(MinecraftServer server) {
         MatchSavedData data = MatchSavedData.get(server);
-        if (data.phase() != MatchPhase.BATTLE) {
-            data.setPhase(MatchPhase.RESULTS,
-                    System.currentTimeMillis() + Config.getMatchResultsSeconds() * 1000L);
-            return;
-        }
-        finishRound(server, data, MatchRules.timeoutWinner(
-                pointsByTeam(server, data), data.ticketsByTeam()), "команда админа");
+        if (data.phase() == MatchPhase.RESULTS) return;
+        String winner = data.phase() == MatchPhase.BATTLE
+                ? MatchRules.timeoutWinner(pointsByTeam(server, data), data.ticketsByTeam())
+                : null;
+        finishRound(server, data, winner, "команда админа");
     }
 
     /** Финал раунда: объявление победителя, фаза RESULTS, XP-бонус победителю. Сброс поля боя — в {@link #resetRound}. */
@@ -718,6 +725,9 @@ public final class MatchManager {
         CapturePointManager.setEnabled(server, false);
         data.setPhase(MatchPhase.RESULTS,
                 System.currentTimeMillis() + Config.getMatchResultsSeconds() * 1000L);
+        // Синк фазы должен встать в очередь до MatchResultsPacket: так поздний death-пакет
+        // уже видит RESULTS, даже если сами итоги ещё не успели отрисоваться.
+        syncAll(server);
 
         String announcement = winner == null
                 ? "Раунд окончен (" + reason + ") — без победителя."
@@ -1166,6 +1176,43 @@ public final class MatchManager {
 
     public static boolean isBattle(MinecraftServer server) {
         return Config.isMatchEnabled() && phase(server) == MatchPhase.BATTLE;
+    }
+
+    public static boolean isResults(MinecraftServer server) {
+        return Config.isMatchEnabled() && phase(server) == MatchPhase.RESULTS;
+    }
+
+    /** Восстанавливает умерших на границе server tick. */
+    private static void stabilizeResultsPlayers(MinecraftServer server, MatchSavedData data) {
+        List<ServerPlayer> dead = new java.util.ArrayList<>();
+        for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
+            if (MatchLifecycleRules.needsRecovery(data.phase(), player.isDeadOrDying())) {
+                dead.add(player);
+            }
+        }
+        // PlayerList.respawn мутирует список игроков, поэтому вызываем его после читающего прохода.
+        for (ServerPlayer player : dead) {
+            ServerPlayer recovered = server.getPlayerList().respawn(
+                    player, false, Entity.RemovalReason.KILLED);
+            recovered.setInvulnerable(false);
+        }
+    }
+
+    /**
+     * Гарантирует, что cross-dimension переход фазы работает с живыми экземплярами player.
+     * Возвращает новые ссылки: переданный в {@code respawn} ServerPlayer больше невалиден.
+     */
+    private static List<ServerPlayer> ensureAlivePlayers(MinecraftServer server, boolean invulnerable) {
+        List<ServerPlayer> players = new java.util.ArrayList<>();
+        for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
+            ServerPlayer current = player;
+            if (player.isDeadOrDying()) {
+                current = server.getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
+            }
+            current.setInvulnerable(invulnerable);
+            players.add(current);
+        }
+        return players;
     }
 
     /**
