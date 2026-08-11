@@ -13,6 +13,7 @@ import com.tacz.guns.api.item.builder.GunItemBuilder;
 import com.tacz.guns.api.item.gun.FireMode;
 import com.tacz.guns.api.modifier.ParameterizedCachePair;
 import com.tacz.guns.init.ModItems;
+import com.tacz.guns.network.message.ServerMessageSyncBaseTimestamp;
 import com.tacz.guns.resource.index.CommonGunIndex;
 import com.tacz.guns.resource.modifier.AttachmentCacheProperty;
 import com.tacz.guns.resource.pojo.data.gun.BulletData;
@@ -25,7 +26,9 @@ import com.tacz.guns.util.AllowAttachmentTagMatcher;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.network.PacketDistributor;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.inventory.AttachmentLockService;
 
@@ -45,6 +48,10 @@ final class TaczIntegration {
     );
 
     private TaczIntegration() {}
+
+    static void resyncShootClock(ServerPlayer player) {
+        PacketDistributor.sendToPlayer(player, ServerMessageSyncBaseTimestamp.INSTANCE);
+    }
 
     static boolean canResolve(ResourceLocation configuredId) {
         return resolveTaczId(configuredId) != null;

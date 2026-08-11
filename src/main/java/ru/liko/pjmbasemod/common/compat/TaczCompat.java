@@ -2,6 +2,7 @@ package ru.liko.pjmbasemod.common.compat;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
 
@@ -16,6 +17,15 @@ public final class TaczCompat {
 
     public static boolean isLoaded() {
         return ModList.get().isLoaded("tacz");
+    }
+
+    /**
+     * Повторяет штатную синхронизацию часов стрельбы TACZ после окончательного респавна.
+     * Нужна после PJM-телепорта из {@code PlayerRespawnEvent}: ранний пакет TACZ может
+     * относиться к промежуточному экземпляру игрока, и сервер затем отклоняет все выстрелы.
+     */
+    public static void resyncShootClockAfterRespawn(ServerPlayer player) {
+        if (player != null && isLoaded()) TaczIntegration.resyncShootClock(player);
     }
 
     public static boolean canResolve(ResourceLocation configuredId) {

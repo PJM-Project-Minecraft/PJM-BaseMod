@@ -81,17 +81,6 @@ public final class ClientEvents {
     }
 
     @SubscribeEvent
-    public static void onPlayerClone(ClientPlayerNetworkEvent.Clone event) {
-        Minecraft mc = Minecraft.getInstance();
-        // ClientPacketListener при респавне сам закрывает только ванильный DeathScreen.
-        // Наша карта развёртывания иначе остаётся открытой над новым LocalPlayer и
-        // перехватывает мышь, из-за чего TaCZ не получает стрельбу и прицеливание.
-        if (mc.screen instanceof PjmDeathScreen || mc.screen instanceof DeploymentMapScreen) {
-            mc.setScreen(null);
-        }
-    }
-
-    @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         ru.liko.pjmbasemod.client.gui.overlay.HudOverlay.reset();
         ClientCapturePointState.reset();

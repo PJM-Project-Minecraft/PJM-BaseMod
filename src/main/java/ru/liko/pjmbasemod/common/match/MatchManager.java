@@ -404,6 +404,9 @@ public final class MatchManager {
             spawnStartVehicles(server, scenario);
         }
         data.setPhase(MatchPhase.STAGING, now + Config.getMatchStagingSeconds() * 1000L);
+        // Ручной start разрешён поверх RESULTS: клиент должен закрыть блокирующий экран
+        // итогов немедленно, а не ждать следующего секундного sync из onServerTick.
+        syncAll(server);
 
         // /pjm match start разрешён прямо поверх RESULTS: мёртвый игрок не должен
         // попасть в STAGING трупом, а защита фазы итогов обязана сниматься.

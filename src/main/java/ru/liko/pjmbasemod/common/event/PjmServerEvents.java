@@ -126,6 +126,11 @@ public final class PjmServerEvents {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         ru.liko.pjmbasemod.common.kit.KitManager.onRespawn(event);
+        if (event.getEntity() instanceof ServerPlayer player) {
+            // После DeploymentService и выдачи кита повторяем handshake TACZ уже для
+            // окончательного ServerPlayer/измерения, иначе проверка времени гасит выстрелы.
+            ru.liko.pjmbasemod.common.compat.TaczCompat.resyncShootClockAfterRespawn(player);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
