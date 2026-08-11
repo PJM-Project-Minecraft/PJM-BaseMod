@@ -728,6 +728,9 @@ public final class MatchManager {
         CapturePointManager.setEnabled(server, false);
         data.setPhase(MatchPhase.RESULTS,
                 System.currentTimeMillis() + Config.getMatchResultsSeconds() * 1000L);
+        // Сначала завершаем respawn-переход: ClientboundRespawnPacket открывает
+        // ReceivingLevelScreen. Если послать итоги раньше, этот экран затрёт MatchResultsScreen.
+        stabilizeResultsPlayers(server, data);
         // Синк фазы должен встать в очередь до MatchResultsPacket: так поздний death-пакет
         // уже видит RESULTS, даже если сами итоги ещё не успели отрисоваться.
         syncAll(server);
