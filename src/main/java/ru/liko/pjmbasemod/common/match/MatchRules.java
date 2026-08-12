@@ -179,14 +179,27 @@ public final class MatchRules {
     }
 
     /**
-     * Победитель по истечении времени боя: сначала по числу удерживаемых точек,
-     * при неопределённости — по остатку тикетов. Ничья и там — победителя нет.
+     * Победитель по истечении времени боя: сначала по числу удерживаемых точек, при
+     * неопределённости — по накопленному владению, и только потом по остатку тикетов.
+     * Ничья и там — победителя нет.
+     *
+     * <p>Средняя ступень принципиальна: срез точек на последней секунде — не то же, что ход
+     * боя. Сторона, продержавшая точку весь час и потерявшая её перед сиреной, уходит в
+     * тайбрейк вровень с той, что отбила её только что, и без накопленного владения раунд
+     * решался бы остатком тикетов — величиной, к территории отношения не имеющей. Заодно это
+     * единственное, что вообще различает стороны в патовом раунде, где точку нейтрализовали,
+     * но никто не взял: в срезе она не даёт очка никому.</p>
+     *
+     * @param heldSecondsByTeam накопленные точко-секунды владения за раунд
      */
     @Nullable
     public static String timeoutWinner(Map<String, Integer> pointsByTeam,
+                                       Map<String, Integer> heldSecondsByTeam,
                                        Map<String, Integer> ticketsByTeam) {
         String byPoints = strictLeader(pointsByTeam);
-        return byPoints != null ? byPoints : strictLeader(ticketsByTeam);
+        if (byPoints != null) return byPoints;
+        String byHeld = strictLeader(heldSecondsByTeam);
+        return byHeld != null ? byHeld : strictLeader(ticketsByTeam);
     }
 
     /**

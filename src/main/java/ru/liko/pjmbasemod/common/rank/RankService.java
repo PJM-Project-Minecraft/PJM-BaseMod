@@ -94,8 +94,7 @@ public final class RankService {
      */
     public static void addXp(ServerPlayer player, int delta, String reason) {
         if (player == null || player.getServer() == null) return;
-        RankConfig config = RankRegistry.get().config();
-        if (!config.enabled() || delta == 0) return;
+        if (!rewardsActive(player) || delta == 0) return;
 
         delta = applyOrderZoneBonus(player, delta, reason);
 
@@ -106,6 +105,22 @@ public final class RankService {
             return;
         }
         addXpDirect(player, delta, reason);
+    }
+
+    /**
+     * Считать ли дельты за действия прямо сейчас. При выключенных рангах они всё равно нужны
+     * в бою: личный счёт раунда измеряется теми же величинами из {@code ranks.json}, и без
+     * этого послабления экран итогов, топ-3 и колонка захватов при {@code ranks.enabled = false}
+     * оставались бы пустыми, хотя к званиям отношения не имеют.
+     *
+     * <p>Записи в сам XP это не касается: {@link #addXpDirect} по-прежнему молчит при
+     * выключенных рангах, то есть конвертация счёта в конце раунда ничего не начислит —
+     * званий-то нет.</p>
+     */
+    private static boolean rewardsActive(@Nullable ServerPlayer player) {
+        if (RankRegistry.get().config().enabled()) return true;
+        return player != null && player.getServer() != null
+                && Config.isMatchEnabled() && MatchManager.isBattle(player.getServer());
     }
 
     /**
@@ -188,7 +203,7 @@ public final class RankService {
 
     public static void handlePlayerKill(ServerPlayer killer, ServerPlayer victim) {
         RankConfig config = RankRegistry.get().config();
-        if (!config.enabled() || killer == null || victim == null || killer == victim) return;
+        if (killer == null || victim == null || killer == victim || !rewardsActive(killer)) return;
 
         String killerTeam = Teams.resolvePlayerTeamId(killer);
         String victimTeam = Teams.resolvePlayerTeamId(victim);
@@ -208,8 +223,8 @@ public final class RankService {
      */
     public static void handleRevive(ServerPlayer medic, ServerPlayer patient) {
         RankConfig config = RankRegistry.get().config();
-        if (!config.enabled() || config.revivePlayerXp() == 0
-                || medic == null || patient == null || medic == patient) return;
+        if (config.revivePlayerXp() == 0 || medic == null || patient == null
+                || medic == patient || !rewardsActive(medic)) return;
 
         String medicTeam = Teams.resolvePlayerTeamId(medic);
         if (!Teams.isCombatTeam(medicTeam) || !medicTeam.equals(Teams.resolvePlayerTeamId(patient))) return;
@@ -220,8 +235,8 @@ public final class RankService {
     /** Начисляет XP за уничтожение техники команды-противника. */
     public static void handleVehicleDestroyed(@Nullable Entity attacker, Entity vehicle) {
         RankConfig config = RankRegistry.get().config();
-        if (!config.enabled() || config.enemyVehicleDestroyXp() == 0
-                || !(attacker instanceof ServerPlayer player) || vehicle == null || player.getServer() == null) return;
+        if (config.enemyVehicleDestroyXp() == 0 || !(attacker instanceof ServerPlayer player)
+                || vehicle == null || player.getServer() == null || !rewardsActive(player)) return;
 
         String attackerTeam = Teams.resolvePlayerTeamId(player);
         String vehicleTeam = VehicleFleetManager.teamId(player.getServer(), vehicle);
@@ -240,8 +255,7 @@ public final class RankService {
     public static int rewardCapturePoint(MinecraftServer server, String pointId, String dimension,
                                          List<CapturePoint.Vertex> vertices, String teamId) {
         RankConfig config = RankRegistry.get().config();
-        if (server == null || !config.enabled() || config.sectorCaptureXp() == 0) return 0;
-        if (!Teams.isCombatTeam(teamId)) return 0;
+        if (server == null || !Teams.isCombatTeam(teamId)) return 0;
 
         int rewarded = 0;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -249,8 +263,11 @@ public final class RankService {
             if (!teamId.equals(Teams.resolvePlayerTeamId(player))) continue;
             if (!dimension.equals(player.serverLevel().dimension().location().toString())) continue;
             if (!CapturePoint.contains(vertices, player.blockPosition().getX(), player.blockPosition().getZ())) continue;
-            addXp(player, config.sectorCaptureXp(), "capture_point");
+            // Колонка захватов в итогах раунда считается независимо от награды: обнулённый
+            // sectorCaptureXp (или выключенные ранги) — решение про XP, а не про статистику.
             MatchManager.recordCapture(player);
+            if (config.sectorCaptureXp() == 0) continue;
+            addXp(player, config.sectorCaptureXp(), "capture_point");
             rewarded++;
         }
         return rewarded;
@@ -263,8 +280,6 @@ public final class RankService {
      */
     public static int penalizeTeam(MinecraftServer server, String teamId, int totalXp, String reason) {
         if (server == null || totalXp <= 0 || !Teams.isCombatTeam(teamId)) return 0;
-        RankConfig config = RankRegistry.get().config();
-        if (!config.enabled()) return 0;
 
         java.util.List<ServerPlayer> members = new java.util.ArrayList<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {

@@ -96,6 +96,7 @@ public final class PjmCommands {
                 .then(eventCommand())
                 .then(capturePointCommand())
                 .then(matchCommand())
+                .then(mapRestoreCommand())
                 .then(inventoryCommand())
                 .then(entityCommand())
                 .then(ModerationCommands.build())
@@ -1800,6 +1801,40 @@ public final class PjmCommands {
     }
 
     // --------------------------------------------------------------- match (раундовые матчи)
+
+    private static LiteralArgumentBuilder<CommandSourceStack> mapRestoreCommand() {
+        return Commands.literal("maprestore")
+                .requires(source -> source.hasPermission(2))
+                .executes(ctx -> mapRestoreStatus(ctx.getSource()))
+                .then(Commands.literal("status")
+                        .executes(ctx -> mapRestoreStatus(ctx.getSource())))
+                .then(Commands.literal("restore")
+                        .then(Commands.literal("confirm")
+                                .executes(ctx -> mapRestoreStart(ctx.getSource()))));
+    }
+
+    private static int mapRestoreStatus(CommandSourceStack source) {
+        MinecraftServer server = source.getServer();
+        int pending = ru.liko.pjmbasemod.common.maprestore.MapRestoreService.pendingCount(server);
+        String pendingDimension = ru.liko.pjmbasemod.common.maprestore.MapRestoreService.pendingDimension(server);
+        final String dimension = pendingDimension.isBlank() ? Config.getMapRestoreDimension() : pendingDimension;
+        String activity = ru.liko.pjmbasemod.common.maprestore.MapRestoreService.isRestoring()
+                ? "идёт восстановление" : "ожидание";
+        source.sendSuccess(() -> Component.literal("Восстановление карты: "
+                + (Config.isMapRestoreEnabled() ? "включено" : "выключено")
+                + "; измерение " + dimension + "; записано блоков: " + pending + "; " + activity + "."), false);
+        return 1;
+    }
+
+    private static int mapRestoreStart(CommandSourceStack source) {
+        MinecraftServer server = source.getServer();
+        if (!ru.liko.pjmbasemod.common.maprestore.MapRestoreService.startManualRestore(server)) {
+            source.sendFailure(Component.literal("Восстановление не запущено: журнал пуст либо задача уже выполняется."));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Запущено восстановление карты; прогресс: /pjm maprestore status."), true);
+        return 1;
+    }
 
     private static LiteralArgumentBuilder<CommandSourceStack> matchCommand() {
         return Commands.literal("match")

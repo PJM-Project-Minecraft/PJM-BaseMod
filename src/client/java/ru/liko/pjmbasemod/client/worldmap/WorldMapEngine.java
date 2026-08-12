@@ -7,6 +7,7 @@ import java.util.Map;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BushBlock;
@@ -350,7 +351,9 @@ public final class WorldMapEngine {
                     if (mc0 == null || mc0.col == 0) continue; // невидимые/бесцветные (стекло, воздух-подобные) — не поверхность
                     // Плоская палитра ванильной карты, а не усреднённая текстура блока: цвета
                     // читаемые и откровенно пиксельные — так же сделана карта разведки в PJM-Drones.
-                    base = 0xFF000000 | mc0.calculateRGBColor(MapColor.Brightness.NORMAL);
+                    // calculateRGBColor вопреки имени отдаёт ABGR (R и B переставлены);
+                    // fromArgb32 — та же перестановка, гоняем её обратно в ARGB конвейера.
+                    base = 0xFF000000 | FastColor.ABGR32.fromArgb32(mc0.calculateRGBColor(MapColor.Brightness.NORMAL));
                     surfY = h;
                     break;
                 }

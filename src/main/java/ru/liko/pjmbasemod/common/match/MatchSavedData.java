@@ -29,7 +29,10 @@ public final class MatchSavedData extends SavedData {
     private MatchPhase phase = MatchPhase.LOBBY;
     private long phaseEndsAtMs;
     private long lastDrainAtMs;
+    private long lastTickAtMs;
     private final Map<String, Integer> ticketsByTeam = new LinkedHashMap<>();
+    private final Map<String, Integer> startTicketsByTeam = new LinkedHashMap<>();
+    private final Map<String, Integer> heldSecondsByTeam = new LinkedHashMap<>();
     private final Set<String> eliminated = new LinkedHashSet<>();
     private final Map<String, String> startingOwners = new LinkedHashMap<>();
     private final Map<UUID, RoundStat> stats = new LinkedHashMap<>();
@@ -62,10 +65,19 @@ public final class MatchSavedData extends SavedData {
         data.phase = MatchPhase.byName(tag.getString("phase"));
         data.phaseEndsAtMs = tag.getLong("phaseEndsAt");
         data.lastDrainAtMs = tag.getLong("lastDrain");
+        data.lastTickAtMs = tag.getLong("lastTick");
 
         CompoundTag tickets = tag.getCompound("tickets");
         for (String team : tickets.getAllKeys()) {
             data.ticketsByTeam.put(team, tickets.getInt(team));
+        }
+        CompoundTag startTickets = tag.getCompound("startTickets");
+        for (String team : startTickets.getAllKeys()) {
+            data.startTicketsByTeam.put(team, startTickets.getInt(team));
+        }
+        CompoundTag held = tag.getCompound("heldSeconds");
+        for (String team : held.getAllKeys()) {
+            data.heldSecondsByTeam.put(team, held.getInt(team));
         }
         CompoundTag out = tag.getCompound("eliminated");
         for (String team : out.getAllKeys()) {
@@ -109,10 +121,19 @@ public final class MatchSavedData extends SavedData {
         tag.putString("phase", phase.name());
         tag.putLong("phaseEndsAt", phaseEndsAtMs);
         tag.putLong("lastDrain", lastDrainAtMs);
+        tag.putLong("lastTick", lastTickAtMs);
 
         CompoundTag tickets = new CompoundTag();
         ticketsByTeam.forEach(tickets::putInt);
         tag.put("tickets", tickets);
+
+        CompoundTag startTickets = new CompoundTag();
+        startTicketsByTeam.forEach(startTickets::putInt);
+        tag.put("startTickets", startTickets);
+
+        CompoundTag held = new CompoundTag();
+        heldSecondsByTeam.forEach(held::putInt);
+        tag.put("heldSeconds", held);
 
         CompoundTag out = new CompoundTag();
         for (String team : eliminated) out.putBoolean(team, true);
@@ -179,10 +200,60 @@ public final class MatchSavedData extends SavedData {
 
     public Map<String, Integer> ticketsByTeam() { return Map.copyOf(ticketsByTeam); }
 
+    /**
+     * Стартовый пул фракции в этом раунде — знаменатель полосы тикетов в HUD. Хранится
+     * отдельно от {@code match.startTickets}: сценарий задаёт пул каждой стороне свой
+     * ({@code sides.tickets}), и общая настройка в асимметричном раунде рисует полосы,
+     * не имеющие отношения к тому, сколько у фракции было.
+     *
+     * @return пул на старте раунда; {@code 0} — раунд не начинался (вызывающий подставит конфиг)
+     */
+    public int startTickets(String teamId) {
+        return startTicketsByTeam.getOrDefault(teamId, 0);
+    }
+
     /** Обнуление пула на границе раунда: в LOBBY HUD и {@code /pjm match status} не должны показывать остатки прошлого. */
     public void clearTickets() {
-        if (ticketsByTeam.isEmpty()) return;
+        if (ticketsByTeam.isEmpty() && startTicketsByTeam.isEmpty()) return;
         ticketsByTeam.clear();
+        startTicketsByTeam.clear();
+        setDirty();
+    }
+
+    // -------------------------------------------------- накопленное владение
+
+    /**
+     * Точко-секунды владения за раунд: раз в секунду боя каждой невыбывшей фракции
+     * прибавляется число удерживаемых ею точек. Тайбрейк по ходу боя, а не по срезу —
+     * см. {@code MatchRules.timeoutWinner}.
+     */
+    public void addHeldSeconds(String teamId, int points) {
+        if (teamId == null || teamId.isBlank() || points <= 0) return;
+        heldSecondsByTeam.merge(teamId, points, Integer::sum);
+        setDirty();
+    }
+
+    public Map<String, Integer> heldSecondsByTeam() { return Map.copyOf(heldSecondsByTeam); }
+
+    // ------------------------------------------------------------ ход времени
+
+    /**
+     * Момент последнего отработанного тика матча. Нужен только чтобы отличить нормальный
+     * ход времени от простоя сервера: дедлайны фаз абсолютные, и час даунтайма посреди боя
+     * иначе заканчивал бы раунд в первый же тик после запуска.
+     */
+    public long lastTickAtMs() { return lastTickAtMs; }
+
+    public void markTick(long nowMs) {
+        lastTickAtMs = nowMs;
+        setDirty();
+    }
+
+    /** Сдвиг дедлайнов фазы и дренажа на длину простоя. */
+    public void shiftDeadlines(long deltaMs) {
+        if (deltaMs <= 0) return;
+        if (phaseEndsAtMs > 0) phaseEndsAtMs += deltaMs;
+        if (lastDrainAtMs > 0) lastDrainAtMs += deltaMs;
         setDirty();
     }
 
@@ -330,11 +401,17 @@ public final class MatchSavedData extends SavedData {
     /** Новый раунд: тикеты по стартовому пулу, выбывшие очищены, дренаж и статистика с нуля. */
     public void beginRound(long nowMs, Map<String, Integer> startTickets) {
         ticketsByTeam.clear();
-        if (startTickets != null) ticketsByTeam.putAll(startTickets);
+        startTicketsByTeam.clear();
+        if (startTickets != null) {
+            ticketsByTeam.putAll(startTickets);
+            startTicketsByTeam.putAll(startTickets);
+        }
         eliminated.clear();
         stats.clear();
         lockedPoints.clear();
+        heldSecondsByTeam.clear();
         lastDrainAtMs = nowMs;
+        lastTickAtMs = nowMs;
         setDirty();
     }
 }

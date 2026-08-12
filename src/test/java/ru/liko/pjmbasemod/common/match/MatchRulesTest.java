@@ -91,22 +91,35 @@ class MatchRulesTest {
     void timeoutPrefersPoints() {
         String winner = MatchRules.timeoutWinner(
                 map("t1", 4, "t2", 2, "t3", 1),
+                map("t1", 30, "t2", 9000, "t3", 8000),
                 map("t1", 10, "t2", 300, "t3", 250));
         assertEquals("t1", winner);
     }
 
+    /** Срез точек равный — решает, кто их держал дольше, а не у кого остался запас респавнов. */
     @Test
-    void timeoutFallsBackToTicketsWhenPointsTie() {
+    void timeoutFallsBackToHeldTimeWhenPointsTie() {
         String winner = MatchRules.timeoutWinner(
                 map("t1", 3, "t2", 3, "t3", 1),
+                map("t1", 9000, "t2", 4000, "t3", 500),
+                map("t1", 120, "t2", 200, "t3", 90));
+        assertEquals("t1", winner);
+    }
+
+    @Test
+    void timeoutFallsBackToTicketsWhenPointsAndHeldTimeTie() {
+        String winner = MatchRules.timeoutWinner(
+                map("t1", 3, "t2", 3, "t3", 1),
+                map("t1", 5000, "t2", 5000, "t3", 500),
                 map("t1", 120, "t2", 200, "t3", 90));
         assertEquals("t2", winner);
     }
 
     @Test
-    void timeoutHasNoWinnerWhenBothMetricsTie() {
+    void timeoutHasNoWinnerWhenAllMetricsTie() {
         assertNull(MatchRules.timeoutWinner(
                 map("t1", 3, "t2", 3),
+                map("t1", 5000, "t2", 5000),
                 map("t1", 100, "t2", 100)));
     }
 

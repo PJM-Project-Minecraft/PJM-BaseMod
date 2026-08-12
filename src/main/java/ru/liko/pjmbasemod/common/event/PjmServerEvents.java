@@ -12,6 +12,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import javax.annotation.Nullable;
 import ru.liko.pjmbasemod.common.compat.SbwVehicleClassifier;
 import ru.liko.pjmbasemod.common.network.packet.DeathScreenPacket;
 import net.neoforged.bus.api.EventPriority;
@@ -142,11 +143,7 @@ public final class PjmServerEvents {
         // MatchManager возродит такого игрока на ближайшем server tick.
         if (ru.liko.pjmbasemod.common.match.MatchManager.isResults(victim.getServer())) return;
 
-        Entity sourceEntity = event.getSource().getEntity();
-        ServerPlayer killer = sourceEntity instanceof ServerPlayer player ? player : null;
-        if (killer == null && victim.getKillCredit() instanceof ServerPlayer credited) {
-            killer = credited;
-        }
+        ServerPlayer killer = resolveKiller(victim, event.getSource());
         RankService.handlePlayerKill(killer, victim);
         ru.liko.pjmbasemod.common.match.MatchManager.onPlayerKill(killer, victim);
         if (killer != null) {
@@ -157,7 +154,29 @@ public final class PjmServerEvents {
         // задержка возрождения, и sendOptions уже опирается на неё.
         ru.liko.pjmbasemod.common.deploy.DeploymentService.markDeath(victim);
         ru.liko.pjmbasemod.common.deploy.DeploymentService.sendOptions(victim);
-        ru.liko.pjmbasemod.common.match.MatchManager.onPlayerDeath(victim);
+        ru.liko.pjmbasemod.common.match.MatchManager.onPlayerDeath(victim, event.getSource());
+    }
+
+    /**
+     * Кто записывается убийцей. Прямой стрелок и владелец снаряда приезжают в
+     * {@code source.getEntity()} сами, но за рулём техники SBW ответственной сущностью
+     * оказывается сама машина — фраг с танка иначе не засчитывался бы никому.
+     */
+    @Nullable
+    private static ServerPlayer resolveKiller(ServerPlayer victim, DamageSource source) {
+        Entity responsible = source.getEntity();
+        if (responsible instanceof ServerPlayer direct) return direct;
+
+        // Машина в качестве источника: за фраг отвечает тот, кто ей управляет. Пассажиры
+        // перебираются следом — у SBW стрелок турели водителем не считается.
+        Entity vehicle = findKillingVehicle(source);
+        if (vehicle != null) {
+            if (vehicle.getControllingPassenger() instanceof ServerPlayer driver) return driver;
+            for (Entity passenger : vehicle.getPassengers()) {
+                if (passenger instanceof ServerPlayer gunner) return gunner;
+            }
+        }
+        return victim.getKillCredit() instanceof ServerPlayer credited ? credited : null;
     }
 
     /** Кинематографичный экран смерти: ванильное сообщение + иконка оружия или 3D-модель техники SBW. */
@@ -280,6 +299,8 @@ public final class PjmServerEvents {
             ru.liko.pjmbasemod.common.vanish.VanishService.onPlayerLogout(sp);
             ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerLogout(sp.getUUID());
             ru.liko.pjmbasemod.common.kit.KitManager.onPlayerLogout(sp.getUUID());
+            // Комбат-логаут стоит фракции тикетов, а голос за следующий сценарий уходит с игроком.
+            ru.liko.pjmbasemod.common.match.MatchManager.onPlayerLogout(sp);
             // Метки вышедшего игрока убираем: команда не должна ориентироваться на
             // разметку того, кого уже нет в игре.
             ru.liko.pjmbasemod.common.mapmarker.MapMarkerManager.removeByOwner(sp.server, sp.getScoreboardName());
@@ -433,6 +454,7 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
         if (!(event.getPlayer() instanceof ServerPlayer player)) return;
+        if (ru.liko.pjmbasemod.common.maprestore.MapRestoreService.allowsPlayerBlockChanges(player)) return;
         if (!AntiGriefService.checkBreak(player, event.getState())) {
             event.setCanceled(true);
         }
@@ -441,6 +463,7 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onBlockPlace(BlockEvent.EntityPlaceEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (ru.liko.pjmbasemod.common.maprestore.MapRestoreService.allowsPlayerBlockChanges(player)) return;
         if (!AntiGriefService.checkPlace(player, event.getPlacedBlock())) {
             event.setCanceled(true);
         }
@@ -470,6 +493,7 @@ public final class PjmServerEvents {
         ModerationService.tick(event.getServer());
         ru.liko.pjmbasemod.common.fleet.VehicleFleetManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.maptrack.MapTrackService.onServerTick(event.getServer());
+        ru.liko.pjmbasemod.common.maprestore.MapRestoreService.onServerTick(event.getServer());
         ServerEventManager.onServerTick(event.getServer());
         CapturePointManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.match.MatchManager.onServerTick(event.getServer());

@@ -23,8 +23,20 @@ public record MapTrackSyncPacket(List<Mate> mates, List<Vehicle> vehicles) imple
      */
     public record Mate(String name, int x, int z, float yaw, String dimension, int squadId) {}
 
-    /** @param id UUID сущности — ключ интерполяции на клиенте. */
-    public record Vehicle(UUID id, String name, int x, int z, String dimension) {}
+    /**
+     * @param id   UUID сущности — ключ интерполяции на клиенте.
+     * @param kind чем рисовать метку. Без двоеточия — имя тактического маркера
+     *             ({@link #KIND_VEHICLE}, {@link #KIND_DRONE}): клиент подставляет его в
+     *             {@code textures/gui/map/marker_<kind>.png} и тинтует цветом фракции.
+     *             С двоеточием — id предмета ({@code fpvdrone:mavic_drone}), и рисуется его
+     *             инвентарная иконка как есть: борта различаются моделью, а силуэт
+     *             квадрокоптера у всех одинаковый и FPV от «Мавика» не отличает.
+     *             Строка, а не enum, ровно поэтому — набор бортов живёт в чужом моде.
+     */
+    public record Vehicle(UUID id, String name, int x, int z, String dimension, String kind) {}
+
+    public static final String KIND_VEHICLE = "vehicle";
+    public static final String KIND_DRONE = "drone";
 
     public static final Type<MapTrackSyncPacket> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "map_track_sync"));
@@ -49,6 +61,7 @@ public record MapTrackSyncPacket(List<Mate> mates, List<Vehicle> vehicles) imple
             buf.writeVarInt(v.x);
             buf.writeVarInt(v.z);
             buf.writeUtf(v.dimension);
+            buf.writeUtf(v.kind);
         }
     }
 
@@ -63,7 +76,7 @@ public record MapTrackSyncPacket(List<Mate> mates, List<Vehicle> vehicles) imple
         List<Vehicle> vehicles = new ArrayList<>(vehicleCount);
         for (int i = 0; i < vehicleCount; i++) {
             vehicles.add(new Vehicle(buf.readUUID(), buf.readUtf(),
-                    buf.readVarInt(), buf.readVarInt(), buf.readUtf()));
+                    buf.readVarInt(), buf.readVarInt(), buf.readUtf(), buf.readUtf()));
         }
         return new MapTrackSyncPacket(List.copyOf(mates), List.copyOf(vehicles));
     }

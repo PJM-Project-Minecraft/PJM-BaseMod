@@ -58,6 +58,8 @@ public final class MatchManager {
 
         MatchSavedData data = MatchSavedData.get(server);
         long now = System.currentTimeMillis();
+        absorbDowntime(server, data, now);
+
         // Награды уже зафиксированы, а урон гасит PjmServerEvents. Мёртвых
         // возрождаем здесь, на безопасной границе server tick, а не внутри LivingDeathEvent.
         if (data.phase() == MatchPhase.RESULTS) stabilizeResultsPlayers(server, data);
@@ -77,6 +79,11 @@ public final class MatchManager {
         if (++tickCounter < 20) return; // раз в секунду: фазы меряются реальным временем
         tickCounter = 0;
 
+        if (data.phase() == MatchPhase.BATTLE) {
+            accumulateHeldPoints(server, data);
+            checkAbandonedTeams(server, data);
+        }
+
         switch (data.phase()) {
             case LOBBY -> tickLobby(server, data, now);
             case STAGING -> tickStaging(server, data, now);
@@ -85,6 +92,87 @@ public final class MatchManager {
         }
 
         syncAll(server);
+    }
+
+    /**
+     * Простой сервера не должен съедать раунд. Дедлайны фаз абсолютные (так они переживают
+     * рестарт), но из-за этого час даунтайма посреди боя — это час, «прошедший» в раунде:
+     * первый же тик после запуска объявлял бы таймаут. Разрыв больше {@link #DOWNTIME_MS}
+     * между соседними тиками считаем простоем и на его длину сдвигаем дедлайны фазы и дренажа.
+     *
+     * <p>Порог, а не любой разрыв: обычный лаг-спайк на пару секунд — это честно прошедшее
+     * время раунда, компенсировать его нечестно по отношению к тем, кто в это время играл.</p>
+     */
+    private static void absorbDowntime(MinecraftServer server, MatchSavedData data, long now) {
+        long last = data.lastTickAtMs();
+        data.markTick(now);
+        if (last <= 0 || now <= last) return; // первый тик мира либо перевод часов назад
+        long gap = now - last;
+        if (gap < DOWNTIME_MS) return;
+
+        data.shiftDeadlines(gap);
+        // Отсчёт брошенных фракций начинаем заново: игроки после рестарта заходят не мгновенно.
+        emptySinceMs.clear();
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                "матч: простой сервера " + (gap / 1000L) + " сек — дедлайны фаз сдвинуты");
+    }
+
+    /** С какого разрыва между тиками считаем, что сервер стоял, а не лагал. */
+    private static final long DOWNTIME_MS = 30_000L;
+
+    /**
+     * Точко-секунды владения: раз в секунду боя каждая фракция получает столько, сколько
+     * точек держит. По ним решается таймаут, если срез точек дал ничью, — иначе час
+     * удержания и захват за секунду до сирены стоили бы одинаково.
+     */
+    private static void accumulateHeldPoints(MinecraftServer server, MatchSavedData data) {
+        pointsByTeam(server, data).forEach(data::addHeldSeconds);
+    }
+
+    /** Фракция → момент, с которого у неё нет ни одного игрока онлайн. Память, не мир: см. {@link #checkAbandonedTeams}. */
+    private static final Map<String, Long> emptySinceMs = new LinkedHashMap<>();
+
+    /**
+     * Фракция, которую все покинули посреди боя, выбывает по истечении
+     * {@code match.abandonGraceSeconds}.
+     *
+     * <p>{@code markNonParticipants} снимает решение один раз, на входе в BATTLE, и опустевшая
+     * позже фракция до конца раунда блокирует условие «осталась одна фракция»: умирать у неё
+     * некому, точки она не теряет, единственный сток — пассивный дренаж, которого при дефолтах
+     * хватает почти на весь раунд. Живая же проверка без выдержки воевала бы с рестартом
+     * сервера — поэтому отсчёт держится в памяти и после перезапуска начинается заново
+     * ({@link #absorbDowntime}), а игроки к этому моменту успевают зайти.</p>
+     *
+     * <p>Ростер scoreboard-команды здесь не годится (в отличие от входа в бой): бросившие раунд
+     * с него не снимаются, и по нему фракция навсегда остаётся «заселённой».</p>
+     */
+    private static void checkAbandonedTeams(MinecraftServer server, MatchSavedData data) {
+        int grace = Config.getMatchAbandonGraceSeconds();
+        if (grace <= 0) return;
+        // Вырожденный раунд, запущенный админом соло, не трогаем — по той же причине, по
+        // которой его пропускает markNonParticipants: иначе через grace секунд обе пустые
+        // стороны выбыли бы и тестировать бой в одиночку стало бы нельзя.
+        if (rosteredTeams(server).size() < MatchRules.MIN_FACTIONS) return;
+
+        Set<String> populated = new LinkedHashSet<>();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (player.isSpectator()) continue;
+            String team = Teams.resolvePlayerTeamId(player);
+            if (team != null && Teams.isCombatTeam(team)) populated.add(team);
+        }
+
+        long now = System.currentTimeMillis();
+        for (Config.ConfiguredTeam team : Teams.all()) {
+            String id = team.id();
+            if (data.isEliminated(id) || populated.contains(id)) {
+                emptySinceMs.remove(id);
+                continue;
+            }
+            long since = emptySinceMs.computeIfAbsent(id, key -> now);
+            if (now - since < grace * 1000L) continue;
+            emptySinceMs.remove(id);
+            eliminateTeam(server, data, id, "игроков не осталось");
+        }
     }
 
     // ------------------------------------------------------------------ фазы
@@ -245,12 +333,7 @@ public final class MatchManager {
      * бой соло стало бы нельзя.</p>
      */
     private static void markNonParticipants(MinecraftServer server, MatchSavedData data) {
-        Set<String> rostered = new LinkedHashSet<>();
-        for (Config.ConfiguredTeam team : Teams.all()) {
-            net.minecraft.world.scores.PlayerTeam roster =
-                    server.getScoreboard().getPlayerTeam(team.id());
-            if (roster != null && !roster.getPlayers().isEmpty()) rostered.add(team.id());
-        }
+        Set<String> rostered = rosteredTeams(server);
         if (rostered.size() < MatchRules.MIN_FACTIONS) return;
         for (Config.ConfiguredTeam team : Teams.all()) {
             if (rostered.contains(team.id()) || data.isEliminated(team.id())) continue;
@@ -260,6 +343,21 @@ public final class MatchManager {
             PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
                     "матч: фракция " + team.id() + " не участвует в раунде (нет игроков)");
         }
+    }
+
+    /**
+     * Фракции, за которые в этом раунде вообще кто-то встал. Ростер scoreboard-команды, а не
+     * онлайн: сброс раунда снимает всех с команд, значит непустой ростер — это ровно «сторону
+     * выбрали», включая тех, кто уже вышел.
+     */
+    private static Set<String> rosteredTeams(MinecraftServer server) {
+        Set<String> rostered = new LinkedHashSet<>();
+        for (Config.ConfiguredTeam team : Teams.all()) {
+            net.minecraft.world.scores.PlayerTeam roster =
+                    server.getScoreboard().getPlayerTeam(team.id());
+            if (roster != null && !roster.getPlayers().isEmpty()) rostered.add(team.id());
+        }
+        return rostered;
     }
 
     /** Команды, у которых есть завершённая зона базы — гейт подготовки касается только их. */
@@ -290,13 +388,16 @@ public final class MatchManager {
         }
 
         if (timedOut) {
-            finishRound(server, data, MatchRules.timeoutWinner(
-                    pointsByTeam(server, data), data.ticketsByTeam()), "время боя вышло");
+            finishRound(server, data, MatchRules.timeoutWinner(pointsByTeam(server, data),
+                    data.heldSecondsByTeam(), data.ticketsByTeam()), "время боя вышло");
         }
     }
 
     private static void tickResults(MinecraftServer server, MatchSavedData data, long now) {
         if (now < data.phaseEndsAtMs()) return;
+        // Восстановление идёт отдельными порциями в server tick. До его окончания не впускаем
+        // игроков в следующий LOBBY: новая подготовка всегда получает уже целую карту.
+        if (!ru.liko.pjmbasemod.common.maprestore.MapRestoreService.ensureRestoredForNextRound(server)) return;
         resetRound(server, data);
         data.setPhase(MatchPhase.LOBBY, 0L);
         broadcast(server, "Новый раунд: выбирайте фракцию.");
@@ -516,10 +617,19 @@ public final class MatchManager {
         return ids;
     }
 
-    /** Голос игрока с экрана итогов. Чужой id молча игнорируется — каталог мог перезагрузиться. */
+    /**
+     * Голос игрока с экрана итогов. Чужой id молча игнорируется — каталог мог перезагрузиться.
+     *
+     * <p>Голосуют только игравшие: сторона раунда либо набранный счёт. Иначе зашедший ровно в
+     * фазу итогов выбирает следующий бой наравне с теми, кто час его отыграл, а на малом
+     * онлайне пара таких заходов решает ротацию целиком.</p>
+     */
     public static void vote(ServerPlayer player, String scenarioId) {
         if (player == null || player.getServer() == null) return;
-        if (MatchSavedData.get(player.getServer()).phase() != MatchPhase.RESULTS) return;
+        MatchSavedData state = MatchSavedData.get(player.getServer());
+        if (state.phase() != MatchPhase.RESULTS) return;
+        if (!Teams.isCombatTeam(Teams.resolvePlayerTeamId(player))
+                && state.score(player.getUUID()) == 0) return;
         String clean = ScenarioRegistry.sanitizeId(scenarioId);
         if (!voteCandidates.contains(clean)) return;
         votes.put(player.getUUID(), clean);
@@ -718,7 +828,8 @@ public final class MatchManager {
         MatchSavedData data = MatchSavedData.get(server);
         if (data.phase() == MatchPhase.RESULTS) return;
         String winner = data.phase() == MatchPhase.BATTLE
-                ? MatchRules.timeoutWinner(pointsByTeam(server, data), data.ticketsByTeam())
+                ? MatchRules.timeoutWinner(pointsByTeam(server, data),
+                        data.heldSecondsByTeam(), data.ticketsByTeam())
                 : null;
         finishRound(server, data, winner, "команда админа");
     }
@@ -1005,7 +1116,7 @@ public final class MatchManager {
                 "матч: " + teamId + " −" + amount + " тикетов (" + reason + "), осталось " + left);
         // Выбывание — исход боя, а не подготовки: уйти в ноль на закупке в STAGING и вылететь
         // из раунда, не начав его, фракция не должна.
-        if (left <= 0 && isBattle(server)) eliminateTeam(server, data, teamId);
+        if (left <= 0 && isBattle(server)) eliminateTeam(server, data, teamId, "тикеты кончились");
     }
 
     /**
@@ -1088,7 +1199,8 @@ public final class MatchManager {
      * фракция (другой сток — см. {@code spendTickets}), финал должен учитывать обе, а не
      * тот, что успел первым. Решение — единое, в {@link #onServerTick} после всех стоков тика.</p>
      */
-    private static void eliminateTeam(MinecraftServer server, MatchSavedData data, String teamId) {
+    private static void eliminateTeam(MinecraftServer server, MatchSavedData data, String teamId,
+                                      String cause) {
         data.eliminate(teamId);
 
         CapturePointSavedData points = CapturePointSavedData.get(server);
@@ -1112,8 +1224,9 @@ public final class MatchManager {
             }
         }
 
-        broadcast(server, "Фракция " + Teams.displayName(server, teamId) + " выбыла: тикеты кончились.");
-        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE, "матч: выбыла фракция " + teamId);
+        broadcast(server, "Фракция " + Teams.displayName(server, teamId) + " выбыла: " + cause + ".");
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                "матч: выбыла фракция " + teamId + " (" + cause + ")");
     }
 
     /** Осталась одна невыбывшая фракция — она победитель, раунд заканчивается. */
@@ -1130,15 +1243,52 @@ public final class MatchManager {
 
     // ------------------------------------------------------ четыре стока тикетов
 
-    /** Сток 1: смерть игрока. Списывается на смерть, а не на респавн — иначе «умер и вышел» бесплатен. */
-    public static void onPlayerDeath(ServerPlayer victim) {
+    /**
+     * Сток 1: смерть игрока. Списывается на смерть, а не на респавн — иначе «умер и вышел»
+     * бесплатен.
+     *
+     * <p>Платится только в бою: пул живёт и в STAGING (там фракция закупает технику), но
+     * падение с базы или пристрелка оружия в подготовке к раунду отношения не имеют.</p>
+     *
+     * <p>Смерти, за которые не платят вовсе — те, что боем не являются:
+     * {@code pjmbasemod:base_zone} (заход в чужую базу карает сам себя) и административное
+     * {@code /kill}. Тимкилл платится как обычная смерть: тикет стороне он стоит ровно
+     * столько же, а бьёт по счёту убийцы отдельно.</p>
+     */
+    public static void onPlayerDeath(ServerPlayer victim, @Nullable net.minecraft.world.damagesource.DamageSource source) {
         if (victim == null || victim.getServer() == null) return;
         if (recording(victim)) {
             MatchSavedData.get(victim.getServer()).addDeath(victim.getUUID(),
                     victim.getGameProfile().getName(), teamOf(victim));
         }
+        if (!isBattle(victim.getServer()) || isFreeDeath(source)) return;
         String team = Teams.resolvePlayerTeamId(victim);
         spendTickets(victim.getServer(), team, Config.getMatchTicketsPerDeath(), "смерть");
+    }
+
+    /** Небоевые смерти: своя механика мода и админский {@code /kill}. */
+    private static boolean isFreeDeath(@Nullable net.minecraft.world.damagesource.DamageSource source) {
+        return source != null
+                && (source.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)
+                    || source.is(ru.liko.pjmbasemod.common.basezone.BaseZoneManager.BASE_ZONE_DAMAGE));
+    }
+
+    /**
+     * Сток 1б: выход из игры в бою. Без него комбат-логаут дешевле смерти — вышедший не платит
+     * тикет и уносит с собой точку, которую держал, а вернуться может через минуту.
+     *
+     * <p>Уже мёртвого не штрафуем повторно: за него заплатил {@link #onPlayerDeath}, а выход
+     * с экрана смерти — обычное дело.</p>
+     */
+    public static void onPlayerLogout(ServerPlayer player) {
+        if (player == null || player.getServer() == null) return;
+        // Голос за следующий сценарий уходит вместе с игроком: считать голоса тех, кого
+        // на сервере уже нет, — значит дать вышедшим решать за оставшихся.
+        if (votes.remove(player.getUUID()) != null) broadcastVotes(player.getServer());
+        if (!isBattle(player.getServer())) return;
+        if (player.isSpectator() || player.isCreative() || player.isDeadOrDying()) return;
+        spendTickets(player.getServer(), Teams.resolvePlayerTeamId(player),
+                Config.getMatchTicketsPerCombatLogout(), "выход из боя");
     }
 
     /** Сток 2: точка нейтрализована — платит тот, у кого её отобрали. */
@@ -1318,10 +1468,14 @@ public final class MatchManager {
     private static List<ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.TeamLine>
             buildLines(MinecraftServer server, MatchSavedData data) {
         Map<String, Integer> points = pointsByTeam(server, data);
-        int startTickets = Config.getMatchStartTickets();
         List<ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.TeamLine> lines =
                 new java.util.ArrayList<>();
         for (Config.ConfiguredTeam team : Teams.all()) {
+            // Знаменатель полосы — стартовый пул именно этой фракции: сценарий раздаёт сторонам
+            // разные пулы (в Invasion атака и оборона отличаются кратно), и общий
+            // `match.startTickets` рисовал бы полосы, к их запасу отношения не имеющие.
+            int startTickets = data.startTickets(team.id());
+            if (startTickets <= 0) startTickets = Config.getMatchStartTickets();
             lines.add(new ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.TeamLine(
                     team.id(),
                     Teams.displayName(server, team.id()),

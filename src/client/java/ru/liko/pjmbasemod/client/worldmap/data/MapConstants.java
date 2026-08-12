@@ -34,7 +34,7 @@ public final class MapConstants {
 
     // --- Персистентность ---
     /** Версия формата файла региона. Бампать при изменении раскладки — старые файлы перескантся. */
-    public static final int FORMAT_VERSION = 2;
+    public static final int FORMAT_VERSION = 3;
     /** Интервал автосейва грязных регионов (тики; 1200 = 60с). */
     public static final int AUTOSAVE_INTERVAL_TICKS = 1200;
 

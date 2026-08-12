@@ -225,7 +225,9 @@ public final class Config {
     public static int     getMatchResultsSeconds()         { return data().match.resultsSeconds; }
     public static int     getMatchStartTickets()           { return data().match.startTickets; }
     public static int     getMatchTicketsPerDeath()        { return data().match.ticketsPerDeath; }
+    public static int     getMatchTicketsPerCombatLogout() { return data().match.ticketsPerCombatLogout; }
     public static int     getMatchTicketsPerPointLoss()    { return data().match.ticketsPerPointLoss; }
+    public static int     getMatchAbandonGraceSeconds()    { return data().match.abandonGraceSeconds; }
     public static double  getMatchVehicleTicketMultiplier() { return data().match.vehicleTicketMultiplier; }
     public static int     getMatchDrainIntervalSeconds()   { return data().match.drainIntervalSeconds; }
     public static int     getMatchDrainPerPointBehind()    { return data().match.drainPerPointBehind; }
@@ -234,6 +236,9 @@ public final class Config {
     public static int     getMatchWinnerXpBonus()          { return data().match.winnerXpBonus; }
     public static double  getMatchScoreToXpMultiplier()    { return data().match.scoreToXpMultiplier; }
     public static boolean isMatchClearEntitiesOnReset()    { return data().match.clearEntitiesOnReset; }
+    public static boolean isMapRestoreEnabled()            { return data().mapRestore.enabled; }
+    public static String  getMapRestoreDimension()         { return data().mapRestore.dimension; }
+    public static int     getMapRestoreBlocksPerTick()     { return data().mapRestore.restoreBlocksPerTick; }
     public static java.util.List<String> getMatchScheduleWindows() {
         java.util.List<String> windows = data().match.scheduleWindows;
         return windows == null ? java.util.List.of() : java.util.List.copyOf(windows);
@@ -430,6 +435,7 @@ public final class Config {
         Events events = new Events();
         CapturePoints capturePoints = new CapturePoints();
         Match match = new Match();
+        MapRestore mapRestore = new MapRestore();
         Weapons weapons = new Weapons();
         Rally rally = new Rally();
         RadioSpawn radioSpawn = new RadioSpawn();
@@ -521,6 +527,9 @@ public final class Config {
 
             if (match == null) match = new Match();
             match.normalize();
+
+            if (mapRestore == null) mapRestore = new MapRestore();
+            mapRestore.normalize();
 
             if (weapons == null) weapons = new Weapons();
             weapons.normalize();
@@ -949,7 +958,19 @@ public final class Config {
         /** Стартовый пул тикетов стороны. */
         int startTickets = 300;
         int ticketsPerDeath = 1;
+        /**
+         * Списание за выход из игры в бою — цена комбат-логаута. Дефолт равен смерти:
+         * иначе выйти под огнём выгоднее, чем умереть. {@code 0} — не наказывать.
+         */
+        int ticketsPerCombatLogout = 1;
         int ticketsPerPointLoss = 20;
+        /**
+         * Через сколько секунд без единого игрока онлайн фракция считается бросившей раунд
+         * и выбывает. {@code 0} — не выбывать (фракция будет держать раунд до таймаута).
+         * Отсчёт всегда начинается заново после рестарта сервера — иначе первый же тик с
+         * ещё не собравшимся онлайном вычеркнул бы всех.
+         */
+        int abandonGraceSeconds = 180;
         /** Множитель к supplyCost техники при её уничтожении. */
         double vehicleTicketMultiplier = 1.0;
         int drainIntervalSeconds = 60;
@@ -990,7 +1011,9 @@ public final class Config {
             resultsSeconds = clamp(resultsSeconds, 1, 300);
             startTickets = clamp(startTickets, 1, 100_000);
             ticketsPerDeath = clamp(ticketsPerDeath, 0, 10_000);
+            ticketsPerCombatLogout = clamp(ticketsPerCombatLogout, 0, 10_000);
             ticketsPerPointLoss = clamp(ticketsPerPointLoss, 0, 10_000);
+            abandonGraceSeconds = clamp(abandonGraceSeconds, 0, 3600);
             vehicleTicketMultiplier = vehicleTicketMultiplier < 0.0
                     ? 0.0 : Math.min(vehicleTicketMultiplier, 100.0);
             drainIntervalSeconds = clamp(drainIntervalSeconds, 1, 3600);
@@ -1000,6 +1023,26 @@ public final class Config {
             winnerXpBonus = clamp(winnerXpBonus, 0, 1_000_000);
             scoreToXpMultiplier = scoreToXpMultiplier < 0.0
                     ? 0.0 : Math.min(scoreToXpMultiplier, 100.0);
+        }
+    }
+
+    /**
+     * Восстановление изменённой в бою карты. Журнал не делает снимок всего бесконечного мира:
+     * он сохраняет исходный BlockState только в момент первого изменения конкретной позиции.
+     */
+    static final class MapRestore {
+        boolean enabled = true;
+        String dimension = "minecraft:overworld";
+        /** Сколько блоков возвращать за server tick, чтобы не подвесить сервер на большой карте. */
+        int restoreBlocksPerTick = 4096;
+
+        void normalize() {
+            if (dimension == null || ResourceLocation.tryParse(dimension.trim()) == null) {
+                dimension = "minecraft:overworld";
+            } else {
+                dimension = dimension.trim().toLowerCase(Locale.ROOT);
+            }
+            restoreBlocksPerTick = clamp(restoreBlocksPerTick, 1, 65_536);
         }
     }
 

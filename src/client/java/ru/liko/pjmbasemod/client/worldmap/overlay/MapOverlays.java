@@ -13,6 +13,9 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import ru.liko.pjmbasemod.client.basezone.ClientBaseZoneState;
 import ru.liko.pjmbasemod.client.missile.ClientMissileState;
 import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
@@ -263,7 +266,10 @@ public final class MapOverlays {
         }
     }
 
-    /** Техника своей фракции: иконка тактической метки «техника», подпись — на зуме. */
+    /**
+     * Техника и борта своей фракции: тактическая метка по виду ({@code vehicle} / {@code drone}),
+     * подпись — на зуме.
+     */
     public static void drawVehicles(GuiGraphics gg, Font font, double camX, double camZ,
                                     double scale, int width, int height, String dim) {
         int rgb = ownTeamRgb();
@@ -274,11 +280,88 @@ public final class MapOverlays {
             int sx = (int) MapRenderer.worldToScreenX(pos[0], camX, scale, width);
             int sy = (int) MapRenderer.worldToScreenY(pos[1], camZ, scale, height);
             if (sx < -size || sx > width + size || sy < -size || sy > height + size) continue;
-            blitSprite(gg, MARKER_ICONS.get("vehicle"), sx, sy, size, MARKER_TEX, MARKER_TEX, rgb, 1f);
-            if (scale >= 2.0) {
-                drawLabelPill(gg, font, sx, sy + half + 2, v.name(), rgb);
+
+            ItemStack icon = iconItem(v.kind());
+            if (icon.isEmpty()) {
+                blitSprite(gg, markerFor(v.kind()), sx, sy, size, MARKER_TEX, MARKER_TEX, rgb, 1f);
+            } else {
+                drawItemIcon(gg, icon, sx, sy, size);
+            }
+            // Борта подписаны всегда, техника — на зуме. Техники в поле бывают десятки, и её
+            // подписи на общем плане сливаются в кашу; бортов в воздухе единицы, а вопрос
+            // «чей это дрон и какой» стоит ровно тогда, когда смотришь на карту целиком.
+            if (scale >= 2.0 || isDrone(v.kind())) {
+                drawLabelPill(gg, font, sx, sy + half + 2, vehicleLabel(v, icon), rgb);
             }
         }
+    }
+
+    private static boolean isDrone(String kind) {
+        return kind != null
+                && (kind.indexOf(':') >= 0 || MapTrackSyncPacket.KIND_DRONE.equals(kind));
+    }
+
+    /**
+     * Подпись метки. У техники это её название из каталога, у борта сервер шлёт ник пилота, а
+     * что за борт — дописывает клиент названием предмета: локализация живёт у него, и подпись
+     * читается на языке смотрящего, а не сервера.
+     *
+     * @param icon предмет борта либо пустой стек (техника, незнакомый тип борта)
+     */
+    private static String vehicleLabel(MapTrackSyncPacket.Vehicle v, ItemStack icon) {
+        if (icon.isEmpty()) return v.name();
+        return icon.getHoverName().getString() + " · " + v.name();
+    }
+
+    /**
+     * Иконка предмета для метки, вид которой пришёл id-шником ({@code fpvdrone:mavic_drone}).
+     * Пустой стек — рисуй тактический маркер: без двоеточия это и не предмет, а мод-владелец
+     * предмета мог быть не установлен (тогда реестр отдаёт воздух).
+     */
+    private static ItemStack iconItem(String kind) {
+        if (kind == null || kind.indexOf(':') < 0) return ItemStack.EMPTY;
+        ItemStack cached = ITEM_ICONS.get(kind);
+        if (cached != null) return cached;
+
+        ResourceLocation rl = ResourceLocation.tryParse(kind);
+        Item item = rl == null ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.get(rl);
+        ItemStack stack = item == null || item == Items.AIR ? ItemStack.EMPTY : new ItemStack(item);
+        ITEM_ICONS.put(kind, stack);
+        return stack;
+    }
+
+    /**
+     * Стеки живут до конца сессии: реестр предметов в рантайме не меняется, а резолв идёт из
+     * кода отрисовки — на каждый борт каждый кадр.
+     */
+    private static final Map<String, ItemStack> ITEM_ICONS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Инвентарная иконка по центру метки. Цветом фракции не тинтуется намеренно: смысл этой
+     * иконки — отличить FPV от «Мавика» и «Ланцета», а перекраска в один цвет команды ровно
+     * это и стёрла бы. Ванильный рендер предмета работает в 16×16, поэтому размер метки
+     * доводится масштабом.
+     */
+    private static void drawItemIcon(GuiGraphics gg, ItemStack stack, int sx, int sy, int size) {
+        float factor = size / 16f;
+        gg.pose().pushPose();
+        gg.pose().translate(sx - size / 2f, sy - size / 2f, 0);
+        gg.pose().scale(factor, factor, 1f);
+        gg.renderItem(stack, 0, 0);
+        gg.pose().popPose();
+    }
+
+    /**
+     * Тактический маркер по виду метки. Вид приходит с сервера строкой, поэтому неизвестное
+     * значение (сервер новее клиента, чужой ресурспак без арта) падает на «технику», а не на
+     * розово-чёрный квадрат отсутствующей текстуры.
+     */
+    private static ResourceLocation markerFor(String kind) {
+        ResourceLocation icon = kind == null ? null : MARKER_ICONS.get(kind);
+        if (icon == null) return MARKER_ICONS.get("vehicle");
+        return ru.liko.pjmbasemod.client.gui.PjmOptionalIcons.find(
+                "textures/gui/map/marker_" + kind + ".png") == null
+                ? MARKER_ICONS.get("vehicle") : icon;
     }
 
     /** Цвет своей scoreboard-команды у локального игрока ({@link #MATE_FALLBACK_RGB} — вне команды). */
@@ -295,6 +378,7 @@ public final class MapOverlays {
             "arrow", markerRl("marker_arrow"),
             "infantry", markerRl("marker_infantry"),
             "vehicle", markerRl("marker_vehicle"),
+            "drone", markerRl("marker_drone"),
             "danger", markerRl("marker_danger"));
     private static final ResourceLocation ARROWHEAD = markerRl("marker_arrowhead");
     private static final int ARROW_RGB = PjmGuiUtils.ACCENT & 0xFFFFFF;

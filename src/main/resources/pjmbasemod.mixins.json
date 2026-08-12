@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "DoublePlantBlockMixin",
+    "LevelMapRestoreMixin",
     "ServerPlayerMixin",
     "SlotMixin",
     "TallGrassBlockMixin"
