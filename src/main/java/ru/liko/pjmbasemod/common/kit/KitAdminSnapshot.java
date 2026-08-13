@@ -33,6 +33,8 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
     static final int MAX_STRINGS = 4096;
     static final int MAX_SLOTS = 16;
     static final int MAX_CANDIDATES = 512;
+    /** Потолок SNBT записи: столько же принимает поле {@code value} действия редактора. */
+    public static final int MAX_NBT = 4096;
     /** Слоты снаряжения: четыре слота брони плюс curios-слоты сборки. */
     static final int MAX_GEAR_SLOTS = 64;
 
@@ -53,12 +55,12 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
      */
     public record GearRow(String id, String itemId, String displayName, String minRank,
                           String permission, List<String> allowedTeams, int ammoCount,
-                          String ammoItemId, List<AttachmentRow> ammoOptions) {}
+                          String ammoItemId, List<AttachmentRow> ammoOptions, String nbt) {}
 
     /** Обязательный предмет класса с постоянным id из {@link KitFixedItem}. */
-    public record FixedRow(String id, String itemId, int count) {}
+    public record FixedRow(String id, String itemId, int count, String nbt) {}
 
-    public record AttachmentRow(String id, boolean allowed, String minRank) {}
+    public record AttachmentRow(String id, boolean allowed, String minRank, String permission) {}
 
     public static KitAdminSnapshot empty() {
         return new KitAdminSnapshot("", "primary", "", List.of(), List.of(), List.of(),
@@ -149,6 +151,7 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
                     buf.writeUtf(attachment.id(), 128);
                     buf.writeBoolean(attachment.allowed());
                     buf.writeUtf(attachment.minRank(), 64);
+                    buf.writeUtf(attachment.permission(), 64);
                 }
             }
         }
@@ -183,7 +186,9 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
                     buf.writeUtf(option.id(), 128);
                     buf.writeBoolean(option.allowed());
                     buf.writeUtf(option.minRank(), 64);
+                    buf.writeUtf(option.permission(), 64);
                 }
+                buf.writeUtf(row.nbt(), MAX_NBT);
             }
         }
     }
@@ -213,10 +218,11 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
                 }
                 List<AttachmentRow> options = new ArrayList<>(optionCount);
                 for (int a = 0; a < optionCount; a++) {
-                    options.add(new AttachmentRow(buf.readUtf(128), buf.readBoolean(), buf.readUtf(64)));
+                    options.add(new AttachmentRow(buf.readUtf(128), buf.readBoolean(),
+                            buf.readUtf(64), buf.readUtf(64)));
                 }
                 rows.add(new GearRow(id, itemId, displayName, minRank, permission, teams,
-                        ammoCount, ammoItemId, options));
+                        ammoCount, ammoItemId, options, buf.readUtf(MAX_NBT)));
             }
             gear.put(slot, rows);
         }
@@ -230,6 +236,7 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
             buf.writeUtf(row.id(), 64);
             buf.writeUtf(row.itemId(), 128);
             buf.writeVarInt(row.count());
+            buf.writeUtf(row.nbt(), MAX_NBT);
         }
     }
 
@@ -239,7 +246,7 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
         List<FixedRow> rows = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             rows.add(new FixedRow(buf.readUtf(64), buf.readUtf(128),
-                    Math.max(1, Math.min(64, buf.readVarInt()))));
+                    Math.max(1, Math.min(64, buf.readVarInt())), buf.readUtf(MAX_NBT)));
         }
         return rows;
     }
@@ -266,7 +273,8 @@ public record KitAdminSnapshot(String roleId, String slot, String selectedId, Li
                 if (size < 0 || size > MAX_CANDIDATES) throw new IllegalArgumentException("Кандидатов: " + size);
                 List<AttachmentRow> list = new ArrayList<>(size);
                 for (int a = 0; a < size; a++) {
-                    list.add(new AttachmentRow(buf.readUtf(128), buf.readBoolean(), buf.readUtf(64)));
+                    list.add(new AttachmentRow(buf.readUtf(128), buf.readBoolean(),
+                            buf.readUtf(64), buf.readUtf(64)));
                 }
                 attachments.put(slot, list);
             }

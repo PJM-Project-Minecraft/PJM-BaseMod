@@ -35,7 +35,7 @@ final class KitFixedEditor {
             case ADD -> {
                 if (heldItem != null && heldItem.isValid()) {
                     KitFixedItem added = new KitFixedItem("entry-" + UUID.randomUUID(),
-                            heldItem.itemId(), heldItem.count());
+                            heldItem.itemId(), heldItem.count(), heldItem.nbt());
                     items.add(added);
                     selected = items.size() - 1;
                     changed = true;
@@ -64,8 +64,12 @@ final class KitFixedEditor {
                 if (target >= 0) {
                     KitFixedItem current = items.get(target);
                     KitFixedItem updated = switch (field == null ? "" : field) {
-                        case "itemId" -> new KitFixedItem(current.id(), value, current.count());
-                        case "count" -> new KitFixedItem(current.id(), current.itemId(), parseInt(value));
+                        // Предмет сменился — прежнее NBT относилось к другому предмету.
+                        case "itemId" -> new KitFixedItem(current.id(), value, current.count(), "");
+                        case "count" -> new KitFixedItem(current.id(), current.itemId(),
+                                parseInt(value), current.nbt());
+                        case "nbt" -> new KitFixedItem(current.id(), current.itemId(),
+                                current.count(), value == null ? "" : value);
                         default -> current;
                     };
                     if (updated.isValid() && !updated.equals(current)) {
@@ -77,8 +81,10 @@ final class KitFixedEditor {
             case CAPTURE -> {
                 if (target >= 0 && heldItem != null && heldItem.isValid()) {
                     KitFixedItem current = items.get(target);
-                    if (!current.itemId().equals(heldItem.itemId()) || current.count() != heldItem.count()) {
-                        items.set(target, new KitFixedItem(current.id(), heldItem.itemId(), heldItem.count()));
+                    KitFixedItem captured = new KitFixedItem(current.id(), heldItem.itemId(),
+                            heldItem.count(), heldItem.nbt());
+                    if (!captured.equals(current)) {
+                        items.set(target, captured);
                         changed = true;
                     }
                 }

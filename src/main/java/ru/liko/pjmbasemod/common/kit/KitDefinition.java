@@ -37,7 +37,7 @@ public record KitDefinition(String roleId, List<KitWeapon> primary, List<KitWeap
                     id = nextFixedId(fixedIds);
                     fixedIds.add(id);
                 }
-                items.add(new KitFixedItem(id, item.itemId(), item.count()));
+                items.add(new KitFixedItem(id, item.itemId(), item.count(), item.nbt()));
             }
         }
         fixed = List.copyOf(items);

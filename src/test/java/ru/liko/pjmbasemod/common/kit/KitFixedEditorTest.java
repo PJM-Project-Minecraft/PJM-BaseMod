@@ -23,6 +23,31 @@ class KitFixedEditorTest {
         assertEquals(result.items().getFirst().id(), result.selectedId());
     }
 
+    /** Ровно тот баг, из-за которого рация выдавалась пустой заготовкой: NBT терялось. */
+    @Test
+    void captureKeepsNbtOfHeldItem() {
+        List<KitFixedItem> items = List.of(new KitFixedItem("radio", "warbornrenewed:radio", 1));
+
+        KitFixedEditor.Result result = KitFixedEditor.apply(items,
+                KitFixedEditor.Operation.CAPTURE, "radio", "", "", 0, "radio",
+                new KitFixedItem("", "warbornrenewed:radio", 1, "{\"minecraft:custom_data\":{ch:5}}"));
+
+        assertTrue(result.changed());
+        assertEquals("{\"minecraft:custom_data\":{ch:5}}", result.items().getFirst().nbt());
+    }
+
+    /** Смена предмета обнуляет NBT: оно описывало прежний предмет. */
+    @Test
+    void changingItemIdDropsNbtButCountKeepsIt() {
+        List<KitFixedItem> items = List.of(
+                new KitFixedItem("radio", "warbornrenewed:radio", 1, "{ch:5}"));
+
+        assertEquals("", KitFixedEditor.apply(items, KitFixedEditor.Operation.SET_FIELD, "radio",
+                "itemId", "minecraft:bread", 0, "radio", null).items().getFirst().nbt());
+        assertEquals("{ch:5}", KitFixedEditor.apply(items, KitFixedEditor.Operation.SET_FIELD, "radio",
+                "count", "4", 0, "radio", null).items().getFirst().nbt());
+    }
+
     @Test
     void movingSelectedRowKeepsSameItemSelected() {
         List<KitFixedItem> items = List.of(

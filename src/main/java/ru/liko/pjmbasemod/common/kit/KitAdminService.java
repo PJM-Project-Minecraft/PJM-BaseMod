@@ -160,6 +160,12 @@ public final class KitAdminService {
             case SET_ATTACHMENT_RANK -> {
                 if (index >= 0) pool.set(index, setAttachmentRank(pool.get(index), packet.field(), packet.value()));
             }
+            case SET_ATTACHMENT_PERMISSION -> {
+                if (index >= 0) {
+                    pool.set(index, setAttachmentPermission(pool.get(index), packet.field(),
+                            KitPermission.normalize(packet.value())));
+                }
+            }
             default -> { return selected; }
         }
 
@@ -234,7 +240,7 @@ public final class KitAdminService {
                 String itemId = heldItemId(player);
                 if (itemId == null) return refuseEmptyHand(player, selected);
                 KitGearItem added = new KitGearItem(nextFreeId(gearIds(pool), "gear"),
-                        itemId, "", "", List.of());
+                        itemId, "", "", List.of(), "", 0, List.of(), heldNbt(player));
                 pool.add(added);
                 selected = added.id();
             }
@@ -276,7 +282,8 @@ public final class KitAdminService {
                     if (itemId == null) return refuseEmptyHand(player, selected);
                     KitGearItem item = pool.get(index);
                     pool.set(index, new KitGearItem(item.id(), itemId, item.displayName(),
-                            item.minRank(), item.allowedTeams(), item.permission(), 0, List.of()));
+                            item.minRank(), item.allowedTeams(), item.permission(), 0, List.of(),
+                            heldNbt(player)));
                 }
             }
             case TOGGLE_AMMO -> {
@@ -320,12 +327,21 @@ public final class KitAdminService {
         return id == null ? null : id.toString();
     }
 
+    /**
+     * NBT предмета в руке. Именно оно и было потеряно раньше: рация и прочие curios носят
+     * настройки в компонентах, и запись «только registry-id» выдавала пустую заготовку.
+     */
+    private static String heldNbt(ServerPlayer player) {
+        return KitItemNbt.capture(player.getItemInHand(InteractionHand.MAIN_HAND),
+                player.registryAccess());
+    }
+
     /** Предмет из руки вместе с размером стака — стартовое количество для fixed-записи. */
     @Nullable
     private static KitFixedItem heldFixedItem(ServerPlayer player) {
         ItemStack held = player.getItemInHand(InteractionHand.MAIN_HAND);
         String itemId = heldItemId(player);
-        return itemId == null ? null : new KitFixedItem(itemId, held.getCount());
+        return itemId == null ? null : new KitFixedItem("", itemId, held.getCount(), heldNbt(player));
     }
 
     private static boolean isValidFixedItemId(String itemId) {
@@ -402,25 +418,34 @@ public final class KitAdminService {
     private static KitGearItem withGearField(KitGearItem item, String field, String value) {
         return switch (field) {
             case "id" -> new KitGearItem(value, item.itemId(), item.displayName(), item.minRank(),
-                    item.allowedTeams(), item.permission(), item.ammoCount(), item.ammo());
-            // Предмет сменился — прежний белый список патронов к нему не относится.
+                    item.allowedTeams(), item.permission(), item.ammoCount(), item.ammo(), item.nbt());
+            // Предмет сменился — прежний белый список патронов и NBT к нему не относятся.
             case "itemId" -> new KitGearItem(item.id(), value, item.displayName(), item.minRank(),
-                    item.allowedTeams(), item.permission(), 0, List.of());
+                    item.allowedTeams(), item.permission(), 0, List.of(), "");
             case "displayName" -> new KitGearItem(item.id(), item.itemId(), value, item.minRank(),
-                    item.allowedTeams(), item.permission(), item.ammoCount(), item.ammo());
+                    item.allowedTeams(), item.permission(), item.ammoCount(), item.ammo(), item.nbt());
             case "minRank" -> new KitGearItem(item.id(), item.itemId(), item.displayName(), value,
-                    item.allowedTeams(), item.permission(), item.ammoCount(), item.ammo());
+                    item.allowedTeams(), item.permission(), item.ammoCount(), item.ammo(), item.nbt());
             case "permission" -> new KitGearItem(item.id(), item.itemId(), item.displayName(),
-                    item.minRank(), item.allowedTeams(), value, item.ammoCount(), item.ammo());
+                    item.minRank(), item.allowedTeams(), value, item.ammoCount(), item.ammo(), item.nbt());
             case "teams" -> new KitGearItem(item.id(), item.itemId(), item.displayName(),
                     item.minRank(), toggleTeam(item.allowedTeams(), value), item.permission(),
-                    item.ammoCount(), item.ammo());
+                    item.ammoCount(), item.ammo(), item.nbt());
+            case "nbt" -> new KitGearItem(item.id(), item.itemId(), item.displayName(),
+                    item.minRank(), item.allowedTeams(), item.permission(), item.ammoCount(),
+                    item.ammo(), value);
             case "ammoCount" -> {
-                ItemStack gun = KitManager.resolveItem(item.itemId(), 1);
-                ItemStack ammo = SbwGunCompat.ammoForGun(gun);
-                int count = Math.min(parseInt(value), KitManager.maxAmmoCount(ammo));
+                ItemStack stack = KitManager.resolveItem(item.itemId(), 1);
+                ItemStack ammo = SbwGunCompat.ammoForGun(stack);
+                // У записи без боеприпаса (граната, аптечка) то же поле — размер выдаваемого
+                // стака, и потолок ему даёт сам предмет. Прежний общий кламп по maxAmmoCount
+                // возвращал для такой записи ноль, то есть количество гранат не менялось вовсе.
+                int max = ammo.isEmpty()
+                        ? Math.max(1, stack.getMaxStackSize()) : KitManager.maxAmmoCount(ammo);
+                int count = Math.max(0, Math.min(parseInt(value), max));
                 yield new KitGearItem(item.id(), item.itemId(), item.displayName(),
-                        item.minRank(), item.allowedTeams(), item.permission(), count, item.ammo());
+                        item.minRank(), item.allowedTeams(), item.permission(), count, item.ammo(),
+                        item.nbt());
             }
             default -> item;
         };
@@ -432,17 +457,18 @@ public final class KitAdminService {
             options.add(new KitAttachment(ammoItemId, "", ""));
         }
         return new KitGearItem(item.id(), item.itemId(), item.displayName(), item.minRank(),
-                item.allowedTeams(), item.permission(), item.ammoCount(), options);
+                item.allowedTeams(), item.permission(), item.ammoCount(), options, item.nbt());
     }
 
     private static KitGearItem setAmmoRank(KitGearItem item, String ammoItemId, String rankId) {
         List<KitAttachment> options = new ArrayList<>();
         for (KitAttachment option : item.ammo()) {
             options.add(option.id().equalsIgnoreCase(ammoItemId)
-                    ? new KitAttachment(option.id(), option.displayName(), rankId) : option);
+                    ? new KitAttachment(option.id(), option.displayName(), rankId, option.permission())
+                    : option);
         }
         return new KitGearItem(item.id(), item.itemId(), item.displayName(), item.minRank(),
-                item.allowedTeams(), item.permission(), item.ammoCount(), options);
+                item.allowedTeams(), item.permission(), item.ammoCount(), options, item.nbt());
     }
 
     private static int parseInt(String value) {
@@ -486,13 +512,23 @@ public final class KitAdminService {
     }
 
     private static KitWeapon setAttachmentRank(KitWeapon weapon, String attachmentId, String rankId) {
+        return mapAttachments(weapon, attachmentId, a ->
+                new KitAttachment(a.id(), a.displayName(), rankId, a.permission()));
+    }
+
+    private static KitWeapon setAttachmentPermission(KitWeapon weapon, String attachmentId, String permission) {
+        return mapAttachments(weapon, attachmentId, a ->
+                new KitAttachment(a.id(), a.displayName(), a.minRank(), permission));
+    }
+
+    private static KitWeapon mapAttachments(KitWeapon weapon, String attachmentId,
+                                            java.util.function.UnaryOperator<KitAttachment> edit) {
         Map<String, List<KitAttachment>> slots = new LinkedHashMap<>();
         weapon.attachments().forEach((slot, list) -> {
             List<KitAttachment> updated = new ArrayList<>();
             for (KitAttachment attachment : list) {
                 updated.add(attachment.id().equalsIgnoreCase(attachmentId)
-                        ? new KitAttachment(attachment.id(), attachment.displayName(), rankId)
-                        : attachment);
+                        ? edit.apply(attachment) : attachment);
             }
             slots.put(slot, updated);
         });
@@ -568,7 +604,8 @@ public final class KitAdminService {
                     // и обрезать его по вместимости боезапаса нечем: показываем как есть.
                     ammo.isEmpty() ? item.ammoCount() : KitManager.effectiveAmmoCount(item, ammo),
                     ammoId == null ? "" : ammoId.toString(),
-                    item.id().equals(expandId) ? ammoCandidates(item, stack) : List.of()));
+                    item.id().equals(expandId) ? ammoCandidates(item, stack) : List.of(),
+                    item.nbt()));
         }
         return rows;
     }
@@ -586,8 +623,9 @@ public final class KitAdminService {
             ResourceLocation id = BuiltInRegistries.ITEM.getKey(option.getItem());
             if (id == null) continue;
             KitAttachment allowed = item.ammoOption(id.toString());
-            rows.add(new KitAdminSnapshot.AttachmentRow(id.toString(),
-                    allowed != null, allowed == null ? "" : allowed.minRank()));
+            rows.add(new KitAdminSnapshot.AttachmentRow(id.toString(), allowed != null,
+                    allowed == null ? "" : allowed.minRank(),
+                    allowed == null ? "" : allowed.permission()));
         }
         return rows;
     }
@@ -601,7 +639,7 @@ public final class KitAdminService {
     private static List<KitAdminSnapshot.FixedRow> fixedRows(List<KitFixedItem> items) {
         List<KitAdminSnapshot.FixedRow> rows = new ArrayList<>(items.size());
         for (KitFixedItem item : items) {
-            rows.add(new KitAdminSnapshot.FixedRow(item.id(), item.itemId(), item.count()));
+            rows.add(new KitAdminSnapshot.FixedRow(item.id(), item.itemId(), item.count(), item.nbt()));
         }
         return rows;
     }
@@ -634,8 +672,9 @@ public final class KitAdminService {
                 if (!slot.equalsIgnoreCase(TaczCompat.attachmentType(attachmentId))) continue;
                 if (!TaczCompat.attachmentFits(weapon.gunId(), attachmentId)) continue;
                 KitAttachment allowed = weapon.attachment(slot, attachmentId);
-                candidates.add(new KitAdminSnapshot.AttachmentRow(attachmentId,
-                        allowed != null, allowed == null ? "" : allowed.minRank()));
+                candidates.add(new KitAdminSnapshot.AttachmentRow(attachmentId, allowed != null,
+                        allowed == null ? "" : allowed.minRank(),
+                        allowed == null ? "" : allowed.permission()));
             }
             if (!candidates.isEmpty()) attachments.put(slot, candidates);
         }

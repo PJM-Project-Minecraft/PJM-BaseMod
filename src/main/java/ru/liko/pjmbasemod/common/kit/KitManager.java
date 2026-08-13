@@ -228,7 +228,8 @@ public final class KitManager {
         placeWeapon(player, inventory, locked, kit, loadout, "sidearm", 1, extras);
 
         for (KitFixedItem item : kit.fixed()) {
-            ItemStack stack = resolveItem(item.itemId(), item.count());
+            ItemStack stack = resolveItem(item.itemId(), item.count(), item.nbt(),
+                    player.registryAccess());
             if (stack.isEmpty()) continue;
             if (equipAsArmor(player, stack)) continue;
             extras.add(stack);
@@ -315,7 +316,8 @@ public final class KitManager {
             if (curio && CuriosCompat.isLoaded() && !curioSlots.contains(curioSlot)) continue;
 
             KitGearItem item = kit.gearItem(slotId, loadout.gearId(slotId));
-            ItemStack stack = item == null ? ItemStack.EMPTY : resolveItem(item.itemId(), 1);
+            ItemStack stack = item == null ? ItemStack.EMPTY
+                    : resolveItem(item.itemId(), 1, item.nbt(), player.registryAccess());
 
             // SuperbWarfare хранит типы боеприпаса в данных самого оружия. Админ задаёт
             // количество и (необязательно) белый список типов со званием у каждого, поэтому
@@ -384,6 +386,17 @@ public final class KitManager {
         if (!tacz.isEmpty()) return tacz;
         var vanilla = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         return vanilla == null ? ItemStack.EMPTY : new ItemStack(vanilla, count);
+    }
+
+    /**
+     * То же плюс сохранённое админом NBT записи. Отдельной перегрузкой, а не полем: id
+     * предмета резолвится и там, где записи кита нет вовсе (проверка ввода, иконка патрона).
+     */
+    public static ItemStack resolveItem(String itemId, int count, String nbt,
+                                        @Nullable net.minecraft.core.HolderLookup.Provider registries) {
+        ItemStack stack = resolveItem(itemId, count);
+        KitItemNbt.apply(stack, nbt, registries);
+        return stack;
     }
 
     /** Надевает броню в её слот. true — предмет пристроен и в инвентарь не идёт. */
@@ -558,13 +571,6 @@ public final class KitManager {
                     if (!cap.success()) {
                         locked = true;
                         reason = "gui.pjmbasemod.kit.role.full";
-                    } else {
-                        AssignmentResult cooldown =
-                                RoleService.validateChangeCooldown(server, player.getUUID(), team, role);
-                        if (!cooldown.success()) {
-                            locked = true;
-                            reason = "gui.pjmbasemod.kit.role.cooldown";
-                        }
                     }
                 }
             }
@@ -578,20 +584,28 @@ public final class KitManager {
         for (KitWeapon weapon : pool) {
             boolean rank = access.rankOk(weapon.minRank());
             boolean team = access.teamOk(weapon);
+            // Чужое по команде оружие не показывается вовсе: звание мотивирует, донат продаёт,
+            // а запись другой фракции игроку недоступна в принципе — строка только мозолит глаза.
+            if (!team) continue;
             boolean permission = access.permissionOk(weapon.permission());
             String reason = !rank ? "gui.pjmbasemod.kit.lock.rank"
-                    : (!team ? "gui.pjmbasemod.kit.lock.team"
-                    : (!permission ? "gui.pjmbasemod.donate.required" : ""));
+                    : (!permission ? "gui.pjmbasemod.donate.required" : "");
             // Минимальный ранг показывается в списке всегда, а не только после блокировки:
             // игрок заранее видит порог доступности каждого варианта.
             String requiredRank = RankService.rankDisplayName(weapon.minRank());
             Map<String, List<KitSnapshot.AttachmentView>> attachments = new LinkedHashMap<>();
             weapon.attachments().forEach((slot, list) -> {
+                // Сортировка по порогу звания: доступные всем сверху, «элитные» внизу.
+                List<KitAttachment> sorted = new ArrayList<>(list);
+                sorted.sort(Comparator.comparingInt(a -> RankService.rankMinXp(a.minRank())));
                 List<KitSnapshot.AttachmentView> views2 = new ArrayList<>();
-                for (KitAttachment attachment : list) {
+                for (KitAttachment attachment : sorted) {
                     boolean ok = access.rankOk(attachment.minRank());
+                    boolean perm = access.permissionOk(attachment.permission());
                     views2.add(new KitSnapshot.AttachmentView(attachment.id(), attachment.displayName(),
-                            !ok, ok ? "" : "gui.pjmbasemod.kit.lock.rank",
+                            !ok || !perm,
+                            !ok ? "gui.pjmbasemod.kit.lock.rank"
+                                    : (!perm ? "gui.pjmbasemod.donate.required" : ""),
                             RankService.rankDisplayName(attachment.minRank())));
                 }
                 attachments.put(slot, views2);
@@ -628,10 +642,11 @@ public final class KitManager {
             for (KitGearItem item : kit.gearPool(slotId)) {
                 boolean rank = access.rankOk(item.minRank());
                 boolean team = access.teamOk(item);
+                // Как и у оружия: запись другой фракции скрывается, а не блокируется.
+                if (!team) continue;
                 boolean permission = access.permissionOk(item.permission());
                 String reason = !rank ? "gui.pjmbasemod.kit.lock.rank"
-                        : (!team ? "gui.pjmbasemod.kit.lock.team"
-                        : (!permission ? "gui.pjmbasemod.donate.required" : ""));
+                        : (!permission ? "gui.pjmbasemod.donate.required" : "");
                 String requiredRank = RankService.rankDisplayName(item.minRank());
                 ItemStack stack = resolveItem(item.itemId(), 1);
                 ItemStack ammo = SbwGunCompat.ammoForGun(stack);
@@ -640,8 +655,11 @@ public final class KitManager {
                 List<KitSnapshot.AttachmentView> ammoOptions = new ArrayList<>();
                 for (KitAttachment option : item.ammo()) {
                     boolean ok = access.rankOk(option.minRank());
+                    boolean perm = access.permissionOk(option.permission());
                     ammoOptions.add(new KitSnapshot.AttachmentView(option.id(), option.displayName(),
-                            !ok, ok ? "" : "gui.pjmbasemod.kit.lock.rank",
+                            !ok || !perm,
+                            !ok ? "gui.pjmbasemod.kit.lock.rank"
+                                    : (!perm ? "gui.pjmbasemod.donate.required" : ""),
                             RankService.rankDisplayName(option.minRank())));
                 }
                 views.add(new KitSnapshot.GearView(slotId, item.id(), item.itemId(),

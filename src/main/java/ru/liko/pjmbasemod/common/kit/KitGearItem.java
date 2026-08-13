@@ -23,10 +23,11 @@ import java.util.Set;
  * @param ammo         белый список типов боеприпаса со своим {@code minRank} у каждого —
  *                     ровно как обвесы у ствола, поэтому запись та же ({@link KitAttachment}).
  *                     Пустой список — выбора нет, выдаётся тип, выбранный у самого оружия.
+ * @param nbt          SNBT патча компонентов ({@link KitItemNbt}); пусто — предмет по умолчанию
  */
 public record KitGearItem(String id, String itemId, String displayName, String minRank,
                           List<String> allowedTeams, String permission, int ammoCount,
-                          List<KitAttachment> ammo) {
+                          List<KitAttachment> ammo, String nbt) {
 
     public static final int MAX_AMMO = 4096;
 
@@ -37,6 +38,7 @@ public record KitGearItem(String id, String itemId, String displayName, String m
         minRank = minRank == null ? "" : minRank.trim().toLowerCase(Locale.ROOT);
         permission = KitPermission.normalize(permission);
         ammoCount = Math.max(0, Math.min(MAX_AMMO, ammoCount));
+        nbt = nbt == null ? "" : nbt.trim();
 
         List<String> teams = new ArrayList<>();
         if (allowedTeams != null) {
@@ -56,6 +58,13 @@ public record KitGearItem(String id, String itemId, String displayName, String m
             }
         }
         ammo = List.copyOf(options);
+    }
+
+    /** Совместимость старых вызовов и конфигов без NBT. */
+    public KitGearItem(String id, String itemId, String displayName, String minRank,
+                       List<String> allowedTeams, String permission, int ammoCount,
+                       List<KitAttachment> ammo) {
+        this(id, itemId, displayName, minRank, allowedTeams, permission, ammoCount, ammo, "");
     }
 
     /** Совместимость старых вызовов и конфигов без белого списка боеприпасов. */

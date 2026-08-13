@@ -145,7 +145,12 @@ public final class KitAdminScreen extends PjmBaseScreen {
     private EditBox nameBox;
     private EditBox itemBox;
     private EditBox permissionBox;
+    /** SNBT предмета: «Из руки» заполняет его само, руками правится там же. */
+    private EditBox nbtBox;
     private EditBox filterBox;
+    /** Поле ключа доступа обвеса; рисуется на строке {@link #attachPermTarget}. */
+    private EditBox attachPermBox;
+    @Nullable private String attachPermTarget;
 
     public KitAdminScreen() {
         super(Component.translatable("gui.pjmbasemod.kit.admin.title"), GUI_WIDTH, GUI_HEIGHT);
@@ -159,6 +164,8 @@ public final class KitAdminScreen extends PjmBaseScreen {
         nameBox = smallBox(120, 64);
         itemBox = smallBox(120, 128);
         permissionBox = smallBox(120, 64);
+        nbtBox = smallBox(120, KitAdminSnapshot.MAX_NBT);
+        attachPermBox = smallBox(90, 64);
         filterBox = smallBox(160, 64);
         filterBox.setValue(prevFilter);
         filterBox.setVisible(dropKind == DropKind.GUN);
@@ -166,6 +173,8 @@ public final class KitAdminScreen extends PjmBaseScreen {
         addWidget(nameBox);
         addWidget(itemBox);
         addWidget(permissionBox);
+        addWidget(nbtBox);
+        addWidget(attachPermBox);
         addWidget(filterBox);
     }
 
@@ -298,6 +307,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
             ammoScroll = 0;
             previewYaw = 0f;
             previewPitch = 0f;
+            attachPermTarget = null;
         }
 
         int left = guiLeft();
@@ -387,6 +397,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
         nameBox.setVisible(false);
         itemBox.setVisible(false);
         permissionBox.setVisible(false);
+        attachPermBox.setVisible(false);
 
         y = drawPool(g, x, y, w, mouseX, mouseY);
         if (fixedSlot()) drawFixedCard(g, x, y, w, mouseX, mouseY);
@@ -589,12 +600,16 @@ public final class KitAdminScreen extends PjmBaseScreen {
 
         label(g, x, y, "gui.pjmbasemod.kit.admin.field.permission");
         editBox(g, permissionBox, cx, y, cw, mouseX, mouseY, row.permission());
+        y += ROW_H;
+
+        label(g, x, y, "gui.pjmbasemod.kit.admin.field.nbt");
+        editBox(g, nbtBox, cx, y, cw, mouseX, mouseY, row.nbt());
         y += ROW_H + 4;
 
         drawTeams(g, x, y, w, mouseX, mouseY, rowId, row.allowedTeams());
     }
 
-    /** Обязательный предмет класса: registry-id и размер выдаваемого стака. */
+    /** Обязательный предмет класса: registry-id, размер стака и NBT. */
     private void drawFixedCard(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY) {
         PjmGuiUtils.drawAccentLine(g, x, y, w);
         y += 5;
@@ -627,6 +642,10 @@ public final class KitAdminScreen extends PjmBaseScreen {
         g.drawCenteredString(font, String.valueOf(row.count()), cx + 30, y + 3, PjmGuiUtils.TEXT_PRIMARY);
         iconButton(g, cx + 46, y, "+", mouseX, mouseY,
                 () -> setFixedCount(row.id(), row.count() + 1));
+        y += ROW_H;
+
+        label(g, x, y, "gui.pjmbasemod.kit.admin.field.nbt");
+        editBox(g, nbtBox, cx, y, cw, mouseX, mouseY, row.nbt());
     }
 
     /** Шапка карточки: id записи слева, «Из руки» справа. Возвращает Y под собой. */
@@ -810,22 +829,53 @@ public final class KitAdminScreen extends PjmBaseScreen {
             g.drawString(font, "✔", x + 3, y + 3, PjmGuiUtils.ACCENT, false);
         }
 
-        // Звание нужно только разрешённому обвесу — иначе колонка вводит в заблуждение.
+        // Звание и ключ доступа нужны только разрешённому обвесу — иначе колонки вводят в заблуждение.
         int rankW = attachment.allowed() ? 56 : 0;
+        int permW = attachment.allowed() ? 50 : 0;
         g.drawString(font, PjmGuiUtils.ellipsize(font,
-                        TaczClientCompat.attachmentName(attachment.id()), w - 16 - rankW),
+                        TaczClientCompat.attachmentName(attachment.id()), w - 16 - rankW - permW),
                 x + 14, y + 3, attachment.allowed() ? PjmGuiUtils.TEXT_PRIMARY : PjmGuiUtils.TEXT_MUTED, false);
 
         String weaponId = weapon.id();
         String slot = line.slot();
         String attachmentId = attachment.id();
-        hit(x, y, w - rankW, ATTACH_ROW_H, () -> send(KitAdminActionPacket.toggleAttachment(
+        hit(x, y, w - rankW - permW, ATTACH_ROW_H, () -> send(KitAdminActionPacket.toggleAttachment(
                 state.roleId(), slotName(), weaponId, slot, attachmentId)));
 
         if (attachment.allowed()) {
+            int px = x + w - rankW - permW;
+            if (attachmentId.equals(attachPermTarget)) {
+                editBox(g, attachPermBox, px, y, permW - 2, mouseX, mouseY, attachment.permission());
+            } else {
+                String label = attachment.permission().isBlank()
+                        ? Component.translatable("gui.pjmbasemod.kit.admin.attach_perm").getString()
+                        : attachment.permission();
+                boolean permHovered = inRect(mouseX, mouseY, px, y, permW - 2, FIELD_H);
+                g.fill(px, y, px + permW - 2, y + FIELD_H,
+                        permHovered ? PjmGuiUtils.SCREEN_ROW_HOVER : PjmGuiUtils.SCREEN_ROW);
+                PjmGuiUtils.drawBorder(g, px, y, permW - 2, FIELD_H, PjmGuiUtils.SCREEN_BORDER);
+                g.drawString(font, PjmGuiUtils.ellipsize(font, label, permW - 8), px + 3, y + 3,
+                        attachment.permission().isBlank() ? PjmGuiUtils.TEXT_DIM : PjmGuiUtils.TEXT_PRIMARY,
+                        false);
+                hit(px, y, permW - 2, FIELD_H, () -> {
+                    attachPermTarget = attachmentId;
+                    setFocused(attachPermBox);
+                });
+            }
             dropdownButton(g, x + w - rankW, y, rankW, rankLabel(attachment.minRank()),
                     mouseX, mouseY, DropKind.ATTACH_RANK, attachmentId);
         }
+    }
+
+    /** Текущий ключ доступа обвеса в снимке; {@code null} — обвеса больше нет в белом списке. */
+    @Nullable
+    private String snapshotAttachmentPermission(KitAdminSnapshot.WeaponRow weapon, String attachmentId) {
+        for (List<KitAdminSnapshot.AttachmentRow> list : weapon.attachments().values()) {
+            for (KitAdminSnapshot.AttachmentRow row : list) {
+                if (row.allowed() && row.id().equalsIgnoreCase(attachmentId)) return row.permission();
+            }
+        }
+        return null;
     }
 
     private String slotLabel(String slot) {
@@ -881,7 +931,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
      */
     private void drawGearColumn(GuiGraphics g, int top, int x, int y, int w, int mouseX, int mouseY) {
         KitAdminSnapshot.GearRow row = selectedGearRow();
-        ItemStack stack = row == null ? ItemStack.EMPTY : KitManager.resolveItem(row.itemId(), 1);
+        ItemStack stack = row == null ? ItemStack.EMPTY : resolvePreview(row.itemId(), 1, row.nbt());
         y = drawEquipmentPreview(g, x, y, w, stack, slotName());
         if (row == null) return;
 
@@ -950,10 +1000,21 @@ public final class KitAdminScreen extends PjmBaseScreen {
         }
     }
 
+    /**
+     * Предмет записи вместе с её NBT — админ видит ровно то, что выдаст сервер (имя,
+     * цвет, модель зависят от компонентов). Реестры берём у мира: без них компоненты
+     * со ссылками не разберутся.
+     */
+    private ItemStack resolvePreview(String itemId, int count, String nbt) {
+        return KitManager.resolveItem(itemId, count, nbt,
+                minecraft == null || minecraft.level == null ? null : minecraft.level.registryAccess());
+    }
+
     /** Предпросмотр обязательного предмета и количества, которое получит класс. */
     private void drawFixedColumn(GuiGraphics g, int x, int y, int w) {
         KitAdminSnapshot.FixedRow row = selectedFixedRow();
-        ItemStack stack = row == null ? ItemStack.EMPTY : KitManager.resolveItem(row.itemId(), row.count());
+        ItemStack stack = row == null ? ItemStack.EMPTY
+                : resolvePreview(row.itemId(), row.count(), row.nbt());
         y = drawPreview(g, x, y, w, stack);
         if (row == null) return;
 
@@ -1283,7 +1344,7 @@ public final class KitAdminScreen extends PjmBaseScreen {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         boolean editing = idBox.isFocused() || nameBox.isFocused() || itemBox.isFocused()
-                || permissionBox.isFocused()
+                || permissionBox.isFocused() || attachPermBox.isFocused()
                 || filterBox.isFocused();
         if (keyCode == 257 || keyCode == 335) { // Enter / NumpadEnter
             if (editing) {
@@ -1313,6 +1374,16 @@ public final class KitAdminScreen extends PjmBaseScreen {
      */
     private void commitBoxes() {
         KitAdminSnapshot.WeaponRow weapon = selectedRow();
+        // Ключ доступа обвеса: поле остаётся на строке (цель не сбрасывается — оно зеркалит
+        // снимок, пока не в фокусе), уходит только фактическая правка.
+        if (attachPermTarget != null && weapon != null) {
+            String current = snapshotAttachmentPermission(weapon, attachPermTarget);
+            String permission = KitPermission.normalize(attachPermBox.getValue());
+            if (current != null && !permission.equals(current)) {
+                post(KitAdminActionPacket.setAttachmentPermission(
+                        state.roleId(), slotName(), weapon.id(), attachPermTarget, permission));
+            }
+        }
         KitAdminSnapshot.GearRow gear = selectedGearRow();
         KitAdminSnapshot.FixedRow fixed = selectedFixedRow();
         String rowId = weapon != null ? weapon.id()
@@ -1332,13 +1403,22 @@ public final class KitAdminScreen extends PjmBaseScreen {
                             state.roleId(), slotName(), rowId, "permission", permission));
                 }
             }
-            // Registry-id есть у выбираемого снаряжения и обязательных предметов.
+            // Registry-id и NBT есть у выбираемого снаряжения и обязательных предметов.
             if (gear != null || fixed != null) {
                 String itemId = itemBox.getValue().trim().toLowerCase(Locale.ROOT);
                 String currentItemId = gear != null ? gear.itemId() : fixed.itemId();
-                if (!itemId.isBlank() && !itemId.equals(currentItemId)) {
+                boolean itemChanged = !itemId.isBlank() && !itemId.equals(currentItemId);
+                if (itemChanged) {
                     post(KitAdminActionPacket.setField(
                             state.roleId(), slotName(), rowId, "itemId", itemId));
+                }
+                // Смена предмета сбрасывает NBT на сервере — своё старое значение поле
+                // после неё не дошлёт, иначе NBT прошлого предмета переехало бы на новый.
+                String nbt = nbtBox.getValue().trim();
+                String currentNbt = gear != null ? gear.nbt() : fixed.nbt();
+                if (!itemChanged && !nbt.equals(currentNbt)) {
+                    post(KitAdminActionPacket.setField(
+                            state.roleId(), slotName(), rowId, "nbt", nbt));
                 }
             }
             if (fixed == null) {
