@@ -1348,9 +1348,8 @@ public final class MatchManager {
         }
         // PlayerList.respawn мутирует список игроков, поэтому вызываем его после читающего прохода.
         for (ServerPlayer player : dead) {
-            ServerPlayer recovered = server.getPlayerList().respawn(
-                    player, false, Entity.RemovalReason.KILLED);
-            recovered.setInvulnerable(false);
+            ru.liko.pjmbasemod.common.deploy.DeploymentService.respawnNow(player)
+                    .setInvulnerable(false);
         }
     }
 
@@ -1363,7 +1362,7 @@ public final class MatchManager {
         for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
             ServerPlayer current = player;
             if (player.isDeadOrDying()) {
-                current = server.getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
+                current = ru.liko.pjmbasemod.common.deploy.DeploymentService.respawnNow(player);
             }
             current.setInvulnerable(invulnerable);
             players.add(current);

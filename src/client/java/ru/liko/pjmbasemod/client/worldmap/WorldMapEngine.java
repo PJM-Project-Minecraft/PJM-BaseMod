@@ -7,7 +7,6 @@ import java.util.Map;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BushBlock;
@@ -18,6 +17,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.MapColor;
+import ru.liko.pjmbasemod.client.worldmap.color.ColorPipeline;
 import ru.liko.pjmbasemod.client.worldmap.data.MapConstants;
 import ru.liko.pjmbasemod.client.worldmap.data.Region;
 import ru.liko.pjmbasemod.client.worldmap.data.RegionKey;
@@ -349,11 +349,7 @@ public final class WorldMapEngine {
                         continue;
                     }
                     if (mc0 == null || mc0.col == 0) continue; // невидимые/бесцветные (стекло, воздух-подобные) — не поверхность
-                    // Плоская палитра ванильной карты, а не усреднённая текстура блока: цвета
-                    // читаемые и откровенно пиксельные — так же сделана карта разведки в PJM-Drones.
-                    // calculateRGBColor вопреки имени отдаёт ABGR (R и B переставлены);
-                    // fromArgb32 — та же перестановка, гоняем её обратно в ARGB конвейера.
-                    base = 0xFF000000 | FastColor.ABGR32.fromArgb32(mc0.calculateRGBColor(MapColor.Brightness.NORMAL));
+                    base = ColorPipeline.compute(eff, level, scanPos); // текстурный цвет + биом-тинт + glow
                     surfY = h;
                     break;
                 }

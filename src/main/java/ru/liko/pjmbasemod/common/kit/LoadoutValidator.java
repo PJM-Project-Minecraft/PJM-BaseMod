@@ -56,12 +56,14 @@ public final class LoadoutValidator {
             KitGearItem item = kit.gearItem(slot, itemId);
             if (item == null || item.ammo().isEmpty()) return;
             KitAttachment saved = item.ammoOption(chosen.get(slot));
-            if (saved != null && access.rankOk(saved.minRank())) {
+            if (saved != null && access.rankOk(saved.minRank())
+                    && access.permissionOk(saved.permission())) {
                 result.put(slot, saved.id());
                 return;
             }
             for (KitAttachment option : item.ammo()) {
                 if (!access.rankOk(option.minRank())) continue;
+                if (!access.permissionOk(option.permission())) continue;
                 result.put(slot, option.id());
                 return;
             }
@@ -117,6 +119,7 @@ public final class LoadoutValidator {
             KitAttachment attachment = weapon.attachment(slot, attachmentId);
             if (attachment == null) return;
             if (!access.rankOk(attachment.minRank())) return;
+            if (!access.permissionOk(attachment.permission())) return;
             if (!access.attachmentFits(weapon.gunId(), attachment.id())) return;
             result.put(slot, attachment.id());
         });

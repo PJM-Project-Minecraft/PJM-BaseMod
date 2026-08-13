@@ -2914,7 +2914,7 @@ public final class KitScreen extends Screen {
                 ClientKitState.setAttachment(
                         weaponSlot, view, attachmentSlot, attachment.id());
             }
-            closeAttachmentPanel(attachmentSlot);
+            // Панель остаётся открытой: подбор обвеса — перебор вариантов, а не разовый выбор.
             return true;
         }
         return false;

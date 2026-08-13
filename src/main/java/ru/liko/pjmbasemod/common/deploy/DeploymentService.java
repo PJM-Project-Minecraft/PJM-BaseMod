@@ -7,9 +7,12 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerRespawnPositionEvent;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneManager;
@@ -26,6 +29,7 @@ import ru.liko.pjmbasemod.common.teams.Teams;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -52,6 +56,13 @@ public final class DeploymentService {
 
     /** Момент смерти, мс — база отсчёта задержки возрождения. */
     private static final Map<UUID, Long> DEATH_AT = new ConcurrentHashMap<>();
+
+    /**
+     * Игроки, для которых база уже подставлена в сам ванильный респавн.
+     * Нужно, чтобы {@link #onRespawn} не делал второй телепорт уже созданного
+     * {@link ServerPlayer}: такой перенос оставлял chunk-tracking на ванильной точке.
+     */
+    private static final Set<UUID> BASE_POSITION_APPLIED = ConcurrentHashMap.newKeySet();
 
     private static int tickCounter;
 
@@ -112,15 +123,20 @@ public final class DeploymentService {
     }
 
     /**
-     * Серверный респавн. {@code PlayerList.respawn} возвращает НОВОГО {@code ServerPlayer} —
-     * переданная ссылка после вызова невалидна, поэтому её тут больше не используют.
-     * Телепорт делает {@link #onRespawn}, который сработает внутри этого же вызова
-     * уже с новым игроком.
+     * Серверный респавн — единственная точка для всех инициируемых сервером возрождений.
+     * {@code PlayerList.respawn} возвращает НОВОГО {@code ServerPlayer}, но
+     * {@code connection.player} НЕ перепривязывает — это обязанность вызывающего (ваниль
+     * делает это в {@code handleClientCommand}). Без перепривязки соединение живёт на
+     * удалённой мёртвой сущности: пакеты стрельбы/копания/взаимодействий обрабатываются
+     * на ней, а клиентский PERFORM_RESPAWN потом респавнит её второй раз — в мире
+     * появляются два игрока с одним UUID.
      */
-    private static void respawnNow(ServerPlayer player) {
+    public static ServerPlayer respawnNow(ServerPlayer player) {
         MinecraftServer server = player.getServer();
-        if (server == null) return;
-        server.getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
+        if (server == null) return player;
+        ServerPlayer fresh = server.getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
+        fresh.connection.player = fresh;
+        return fresh;
     }
 
     /**
@@ -155,6 +171,29 @@ public final class DeploymentService {
         }
     }
 
+    /**
+     * Подставляет базу в сам ванильный переход респавна до создания нового
+     * {@link ServerPlayer}. Это даёт серверу сразу привязать chunk-tracking к базе, вместо
+     * опасной цепочки «ванильный респавн → немедленный дальний телепорт».
+     */
+    @SubscribeEvent
+    public static void onRespawnPosition(PlayerRespawnPositionEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        Choice choice = PENDING.get(player.getUUID());
+        if (choice == null || choice.kind() != DeploymentKind.BASE) return;
+
+        MinecraftServer server = player.getServer();
+        if (server == null) return;
+        BaseZoneManager.SpawnPos pos = BaseZoneManager.spawnPos(
+                server, Teams.resolvePlayerTeamId(player));
+        if (pos == null) return;
+
+        event.setDimensionTransition(new DimensionTransition(
+                pos.level(), new Vec3(pos.x(), pos.y(), pos.z()), Vec3.ZERO,
+                player.getYRot(), player.getXRot(), DimensionTransition.DO_NOTHING));
+        BASE_POSITION_APPLIED.add(player.getUUID());
+    }
+
     /** Приоритет NORMAL: кит выдаётся в {@code PjmServerEvents.onRespawn} с LOWEST, уже на месте. */
     @SubscribeEvent
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
@@ -163,7 +202,9 @@ public final class DeploymentService {
         // а не унаследовать этот через putIfAbsent. Снимается до любых проверок ниже.
         DEATH_AT.remove(player.getUUID());
         Choice choice = PENDING.remove(player.getUUID());
+        boolean basePositionApplied = BASE_POSITION_APPLIED.remove(player.getUUID());
         if (choice == null) return;
+        if (choice.kind() == DeploymentKind.BASE && basePositionApplied) return;
         if (choice.kind() == DeploymentKind.RADIO && deployToRadio(player, choice.id())) return;
         if (choice.kind() == DeploymentKind.RALLY && deployToRally(player, choice.id())) return;
         deployToBase(player);
@@ -296,11 +337,13 @@ public final class DeploymentService {
     public static void clearSession() {
         PENDING.clear();
         DEATH_AT.clear();
+        BASE_POSITION_APPLIED.clear();
     }
 
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         PENDING.remove(event.getEntity().getUUID());
         DEATH_AT.remove(event.getEntity().getUUID());
+        BASE_POSITION_APPLIED.remove(event.getEntity().getUUID());
     }
 }

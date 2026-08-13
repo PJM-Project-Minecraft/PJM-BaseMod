@@ -260,13 +260,17 @@ public class TacticalTabOverlay {
         graphics.drawString(font, pingText, colRight - PADDING - font.width(pingText), y, pingColor(ping), false);
     }
 
-    /** Счёт раунда для своей строки TAB; пусто для чужих строк и при нулевом счёте. */
+    /**
+     * Счёт раунда для своей строки TAB; пусто для чужих строк и вне фазы боя.
+     * В бою виден всегда, включая ноль: пропадающая при нуле цифра читалась
+     * как сломанный счётчик, а не как «пока не заработал».
+     */
     private static String selfScoreText(String rowPlayerName) {
         var self = net.minecraft.client.Minecraft.getInstance().player;
         if (self == null || !self.getGameProfile().getName().equals(rowPlayerName)) return "";
-        int score = ru.liko.pjmbasemod.client.match.ClientMatchState.myScore();
-        return score == 0 ? "" : net.minecraft.network.chat.Component
-                .translatable("gui.pjmbasemod.match.score", score).getString();
+        if (!"BATTLE".equals(ru.liko.pjmbasemod.client.match.ClientMatchState.phase())) return "";
+        return Component.translatable("gui.pjmbasemod.match.score",
+                ru.liko.pjmbasemod.client.match.ClientMatchState.myScore()).getString();
     }
 
     /** Цвет пинга по латентности: зелёный < 80, оранжевый < 160, красный иначе. */

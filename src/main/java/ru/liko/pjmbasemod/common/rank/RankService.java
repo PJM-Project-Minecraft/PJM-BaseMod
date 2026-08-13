@@ -80,6 +80,13 @@ public final class RankService {
         return required != null ? required.displayName() : minRankId;
     }
 
+    /** Порог XP ранга по id — ключ сортировки «по званию». Пусто/неизвестно — 0 (доступно всем). */
+    public static int rankMinXp(@Nullable String minRankId) {
+        if (minRankId == null || minRankId.isBlank()) return 0;
+        RankDefinition required = RankRegistry.get().byId(minRankId);
+        return required != null ? required.minXp() : 0;
+    }
+
     public static RankSnapshot snapshot(ServerPlayer player) {
         return RankSnapshot.of(xp(player));
     }

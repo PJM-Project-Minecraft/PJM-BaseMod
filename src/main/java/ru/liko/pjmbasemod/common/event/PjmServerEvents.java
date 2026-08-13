@@ -7,7 +7,9 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.food.FoodData;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -23,6 +25,7 @@ import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.EntityMountEvent;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -449,6 +452,25 @@ public final class PjmServerEvents {
             event.setCanceled(true);
             return;
         }
+    }
+
+    /** Запрещает игрокам в выживании выбрасывать блоки клавишей Q или из окна инвентаря. */
+    @SubscribeEvent
+    public static void onItemToss(ItemTossEvent event) {
+        if (!(event.getPlayer() instanceof ServerPlayer player)) return;
+        if (player.gameMode.getGameModeForPlayer() != GameType.SURVIVAL) return;
+
+        ItemStack stack = event.getEntity().getItem();
+        if (!(stack.getItem() instanceof BlockItem)) return;
+
+        // ItemTossEvent вызывается уже после извлечения стака из инвентаря. При простой
+        // отмене NeoForge не создаст ItemEntity, но и не вернёт предмет игроку.
+        event.setCanceled(true);
+        player.getInventory().add(stack);
+        // При выбросе с курсора инвентарь может быть полон: остаток возвращаем
+        // в переносимый стак, чтобы отмена никогда не удаляла блоки.
+        if (!stack.isEmpty()) player.containerMenu.setCarried(stack);
+        player.containerMenu.broadcastChanges();
     }
 
     @SubscribeEvent

@@ -14,7 +14,10 @@ import ru.liko.pjmbasemod.common.maprestore.MapRestoreService;
 @Mixin(Level.class)
 public abstract class LevelMapRestoreMixin {
 
-    @Inject(method = "setBlock", at = @At("HEAD"))
+    @Inject(
+            method = "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z",
+            at = @At("HEAD")
+    )
     private void pjm_recordOriginalBlock(BlockPos pos, BlockState next, int flags, int recursionLeft,
                                          CallbackInfoReturnable<Boolean> cir) {
         Level level = (Level) (Object) this;

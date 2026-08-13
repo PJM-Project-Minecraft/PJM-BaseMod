@@ -123,7 +123,6 @@ public final class Config {
     public static int getFactionOrderDefaultTtlMinutes() { return data().faction.orderDefaultTtlMinutes; }
     public static int getFactionOrderMaxTtlMinutes()     { return data().faction.orderMaxTtlMinutes; }
     public static int getFactionInviteTtlMinutes()       { return data().faction.inviteTtlMinutes; }
-    public static int getRoleChangeCooldownMinutes()     { return data().faction.roleChangeCooldownMinutes; }
     public static int getFactionOrderZoneRadius()        { return data().faction.orderZoneRadius; }
     public static int getFactionOrderCompleteXp()        { return data().faction.orderCompleteXp; }
     public static double getFactionOrderZoneXpMultiplier()  { return data().faction.orderZoneXpMultiplier; }
@@ -460,7 +459,6 @@ public final class Config {
             faction.orderMaxTtlMinutes = clamp(faction.orderMaxTtlMinutes, 0, 10_080);
             faction.orderDefaultTtlMinutes = clamp(faction.orderDefaultTtlMinutes, 0, faction.orderMaxTtlMinutes);
             faction.inviteTtlMinutes = clamp(faction.inviteTtlMinutes, 0, 43_200);
-            faction.roleChangeCooldownMinutes = clamp(faction.roleChangeCooldownMinutes, 0, 43_200);
             faction.orderZoneRadius = clamp(faction.orderZoneRadius, 0, 512);
             faction.orderCompleteXp = clamp(faction.orderCompleteXp, 0, 100_000);
             faction.orderZoneXpMultiplier = Math.max(1.0, Math.min(10.0, faction.orderZoneXpMultiplier));
@@ -641,8 +639,6 @@ public final class Config {
         int orderMaxTtlMinutes = 240;
         /** Срок жизни приглашения в закрытую фракцию, минуты; 0 = бессрочно. */
         int inviteTtlMinutes = 1440;
-        /** Как часто игроку можно менять боевую роль, минуты; 0 = без ограничения. OP обходит. */
-        int roleChangeCooldownMinutes = 120;
         /** Блоков вокруг bounding box целевой точки: кто внутри — получает XP за выполнение. */
         int orderZoneRadius = 32;
         /** XP каждому исполнителю в зоне за выполнение боевого приказа; 0 = выключено. */

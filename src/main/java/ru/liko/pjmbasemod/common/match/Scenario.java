@@ -115,12 +115,15 @@ public final class Scenario {
         mode = parsedMode.name().toLowerCase(Locale.ROOT);
         if (battleMinutes < 0) battleMinutes = 0;
 
+        // id фракций приводятся к канону (trim + lowercase, как Teams.normalize): весь код
+        // сравнивает стороны с Teams.resolvePlayerTeamId, который отдаёт нижний регистр, —
+        // сторона «ЧВК» из JSON иначе проходила бы валидацию, но не находила своих игроков.
         if (sides != null) {
             Map<String, Side> cleaned = new LinkedHashMap<>();
             sides.forEach((team, side) -> {
                 if (team == null || team.isBlank() || side == null) return;
                 if (side.tickets < 0) side.tickets = 0;
-                cleaned.put(team.trim(), side);
+                cleaned.put(team.trim().toLowerCase(Locale.ROOT), side);
             });
             sides = cleaned;
         }
@@ -128,7 +131,8 @@ public final class Scenario {
             Map<String, String> cleaned = new LinkedHashMap<>();
             points.forEach((point, owner) -> {
                 if (point == null || point.isBlank()) return;
-                cleaned.put(point.trim(), owner == null ? "" : owner.trim());
+                cleaned.put(point.trim(),
+                        owner == null ? "" : owner.trim().toLowerCase(Locale.ROOT));
             });
             points = cleaned;
         }
