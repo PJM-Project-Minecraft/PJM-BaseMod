@@ -6,11 +6,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.rank.RankRegistry;
 import ru.liko.pjmbasemod.common.rank.RankSavedData;
 import ru.liko.pjmbasemod.common.rank.RankService;
+import ru.liko.pjmbasemod.common.kit.KitManager;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -40,6 +42,7 @@ public final class BackendClient {
     private BackendClient() {}
 
     private static final SyncQueue QUEUE = new SyncQueue();
+    private static final DeliveryQueue DELIVERY_QUEUE = new DeliveryQueue();
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .build();
@@ -74,6 +77,7 @@ public final class BackendClient {
         long poll = Config.getBackendPollSeconds();
         exec.scheduleWithFixedDelay(() -> safely(() -> pushOnce(server)), push, push, TimeUnit.SECONDS);
         exec.scheduleWithFixedDelay(() -> safely(() -> pollOnce(server)), poll, poll, TimeUnit.SECONDS);
+        exec.scheduleWithFixedDelay(() -> safely(() -> deliveryPollOnce(server)), poll, poll, TimeUnit.SECONDS);
         Pjmbasemod.LOGGER.info("Backend sync: включён ({}, push {}с, poll {}с)",
                 Config.getBackendUrl(), push, poll);
     }
@@ -97,6 +101,7 @@ public final class BackendClient {
         // с остановкой сервера пропадают. Пометки «в полёте» не должны пережить сессию —
         // без ACK бэкенд пришлёт эти правки заново, и применить их будет нужно.
         QUEUE.clearInFlight();
+        DELIVERY_QUEUE.clear();
     }
 
     /** Немедленная выгрузка (логаут игрока) — не ждём следующего тика планировщика. */
@@ -301,6 +306,130 @@ public final class BackendClient {
                     adjustment.has("reason") ? adjustment.get("reason").getAsString() : "");
         }
         QUEUE.markApplied(id);
+    }
+
+    // ---------------------------------------------------------------- игровые выдачи
+
+    private static void deliveryPollOnce(MinecraftServer server) {
+        sendDeliveryAcks();
+
+        JsonArray players;
+        try {
+            players = server.submit(() -> {
+                JsonArray names = new JsonArray();
+                for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                    names.add(player.getGameProfile().getName());
+                }
+                return names;
+            }).get(5, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            Pjmbasemod.LOGGER.warn("Backend deliveries: серверный тред не отдал список игроков за 5с ({})",
+                    e.toString());
+            return;
+        }
+        if (players.isEmpty()) return;
+
+        JsonObject request = new JsonObject();
+        request.add("players", players);
+        String response = postForBody("/api/game/deliveries/poll", request.toString());
+        if (response == null) return;
+
+        JsonArray rows;
+        try {
+            JsonObject root = JsonParser.parseString(response).getAsJsonObject();
+            if (!root.has("deliveries") || !root.get("deliveries").isJsonArray()) return;
+            rows = root.getAsJsonArray("deliveries");
+        } catch (Exception e) {
+            Pjmbasemod.LOGGER.warn("Backend deliveries: не удалось разобрать poll: {}", e.toString());
+            return;
+        }
+
+        List<DeliveryInstruction> batch = new ArrayList<>(rows.size());
+        for (JsonElement row : rows) {
+            try {
+                DeliveryInstruction instruction = DeliveryInstruction.parse(row.getAsJsonObject());
+                if (DELIVERY_QUEUE.claim(instruction.id())) batch.add(instruction);
+            } catch (Exception e) {
+                // Битая настройка остаётся pending и видна администратору; подтверждать её нельзя.
+                Pjmbasemod.LOGGER.warn("Backend deliveries: пропущена битая выдача: {}", e.toString());
+            }
+        }
+        if (batch.isEmpty()) return;
+
+        server.execute(() -> {
+            for (DeliveryInstruction instruction : batch) {
+                try {
+                    if (applyDelivery(server, instruction)) {
+                        DELIVERY_QUEUE.markApplied(instruction.id());
+                    } else {
+                        DELIVERY_QUEUE.release(instruction.id());
+                    }
+                } catch (Exception e) {
+                    DELIVERY_QUEUE.release(instruction.id());
+                    Pjmbasemod.LOGGER.warn("Backend deliveries: выдача {} не применена: {}",
+                            instruction.id(), e.toString());
+                }
+            }
+        });
+    }
+
+    private static void sendDeliveryAcks() {
+        List<Long> ids = DELIVERY_QUEUE.pendingAcks();
+        if (ids.isEmpty()) return;
+        JsonArray values = new JsonArray();
+        for (Long id : ids) values.add(id);
+        JsonObject request = new JsonObject();
+        request.add("ids", values);
+        if (post("/api/game/deliveries/ack", request.toString())) {
+            DELIVERY_QUEUE.confirmAcks(ids);
+        }
+    }
+
+    /** Строго серверный тред. true означает, что действие можно ACK-нуть. */
+    private static boolean applyDelivery(MinecraftServer server, DeliveryInstruction instruction) {
+        ServerPlayer player = server.getPlayerList().getPlayerByName(instruction.nick());
+        if (player == null) return false;
+
+        if (instruction.type() == DeliveryInstruction.Type.ROLE) {
+            int result;
+            try {
+                result = server.getCommands().getDispatcher().execute(
+                        instruction.luckPermsCommand(),
+                        server.createCommandSourceStack().withPermission(4).withSuppressedOutput());
+            } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+                Pjmbasemod.LOGGER.warn("Backend deliveries: команда LuckPerms недоступна: {}", e.getMessage());
+                return false;
+            }
+            if (result <= 0) {
+                Pjmbasemod.LOGGER.warn("Backend deliveries: LuckPerms не выдал {} игроку {}",
+                        instruction.permissionNode(), instruction.nick());
+                return false;
+            }
+            Pjmbasemod.LOGGER.info("Backend deliveries: игроку {} открыт доступ к роли {} (delivery {})",
+                    instruction.nick(), instruction.roleId(), instruction.id());
+            return true;
+        }
+
+        ItemStack template = KitManager.resolveItem(instruction.itemId(), 1);
+        if (template.isEmpty()) {
+            Pjmbasemod.LOGGER.warn("Backend deliveries: предмет {} не найден (delivery {})",
+                    instruction.itemId(), instruction.id());
+            return false;
+        }
+        int remaining = instruction.count();
+        int stackSize = Math.max(1, template.getMaxStackSize());
+        while (remaining > 0) {
+            ItemStack stack = template.copy();
+            int portion = Math.min(remaining, stackSize);
+            stack.setCount(portion);
+            player.getInventory().add(stack);
+            if (!stack.isEmpty()) player.drop(stack, false);
+            remaining -= portion;
+        }
+        player.containerMenu.broadcastChanges();
+        Pjmbasemod.LOGGER.info("Backend deliveries: игроку {} выдан {} x{} (delivery {})",
+                instruction.nick(), instruction.itemId(), instruction.count(), instruction.id());
+        return true;
     }
 
     // ---------------------------------------------------------------- транспорт
