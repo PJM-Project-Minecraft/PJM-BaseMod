@@ -14,7 +14,7 @@ import ru.liko.pjmbasemod.Pjmbasemod;
  * Расположение:
  *   • {@link CustomHotbarOverlay}, {@link HudOverlay#COMPASS_OVERLAY},
  *     {@link GameModeHudOverlay#OVERLAY}, {@link VoiceChatOverlay} — под ванильным hotbar
- *   • {@link NotificationOverlay} — над hotbar
+ *   • {@link NotificationOverlay} — правый верхний угол
  *   • {@link CustomTabOverlay#LAYER} — над ванильным tab list (показывается при удержании TAB)
  */
 @EventBusSubscriber(modid = Pjmbasemod.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)

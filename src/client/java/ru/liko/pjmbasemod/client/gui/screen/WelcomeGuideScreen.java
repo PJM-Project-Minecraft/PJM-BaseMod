@@ -61,7 +61,6 @@ public final class WelcomeGuideScreen extends PjmBaseScreen {
             new Section("CAP", "gui.pjmbasemod.welcome.capture.title",  "gui.pjmbasemod.welcome.capture.desc"),
             new Section("!",   "gui.pjmbasemod.welcome.base.title",     "gui.pjmbasemod.welcome.base.desc"),
             new Section("Y/Z", "gui.pjmbasemod.welcome.comms.title",    "gui.pjmbasemod.welcome.comms.desc"),
-            new Section("EV",  "gui.pjmbasemod.welcome.events.title",   "gui.pjmbasemod.welcome.events.desc"),
     };
 
     /** Высота панели считается от числа секций — строки никогда не наезжают на футер. */

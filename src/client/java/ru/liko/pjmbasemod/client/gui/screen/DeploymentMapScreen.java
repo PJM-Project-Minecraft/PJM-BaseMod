@@ -111,24 +111,14 @@ public final class DeploymentMapScreen extends Screen {
     private List<SpawnPoint> spawnPoints() {
         List<SpawnPoint> points = new ArrayList<>();
         for (DeploymentOptionsPacket.Entry e : PjmDeathScreen.deploymentOptions()) {
-            // Развилка трёхсторонняя, а не «база / всё остальное»: с появлением точек сбора
-            // прежнее «остальное» подписывало ралли как «Рация: Точка сбора».
-            String label = switch (DeploymentKind.byId(e.kind())) {
-                case BASE -> e.label();
-                case RADIO -> "Рация: " + e.label();
-                // Остаток возрождений — главный ресурс точки сбора, без него строка ни о чём.
-                case RALLY -> e.label() + " ×" + e.remainingSpawns();
-            };
-            points.add(new SpawnPoint(label, e.pos().getX(), e.pos().getZ(), e));
+            points.add(new SpawnPoint(MapOverlays.markerLabel(e), e.pos().getX(), e.pos().getZ(), e));
         }
         return points;
     }
 
-    /** Цвет готового маяка: ралли и рация рисуются одной формой и различаются только им. */
+    /** Подпись и цвет — общие с картой мира, чтобы точка выглядела там и там одинаково. */
     private static int markerRgb(DeploymentOptionsPacket.Entry e) {
-        return DeploymentKind.byId(e.kind()) == DeploymentKind.RALLY
-                ? MapOverlays.RALLY_READY_RGB
-                : MapOverlays.RADIO_READY_RGB;
+        return MapOverlays.markerRgb(e);
     }
 
     // ─── рендер ───

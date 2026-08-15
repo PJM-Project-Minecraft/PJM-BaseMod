@@ -18,6 +18,7 @@ public record CapturePointHudPacket(
         String captureTeamName,
         int captureColor,
         int progressPercent,
+        int captureElapsedSeconds,
         boolean neutralizing,
         boolean capturing,
         boolean locked
@@ -37,6 +38,7 @@ public record CapturePointHudPacket(
         buf.writeUtf(p.captureTeamName);
         buf.writeVarInt(p.captureColor);
         buf.writeVarInt(p.progressPercent);
+        buf.writeVarInt(p.captureElapsedSeconds);
         buf.writeBoolean(p.neutralizing);
         buf.writeBoolean(p.capturing);
         buf.writeBoolean(p.locked);
@@ -47,11 +49,13 @@ public record CapturePointHudPacket(
                 buf.readUtf(), buf.readUtf(),
                 buf.readUtf(), buf.readVarInt(),
                 buf.readUtf(), buf.readVarInt(),
-                buf.readVarInt(), buf.readBoolean(), buf.readBoolean(), buf.readBoolean());
+                buf.readVarInt(), buf.readVarInt(),
+                buf.readBoolean(), buf.readBoolean(), buf.readBoolean());
     }
 
     public static CapturePointHudPacket empty() {
-        return new CapturePointHudPacket("", "", "", 0, "", 0, 0, false, false, false);
+        return new CapturePointHudPacket("", "", "", 0, "", 0, 0, 0,
+                false, false, false);
     }
 
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }

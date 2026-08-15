@@ -180,6 +180,15 @@
       }
     ]
   },
+  "rally.ambient": {
+    "category": "blocks",
+    "sounds": [
+      {
+        "name": "pjmbasemod:deployables/radio_static_noise_loop",
+        "stream": true
+      }
+    ]
+  },
   "deploy.radio_static_loop": {
     "category": "blocks",
     "sounds": [

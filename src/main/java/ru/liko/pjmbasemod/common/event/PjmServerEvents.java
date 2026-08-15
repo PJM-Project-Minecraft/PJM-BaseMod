@@ -64,10 +64,6 @@ import ru.liko.pjmbasemod.common.network.packet.OpenWelcomeGuidePacket;
 import ru.liko.pjmbasemod.common.rank.RankService;
 import ru.liko.pjmbasemod.common.role.RoleLimitRegistry;
 import ru.liko.pjmbasemod.common.role.RoleService;
-import ru.liko.pjmbasemod.common.serverevent.DroneRaidRegistry;
-import ru.liko.pjmbasemod.common.serverevent.ServerEventManager;
-import ru.liko.pjmbasemod.common.serverevent.SignalHuntRegistry;
-import ru.liko.pjmbasemod.common.serverevent.SignalHuntService;
 import ru.liko.pjmbasemod.common.voice.VoicechatBridge;
 
 import java.util.List;
@@ -81,6 +77,7 @@ public final class PjmServerEvents {
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer sp)) return;
         if (ModerationService.enforceOnLogin(sp)) return; // забанен — кикнут, синхронизировать нечего
+        ru.liko.pjmbasemod.common.session.PlayerReconnectService.onLogin(sp);
         PjmActionLogger.instance().logSession(sp, true);
         ChatMode mode = ServerPacketHandlers.getChatMode(sp);
         PjmNetworking.sendToPlayer(sp, new SyncPjmDataPacket(sp.getUUID(), mode.getKey()));
@@ -95,7 +92,6 @@ public final class PjmServerEvents {
         FactionOrderManager.syncTo(sp);
         InventoryLimitService.sync(sp);
         SkinService.onPlayerLogin(sp);
-        ServerEventManager.sendInitialSync(sp);
         ru.liko.pjmbasemod.common.vanish.VanishService.onPlayerLogin(sp);
         // Ленивое восстановление зеркала: изменения XP, не успевшие выгрузиться до
         // остановки сервера, уходят при следующем входе игрока.
@@ -131,6 +127,7 @@ public final class PjmServerEvents {
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         ru.liko.pjmbasemod.common.kit.KitManager.onRespawn(event);
         if (event.getEntity() instanceof ServerPlayer player) {
+            ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerRespawn(player);
             // После DeploymentService и выдачи кита повторяем handshake TACZ уже для
             // окончательного ServerPlayer/измерения, иначе проверка времени гасит выстрелы.
             ru.liko.pjmbasemod.common.compat.TaczCompat.resyncShootClockAfterRespawn(player);
@@ -294,6 +291,7 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer sp) {
+            ru.liko.pjmbasemod.common.session.PlayerReconnectService.onLogout(sp);
             PjmActionLogger.instance().logSession(sp, false);
             ServerPacketHandlers.onPlayerLogout(sp);
             WeaponLimitService.onPlayerLogout(sp.getUUID());
@@ -327,6 +325,8 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        // До lobby/match-гейтов: иначе они успеют заменить ванильную позицию вошедшего игрока.
+        ru.liko.pjmbasemod.common.session.PlayerReconnectService.onPlayerTick(player);
         FactionCommanderService.onPlayerTick(player);
         RoleService.onPlayerTick(player);
         SkinService.onPlayerTick(player);
@@ -336,7 +336,6 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.match.MatchManager.onPlayerTick(player);
         FactionMenuService.onPlayerTick(player);
         BaseZoneManager.onPlayerTick(player);
-        SignalHuntService.onPlayerTick(player);
         ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerTick(player);
         ru.liko.pjmbasemod.common.kit.KitManager.syncMenuAvailability(player);
         WeaponLimitService.enforce(player);
@@ -476,8 +475,9 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
         if (!(event.getPlayer() instanceof ServerPlayer player)) return;
-        if (ru.liko.pjmbasemod.common.maprestore.MapRestoreService.allowsPlayerBlockChanges(player)) return;
-        if (!AntiGriefService.checkBreak(player, event.getState())) {
+        boolean recording = ru.liko.pjmbasemod.common.maprestore.MapRestoreService.recordsPlayerWorld(player);
+        if (ru.liko.pjmbasemod.common.antigrief.BlockChangePolicy.shouldCancel(
+                recording, AntiGriefService.checkBreak(player, event.getState()))) {
             event.setCanceled(true);
         }
     }
@@ -485,8 +485,9 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onBlockPlace(BlockEvent.EntityPlaceEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (ru.liko.pjmbasemod.common.maprestore.MapRestoreService.allowsPlayerBlockChanges(player)) return;
-        if (!AntiGriefService.checkPlace(player, event.getPlacedBlock())) {
+        boolean recording = ru.liko.pjmbasemod.common.maprestore.MapRestoreService.recordsPlayerWorld(player);
+        if (ru.liko.pjmbasemod.common.antigrief.BlockChangePolicy.shouldCancel(
+                recording, AntiGriefService.checkPlace(player, event.getPlacedBlock()))) {
             event.setCanceled(true);
         }
     }
@@ -500,6 +501,8 @@ public final class PjmServerEvents {
 
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
+        ru.liko.pjmbasemod.common.session.PlayerReconnectService.clear();
+        ru.liko.pjmbasemod.common.maprestore.MapRestoreService.resetRuntimeState();
         VoicechatBridge.onServerStop();
         // Последний шанс дописать лоадауты: запись идёт по флагу «грязно», и если предыдущая
         // попытка упала на вводе-выводе, повторить её больше некому.
@@ -516,7 +519,6 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.fleet.VehicleFleetManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.maptrack.MapTrackService.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.maprestore.MapRestoreService.onServerTick(event.getServer());
-        ServerEventManager.onServerTick(event.getServer());
         CapturePointManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.match.MatchManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.basezone.BaseZoneManager.broadcastIfChanged(event.getServer());
@@ -547,6 +549,10 @@ public final class PjmServerEvents {
 
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
+        // В integrated server новый мир может стартовать в той же JVM: logout-снимки
+        // предыдущего сервера к нему не относятся.
+        ru.liko.pjmbasemod.common.session.PlayerReconnectService.clear();
+        ru.liko.pjmbasemod.common.maprestore.MapRestoreService.resetRuntimeState();
         PjmActionLogger.instance().start();
         if (Config.getDayCycleRealHours() > 0.0D) {
             // Иначе ваниль крутила бы время параллельно с нашим шагом.
@@ -561,11 +567,8 @@ public final class PjmServerEvents {
         InventoryLimitRegistry.get().reload();
         SkinRegistry.get().reload();
         RankService.onServerStarted(event.getServer());
-        DroneRaidRegistry.get().reload();
-        SignalHuntRegistry.get().reload();
         ru.liko.pjmbasemod.common.missile.MissileRegistry.get().reload();
         ru.liko.pjmbasemod.common.match.ScenarioRegistry.get().reload();
-        ServerEventManager.onServerStarted(event.getServer());
         ru.liko.pjmbasemod.common.backend.BackendClient.onServerStarted(event.getServer());
 
         List<? extends String> commands = Config.getStartupCommands();

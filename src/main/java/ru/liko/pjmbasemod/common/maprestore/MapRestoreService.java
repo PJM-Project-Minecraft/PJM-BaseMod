@@ -14,33 +14,37 @@ import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.logging.LogCategory;
 import ru.liko.pjmbasemod.common.logging.PjmActionLogger;
-import ru.liko.pjmbasemod.common.match.MatchManager;
 
 import java.util.Map;
 
 /**
- * Записывает исходное состояние блоков на первом изменении в бою и возвращает его между раундами.
+ * Записывает исходное состояние блоков при первом изменении в любой фазе и возвращает его по команде
+ * либо между раундами.
  * Источник вызова {@link #recordBeforeSet(ServerLevel, BlockPos, BlockState)} — mixin на
  * {@code Level.setBlock}, поэтому сюда попадают и изменения от модов, не только игроки.
  */
 public final class MapRestoreService {
 
     private static boolean restoring;
+    private static boolean recordingPaused;
 
     private MapRestoreService() {}
 
     /** Вызывается mixin-ом до изменения блока. */
     public static void recordBeforeSet(ServerLevel level, BlockPos pos, BlockState previous) {
-        if (level == null || pos == null || previous == null || restoring || !Config.isMapRestoreEnabled()) return;
+        if (level == null || pos == null || previous == null) return;
         MinecraftServer server = level.getServer();
-        if (server == null || !MatchManager.isBattle(server) || !isConfiguredDimension(level)) return;
+        if (server == null || !MapRestoreRules.shouldRecord(
+                Config.isMapRestoreEnabled(), recordingPaused, restoring,
+                Config.getMapRestoreDimension(), level.dimension().location().toString())) return;
         MapRestoreSavedData.get(server).recordOriginal(level.dimension().location().toString(), pos, previous);
     }
 
-    /** В бою карта намеренно не ограничивается whitelist-антигрифом. */
-    public static boolean allowsPlayerBlockChanges(ServerPlayer player) {
-        return player != null && player.getServer() != null && Config.isMapRestoreEnabled()
-                && MatchManager.isBattle(player.getServer()) && isConfiguredDimension(player.serverLevel());
+    /** Только состояние журнала; не является разрешением игроку менять блоки. */
+    public static boolean recordsPlayerWorld(ServerPlayer player) {
+        return player != null && player.getServer() != null && MapRestoreRules.shouldRecord(
+                Config.isMapRestoreEnabled(), recordingPaused, restoring,
+                Config.getMapRestoreDimension(), player.serverLevel().dimension().location().toString());
     }
 
     /** Запускает ручное восстановление. @return false, если восстанавливать нечего либо задача уже идёт. */
@@ -102,17 +106,46 @@ public final class MapRestoreService {
         return restoring;
     }
 
+    public static boolean isRecordingPaused() {
+        return recordingPaused;
+    }
+
+    /** @return true, если состояние записи действительно изменилось. */
+    public static boolean setRecordingPaused(boolean paused) {
+        if (recordingPaused == paused) return false;
+        recordingPaused = paused;
+        return true;
+    }
+
+    /** Останавливает применение журнала, не удаляя оставшиеся снимки. */
+    public static boolean cancelRestore() {
+        if (!restoring) return false;
+        restoring = false;
+        return true;
+    }
+
+    /** Удаляет журнал без изменения мира. Возвращает число отброшенных снимков. */
+    public static int clearJournal(MinecraftServer server) {
+        if (server == null) return 0;
+        MapRestoreSavedData data = MapRestoreSavedData.get(server);
+        int removed = data.size();
+        restoring = false;
+        data.clear();
+        return removed;
+    }
+
+    /** Сбрасывает только JVM-состояние между запусками integrated server. */
+    public static void resetRuntimeState() {
+        restoring = false;
+        recordingPaused = false;
+    }
+
     public static int pendingCount(MinecraftServer server) {
         return server == null ? 0 : MapRestoreSavedData.get(server).size();
     }
 
     public static String pendingDimension(MinecraftServer server) {
         return server == null ? "" : MapRestoreSavedData.get(server).dimension();
-    }
-
-    private static boolean isConfiguredDimension(ServerLevel level) {
-        ResourceLocation configured = ResourceLocation.tryParse(Config.getMapRestoreDimension());
-        return configured != null && configured.equals(level.dimension().location());
     }
 
     private static ServerLevel levelFor(MinecraftServer server, String dimensionId) {

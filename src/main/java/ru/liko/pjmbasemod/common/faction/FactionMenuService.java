@@ -48,9 +48,20 @@ public final class FactionMenuService {
         }
     }
 
+    /**
+     * Нужен ли игроку обязательный экран первого выбора. Смотрит не только на запись выбора,
+     * но и на scoreboard: команда там — источник истины (см. {@code Teams}), а в неё игрок
+     * попадает и мимо этого экрана — по whitelist, приглашением, join-командой, рукой админа.
+     *
+     * <p>Без проверки scoreboard такой игрок каждый тик уезжал в лобби (см.
+     * {@code LobbyService.onPlayerTick}) при живой фракции, а в фазе боя оставался там
+     * заперт: сменить сторону в бою запрещает {@code MatchManager.canJoinTeam}.</p>
+     */
     public static boolean needsFirstJoinSelection(ServerPlayer player) {
         if (player == null || player.getServer() == null) return false;
-        return !FactionSelectionSavedData.get(player.getServer()).isComplete(player.getUUID());
+        if (FactionSelectionSavedData.get(player.getServer()).isComplete(player.getUUID())) return false;
+        String team = Teams.resolvePlayerTeamId(player);
+        return team == null || !Teams.isCombatTeam(team);
     }
 
     public static void openSelection(ServerPlayer player) {
@@ -177,6 +188,15 @@ public final class FactionMenuService {
         FactionCommanderService.refreshTabName(player);
         player.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.selection.complete",
                 Teams.displayName(server, team), Component.translatable(role.translationKey())), true);
+
+        // В фазе LOBBY игрок остаётся на платформе до старта раунда: карта ещё не расставлена,
+        // а выпущенный на базу успевал бы занять точки и разобрать технику до начала боя.
+        // Из лобби на базы разводит MatchManager.startRound, он же запускает join-команды.
+        if (ru.liko.pjmbasemod.common.match.MatchManager.holdsInLobby(server)) {
+            player.displayClientMessage(
+                    Component.translatable("gui.pjmbasemod.match.lobby_hold"), false);
+            return;
+        }
         LobbyService.returnToOverworld(player);
         FactionJoinActions.run(player, team);
     }
@@ -292,6 +312,7 @@ public final class FactionMenuService {
         RoleSavedData.get(server).clearRole(targetId);
         ru.liko.pjmbasemod.common.squad.SquadManager.removeFromSquad(server, targetId);
         FactionSelectionSavedData.get(server).clear(targetId);
+        ru.liko.pjmbasemod.common.session.PlayerReconnectService.forget(targetId);
         FactionInviteSavedData.get(server).revoke(team, targetName);
 
         if (targetOnline != null) {

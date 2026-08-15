@@ -13,8 +13,6 @@ import ru.liko.pjmbasemod.common.network.packet.OpenModerationPacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenReportsPacket;
 import ru.liko.pjmbasemod.common.network.packet.PlayerReportThreadPacket;
 import ru.liko.pjmbasemod.common.network.packet.ReportSyncPacket;
-import ru.liko.pjmbasemod.common.network.packet.EventMapSyncPacket;
-import ru.liko.pjmbasemod.common.network.packet.SignalHuntHudPacket;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointMapSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.CapturePointHudPacket;
 import ru.liko.pjmbasemod.common.network.packet.BaseZoneMapSyncPacket;
@@ -64,8 +62,6 @@ public interface ClientPacketProxy {
     default void hudConfig(HudConfigPacket payload) {}
     default void openModeration(OpenModerationPacket payload) {}
     default void moderationSync(ModerationSyncPacket payload) {}
-    default void eventMapSync(EventMapSyncPacket payload) {}
-    default void signalHuntHud(SignalHuntHudPacket payload) {}
     default void capturePointMapSync(CapturePointMapSyncPacket payload) {}
     default void capturePointHud(CapturePointHudPacket payload) {}
     default void baseZoneMapSync(BaseZoneMapSyncPacket payload) {}

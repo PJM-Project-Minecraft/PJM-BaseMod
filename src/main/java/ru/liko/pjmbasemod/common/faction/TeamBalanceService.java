@@ -17,11 +17,9 @@ import java.util.UUID;
  * остаётся достижимым, а на малом онлайне порог не действует ({@code teams.balancer.minPlayers}).
  * Игрок, уже состоящий в целевой команде (например, меняет только роль), не блокируется.
  *
- * <p>Выбывшие из раунда фракции в расчёте не участвуют вовсе: их всё равно не пустит гейт
- * матча, а как «наименьшая» такая фракция забирала бы у балансера единственный аварийный
- * выход — живые команды отбивались бы порогом, мёртвая гейтом, и игрок оставался бы заперт
- * в лобби до конца раунда. При выключенных матчах {@code isTeamEliminated} всегда false,
- * то есть балансер ведёт себя ровно как раньше.</p>
+ * <p>Выбывшие и не участвующие в текущем сценарии фракции в расчёте не участвуют: скрытая
+ * сторона с нулевым составом иначе становилась ложной «наименьшей» и блокировала все реально
+ * доступные стороны. При выключенных матчах участвуют все настроенные фракции.</p>
  */
 public final class TeamBalanceService {
 
@@ -43,15 +41,15 @@ public final class TeamBalanceService {
         }
 
         // Онлайн-состав боевых команд, исключая самого игрока (он мог быть в другой команде).
-        // Выбывшие фракции в карту не попадают — ни как кандидат на «наименьшую», ни как
-        // слагаемое знаменателя доли: их игроки сидят в лобби и в балансе не участвуют.
+        // Скрытые сценарием и выбывшие фракции в карту не попадают — ни как кандидат на
+        // «наименьшую», ни как слагаемое знаменателя доли.
         Map<String, Integer> counts = new HashMap<>();
         for (Config.ConfiguredTeam team : Teams.all()) {
+            if (!ru.liko.pjmbasemod.common.match.MatchManager.isTeamPlaying(server, team.id())) continue;
             if (ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team.id())) continue;
             counts.put(team.id().toLowerCase(Locale.ROOT), 0);
         }
         UUID self = player.getUUID();
-        int totalExcl = 0;
         for (ServerPlayer online : server.getPlayerList().getPlayers()) {
             if (online.getUUID().equals(self)) continue;
             String team = Teams.resolvePlayerTeamId(online);
@@ -59,42 +57,11 @@ public final class TeamBalanceService {
             String key = team.toLowerCase(Locale.ROOT);
             if (!counts.containsKey(key)) continue;
             counts.merge(key, 1, Integer::sum);
-            totalExcl++;
         }
 
-        int minCount = counts.values().stream().min(Integer::compareTo).orElse(0);
-        String suggested = smallestTeam(counts, minCount, targetTeamId);
-
-        // На малом онлайне порог отключён — иначе первые игроки не смогли бы выбрать команду.
-        if (totalExcl + 1 < Config.getTeamBalancerMinPlayers()) {
-            return new Decision(true, targetTeamId);
-        }
-
-        int targetCount = counts.getOrDefault(targetTeamId.toLowerCase(Locale.ROOT), 0);
-        // Вступление в наименьшую (или равную наименьшей) команду всегда разрешено.
-        if (targetCount <= minCount) {
-            return new Decision(true, targetTeamId);
-        }
-
-        // Иначе проверяем долю после вступления: newCount / newTotal <= maxShare%.
-        int newCount = targetCount + 1;
-        int newTotal = totalExcl + 1;
-        boolean withinShare = newCount * 100 <= Config.getTeamBalancerMaxShare() * newTotal;
-        return new Decision(withinShare, suggested);
-    }
-
-    /**
-     * Первая по порядку конфига команда с минимальным составом (стабильная подсказка).
-     * Отсутствующих в {@code counts} (выбывших) пропускаем: подсказать «идите туда» про
-     * мёртвую фракцию — то же тупиковое сообщение, от которого мы её и убрали из расчёта.
-     */
-    private static String smallestTeam(Map<String, Integer> counts, int minCount, String fallback) {
-        for (Config.ConfiguredTeam team : Teams.all()) {
-            Integer count = counts.get(team.id().toLowerCase(Locale.ROOT));
-            if (count != null && count == minCount) {
-                return team.id();
-            }
-        }
-        return fallback;
+        TeamBalanceRules.Decision decision = TeamBalanceRules.check(counts,
+                Teams.all().stream().map(Config.ConfiguredTeam::id).toList(), targetTeamId,
+                Config.getTeamBalancerMinPlayers(), Config.getTeamBalancerMaxShare());
+        return new Decision(decision.allowed(), decision.suggestedTeamId());
     }
 }

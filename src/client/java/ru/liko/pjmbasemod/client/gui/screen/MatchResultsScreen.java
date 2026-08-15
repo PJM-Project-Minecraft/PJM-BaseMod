@@ -9,6 +9,7 @@ import net.minecraft.util.Mth;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.gui.overlay.RankHudOverlay;
 import ru.liko.pjmbasemod.client.match.ClientMatchState;
+import ru.liko.pjmbasemod.common.match.MatchLifecycleRules;
 import ru.liko.pjmbasemod.common.match.MatchRules;
 import ru.liko.pjmbasemod.common.network.packet.MatchResultsPacket;
 
@@ -172,15 +173,14 @@ public class MatchResultsScreen extends Screen {
     }
 
     private void advance() {
-        if (page >= pages - 1) {
-            // На странице голосования экран остаётся до конца фазы: закрыть его автолистанием
-            // значило бы отнять голос у всех, кто ещё не выбрал.
-            if (!votePage()) onClose();
+        int nextPage = MatchLifecycleRules.nextResultsPage(page, pages);
+        if (nextPage < 0) {
+            onClose();
             return;
         }
         prevPage = page;
         prevPageStartedAtMs = pageStartedAtMs;
-        page++;
+        page = nextPage;
         pageStartedAtMs = System.currentTimeMillis();
     }
 
@@ -276,20 +276,20 @@ public class MatchResultsScreen extends Screen {
         g.fill(0, top, width, height, PjmGuiUtils.SCREEN_HEADER);
         g.fill(0, top, width, top + 1, PjmGuiUtils.SCREEN_BORDER);
 
-        // На последней странице листать некуда — подсказку заменяем на статус голосования.
+        // Голосование не делает экран ловушкой: статус остаётся слева, а справа есть явное закрытие.
         if (votePage()) {
             String note = tr("gui.pjmbasemod.match.results.vote_open");
-            g.drawString(font, note, width - 20 - font.width(note),
-                    top + (FOOTER_H - font.lineHeight) / 2, PjmGuiUtils.TEXT_MUTED, false);
-            return;
+            g.drawString(font, note, 20, top + (FOOTER_H - font.lineHeight) / 2,
+                    PjmGuiUtils.TEXT_MUTED, false);
         }
-        String skip = Component.translatable("gui.pjmbasemod.match.results.skip").getString();
+        String skip = Component.translatable(votePage()
+                ? "gui.pjmbasemod.match.results.close" : "gui.pjmbasemod.match.results.skip").getString();
         g.drawString(font, skip, width - 20 - font.width(skip), top + (FOOTER_H - font.lineHeight) / 2,
                 inSkip(mouseX, mouseY) ? PjmGuiUtils.TEXT_GOLD : PjmGuiUtils.TEXT_MUTED, false);
     }
 
     private boolean inSkip(int mouseX, int mouseY) {
-        return !votePage() && mouseY >= height - FOOTER_H && mouseX >= width - 140;
+        return mouseY >= height - FOOTER_H && mouseX >= width - 140;
     }
 
     // ------------------------------------------------------------ примитивы

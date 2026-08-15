@@ -411,7 +411,12 @@ public final class MatchManager {
         // После рестарта сервера статического pending-состояния нет, поэтому перед
         // cross-dimension телепортом ещё раз гарантируем, что в лобби едет живой player.
         List<ServerPlayer> lobbyPlayers = ensureAlivePlayers(server, true);
-        ru.liko.pjmbasemod.common.wipe.WipeService.resetForRound(server);
+        // FactionMenuService смотрит на scoreboard как на источник истины. Снимаем старые
+        // команды ДО resetForRound(), который очищает выбор и тут же повторно открывает меню:
+        // в обратном порядке игрок ошибочно выглядел уже выбравшим фракцию.
+        int unteamed = RoundResetSequence.removeTeamsBeforeReset(
+                () -> removePlayersFromCombatTeams(server),
+                () -> ru.liko.pjmbasemod.common.wipe.WipeService.resetForRound(server));
         // Выбывание — состояние закончившегося раунда, не всего поля боя (WipeService про
         // MatchSavedData не знает и им не пользуется общий /pjm wipe all confirm). Чистим
         // здесь, а не только в beginRound: иначе гейт handleSelection запирал бы фракцию
@@ -429,40 +434,41 @@ public final class MatchManager {
         applyVote(server, data);
         applyStartingLayout(server, data, scenario(server), "match_reset");
 
-        int unteamed = 0;
+        // Основной перенос уже произошёл при входе в RESULTS. Здесь догоняем только тех,
+        // кто подключился во время экрана итогов или оказался снаружи лобби иным способом.
+        for (ServerPlayer player : lobbyPlayers) {
+            if (player.level().dimension() != ru.liko.pjmbasemod.common.dimension.PjmDimensions.LOBBY) {
+                ru.liko.pjmbasemod.common.dimension.LobbyService.sendToLobby(player);
+            }
+        }
+
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                "матч: раунд сброшен — снято со scoreboard-команд " + unteamed);
+    }
+
+    private static int removePlayersFromCombatTeams(MinecraftServer server) {
+        int removed = 0;
         for (Config.ConfiguredTeam team : Teams.all()) {
             net.minecraft.world.scores.PlayerTeam scoreboardTeam =
                     server.getScoreboard().getPlayerTeam(team.id());
             if (scoreboardTeam == null) continue;
             for (String name : List.copyOf(scoreboardTeam.getPlayers())) {
                 server.getScoreboard().removePlayerFromTeam(name, scoreboardTeam);
-                unteamed++;
+                removed++;
             }
         }
-
-        int cleared = Config.isMatchClearEntitiesOnReset() ? clearBattlefieldEntities(server) : 0;
-
-        for (ServerPlayer player : lobbyPlayers) {
-            ru.liko.pjmbasemod.common.dimension.LobbyService.sendToLobby(player);
-        }
-
-        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
-                "матч: раунд сброшен — снято со scoreboard-команд " + unteamed
-                        + ", удалено entity " + cleared);
+        return removed;
     }
 
-    /**
-     * Удаляет технику SBW и лежащие предметы. Лобби пропускаем: игроки в этот момент уже там,
-     * поле боя — это не оно, а выброшенные в лобби предметы к прошлому раунду отношения не имеют.
-     */
+    /** Удаляет все неигровые entity во всех измерениях, кроме лобби. */
     private static int clearBattlefieldEntities(MinecraftServer server) {
         int removed = 0;
         for (ServerLevel level : server.getAllLevels()) {
-            if (level.dimension() == ru.liko.pjmbasemod.common.dimension.PjmDimensions.LOBBY) continue;
+            boolean lobby = level.dimension() == ru.liko.pjmbasemod.common.dimension.PjmDimensions.LOBBY;
             java.util.List<net.minecraft.world.entity.Entity> toRemove = new java.util.ArrayList<>();
             for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
-                if (entity instanceof net.minecraft.world.entity.item.ItemEntity
-                        || ru.liko.pjmbasemod.common.compat.SbwVehicleClassifier.isVehicleEntity(entity)) {
+                if (RoundEntityCleanupRules.shouldRemove(
+                        lobby, entity instanceof net.minecraft.world.entity.player.Player)) {
                     toRemove.add(entity);
                 }
             }
@@ -470,6 +476,13 @@ public final class MatchManager {
             removed += toRemove.size();
         }
         return removed;
+    }
+
+    private static void clearEntitiesOnResults(MinecraftServer server) {
+        if (!Config.isMatchClearEntitiesOnReset()) return;
+        int removed = clearBattlefieldEntities(server);
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                "матч: при входе в RESULTS удалено entity " + removed);
     }
 
     // -------------------------------------------------------- старт и финал
@@ -511,7 +524,15 @@ public final class MatchManager {
 
         // /pjm match start разрешён прямо поверх RESULTS: мёртвый игрок не должен
         // попасть в STAGING трупом, а защита фазы итогов обязана сниматься.
+        // Развод по базам и join-команды фракции (выдача набора, свой телепорт) — здесь, а не
+        // при выборе стороны: в лобби выбравший ждёт старта на платформе (см. holdsInLobby).
         for (ServerPlayer player : ensureAlivePlayers(server, false)) {
+            String playerTeam = Teams.resolvePlayerTeamId(player);
+            if (playerTeam != null && Teams.isCombatTeam(playerTeam)) {
+                ru.liko.pjmbasemod.common.faction.FactionJoinActions.run(player, playerTeam);
+            }
+            // Старые joinCommands могут содержать /tp. Безопасная точка зоны должна быть
+            // последним авторитетным перемещением, иначе команда снова загоняет игрока в блоки.
             ru.liko.pjmbasemod.common.basezone.BaseZoneManager.teleportToOwnBase(server, player);
         }
         broadcast(server, "Подготовка к бою: " + Config.getMatchStagingSeconds() + " сек."
@@ -834,17 +855,18 @@ public final class MatchManager {
         finishRound(server, data, winner, "команда админа");
     }
 
-    /** Финал раунда: объявление победителя, фаза RESULTS, XP-бонус победителю. Сброс поля боя — в {@link #resetRound}. */
+    /** Финал раунда: RESULTS, перенос в лобби, очистка entity, итоги и XP-бонус победителю. */
     static void finishRound(MinecraftServer server, MatchSavedData data, String winner, String reason) {
         CapturePointManager.setEnabled(server, false);
         data.setPhase(MatchPhase.RESULTS,
                 System.currentTimeMillis() + Config.getMatchResultsSeconds() * 1000L);
-        // Сначала завершаем respawn-переход: ClientboundRespawnPacket открывает
-        // ReceivingLevelScreen. Если послать итоги раньше, этот экран затрёт MatchResultsScreen.
-        stabilizeResultsPlayers(server, data);
-        // Синк фазы должен встать в очередь до MatchResultsPacket: так поздний death-пакет
-        // уже видит RESULTS, даже если сами итоги ещё не успели отрисоваться.
-        syncAll(server);
+        // И respawn, и cross-dimension телепорт открывают ReceivingLevelScreen. Поэтому сначала
+        // делаем оба перехода, и только затем шлём RESULTS: иначе загрузочный экран затрёт итоги.
+        MatchResultsSequence.enter(
+                () -> stabilizeResultsPlayers(server, data),
+                () -> sendAllToLobby(server),
+                () -> clearEntitiesOnResults(server),
+                () -> syncAll(server));
 
         String announcement = winner == null
                 ? "Раунд окончен (" + reason + ") — без победителя."
@@ -854,6 +876,13 @@ public final class MatchManager {
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE, "матч: " + announcement);
 
         awardAndAnnounceResults(server, data, winner);
+    }
+
+    /** Все онлайн-игроки, включая creative и spectator, покидают поле сразу по окончании боя. */
+    private static void sendAllToLobby(MinecraftServer server) {
+        for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
+            ru.liko.pjmbasemod.common.dimension.LobbyService.sendToLobby(player);
+        }
     }
 
     /**
@@ -1107,16 +1136,19 @@ public final class MatchManager {
      * пришлось бы проверять у каждого стока отдельно и один из них рано или поздно забыли бы.
      */
     public static void spendTickets(MinecraftServer server, String teamId, int amount, String reason) {
-        if (!ticketsLive(server) || teamId == null || teamId.isBlank() || amount <= 0) return;
+        if (server == null || !Config.isMatchEnabled() || teamId == null || teamId.isBlank()) return;
         MatchSavedData data = MatchSavedData.get(server);
-        if (data.isEliminated(teamId)) return;
+        MatchTicketRules.Change change = MatchTicketRules.spend(
+                data.phase(), data.tickets(teamId), amount, data.isEliminated(teamId));
+        if (!change.changed()) return;
 
-        int left = data.addTickets(teamId, -amount);
+        data.setTickets(teamId, change.balance());
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
-                "матч: " + teamId + " −" + amount + " тикетов (" + reason + "), осталось " + left);
+                "матч: " + teamId + " −" + amount + " тикетов (" + reason + "), осталось "
+                        + change.balance());
         // Выбывание — исход боя, а не подготовки: уйти в ноль на закупке в STAGING и вылететь
         // из раунда, не начав его, фракция не должна.
-        if (left <= 0 && isBattle(server)) eliminateTeam(server, data, teamId, "тикеты кончились");
+        if (change.eliminate()) eliminateTeam(server, data, teamId, "тикеты кончились");
     }
 
     /**
@@ -1126,16 +1158,17 @@ public final class MatchManager {
      */
     public static boolean ticketsLive(MinecraftServer server) {
         if (server == null || !Config.isMatchEnabled()) return false;
-        MatchPhase phase = MatchSavedData.get(server).phase();
-        return phase == MatchPhase.STAGING || phase == MatchPhase.BATTLE;
+        return MatchTicketRules.live(MatchSavedData.get(server).phase());
     }
 
     /** Возврат тикетов (сорвавшаяся сборка гаража). */
     public static void refundTickets(MinecraftServer server, String teamId, int amount, String reason) {
-        if (!ticketsLive(server) || teamId == null || teamId.isBlank() || amount <= 0) return;
+        if (server == null || !Config.isMatchEnabled() || teamId == null || teamId.isBlank()) return;
         MatchSavedData data = MatchSavedData.get(server);
-        if (data.isEliminated(teamId)) return;
-        data.addTickets(teamId, amount);
+        MatchTicketRules.Change change = MatchTicketRules.refund(
+                data.phase(), data.tickets(teamId), amount, data.isEliminated(teamId));
+        if (!change.changed()) return;
+        data.setTickets(teamId, change.balance());
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
                 "матч: " + teamId + " +" + amount + " тикетов (" + reason + ")");
     }
@@ -1177,10 +1210,14 @@ public final class MatchManager {
         if (player == null || player.getServer() == null || !Config.isMatchEnabled()) return;
         if (player.isSpectator() || player.isCreative()) return;
         if (player.isDeadOrDying() || player.isRemoved()) return;
-        if (player.level().dimension() == ru.liko.pjmbasemod.common.dimension.PjmDimensions.LOBBY) return;
 
         MinecraftServer server = player.getServer();
         MatchSavedData data = MatchSavedData.get(server);
+
+        if (player.level().dimension() == ru.liko.pjmbasemod.common.dimension.PjmDimensions.LOBBY) {
+            returnFromLobby(server, data, player);
+            return;
+        }
         if (data.phase() != MatchPhase.BATTLE) return;
 
         String team = Teams.resolvePlayerTeamId(player);
@@ -1189,6 +1226,25 @@ public final class MatchManager {
         ru.liko.pjmbasemod.common.dimension.LobbyService.sendToLobby(player);
         player.displayClientMessage(Component.translatable(
                 "gui.pjmbasemod.match.faction_eliminated", Teams.displayName(server, team)), true);
+    }
+
+    /**
+     * Зеркало гейта выбывших: боец живой фракции не должен зависнуть в лобби, пока идёт его
+     * раунд. В лобби он оказывается не только по своей воле — раунд мог стартовать, пока он
+     * был офлайн (телепорт на базу в {@code startRound} достаётся только тем, кто онлайн),
+     * либо его занесло туда админским телепортом или прошлым выбыванием фракции.
+     *
+     * <p>Раз в секунду, а не каждый тик: без зоны базы телепорт не удастся, и долбиться в
+     * него 20 раз в секунду незачем. В LOBBY и RESULTS молчит — там лобби и есть место игрока.</p>
+     */
+    private static void returnFromLobby(MinecraftServer server, MatchSavedData data, ServerPlayer player) {
+        if (data.phase() != MatchPhase.BATTLE && data.phase() != MatchPhase.STAGING) return;
+        if (player.tickCount % 20 != 0) return;
+        String team = Teams.resolvePlayerTeamId(player);
+        if (team == null || !Teams.isCombatTeam(team) || data.isEliminated(team)) return;
+        if (!ru.liko.pjmbasemod.common.basezone.BaseZoneManager.teleportToOwnBase(server, player)) return;
+        // Неуязвимость ставит sendToLobby, и без снятия боец вернулся бы в бой бессмертным.
+        player.setInvulnerable(false);
     }
 
     /**
@@ -1332,6 +1388,18 @@ public final class MatchManager {
 
     public static boolean isBattle(MinecraftServer server) {
         return Config.isMatchEnabled() && phase(server) == MatchPhase.BATTLE;
+    }
+
+    /**
+     * Держим ли игроков в лобби. В фазе LOBBY выбравший сторону остаётся на платформе до
+     * старта раунда: поле боя ещё не расставлено, а выпущенный на базу игрок успевал бы
+     * занять точки и растащить технику до начала. На базы всех разводит {@link #startRound}.
+     *
+     * <p>{@link #phase} при выключенных матчах отдаёт LOBBY, поэтому явный гейт по конфигу:
+     * без матчей лобби — это только экран первого выбора, и держать в нём некого.</p>
+     */
+    public static boolean holdsInLobby(MinecraftServer server) {
+        return Config.isMatchEnabled() && phase(server) == MatchPhase.LOBBY;
     }
 
     public static boolean isResults(MinecraftServer server) {

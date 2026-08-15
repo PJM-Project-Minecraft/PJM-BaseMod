@@ -201,7 +201,7 @@ public final class MapScreen extends Screen {
         if (mc != null && mc.level != null) {
             String skip = editorOn() ? CapturePointEditor.get().selectedId() : null;
             MapOverlays.render(gg, font, cameraX, cameraZ, scale, width, height, dimStr(), skip);
-            MapOverlays.drawRadioCarriers(gg, font, cameraX, cameraZ, scale, width, height);
+            MapOverlays.drawSpawnPoints(gg, font, cameraX, cameraZ, scale, width, height);
             MapOverlays.drawTacticalMarkers(gg, font, cameraX, cameraZ, scale, width, height, dimStr());
             MapOverlays.drawVehicles(gg, font, cameraX, cameraZ, scale, width, height, dimStr());
             MapOverlays.drawTeammates(gg, font, cameraX, cameraZ, scale, width, height, dimStr());

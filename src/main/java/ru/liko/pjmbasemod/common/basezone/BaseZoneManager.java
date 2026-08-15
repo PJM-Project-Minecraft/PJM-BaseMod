@@ -2,6 +2,7 @@ package ru.liko.pjmbasemod.common.basezone;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -19,6 +20,8 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
@@ -111,7 +114,7 @@ public final class BaseZoneManager {
     public record SpawnPos(ServerLevel level, double x, double y, double z) {}
 
     /**
-     * Точка возрождения фракции — центр её завершённой зоны базы, посаженный на поверхность.
+     * Точка возрождения фракции — ближайшая к центру безопасная колонка завершённой зоны базы.
      * {@code null}, если у фракции нет завершённой зоны: тогда возрождение остаётся ванильным.
      *
      * <p>Раньше этот расчёт жил приватным в {@code MatchManager} и обслуживал только фазу
@@ -125,13 +128,41 @@ public final class BaseZoneManager {
             if (!zone.isComplete() || !zone.owner().equals(team)) continue;
             ServerLevel level = levelByName(server, zone.dimension());
             if (level == null) return null;
-            double x = (zone.minX() + zone.maxX()) / 2.0 + 0.5;
-            double z = (zone.minZ() + zone.maxZ()) / 2.0 + 0.5;
-            double y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                    (int) Math.floor(x), (int) Math.floor(z));
-            return new SpawnPos(level, x, Math.max(y, zone.minY()), z);
+            BaseSpawnSearch.Column safe = BaseSpawnSearch.firstSafe(
+                    BaseSpawnSearch.columns(zone.minX(), zone.maxX(), zone.minZ(), zone.maxZ()),
+                    column -> isSafeSpawn(level, spawnFeet(level, zone, column))).orElse(null);
+            if (safe != null) {
+                BlockPos feet = spawnFeet(level, zone, safe);
+                return new SpawnPos(level, feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5);
+            }
+            Pjmbasemod.LOGGER.warn("BaseZone: в зоне {} фракции {} нет безопасной точки возрождения",
+                    zone.name(), team);
+            return null;
         }
         return null;
+    }
+
+    private static BlockPos spawnFeet(ServerLevel level, BaseZone zone, BaseSpawnSearch.Column column) {
+        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column.x(), column.z());
+        return new BlockPos(column.x(), Math.max(y, zone.minY()), column.z());
+    }
+
+    /** Два свободных блока, сухая позиция и полноценная безопасная опора под ногами. */
+    private static boolean isSafeSpawn(ServerLevel level, BlockPos feet) {
+        if (feet.getY() <= level.getMinBuildHeight()
+                || feet.getY() + 1 >= level.getMaxBuildHeight()) return false;
+        BlockPos head = feet.above();
+        BlockPos below = feet.below();
+        BlockState floor = level.getBlockState(below);
+        if (!level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()
+                || !level.getBlockState(head).getCollisionShape(level, head).isEmpty()) return false;
+        if (!level.getFluidState(feet).isEmpty() || !level.getFluidState(head).isEmpty()) return false;
+        if (!floor.isFaceSturdy(level, below, Direction.UP) || !floor.getFluidState().isEmpty()) return false;
+        return !floor.is(Blocks.MAGMA_BLOCK)
+                && !floor.is(Blocks.CACTUS)
+                && !floor.is(Blocks.CAMPFIRE)
+                && !floor.is(Blocks.SOUL_CAMPFIRE)
+                && !floor.is(Blocks.POWDER_SNOW);
     }
 
     /** Телепорт в центр своей базы. {@code false} — у фракции нет зоны, игрока не трогали. */

@@ -168,8 +168,7 @@ public class RadialMenuScreen extends Screen {
                     null,
                     null,
                     true,
-                    p -> PjmNetworking.sendToServer(
-                            ru.liko.pjmbasemod.common.network.packet.PlaceRallyPacket.INSTANCE)));
+                    (SubmenuAction) p -> openRallySubmenu()));
         }
 
         if (RadioVolume.available()) {
@@ -273,6 +272,44 @@ public class RadialMenuScreen extends Screen {
                     }));
         }
 
+        actions.add(new RadialAction(
+                Component.translatable("gui.pjmbasemod.radial.back"),
+                0xFFAAAAAA,
+                new ItemStack(Items.ARROW),
+                null,
+                null,
+                null,
+                true,
+                (SubmenuAction) p -> buildMainActions()));
+    }
+
+    private void openRallySubmenu() {
+        page = Page.RALLY;
+        hoveredIndex = -1;
+        lastHoveredIndex = -1;
+        hoveredProgress = 0f;
+        actions = new ArrayList<>();
+
+        actions.add(new RadialAction(
+                Component.translatable("gui.pjmbasemod.radial.rally.place"),
+                0xFF7FC8D8,
+                new ItemStack(Items.BEACON),
+                null,
+                null,
+                null,
+                true,
+                p -> PjmNetworking.sendToServer(
+                        ru.liko.pjmbasemod.common.network.packet.PlaceRallyPacket.INSTANCE)));
+        actions.add(new RadialAction(
+                Component.translatable("gui.pjmbasemod.radial.rally.remove"),
+                0xFFB05050,
+                new ItemStack(Items.BARRIER),
+                null,
+                null,
+                null,
+                true,
+                p -> PjmNetworking.sendToServer(
+                        ru.liko.pjmbasemod.common.network.packet.RemoveRallyPacket.INSTANCE)));
         actions.add(new RadialAction(
                 Component.translatable("gui.pjmbasemod.radial.back"),
                 0xFFAAAAAA,
@@ -844,6 +881,9 @@ public class RadialMenuScreen extends Screen {
         if (page == Page.CHAT) {
             return Component.translatable("gui.pjmbasemod.radial.chat_mode");
         }
+        if (page == Page.RALLY) {
+            return Component.translatable("gui.pjmbasemod.radial.rally");
+        }
         if (page == Page.CHARACTER) {
             return Component.translatable("gui.pjmbasemod.radial.character");
         }
@@ -1040,6 +1080,7 @@ public class RadialMenuScreen extends Screen {
         SKIN,
         VEHICLE,
         RADIO,
+        RALLY,
         COMMANDER,
         COMMANDER_VOTE
     }

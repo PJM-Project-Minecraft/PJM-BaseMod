@@ -42,15 +42,12 @@ public final class StaminaService {
     private static final double MOVE_EPSILON_SQR = 0.0025D;
 
     private static final class State {
-        float value;
-        int idleTicks;
-        boolean exhausted;
-        int sentPercent = -1;
-        boolean sentExhausted;
+        StaminaRules.State stamina;
+        StaminaRules.SyncState sent;
         double lastX = Double.NaN;
         double lastZ;
 
-        State(float value) { this.value = value; }
+        State(float max) { this.stamina = StaminaRules.full(max); }
 
         /**
          * Сдвиг игрока по горизонтали за этот тик. {@code getDeltaMovement()} на сервере для
@@ -84,14 +81,13 @@ public final class StaminaService {
         }
 
         State st = STATES.computeIfAbsent(player.getUUID(), id -> new State(max));
+        st.stamina = StaminaRules.rebaseMax(st.stamina, max);
 
         double stepSqr = st.stepSqr(player);
 
         // Креатив/спектатор/пассажир техники выносливость не тратят и не копят усталость.
         if (player.isCreative() || player.isSpectator() || player.isPassenger()) {
-            st.value = max;
-            st.idleTicks = 0;
-            st.exhausted = false;
+            st.stamina = StaminaRules.full(max);
             sync(player, st, max);
             return;
         }
@@ -107,15 +103,13 @@ public final class StaminaService {
             }
         }
 
-        if (drainPerSecond > 0f) {
-            st.value -= drainPerSecond / 20f;
-            st.idleTicks = 0;
-        } else if (++st.idleTicks >= Math.round(Config.getStaminaRegenDelaySeconds() * 20f)) {
-            st.value += regenPerSecondFor(player) / 20f;
-        }
-        clampAndFlag(st, max);
+        st.stamina = StaminaRules.tick(st.stamina,
+                drainPerSecond / 20f,
+                regenPerSecondFor(player) / 20f,
+                Math.round((float) Config.getStaminaRegenDelaySeconds() * 20f),
+                (float) Config.getStaminaExhaustedRecoverPercent());
 
-        if (st.exhausted) {
+        if (st.stamina.exhausted()) {
             player.setSprinting(false);
             int amplifier = Config.getStaminaExhaustedSlowness();
             // Раз в секунду с запасом по длительности — чтобы не пересоздавать эффект каждый тик.
@@ -142,10 +136,23 @@ public final class StaminaService {
 
         float max = maxFor(player);
         State st = STATES.computeIfAbsent(player.getUUID(), id -> new State(max));
-        st.value -= amount;
-        st.idleTicks = 0;
-        clampAndFlag(st, max);
+        st.stamina = StaminaRules.rebaseMax(st.stamina, max);
+        st.stamina = StaminaRules.spend(st.stamina, amount,
+                (float) Config.getStaminaExhaustedRecoverPercent());
         sync(player, st, max);
+    }
+
+    /** Смерть завершает старую боевую жизнь: после респавна шкала снова полная. */
+    public static void onPlayerRespawn(ServerPlayer player) {
+        if (player == null) return;
+        if (!Config.isStaminaEnabled()) {
+            STATES.remove(player.getUUID());
+            PjmNetworking.sendToPlayer(player, StaminaSyncPacket.full());
+            return;
+        }
+        State st = new State(maxFor(player));
+        STATES.put(player.getUUID(), st);
+        sync(player, st, st.stamina.max());
     }
 
     /** Полная шкала игрока: значение ранга из {@code ranks.json}, иначе {@code stamina.max}. */
@@ -168,21 +175,14 @@ public final class StaminaService {
         return RankRegistry.get().rankForXp(RankService.xp(player));
     }
 
-    private static void clampAndFlag(State st, float max) {
-        st.value = Math.max(0f, Math.min(max, st.value));
-        if (st.value <= 0f) {
-            st.exhausted = true;
-        } else if (st.exhausted && st.value >= max * (float) Config.getStaminaExhaustedRecoverPercent() / 100f) {
-            st.exhausted = false;
-        }
-    }
-
     private static void sync(ServerPlayer player, State st, float max) {
-        int percent = max <= 0f ? 100 : Math.round(st.value / max * 100f);
-        if (percent == st.sentPercent && st.exhausted == st.sentExhausted) return;
-        st.sentPercent = percent;
-        st.sentExhausted = st.exhausted;
+        StaminaRules.SyncState current = new StaminaRules.SyncState(
+                StaminaRules.percent(st.stamina.value(), max),
+                st.stamina.exhausted(),
+                Config.isStaminaBlockJumpWhenExhausted());
+        if (!StaminaRules.needsSync(st.sent, current)) return;
+        st.sent = current;
         PjmNetworking.sendToPlayer(player,
-                new StaminaSyncPacket(percent, st.exhausted, Config.isStaminaBlockJumpWhenExhausted()));
+                new StaminaSyncPacket(current.percent(), current.exhausted(), current.blockJump()));
     }
 }

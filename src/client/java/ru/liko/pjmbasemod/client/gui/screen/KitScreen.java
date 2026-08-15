@@ -1475,7 +1475,10 @@ public final class KitScreen extends Screen {
 
     /** Предмет записи снаряжения — той же сборкой, какой его выдаст сервер. */
     private static ItemStack gearStack(@Nullable KitSnapshot.GearView view) {
-        return view == null ? ItemStack.EMPTY : KitManager.resolveItem(view.itemId(), 1);
+        if (view == null) return ItemStack.EMPTY;
+        Minecraft minecraft = Minecraft.getInstance();
+        return KitManager.resolveItem(view.itemId(), 1, view.nbt(),
+                minecraft.level == null ? null : minecraft.level.registryAccess());
     }
 
     private String gearName(KitSnapshot.GearView view) {
@@ -2512,7 +2515,7 @@ public final class KitScreen extends Screen {
     }
 
     private ItemStack cachedGearDropdownIcon(KitSnapshot.GearView view) {
-        String key = "gear:" + view.itemId();
+        String key = "gear:" + view.itemId() + ':' + view.nbt();
         ItemStack cached = dropdownIconCache.get(key);
         if (cached != null) return cached;
         ItemStack created = gearStack(view);

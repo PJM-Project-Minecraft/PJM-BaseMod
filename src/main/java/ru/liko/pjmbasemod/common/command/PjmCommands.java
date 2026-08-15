@@ -9,11 +9,12 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.DimensionArgument;
 import net.minecraft.commands.arguments.EntityArgument;
-import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
@@ -31,7 +32,6 @@ import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePointManager;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePointSavedData;
 import ru.liko.pjmbasemod.common.chat.ChatMode;
-import ru.liko.pjmbasemod.common.web.WebAuthService;
 import ru.liko.pjmbasemod.common.entity.NotebookEntity;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderSavedData;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
@@ -88,12 +88,11 @@ public final class PjmCommands {
                 .then(SquadCommands.build())
                 .then(CommanderCommands.build())
                 // --- админ / управление миром ---
-                .then(webCommand())
+                .then(teleportDimensionCommand())
                 .then(baseZoneCommand())
                 .then(vanishCommand())
                 .then(invseeCommand())
                 .then(skinCommand())
-                .then(eventCommand())
                 .then(capturePointCommand())
                 .then(matchCommand())
                 .then(mapRestoreCommand())
@@ -107,6 +106,47 @@ public final class PjmCommands {
 
         // Короткий алиас /vanish — команда используется часто, отдельное дерево дешевле, чем /pjm vanish.
         d.register(vanishCommand());
+    }
+
+    // ---------------------------------------------------------------- tpdim (админ: телепорт между измерениями)
+
+    private static LiteralArgumentBuilder<CommandSourceStack> teleportDimensionCommand() {
+        return Commands.literal("tpdim")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.argument("dimension", DimensionArgument.dimension())
+                        .executes(ctx -> teleportAcrossDimensions(
+                                ctx.getSource(), List.of(ctx.getSource().getPlayerOrException()),
+                                DimensionArgument.getDimension(ctx, "dimension"), null))
+                        .then(Commands.argument("position", Vec3Argument.vec3())
+                                .executes(ctx -> teleportAcrossDimensions(
+                                        ctx.getSource(), List.of(ctx.getSource().getPlayerOrException()),
+                                        DimensionArgument.getDimension(ctx, "dimension"),
+                                        Vec3Argument.getVec3(ctx, "position")))))
+                .then(Commands.literal("player")
+                        .then(Commands.argument("targets", EntityArgument.players())
+                                .then(Commands.argument("dimension", DimensionArgument.dimension())
+                                        .executes(ctx -> teleportAcrossDimensions(
+                                                ctx.getSource(), EntityArgument.getPlayers(ctx, "targets"),
+                                                DimensionArgument.getDimension(ctx, "dimension"), null))
+                                        .then(Commands.argument("position", Vec3Argument.vec3())
+                                                .executes(ctx -> teleportAcrossDimensions(
+                                                        ctx.getSource(), EntityArgument.getPlayers(ctx, "targets"),
+                                                        DimensionArgument.getDimension(ctx, "dimension"),
+                                                        Vec3Argument.getVec3(ctx, "position")))))));
+    }
+
+    private static int teleportAcrossDimensions(CommandSourceStack source, Collection<ServerPlayer> targets,
+                                                 ServerLevel destinationLevel, @Nullable Vec3 destination) {
+        for (ServerPlayer target : targets) {
+            Vec3 position = destination == null ? target.position() : destination;
+            target.teleportTo(destinationLevel, position.x, position.y, position.z,
+                    target.getYRot(), target.getXRot());
+        }
+        int count = targets.size();
+        String dimension = destinationLevel.dimension().location().toString();
+        source.sendSuccess(() -> Component.literal("Телепортировано игроков: " + count
+                + "; измерение: " + dimension + "."), true);
+        return count;
     }
 
     // ---------------------------------------------------------------- skin (админ: назначить скин)
@@ -302,7 +342,7 @@ public final class PjmCommands {
     // ---------------------------------------------------------------- config (централизованная перезагрузка)
 
     /** Секции, которые умеет перезагружать {@code /pjm config reload <section>}. */
-    private static final String[] CONFIG_SECTIONS = {"all", "general", "vehicles", "kits", "ranks", "roles", "inventory", "skins", "events", "missiles"};
+    private static final String[] CONFIG_SECTIONS = {"all", "general", "vehicles", "kits", "ranks", "roles", "inventory", "skins", "missiles"};
 
     private static LiteralArgumentBuilder<CommandSourceStack> configCommand() {
         return Commands.literal("config")
@@ -368,13 +408,6 @@ public final class PjmCommands {
             report.append("скины: пулов ").append(teams).append("; ");
             sections++;
         }
-        if (all || section.equalsIgnoreCase("events")) {
-            int count = ru.liko.pjmbasemod.common.serverevent.DroneRaidRegistry.get().reload();
-            int zones = ru.liko.pjmbasemod.common.serverevent.SignalHuntRegistry.get().reload();
-            report.append("события: точек налёта ").append(count)
-                    .append(", зон радиоразведки ").append(zones).append("; ");
-            sections++;
-        }
         if (all || section.equalsIgnoreCase("missiles")) {
             int count = ru.liko.pjmbasemod.common.missile.MissileRegistry.get().reload();
             report.append("ракеты: профилей ").append(count).append("; ");
@@ -383,7 +416,7 @@ public final class PjmCommands {
 
         if (sections == 0) {
             source.sendFailure(Component.literal("Неизвестная секция '" + section
-                    + "'. Используй all, general, vehicles, kits, ranks, roles, inventory, skins, events или missiles."));
+                    + "'. Используй all, general, vehicles, kits, ranks, roles, inventory, skins или missiles."));
             return 0;
         }
 
@@ -442,78 +475,6 @@ public final class PjmCommands {
                     .append(state).append(Component.literal(".")), true);
         }
         return 1;
-    }
-
-    // ---------------------------------------------------------------- event (серверные события)
-
-    private static LiteralArgumentBuilder<CommandSourceStack> eventCommand() {
-        return Commands.literal("event")
-                .requires(source -> source.hasPermission(2))
-                .then(Commands.literal("start")
-                        .executes(ctx -> startServerEvent(ctx.getSource(), null, null))
-                        // Опциональный тип: drone_raid / signal_hunt.
-                        .then(Commands.argument("type", StringArgumentType.word())
-                                .suggests((ctx, builder) -> suggestEventTypes(ctx.getSource(), builder))
-                                .executes(ctx -> startServerEvent(ctx.getSource(),
-                                        StringArgumentType.getString(ctx, "type"), null))
-                                // greedyString: имена точек/зон могут содержать пробелы и кириллицу.
-                                .then(Commands.argument("point", StringArgumentType.greedyString())
-                                        .suggests((ctx, builder) -> suggestEventPoints(builder))
-                                        .executes(ctx -> startServerEvent(ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "type"),
-                                                StringArgumentType.getString(ctx, "point"))))))
-                .then(Commands.literal("stop")
-                        .executes(ctx -> stopServerEvent(ctx.getSource())))
-                .then(Commands.literal("status")
-                        .executes(ctx -> serverEventStatus(ctx.getSource())))
-                .then(Commands.literal("reload")
-                        .executes(ctx -> reloadConfig(ctx.getSource(), "events")));
-    }
-
-    private static int startServerEvent(CommandSourceStack source, @Nullable String typeId, @Nullable String pointName) {
-        String error = ru.liko.pjmbasemod.common.serverevent.ServerEventManager
-                .startEvent(source.getServer(), typeId, pointName);
-        if (error != null) {
-            source.sendFailure(Component.literal("Событие не запущено: " + error));
-            return 0;
-        }
-        source.sendSuccess(() -> Component.literal("Событие запущено — "
-                + ru.liko.pjmbasemod.common.serverevent.ServerEventManager.status()), true);
-        return 1;
-    }
-
-    private static int stopServerEvent(CommandSourceStack source) {
-        if (!ru.liko.pjmbasemod.common.serverevent.ServerEventManager.stopEvent(source.getServer())) {
-            source.sendFailure(Component.literal("Активного события нет."));
-            return 0;
-        }
-        source.sendSuccess(() -> Component.literal("Событие остановлено."), true);
-        return 1;
-    }
-
-    private static int serverEventStatus(CommandSourceStack source) {
-        source.sendSuccess(() -> Component.literal("События: "
-                + ru.liko.pjmbasemod.common.serverevent.ServerEventManager.status()), false);
-        return 1;
-    }
-
-    private static CompletableFuture<Suggestions> suggestEventTypes(
-            CommandSourceStack source, com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
-        for (var type : ru.liko.pjmbasemod.common.serverevent.ServerEventManager.availableTypes(source.getServer())) {
-            builder.suggest(type.typeId());
-        }
-        return builder.buildFuture();
-    }
-
-    private static CompletableFuture<Suggestions> suggestEventPoints(
-            com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
-        for (var point : ru.liko.pjmbasemod.common.serverevent.DroneRaidRegistry.get().points()) {
-            builder.suggest(point.name);
-        }
-        for (var zone : ru.liko.pjmbasemod.common.serverevent.SignalHuntRegistry.get().zones()) {
-            builder.suggest(zone.name);
-        }
-        return builder.buildFuture();
     }
 
     private static int inventoryLimitInfo(CommandSourceStack source) {
@@ -1361,44 +1322,6 @@ public final class PjmCommands {
         return 1;
     }
 
-    // ---------------------------------------------------------------- /pjm web — веб-панель
-
-    private static LiteralArgumentBuilder<CommandSourceStack> webCommand() {
-        return Commands.literal("web")
-                .requires(source -> source.hasPermission(3))
-                .then(Commands.literal("login").executes(ctx -> {
-                    ServerPlayer player = ctx.getSource().getPlayerOrException();
-                    if (!Config.isWebEnabled()) {
-                        ctx.getSource().sendFailure(Component.translatable("pjmbasemod.web.login.disabled"));
-                        return 0;
-                    }
-                    String code = WebAuthService.issueCode(player);
-                    Component codeComponent = Component.literal(code).withStyle(style -> style
-                            .withColor(ChatFormatting.GOLD)
-                            .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, code))
-                            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-                                    Component.translatable("pjmbasemod.web.login.copy"))));
-                    ctx.getSource().sendSuccess(
-                            () -> Component.translatable("pjmbasemod.web.login.header", codeComponent), false);
-                    // Ссылка всегда: publicUrl из конфига или http://<IP сервера>:<порт>.
-                    String url = ru.liko.pjmbasemod.common.web.WebPanelService
-                            .panelBaseUrl(ctx.getSource().getServer()) + "/login?code=" + code;
-                    ctx.getSource().sendSuccess(() -> Component.translatable("pjmbasemod.web.login.link")
-                            .withStyle(style -> style
-                                    .withColor(ChatFormatting.AQUA)
-                                    .withUnderlined(true)
-                                    .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))), false);
-                    return 1;
-                }))
-                .then(Commands.literal("logout").executes(ctx -> {
-                    ServerPlayer player = ctx.getSource().getPlayerOrException();
-                    int revoked = WebAuthService.revokeAllFor(player.getUUID());
-                    ctx.getSource().sendSuccess(
-                            () -> Component.translatable("pjmbasemod.web.logout.done", revoked), false);
-                    return 1;
-                }));
-    }
-
     private static LiteralArgumentBuilder<CommandSourceStack> baseZoneCommand() {
         return Commands.literal("basezone")
                 .requires(source -> source.hasPermission(2))
@@ -1810,7 +1733,16 @@ public final class PjmCommands {
                         .executes(ctx -> mapRestoreStatus(ctx.getSource())))
                 .then(Commands.literal("restore")
                         .then(Commands.literal("confirm")
-                                .executes(ctx -> mapRestoreStart(ctx.getSource()))));
+                                .executes(ctx -> mapRestoreStart(ctx.getSource()))))
+                .then(Commands.literal("pause")
+                        .executes(ctx -> mapRestorePause(ctx.getSource(), true)))
+                .then(Commands.literal("resume")
+                        .executes(ctx -> mapRestorePause(ctx.getSource(), false)))
+                .then(Commands.literal("cancel")
+                        .executes(ctx -> mapRestoreCancel(ctx.getSource())))
+                .then(Commands.literal("clear")
+                        .then(Commands.literal("confirm")
+                                .executes(ctx -> mapRestoreClear(ctx.getSource()))));
     }
 
     private static int mapRestoreStatus(CommandSourceStack source) {
@@ -1820,9 +1752,38 @@ public final class PjmCommands {
         final String dimension = pendingDimension.isBlank() ? Config.getMapRestoreDimension() : pendingDimension;
         String activity = ru.liko.pjmbasemod.common.maprestore.MapRestoreService.isRestoring()
                 ? "идёт восстановление" : "ожидание";
+        String recording = ru.liko.pjmbasemod.common.maprestore.MapRestoreService.isRecordingPaused()
+                ? "запись на паузе" : "запись активна";
         source.sendSuccess(() -> Component.literal("Восстановление карты: "
                 + (Config.isMapRestoreEnabled() ? "включено" : "выключено")
-                + "; измерение " + dimension + "; записано блоков: " + pending + "; " + activity + "."), false);
+                + "; измерение " + dimension + "; записано блоков: " + pending
+                + "; " + recording + "; " + activity + "."), false);
+        return 1;
+    }
+
+    private static int mapRestorePause(CommandSourceStack source, boolean paused) {
+        if (!ru.liko.pjmbasemod.common.maprestore.MapRestoreService.setRecordingPaused(paused)) {
+            source.sendFailure(Component.literal(paused ? "Запись карты уже на паузе." : "Запись карты уже активна."));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal(paused
+                ? "Запись изменений карты поставлена на паузу. Журнал сохранён."
+                : "Запись изменений карты возобновлена."), true);
+        return 1;
+    }
+
+    private static int mapRestoreCancel(CommandSourceStack source) {
+        if (!ru.liko.pjmbasemod.common.maprestore.MapRestoreService.cancelRestore()) {
+            source.sendFailure(Component.literal("Восстановление карты сейчас не выполняется."));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Восстановление остановлено. Оставшийся журнал сохранён."), true);
+        return 1;
+    }
+
+    private static int mapRestoreClear(CommandSourceStack source) {
+        int removed = ru.liko.pjmbasemod.common.maprestore.MapRestoreService.clearJournal(source.getServer());
+        source.sendSuccess(() -> Component.literal("Журнал восстановления очищен; удалено снимков: " + removed + "."), true);
         return 1;
     }
 

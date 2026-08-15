@@ -38,6 +38,8 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
     static final int MAX_GEAR_ITEMS = 128;
     /** Типов боеприпаса в белом списке одной записи снаряжения. */
     static final int MAX_AMMO_OPTIONS = 32;
+    /** SNBT компонентов одной записи снаряжения. */
+    static final int MAX_GEAR_NBT = 4096;
     /** Выбранных слотов снаряжения в лоадауте — столько же, сколько слотов в снапшоте. */
     static final int MAX_LOADOUT_GEAR = MAX_GEAR_SLOTS;
 
@@ -56,19 +58,32 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
     /**
      * Запись пула снаряжения: броня или предмет curios-слота. {@code slotId} дублирует ключ
      * карты — так вьюхе не нужно таскать ключ отдельно; по сети он едет один раз, ключом.
-     * {@code itemId} нужен клиенту, чтобы нарисовать иконку самого предмета.
+     * {@code itemId} и {@code nbt} нужны клиенту, чтобы предпросмотр собрал
+     * ровно тот стек, который выдаст сервер (например, с цветом повязки Warborn).
      */
-    public record GearView(String slotId, String id, String itemId, String displayName,
+    public record GearView(String slotId, String id, String itemId, String displayName, String nbt,
                            boolean locked, String lockReason, String requiredRank,
                            int ammoCount, String ammoItemId,
                            List<AttachmentView> ammoOptions) {
 
-        /** Совместимость вызовов без белого списка боеприпасов. */
+        public GearView {
+            nbt = nbt == null ? "" : nbt;
+        }
+
+        /** Совместимость вызовов без NBT и белого списка боеприпасов. */
         public GearView(String slotId, String id, String itemId, String displayName,
                         boolean locked, String lockReason, String requiredRank,
                         int ammoCount, String ammoItemId) {
-            this(slotId, id, itemId, displayName, locked, lockReason, requiredRank,
+            this(slotId, id, itemId, displayName, "", locked, lockReason, requiredRank,
                     ammoCount, ammoItemId, List.of());
+        }
+
+        /** Совместимость вызовов без NBT. */
+        public GearView(String slotId, String id, String itemId, String displayName,
+                        boolean locked, String lockReason, String requiredRank,
+                        int ammoCount, String ammoItemId, List<AttachmentView> ammoOptions) {
+            this(slotId, id, itemId, displayName, "", locked, lockReason, requiredRank,
+                    ammoCount, ammoItemId, ammoOptions);
         }
     }
 
@@ -214,6 +229,7 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
                 buf.writeUtf(view.id(), 64);
                 buf.writeUtf(view.itemId(), 128);
                 buf.writeUtf(view.displayName(), 128);
+                buf.writeUtf(view.nbt(), MAX_GEAR_NBT);
                 buf.writeBoolean(view.locked());
                 buf.writeUtf(view.lockReason(), 128);
                 buf.writeUtf(view.requiredRank(), 64);
@@ -251,6 +267,7 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
                 String id = buf.readUtf(64);
                 String itemId = buf.readUtf(128);
                 String displayName = buf.readUtf(128);
+                String nbt = buf.readUtf(MAX_GEAR_NBT);
                 boolean locked = buf.readBoolean();
                 String lockReason = buf.readUtf(128);
                 String requiredRank = buf.readUtf(64);
@@ -265,7 +282,7 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
                     options.add(new AttachmentView(buf.readUtf(128), buf.readUtf(128),
                             buf.readBoolean(), buf.readUtf(128), buf.readUtf(64)));
                 }
-                list.add(new GearView(slotId, id, itemId, displayName, locked, lockReason,
+                list.add(new GearView(slotId, id, itemId, displayName, nbt, locked, lockReason,
                         requiredRank, ammoCount, ammoItemId, options));
             }
             gear.put(slotId, list);

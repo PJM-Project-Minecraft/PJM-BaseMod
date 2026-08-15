@@ -83,4 +83,16 @@ class RallyRulesTest {
     void enemyNearbyBlocksAvailability() {
         assertFalse(RallyRules.available(9, 0, true));
     }
+
+    // ------------------------------------------------- управление и звук
+
+    @Test
+    void onlyEnabledSquadLeaderCanManageRally() {
+        assertTrue(RallyRules.canManage(true, true, true, true));
+        assertFalse(RallyRules.canManage(false, true, true, true));
+        assertFalse(RallyRules.canManage(true, false, true, true));
+        assertFalse(RallyRules.canManage(true, true, false, true));
+        assertFalse(RallyRules.canManage(true, true, true, false));
+    }
+
 }

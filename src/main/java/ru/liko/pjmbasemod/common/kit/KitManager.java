@@ -648,7 +648,7 @@ public final class KitManager {
                 String reason = !rank ? "gui.pjmbasemod.kit.lock.rank"
                         : (!permission ? "gui.pjmbasemod.donate.required" : "");
                 String requiredRank = RankService.rankDisplayName(item.minRank());
-                ItemStack stack = resolveItem(item.itemId(), 1);
+                ItemStack stack = resolveItem(item.itemId(), 1, item.nbt(), player.registryAccess());
                 ItemStack ammo = SbwGunCompat.ammoForGun(stack);
                 ResourceLocation ammoId = ammo.isEmpty()
                         ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(ammo.getItem());
@@ -663,7 +663,7 @@ public final class KitManager {
                             RankService.rankDisplayName(option.minRank())));
                 }
                 views.add(new KitSnapshot.GearView(slotId, item.id(), item.itemId(),
-                        item.displayName(), !(rank && team && permission), reason, requiredRank,
+                        item.displayName(), item.nbt(), !(rank && team && permission), reason, requiredRank,
                         // Без боеприпаса то же поле — размер выдаваемого стака (см. placeGear).
                         ammo.isEmpty() ? Math.min(item.ammoCount(), stack.getMaxStackSize())
                                 : effectiveAmmoCount(item, ammo),

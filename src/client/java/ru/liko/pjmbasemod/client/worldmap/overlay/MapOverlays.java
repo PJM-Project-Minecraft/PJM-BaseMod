@@ -180,17 +180,20 @@ public final class MapOverlays {
         }
     }
 
-    /** Носители рации своей команды (точки десанта). Данные уже отфильтрованы сервером по измерению. */
-    public static void drawRadioCarriers(GuiGraphics gg, Font font, double camX, double camZ,
-                                         double scale, int width, int height) {
+    /**
+     * Точки возрождения своей команды — рации и точки сбора. Данные уже отфильтрованы
+     * сервером по измерению и по команде.
+     *
+     * <p>База пропускается: она уже показана своей зоной, у неё свой маркер.</p>
+     */
+    public static void drawSpawnPoints(GuiGraphics gg, Font font, double camX, double camZ,
+                                       double scale, int width, int height) {
         for (DeploymentOptionsPacket.Entry e : ClientDeploymentState.markers()) {
-            // В списке лежат все точки развёртывания команды — рисуем только рации:
-            // база уже показана своей зоной, у неё свой маркер.
-            if (DeploymentKind.byId(e.kind()) != DeploymentKind.RADIO) continue;
+            if (DeploymentKind.byId(e.kind()) == DeploymentKind.BASE) continue;
             int sx = (int) MapRenderer.worldToScreenX(e.pos().getX() + 0.5, camX, scale, width);
             int sy = (int) MapRenderer.worldToScreenY(e.pos().getZ() + 0.5, camZ, scale, height);
             if (sx < -24 || sx > width + 24 || sy < -32 || sy > height + 24) continue;
-            drawSpawnMarker(gg, font, sx, sy, e.label(), e.cooldownSeconds(), RADIO_READY_RGB);
+            drawSpawnMarker(gg, font, sx, sy, markerLabel(e), e.cooldownSeconds(), markerRgb(e));
         }
     }
 
@@ -198,6 +201,25 @@ public final class MapOverlays {
     public static final int RADIO_READY_RGB = 0x4CE05A;
     /** Цвет готовой точки сбора — тот же, что у пункта радиалки, лишь бы не путался с рацией. */
     public static final int RALLY_READY_RGB = 0x7FC8D8;
+
+    /** Цвет готового маяка: ралли и рация рисуются одной формой и различаются только им. */
+    public static int markerRgb(DeploymentOptionsPacket.Entry e) {
+        return DeploymentKind.byId(e.kind()) == DeploymentKind.RALLY
+                ? RALLY_READY_RGB : RADIO_READY_RGB;
+    }
+
+    /**
+     * Подпись маркера. Развилка трёхсторонняя, а не «база / всё остальное»: прежнее
+     * «остальное» подписывало точку сбора как «Рация: Точка сбора». У ралли к имени
+     * дописан остаток возрождений — главный её ресурс, без него подпись ни о чём.
+     */
+    public static String markerLabel(DeploymentOptionsPacket.Entry e) {
+        return switch (DeploymentKind.byId(e.kind())) {
+            case BASE -> e.label();
+            case RADIO -> "Рация: " + e.label();
+            case RALLY -> e.label() + " ×" + e.remainingSpawns();
+        };
+    }
 
     /**
      * Маяк точки возрождения: диск с тёмной обводкой и точкой + расходящийся пинг;

@@ -36,11 +36,11 @@
 - `ru.liko.pjmbasemod.Pjmbasemod` (`@Mod`, MODID `pjmbasemod`) — регистрирует `DeferredRegister`-ы (`PjmItems`, `PjmEntities`, `PjmSounds` в `common/init/`), сетевые пакеты, config.
 - `client/ClientInit` (`@EventBusSubscriber Dist.CLIENT`) — ставит клиентский прокси, регистрирует рендеры сущностей, кейбайндинги.
 - `server/ServerInit` — серверная точка входа.
-- `Config.java` (корень пакета, не в `common/init/`) — NeoForge Config с секциями: `general`, `hud`, `teams` (TEAM_JOIN_COMMANDS), `garage`, `fleet`, `faction`, `squad`, `antigrief`, `moderation`, `web`, `logging`, `baseZone`, `commands`, `events`, `capturePoints`, `match`, `stamina`, `weapons` (лимит переноса: 1 основной + 1 вторичный ствол TACZ, вторичка задаётся `secondaryGunTypes`), `backend` (синхронизация рангов с Launcher).
+- `Config.java` (корень пакета, не в `common/init/`) — NeoForge Config с секциями: `general`, `hud`, `teams` (TEAM_JOIN_COMMANDS), `garage`, `fleet`, `faction`, `squad`, `antigrief`, `moderation`, `logging`, `baseZone`, `commands`, `capturePoints`, `match`, `stamina`, `weapons` (лимит переноса: 1 основной + 1 вторичный ствол TACZ, вторичка задаётся `secondaryGunTypes`), `backend` (синхронизация рангов с Launcher).
 
 ## Сетевой слой
 
-`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 93) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
+`common/network/PjmNetworking` регистрирует все пакеты. **`VERSION` (сейчас 100) — бампать при изменении состава пакетов.** Пакеты — records в `common/network/packet/` со `STREAM_CODEC`.
 
 - **C→S**: обрабатываются в `common/network/handler/ServerPacketHandlers` или напрямую в менеджерах (`GarageManager`).
 - **S→C**: маршрутизируется через `ClientPacketProxy` → `client/network/ClientPacketHandlersImpl`.
@@ -53,7 +53,7 @@
 
 - `onLogin` — рассылает первичную синхронизацию подсистем, вызывает `*.onPlayerLogin`.
 - `onPlayerTick` (`PlayerTickEvent.Post`) — тик-сервисы: `FactionCommanderService`, `RoleService`, `LobbyService`, `FactionMenuService`. **Отложенные действия (телепорт при входе) — здесь, не в `onLogin`**: на логине entity ещё не полностью заспавнен.
-- `onServerTick` (`ServerTickEvent.Post`) — `FactionOrderManager`, `ModerationService`, `VehicleFleetManager`, `ServerEventManager`.
+- `onServerTick` (`ServerTickEvent.Post`) — `FactionOrderManager`, `ModerationService`, `VehicleFleetManager`, менеджеры карты, матча, гаража, деплоя и ралли.
 - `onServerStarted` — `reload()` датапак-регистров + startup-команды из конфига, `RankService.onServerStarted`.
 
 ## Подсистемы (`common/<package>/`)
@@ -134,8 +134,6 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 | `radio_spawn` (возрождение на твоей рации) | `ranks.json` → `radioSpawnXp` |
 | `revive` (поднял сокомандника из нока, мод Trauma) | `ranks.json` → `revivePlayerXp` |
 | `order_complete` (выполнен приказ фракции) | `config.json` → `faction.orderCompleteXp` |
-| `event_signal_hunt` | `config/pjmbasemod/events/signal_hunt.json` → `xpPerBeacon` |
-| `event_drone` / `raid_loss` | `config/pjmbasemod/events/drone_raid.json` → `xpPerKill` / `teamFailPenaltyXp` |
 | `match_win` (победа фракции в раунде) | `config.json` → `match.winnerXpBonus` |
 | `match_score` (конвертация личного счёта в конце раунда) | `config.json` → `match.scoreToXpMultiplier` |
 | `admin` | `/pjm rank addxp\|setxp` | Синхронизируется пакетами `RankSyncPacket` / `RankXpPacket`.
@@ -144,11 +142,9 @@ bitmap-шрифта `rank_icons` (глиф U+E010, константа `RankServi
 `BackendClient`, `SyncQueue` — зеркалирование ранга/XP в Postgres инфраструктуры Launcher по
 HTTP (заголовок `X-Game-Secret`). Своей БД у мода нет: авторитетен `RankSavedData`, бэкенд —
 витрина для дашборда и бота. Правки извне идут очередью `player_xp_adjustments`, мод их поллит
-и применяет через `RankService.addXpDirect`/`addXpOffline`; арифметика применения (`SyncQueue.
-resolveXp`/`resolveDelta`) клампит переполнение int/long, чтобы правка не обнулила игрока.
-Весь HTTP — на своём демон-планировщике, игровой тик сеть не ждёт. Массовый сброс рангов
-(`WipeService.wipeRanks`/`wipeRanksForTeam`) тоже помечает затронутых игроков к перевыгрузке.
-Конфиг-секция `backend` — [`docs/BACKEND_SYNC.md`](./docs/BACKEND_SYNC.md).
+и применяет через `RankService.addXpDirect`/`addXpOffline`. Весь HTTP работает на отдельном
+daemon-планировщике, игровой тик сеть не ждёт. Конфиг-секция `backend` описана в
+[`docs/BACKEND_SYNC.md`](./docs/BACKEND_SYNC.md).
 
 ### garage
 `GarageManager`, `GarageSavedData`, `GarageTerminalSavedData`, `GarageTerminalSettings` — управление гаражами.
@@ -404,16 +400,6 @@ classpath BaseMod'а не лежит) — борта опознаются по i
 `required=false`). Свои обвесы в свободные слоты игрок ставит и снимает свободно.
 `client/compat/WarBornGuardCompat` — клиентская совместимость WarBorn Guard.
 
-### web
-`WebPanelService` — встроенная веб-панель админа (Javalin 6 через jarJar, порт из `web.port`).
-`WebAuthService`, `WebSessions`, `LoginCodes`, `RateLimiter` — вход через `/pjm web login` (одноразовый код → сессия-cookie).
-`metrics/MetricsCollector`, `metrics/MetricsHistory` — TPS/MSPT/heap/онлайн раз в секунду в ring buffer.
-`metrics/EntityProfiler`, `metrics/ProfilerWindow` — замер тика entity (EntityTickEvent.Pre/Post), тумблер из панели.
-`WebState` — volatile-снапшоты для HTTP-потоков (инвариант: веб-потоки НЕ трогают игровое состояние).
-`WebActions` — действия (кик/наказания/телепорт/удаление entity) через `server.execute()`.
-`api/WebApiRoutes`, `api/WebSocketHub` — REST + WS-пуш. Фронтенд: `web/` (React+Vite), dist коммитится в `src/main/resources/web/`.
-Документация: [`docs/WEBPANEL.md`](./docs/WEBPANEL.md).
-
 ## Клиентские state-классы (зеркала)
 
 Каждая подсистема имеет клиентский singleton-state в `src/client/.../client/<subsystem>/`:
@@ -454,7 +440,7 @@ Brigadier-дерево: `common/command/PjmCommands` (корень `/pjm`).
 
 ## Опциональные зависимости
 
-`geckolib` (required — используется для `NotebookEntity`), `voicechat`/Simple Voice Chat (`compileOnly`), `journeymap` (client), `bluemap`, `superbwarfare`, `tacz`, `wrbdrones` (локальный jar по абсолютному пути в `build.gradle`). Soft-deps загружаются через `common/compat/` и `client/compat/`.
+`geckolib` (required — используется для `NotebookEntity`), `voicechat`/Simple Voice Chat (`compileOnly`), `journeymap` (client), `bluemap`, `superbwarfare`, `tacz`. Soft-deps загружаются через `common/compat/` и `client/compat/`.
 
 **PJM-Drones (`fpvdrone`) — особый случай:** его jar на classpath нет вовсе (собирается отдельным
 репозиторием, `build/libs` пуст). Интеграция идёт без единого его типа — по id сущности и ключам
@@ -483,8 +469,7 @@ NBT (`PjmDronesCompat`). Так BaseMod собирается независим�
 | [`docs/MATCH.md`](./docs/MATCH.md) | Раундовые матчи: фазы, тикеты, выбывание, конфиг match. |
 | [`docs/GUI_SCREENS.md`](./docs/GUI_SCREENS.md) | Руководство по полноэкранным `Screen`-меню с масштабированием (`PjmBaseScreen`). |
 | [`docs/DEPENDENCIES.md`](./docs/DEPENDENCIES.md) | Зависимости фронтенда: что UI ожидает от мода, импорты по слоям. |
-| [`docs/WEBPANEL.md`](./docs/WEBPANEL.md) | Веб-панель: конфиг `web`, вход через `/pjm web login`, метрики, профайлер entity, API, reverse proxy. |
-| [`docs/BACKEND_SYNC.md`](./docs/BACKEND_SYNC.md) | Зеркалирование ранга/XP в Postgres инфры Launcher, конфиг `backend`, эндпоинты. |
+| [`docs/BACKEND_SYNC.md`](./docs/BACKEND_SYNC.md) | Зеркалирование ранга/XP в Postgres инфраструктуры Launcher, конфиг `backend`, эндпоинты. |
 
 ## Предостережение по DOCS.md
 

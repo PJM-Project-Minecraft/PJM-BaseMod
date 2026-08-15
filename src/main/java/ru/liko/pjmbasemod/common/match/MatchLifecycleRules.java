@@ -18,4 +18,10 @@ public final class MatchLifecycleRules {
     public static boolean needsRecovery(MatchPhase phase, boolean deadOrDying) {
         return phase == MatchPhase.RESULTS && deadOrDying;
     }
+
+    /** Следующая страница итогов; {@code -1} означает, что экран пора закрыть. */
+    public static int nextResultsPage(int currentPage, int pageCount) {
+        int pages = Math.max(1, pageCount);
+        return currentPage + 1 < pages ? currentPage + 1 : -1;
+    }
 }

@@ -364,6 +364,10 @@ public final class CapturePointManager {
         boolean capturing = inside.ownerTeamId.isEmpty() && !inside.captureTeamId.isEmpty();
         int percent = requiredTicks <= 0 ? (inside.ownerTeamId.isEmpty() ? 0 : 100)
                 : Math.max(0, Math.min(100, inside.progressTicks * 100 / requiredTicks));
+        int phaseProgressTicks = neutralizing
+                ? requiredTicks - Math.max(0, Math.min(requiredTicks, inside.progressTicks))
+                : capturing ? Math.max(0, Math.min(requiredTicks, inside.progressTicks)) : 0;
+        int captureElapsedSeconds = phaseProgressTicks / 20;
         String playerTeam = Teams.resolvePlayerTeamId(player);
         boolean locked = Config.isCapturePointSequential() && playerTeam != null
                 && !playerTeam.equals(inside.ownerTeamId)
@@ -372,7 +376,7 @@ public final class CapturePointManager {
                 inside.id, inside.displayName,
                 Teams.displayName(server, inside.ownerTeamId), Teams.color(server, inside.ownerTeamId),
                 Teams.displayName(server, inside.captureTeamId), Teams.color(server, inside.captureTeamId),
-                percent, neutralizing, capturing, locked));
+                percent, captureElapsedSeconds, neutralizing, capturing, locked));
     }
 
     /** Обработка действия редактора точек захвата (C→S пакет, OP-only). */

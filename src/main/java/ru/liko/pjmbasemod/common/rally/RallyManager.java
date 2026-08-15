@@ -99,6 +99,41 @@ public final class RallyManager {
         broadcastToTeam(server, team, "Отряд " + squad.callsign() + " развернул точку сбора.");
     }
 
+    /** Обработчик снятия точки из radial-меню. */
+    public static void handleRemove(ServerPlayer player) {
+        MinecraftServer server = player == null ? null : player.getServer();
+        if (server == null) return;
+
+        String team = Teams.resolvePlayerTeamId(player);
+        Squad squad = SquadManager.squadOf(player);
+        boolean hasTeam = team != null && !team.isBlank();
+        boolean leader = squad != null && SquadManager.isSquadLeader(player);
+        if (!RallyRules.canManage(Config.isRallyEnabled(), hasTeam, squad != null, leader)) {
+            if (!Config.isRallyEnabled()) {
+                deny(player, "Точки сбора отключены.");
+            } else if (!hasTeam) {
+                deny(player, "Ты не состоишь во фракции.");
+            } else {
+                deny(player, "Убирать точку сбора может только лидер отряда.");
+            }
+            return;
+        }
+
+        RallySavedData data = RallySavedData.get(server);
+        Rally rally = data.ofSquad(team, squad.id());
+        if (rally == null) {
+            deny(player, "У отряда нет точки сбора.");
+            return;
+        }
+
+        ServerLevel level = levelOf(server, rally);
+        if (level != null) {
+            level.playSound(null, rally.pos(), PjmSounds.RALLY_PLACE.get(), SoundSource.BLOCKS, 0.8F, 0.7F);
+        }
+        removeRally(server, data, rally);
+        broadcastToTeam(server, team, "Лидер отряда " + squad.callsign() + " убрал точку сбора.");
+    }
+
     /** Живой противник рядом с точкой; отбор общий с рациями — см. {@link Teams#enemyNearby}. */
     private static boolean enemyNearPos(ServerLevel level, BlockPos pos, String team) {
         return Teams.enemyNearby(level, pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5,

@@ -13,6 +13,8 @@ import java.util.Queue;
 
 public class NotificationOverlay {
 
+    private static final int EDGE_MARGIN = 8;
+
     public static class Notification {
         public final Component title;
         public final Component subtitle;
@@ -104,7 +106,8 @@ public class NotificationOverlay {
         int maxTextWidth = Math.max(titleWidth, subtitleWidth);
 
         int textOffsetX = currentNotification.icon != null ? 36 : 12;
-        int width = Math.max(180, textOffsetX + maxTextWidth + 24);
+        int width = Math.min(Math.max(180, textOffsetX + maxTextWidth + 24),
+                Math.max(1, sw - EDGE_MARGIN * 2));
         int height = 36;
 
         // Полупрозрачный тёмный фон (как в TAB/верхнем баре) поверх blur.
@@ -117,21 +120,20 @@ public class NotificationOverlay {
         int colorTextTitle = (alphaInt << 24) | accentBase;
         int colorTextSub = (alphaInt << 24) | 0xEEEEEE;
 
-        // Выезд сверху по центру экрана (под верхним баром).
-        int targetX = (sw - width) / 2;
-        int targetY = 40;
-        int x = targetX;
-        int y = targetY - (int)((height + 20) * (1.0f - currentAnimProgress));
+        // Правый верхний угол: плашка выезжает из-за правой границы, не двигаясь по вертикали.
+        int targetX = sw - EDGE_MARGIN - width;
+        int y = EDGE_MARGIN;
+        int x = targetX + (int) ((width + EDGE_MARGIN) * (1.0f - currentAnimProgress));
 
-        // Масштаб от разрешения вокруг верх-центра.
-        ru.liko.pjmbasemod.client.gui.PjmGuiUtils.pushHudScale(graphics, sw / 2f, 0);
+        // Масштаб от разрешения вокруг правого верхнего угла: отступ от края не плавает.
+        ru.liko.pjmbasemod.client.gui.PjmGuiUtils.pushHudScale(graphics, sw, 0);
         RenderSystem.enableBlend();
 
         try {
             // Blur-фон под плашкой (scissor + processBlurEffect), как в TAB. Scissor мимо pose —
             // масштаб ему применяем сами (иначе blur вылезает за края плашки).
             ru.liko.pjmbasemod.client.gui.PjmGuiUtils.enableHudScissor(
-                    graphics, sw / 2f, 0, x, y, x + width, y + height);
+                    graphics, sw, 0, x, y, x + width, y + height);
             mc.gameRenderer.processBlurEffect(deltaTracker.getGameTimeDeltaPartialTick(false));
             mc.getMainRenderTarget().bindWrite(false);
             graphics.disableScissor();

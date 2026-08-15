@@ -34,4 +34,10 @@ public final class RallyRules {
     public static boolean available(int remainingSpawns, int cooldownSecondsLeft, boolean enemyNearby) {
         return remainingSpawns > 0 && cooldownSecondsLeft <= 0 && !enemyNearby;
     }
+
+    /** Управлять точкой может только лидер существующего отряда при включённой подсистеме. */
+    public static boolean canManage(boolean enabled, boolean hasTeam, boolean inSquad, boolean leader) {
+        return enabled && hasTeam && inSquad && leader;
+    }
+
 }

@@ -3,6 +3,7 @@ package ru.liko.pjmbasemod.common.match;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MatchLifecycleRulesTest {
@@ -27,5 +28,10 @@ class MatchLifecycleRulesTest {
         assertTrue(MatchLifecycleRules.needsRecovery(MatchPhase.RESULTS, true));
         assertFalse(MatchLifecycleRules.needsRecovery(MatchPhase.RESULTS, false));
         assertFalse(MatchLifecycleRules.needsRecovery(MatchPhase.BATTLE, true));
+    }
+
+    @Test
+    void advancingLastResultsPageClosesScreenEvenWhenVotingIsShown() {
+        assertEquals(-1, MatchLifecycleRules.nextResultsPage(3, 4));
     }
 }

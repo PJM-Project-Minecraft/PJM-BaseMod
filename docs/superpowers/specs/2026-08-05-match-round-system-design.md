@@ -200,7 +200,6 @@ Invasion-сценарий перечисляет ровно две сторон�
 | Возрождение на твоей рации | `radioSpawnXp` | `RadioSpawnManager` |
 | Подъём сокомандника из нока | `revivePlayerXp` | `RankService` ← `TraumaReviveMixin` |
 | Выполнен приказ фракции | `faction.orderCompleteXp` | `FactionOrderManager` |
-| Ивенты (`signal_hunt`, `drone_raid`) | их собственные JSON | `ServerEventManager`, `SignalHuntEvent` |
 
 ### Механика
 

@@ -35,8 +35,7 @@ public final class WipeService {
     public static void wipeRanks(MinecraftServer server) {
         RankSavedData data = RankSavedData.get(server);
         // Снимок нужен до очистки: иначе после clearAll() узнать, кого затронул сброс,
-        // уже неоткуда — а без пометки бэкенд бессрочно останется с довайповыми значениями,
-        // особенно для офлайн-игроков, у которых XP больше никогда не изменится.
+        // уже неоткуда — а без пометки бэкенд останется с довайповыми значениями.
         Set<UUID> affected = data.playerIds();
         data.clearAll();
         affected.forEach(ru.liko.pjmbasemod.common.backend.BackendClient::markDirty);
@@ -56,6 +55,7 @@ public final class WipeService {
      * Админ-разметка (зоны, терминалы, скины, баны) сохраняется.
      */
     public static void resetForRound(MinecraftServer server) {
+        ru.liko.pjmbasemod.common.session.PlayerReconnectService.clear();
         GarageSavedData.get(server).clearVehicles();
         VehicleFleetSavedData.get(server).clearAll();
         FactionSelectionSavedData.get(server).clearAll();

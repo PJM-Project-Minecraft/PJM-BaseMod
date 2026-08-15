@@ -5,6 +5,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import ru.liko.pjmbasemod.common.rally.RallySavedData;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -78,6 +79,15 @@ public class RallyEntity extends Entity implements GeoEntity {
     @Override
     public boolean isPickable() {
         return true;
+    }
+
+    /**
+     * Коробка отсечения шире хитбокса: флагшток и мешки торчат за его пределы, и на
+     * краю экрана модель пропадала целиком, хотя её верхушка ещё видна.
+     */
+    @Override
+    public AABB getBoundingBoxForCulling() {
+        return getBoundingBox().inflate(1.0);
     }
 
     @Override

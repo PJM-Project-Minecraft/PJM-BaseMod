@@ -13,6 +13,7 @@ import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
 import ru.liko.pjmbasemod.common.faction.FactionOrderManager;
 import ru.liko.pjmbasemod.common.faction.FactionOrderSavedData;
 import ru.liko.pjmbasemod.common.fleet.VehicleFleetManager;
+import ru.liko.pjmbasemod.common.match.MatchActionScoreRules;
 import ru.liko.pjmbasemod.common.match.MatchManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
@@ -219,7 +220,9 @@ public final class RankService {
         if (killerTeam.equals(victimTeam)) {
             addXp(killer, config.teamKillXp(), "teamkill");
         } else {
-            addXp(killer, config.enemyKillXp(), "kill");
+            addXp(killer, MatchActionScoreRules.enemyKill(
+                    config.enemyKillXp(), Config.getMatchEnemyKillScore(),
+                    MatchManager.isBattle(killer.getServer())), "kill");
         }
     }
 
@@ -273,8 +276,11 @@ public final class RankService {
             // Колонка захватов в итогах раунда считается независимо от награды: обнулённый
             // sectorCaptureXp (или выключенные ранги) — решение про XP, а не про статистику.
             MatchManager.recordCapture(player);
-            if (config.sectorCaptureXp() == 0) continue;
-            addXp(player, config.sectorCaptureXp(), "capture_point");
+            int score = MatchActionScoreRules.capturePoint(
+                    config.sectorCaptureXp(), Config.getMatchCapturePointScore(),
+                    MatchManager.isBattle(server));
+            if (score == 0) continue;
+            addXp(player, score, "capture_point");
             rewarded++;
         }
         return rewarded;

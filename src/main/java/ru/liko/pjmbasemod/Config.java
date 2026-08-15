@@ -181,19 +181,6 @@ public final class Config {
     public static boolean isNightDarknessEnabled()      { return data().nightDarkness.enabled; }
     public static double  getNightDarknessIntensity()   { return data().nightDarkness.intensity; }
 
-    public static boolean isEventsEnabled()                 { return data().events.enabled; }
-    public static int     getEventsMinIntervalMinutes()     { return data().events.minIntervalMinutes; }
-    public static int     getEventsMaxIntervalMinutes()     { return data().events.maxIntervalMinutes; }
-    public static boolean isEventsRequireCaptureInactive()  { return data().events.requireCaptureInactive; }
-    public static int     getEventsStartDelaySeconds()      { return data().events.startDelaySeconds; }
-    public static double  getEventsSpawnChance()            { return data().events.spawnChance; }
-
-    /** Веса типов событий для случайного выбора. Пустая карта = все типы равновероятны. */
-    public static Map<String, Double> getEventTypeWeights() {
-        Map<String, Double> weights = data().events.typeWeights;
-        return weights == null ? Map.of() : weights;
-    }
-
     public static int getWeaponsMaxPrimary()        { return data().weapons.maxPrimary; }
     public static int getWeaponsMaxSecondary()      { return data().weapons.maxSecondary; }
     public static int getWeaponsMaxSuperbWarfare()  { return data().weapons.maxSuperbWarfare; }
@@ -232,6 +219,8 @@ public final class Config {
     public static int     getMatchDrainPerPointBehind()    { return data().match.drainPerPointBehind; }
     public static int     getMatchRespawnDelaySecondsBase()  { return data().match.respawnDelaySecondsBase; }
     public static int     getMatchRespawnDelaySecondsRadio() { return data().match.respawnDelaySecondsRadio; }
+    public static int     getMatchEnemyKillScore()          { return data().match.enemyKillScore; }
+    public static int     getMatchCapturePointScore()       { return data().match.capturePointScore; }
     public static int     getMatchWinnerXpBonus()          { return data().match.winnerXpBonus; }
     public static double  getMatchScoreToXpMultiplier()    { return data().match.scoreToXpMultiplier; }
     public static boolean isMatchClearEntitiesOnReset()    { return data().match.clearEntitiesOnReset; }
@@ -287,14 +276,6 @@ public final class Config {
     public static List<String> getModerationPresetReasons()  { return data().moderation.presetReasons; }
 
     public static boolean isLoggingEnabled()       { return data().logging.enabled; }
-
-    public static boolean isWebEnabled()           { return data().web.enabled; }
-    public static int     getWebPort()             { return data().web.port; }
-    public static String  getWebBindAddress()      { return data().web.bindAddress; }
-    public static int     getWebSessionTtlMinutes(){ return data().web.sessionTtlMinutes; }
-    public static int     getWebHistoryMinutes()   { return data().web.historyMinutes; }
-    public static boolean isWebProfilerAllowed()   { return data().web.profilerEnabled; }
-    public static String  getWebPublicUrl()        { return data().web.publicUrl; }
 
     public static boolean isBackendEnabled()      { return data().backend.enabled; }
     public static String  getBackendUrl()         { return data().backend.url.replaceAll("/+$", ""); }
@@ -423,7 +404,6 @@ public final class Config {
         SquadCfg squad = new SquadCfg();
         AntiGrief antigrief = new AntiGrief();
         Moderation moderation = new Moderation();
-        Web web = new Web();
         Logging logging = new Logging();
         BaseZone baseZone = new BaseZone();
         Remka remka = new Remka();
@@ -431,7 +411,6 @@ public final class Config {
         Commands commands = new Commands();
         DeathKeep deathKeep = new DeathKeep();
         Stamina stamina = new Stamina();
-        Events events = new Events();
         CapturePoints capturePoints = new CapturePoints();
         Match match = new Match();
         MapRestore mapRestore = new MapRestore();
@@ -483,12 +462,6 @@ public final class Config {
             moderation.warnDecayDays = clamp(moderation.warnDecayDays, 0, 3650);
             if (moderation.warnEscalation == null) moderation.warnEscalation = new ArrayList<>();
             if (moderation.presetReasons == null) moderation.presetReasons = new ArrayList<>();
-            if (web == null) web = new Web();
-            web.port = clamp(web.port, 1, 65_535);
-            web.sessionTtlMinutes = clamp(web.sessionTtlMinutes, 5, 43_200);
-            web.historyMinutes = clamp(web.historyMinutes, 5, 1_440);
-            if (web.bindAddress == null || web.bindAddress.isBlank()) web.bindAddress = "0.0.0.0";
-            if (web.publicUrl == null) web.publicUrl = "";
             if (logging == null) logging = new Logging();
             if (baseZone == null) baseZone = new BaseZone();
             baseZone.countdownSeconds = clamp(baseZone.countdownSeconds, 1, 60);
@@ -513,13 +486,6 @@ public final class Config {
             stamina.regenDelaySeconds = Math.min(Math.max(stamina.regenDelaySeconds, 0.0), 60.0);
             stamina.exhaustedRecoverPercent = Math.min(Math.max(stamina.exhaustedRecoverPercent, 0.0), 100.0);
             stamina.exhaustedSlowness = clamp(stamina.exhaustedSlowness, -1, 9);
-            if (events == null) events = new Events();
-            events.minIntervalMinutes = clamp(events.minIntervalMinutes, 1, 10_080);
-            events.maxIntervalMinutes = clamp(events.maxIntervalMinutes, events.minIntervalMinutes, 10_080);
-            events.startDelaySeconds = clamp(events.startDelaySeconds, 0, 3600);
-            events.spawnChance = events.spawnChance < 0.0 ? 0.0 : Math.min(events.spawnChance, 1.0);
-            if (events.typeWeights == null) events.typeWeights = new LinkedHashMap<>();
-
             if (capturePoints == null) capturePoints = new CapturePoints();
             capturePoints.normalize();
 
@@ -718,38 +684,15 @@ public final class Config {
     }
 
     /**
-     * Веб-панель админа (common/web/): встроенный Javalin-сервер с графиками
-     * TPS/нагрузки, списками игроков/entity и действиями модерации.
-     * Вход — {@code /pjm web login}. Панель доступна напрямую по порту; TLS не встроен —
-     * при желании ставится за reverse proxy (см. docs/WEBPANEL.md).
-     * {@code publicUrl} — базовый URL для кликабельной ссылки входа
-     * ({@code https://panel.example.com}); пустой → ссылка строится из IP сервера и порта.
-     */
-    static final class Web {
-        boolean enabled = false;
-        int port = 33005;
-        String bindAddress = "0.0.0.0";
-        int sessionTtlMinutes = 720;
-        int historyMinutes = 120;
-        boolean profilerEnabled = true;
-        String publicUrl = "";
-    }
-
-    /**
-     * Синхронизация прогресса игроков с бэкендом инфраструктуры (Launcher).
+     * Синхронизация прогресса игроков с бэкендом инфраструктуры Launcher.
      * Мод пушит XP/ранг батчем и поллит очередь админских правок; сетевой сбой
      * игру не задевает — данные копятся и уходят следующей попыткой.
-     * Выключено по умолчанию: без бэкенда подсистема не должна ходить в сеть.
      */
     static final class Backend {
         boolean enabled = false;
-        /** Базовый URL без завершающего слэша: {@code https://launcher.example.com}. */
         String url = "";
-        /** Общий секрет, заголовок {@code X-Game-Secret}. На бэкенде — {@code GAME_API_SECRET}. */
         String secret = "";
-        /** Как часто выгружать накопленные изменения XP. */
         int pushSeconds = 30;
-        /** Как часто спрашивать бэкенд о правках, сделанных из дашборда/бота. */
         int pollSeconds = 10;
     }
 
@@ -895,21 +838,6 @@ public final class Config {
         }
     }
 
-    static final class Events {
-        boolean enabled = false;
-        /** Случайный интервал автозапуска события, минуты. */
-        int minIntervalMinutes = 60;
-        int maxIntervalMinutes = 180;
-        /** Автозапуск только когда захват фронтлайна неактивен. */
-        boolean requireCaptureInactive = true;
-        /** Задержка между анонсом события и его фактическим стартом. */
-        int startDelaySeconds = 300;
-        /** Вероятность того, что подошедший по таймеру запуск действительно состоится. */
-        double spawnChance = 1.0;
-        /** Веса типов событий при случайном выборе: id типа → вес. */
-        Map<String, Double> typeWeights = new LinkedHashMap<>(Map.of("drone_raid", 1.0, "signal_hunt", 1.0));
-    }
-
     static final class CapturePoints {
         boolean enabled = true;
         int captureTimeSeconds = 300;
@@ -977,6 +905,10 @@ public final class Config {
         int drainPerPointBehind = 2;
         int respawnDelaySecondsBase = 10;
         int respawnDelaySecondsRadio = 20;
+        /** Личный счёт за убийство игрока вражеской фракции во время боя. */
+        int enemyKillScore = 100;
+        /** Личный счёт каждому участнику в полигоне при полном захвате точки. */
+        int capturePointScore = 250;
         /** XP каждому члену победившей фракции; складывается с накопленным (ранги персистентны). */
         int winnerXpBonus = 500;
         /**
@@ -984,7 +916,7 @@ public final class Config {
          * раунд ровно такой же, как давала мгновенная модель — меняется только момент выдачи.
          */
         double scoreToXpMultiplier = 1.0;
-        /** Удалять технику и лежащие предметы при сбросе раунда. */
+        /** Удалять все неигровые entity вне лобби при переходе раунда в RESULTS. */
         boolean clearEntitiesOnReset = true;
         /**
          * Порядок сценариев в ротации (id файлов из {@code config/pjmbasemod/scenarios/}).
@@ -1016,6 +948,8 @@ public final class Config {
             drainPerPointBehind = clamp(drainPerPointBehind, 0, 10_000);
             respawnDelaySecondsBase = clamp(respawnDelaySecondsBase, 0, 300);
             respawnDelaySecondsRadio = clamp(respawnDelaySecondsRadio, 0, 300);
+            enemyKillScore = clamp(enemyKillScore, 0, 1_000_000);
+            capturePointScore = clamp(capturePointScore, 0, 1_000_000);
             winnerXpBonus = clamp(winnerXpBonus, 0, 1_000_000);
             scoreToXpMultiplier = scoreToXpMultiplier < 0.0
                     ? 0.0 : Math.min(scoreToXpMultiplier, 100.0);

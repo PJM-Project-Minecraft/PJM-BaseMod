@@ -19,6 +19,10 @@ public final class FactionJoinActions {
 
     public static void run(ServerPlayer player, String teamId) {
         if (player == null || player.getServer() == null) return;
+        // В фазе лобби эти команды не выполняются: они разводят по базам, а до старта раунда
+        // место игрока — платформа лобби. Их запустит MatchManager.startRound, каким бы путём
+        // игрок ни попал во фракцию (экран выбора, приглашение).
+        if (ru.liko.pjmbasemod.common.match.MatchManager.holdsInLobby(player.getServer())) return;
         List<String> commands = Config.getTeamJoinCommands(teamId);
         if (commands.isEmpty()) return;
 

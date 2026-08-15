@@ -204,11 +204,6 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     }
 
     @Override
-    public void eventMapSync(ru.liko.pjmbasemod.common.network.packet.EventMapSyncPacket payload) {
-        ru.liko.pjmbasemod.client.serverevent.ClientServerEventState.update(payload);
-    }
-
-    @Override
     public void capturePointMapSync(CapturePointMapSyncPacket payload) {
         ClientCapturePointState.updateMap(payload);
     }
@@ -273,11 +268,6 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     public void kitMenuAvailability(
             ru.liko.pjmbasemod.common.network.packet.KitMenuAvailabilityPacket payload) {
         ru.liko.pjmbasemod.client.kit.ClientKitState.setMenuAvailable(payload.available());
-    }
-
-    @Override
-    public void signalHuntHud(ru.liko.pjmbasemod.common.network.packet.SignalHuntHudPacket payload) {
-        ru.liko.pjmbasemod.client.serverevent.ClientSignalHuntState.update(payload);
     }
 
     @Override

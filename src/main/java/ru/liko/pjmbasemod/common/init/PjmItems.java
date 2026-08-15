@@ -10,7 +10,6 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.garage.GarageType;
 import ru.liko.pjmbasemod.common.item.NotebookItem;
-import ru.liko.pjmbasemod.common.item.RadioDetectorItem;
 import ru.liko.pjmbasemod.common.item.RemkaItem;
 
 public final class PjmItems {
@@ -31,10 +30,6 @@ public final class PjmItems {
     public static final DeferredHolder<Item, Item> REMKA =
             ITEMS.register("remka", () -> new RemkaItem(new Item.Properties().stacksTo(16)));
 
-    // Радио-детектор (GeckoLib) — для события «радиоразведка».
-    public static final DeferredHolder<Item, RadioDetectorItem> RADIO_DETECTOR =
-            ITEMS.register("radio_detector", () -> new RadioDetectorItem(new Item.Properties().stacksTo(1)));
-
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB =
             TABS.register("main", () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.pjmbasemod"))
@@ -43,7 +38,6 @@ public final class PjmItems {
                         output.accept(NOTEBOOK.get());
                         output.accept(NOTEBOOK_AIR.get());
                         output.accept(REMKA.get());
-                        output.accept(RADIO_DETECTOR.get());
                     })
                     .build());
 

@@ -16,6 +16,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.client.chat.ClientChatModeState;
 import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
@@ -43,6 +44,14 @@ import ru.liko.pjmbasemod.common.network.packet.RequestModerationPacket;
 public final class ClientEvents {
 
     private ClientEvents() {}
+
+    @SubscribeEvent
+    public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
+        if (!event.getLevel().isClientSide()
+                || !(event.getEntity() instanceof ru.liko.pjmbasemod.common.entity.RallyEntity rally)) return;
+        Minecraft.getInstance().getSoundManager().play(
+                new ru.liko.pjmbasemod.client.rally.RallyAmbientSoundInstance(rally));
+    }
 
     @SubscribeEvent
     public static void onScreenOpening(ScreenEvent.Opening event) {
@@ -87,8 +96,6 @@ public final class ClientEvents {
         ClientFactionCommanderState.reset();
         ClientRoleState.reset();
         ru.liko.pjmbasemod.client.squad.ClientSquadState.reset();
-        ru.liko.pjmbasemod.client.serverevent.ClientServerEventState.clear();
-        ru.liko.pjmbasemod.client.serverevent.SignalHuntActionBarHud.reset();
         RadioManager.get().reset();
         LockedSlotsClientState.reset();
         ru.liko.pjmbasemod.client.gui.screen.WelcomeGuideScreen.reset();
@@ -119,7 +126,6 @@ public final class ClientEvents {
         ru.liko.pjmbasemod.client.missile.MissileSoundController.tick(mc);
         ru.liko.pjmbasemod.client.missile.DistantMissileRenderer.tick(mc);
         VoiceChatActionBarHud.tick(mc);
-        ru.liko.pjmbasemod.client.serverevent.SignalHuntActionBarHud.tick(mc);
         ru.liko.pjmbasemod.client.stamina.ClientStaminaState.enforce(mc);
 
         // Скан мировой карты идёт всегда (и с открытым экраном карты) — до guard'а на mc.screen ниже.

@@ -33,6 +33,7 @@ public final class PjmSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> MISSILE_CLOSE          = reg("missile.close");
     public static final DeferredHolder<SoundEvent, SoundEvent> MISSILE_FLYBY          = reg("missile.flyby");
     public static final DeferredHolder<SoundEvent, SoundEvent> RALLY_PLACE            = reg("rally.place");
+    public static final DeferredHolder<SoundEvent, SoundEvent> RALLY_AMBIENT          = reg("rally.ambient");
 
     private PjmSounds() {}
 
