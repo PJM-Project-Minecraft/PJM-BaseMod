@@ -40,4 +40,9 @@ public final class RallyRules {
         return enabled && hasTeam && inSquad && leader;
     }
 
+    /** Продлить точку можно только до того, как будет потрачен её последний респавн. */
+    public static boolean canRenew(int remainingSpawns) {
+        return remainingSpawns == 1;
+    }
+
 }

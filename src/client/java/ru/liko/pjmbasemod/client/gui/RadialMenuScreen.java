@@ -27,6 +27,7 @@ import ru.liko.pjmbasemod.client.input.ModKeyBindings;
 import ru.liko.pjmbasemod.client.faction.ClientFactionCommanderState;
 import ru.liko.pjmbasemod.client.faction.FactionRankIcons;
 import ru.liko.pjmbasemod.client.radio.RadioVolume;
+import ru.liko.pjmbasemod.client.gui.screen.FieldGuideScreen;
 import ru.liko.pjmbasemod.client.role.ClientRoleState;
 import ru.liko.pjmbasemod.client.squad.ClientSquadState;
 import ru.liko.pjmbasemod.common.chat.ChatMode;
@@ -192,6 +193,16 @@ public class RadialMenuScreen extends Screen {
                 null,
                 true,
                 (SubmenuAction) p -> openCharacterSubmenu()));
+
+        actions.add(new RadialAction(
+                Component.translatable("gui.pjmbasemod.radial.field_guide"),
+                0xFFE0A030,
+                new ItemStack(Items.BOOK),
+                null,
+                null,
+                null,
+                true,
+                p -> Minecraft.getInstance().setScreen(new FieldGuideScreen())));
 
         if (actions.isEmpty()) {
             actions.add(new RadialAction(

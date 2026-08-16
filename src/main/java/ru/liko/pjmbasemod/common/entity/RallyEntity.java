@@ -2,11 +2,16 @@ package ru.liko.pjmbasemod.common.entity;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.server.level.ServerPlayer;
+import ru.liko.pjmbasemod.common.rally.RallyManager;
 import ru.liko.pjmbasemod.common.rally.RallySavedData;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -74,6 +79,19 @@ public class RallyEntity extends Entity implements GeoEntity {
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
         tag.putFloat("FacingYaw", this.getYRot());
+    }
+
+    /**
+     * ПКМ по ралли: лидер продлевает свою точку на последнем использовании, остальные бойцы
+     * фракции пополняют штатный боезапас. Проверки принадлежности и состояния живут в менеджере.
+     */
+    @Override
+    public InteractionResult interact(Player player, InteractionHand hand) {
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (!level().isClientSide() && player instanceof ServerPlayer serverPlayer) {
+            RallyManager.handleInteract(serverPlayer, getUUID());
+        }
+        return InteractionResult.sidedSuccess(level().isClientSide());
     }
 
     @Override

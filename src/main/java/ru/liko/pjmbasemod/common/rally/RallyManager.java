@@ -12,6 +12,7 @@ import ru.liko.pjmbasemod.common.basezone.BaseZoneSavedData;
 import ru.liko.pjmbasemod.common.entity.RallyEntity;
 import ru.liko.pjmbasemod.common.init.PjmEntities;
 import ru.liko.pjmbasemod.common.init.PjmSounds;
+import ru.liko.pjmbasemod.common.kit.KitManager;
 import ru.liko.pjmbasemod.common.squad.Squad;
 import ru.liko.pjmbasemod.common.squad.SquadManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
@@ -19,6 +20,7 @@ import ru.liko.pjmbasemod.common.teams.Teams;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Точки сбора отрядов. Ставит лидер отряда, возрождается вся фракция; одна точка
@@ -132,6 +134,58 @@ public final class RallyManager {
         }
         removeRally(server, data, rally);
         broadcastToTeam(server, team, "Лидер отряда " + squad.callsign() + " убрал точку сбора.");
+    }
+
+    /**
+     * ПКМ по сущности ралли. Лидер отряда сначала получает возможность продлить именно свою
+     * точку на последнем использовании; во всех остальных случаях союзник пополняет боезапас.
+     */
+    public static void handleInteract(ServerPlayer player, UUID rallyId) {
+        MinecraftServer server = player == null ? null : player.getServer();
+        if (server == null || rallyId == null) return;
+        if (!Config.isRallyEnabled()) {
+            deny(player, "Точки сбора отключены.");
+            return;
+        }
+
+        Rally rally = RallySavedData.get(server).byId(rallyId);
+        if (rally == null) return;
+
+        String team = Teams.resolvePlayerTeamId(player);
+        if (team == null || !team.equals(rally.teamId())) {
+            deny(player, "Пополняться можно только у точки сбора своей фракции.");
+            return;
+        }
+
+        Squad squad = SquadManager.squadOf(player);
+        boolean ownsRally = squad != null && squad.id() == rally.squadId();
+        if (ownsRally && SquadManager.isSquadLeader(player)
+                && RallyRules.canRenew(rally.remainingSpawns())) {
+            renew(server, rally, squad);
+            return;
+        }
+
+        int replenished = KitManager.refillAmmo(player);
+        if (replenished > 0) {
+            player.displayClientMessage(Component.literal("Боеприпасы пополнены: +" + replenished)
+                    .withStyle(ChatFormatting.GREEN), true);
+        } else {
+            player.displayClientMessage(Component.literal("Боеприпасы уже полные или нет места в инвентаре.")
+                    .withStyle(ChatFormatting.YELLOW), true);
+        }
+    }
+
+    private static void renew(MinecraftServer server, Rally rally, Squad squad) {
+        rally.setRemainingSpawns(Config.getRallySpawns());
+        rally.setReadyAtTick(0L);
+        RallySavedData.get(server).markDirty();
+
+        ServerLevel level = levelOf(server, rally);
+        if (level != null) {
+            level.playSound(null, rally.pos(), PjmSounds.RALLY_PLACE.get(), SoundSource.BLOCKS, 1.0F, 1.15F);
+        }
+        broadcastToTeam(server, rally.teamId(), "Лидер отряда " + squad.callsign()
+                + " продлил точку сбора: возрождения восстановлены.");
     }
 
     /** Живой противник рядом с точкой; отбор общий с рациями — см. {@link Teams#enemyNearby}. */

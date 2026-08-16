@@ -95,4 +95,12 @@ class RallyRulesTest {
         assertFalse(RallyRules.canManage(true, true, true, false));
     }
 
+    @Test
+    void rallyCanBeRenewedOnlyOnItsLastSpawn() {
+        assertFalse(RallyRules.canRenew(9));
+        assertFalse(RallyRules.canRenew(2));
+        assertTrue(RallyRules.canRenew(1));
+        assertFalse(RallyRules.canRenew(0));
+    }
+
 }

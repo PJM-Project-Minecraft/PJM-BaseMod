@@ -71,6 +71,8 @@ public class TacticalPauseMenuScreen extends Screen {
         this.items.clear();
 
         addItem(Component.translatable("menu.pjm.pause.back"), b -> this.onClose(), MenuItem.Kind.RESUME);
+        addItem(Component.translatable("menu.pjm.pause.field_guide"),
+                b -> this.minecraft.setScreen(new FieldGuideScreen(this)), MenuItem.Kind.NORMAL);
         addItem(Component.translatable("menu.pjm.pause.advancements"),
                 b -> this.minecraft.setScreen(
                         new AdvancementsScreen(this.minecraft.player.connection.getAdvancements(), this)),

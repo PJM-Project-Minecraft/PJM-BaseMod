@@ -37,6 +37,10 @@ public final class ModKeyBindings {
     public static final KeyMapping OPEN_KIT = new KeyMapping(
             "key.pjmbasemod.kit", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, CATEGORY);
 
+    /** Полное руководство остаётся доступно после стартового приветствия. */
+    public static final KeyMapping OPEN_FIELD_GUIDE = new KeyMapping(
+            "key.pjmbasemod.field_guide", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F4, CATEGORY);
+
     private ModKeyBindings() {}
 
     @SubscribeEvent
@@ -48,5 +52,6 @@ public final class ModKeyBindings {
         event.register(OPEN_MODERATION);
         event.register(OPEN_WORLD_MAP);
         event.register(OPEN_KIT);
+        event.register(OPEN_FIELD_GUIDE);
     }
 }

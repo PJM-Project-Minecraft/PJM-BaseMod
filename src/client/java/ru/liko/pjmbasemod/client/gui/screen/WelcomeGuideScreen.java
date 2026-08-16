@@ -171,6 +171,11 @@ public final class WelcomeGuideScreen extends PjmBaseScreen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_F4 && this.minecraft != null) {
+            PjmUiSounds.playPress(this.minecraft.getSoundManager());
+            this.minecraft.setScreen(new FieldGuideScreen());
+            return true;
+        }
         if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER
                 || keyCode == GLFW.GLFW_KEY_SPACE) {
             close();

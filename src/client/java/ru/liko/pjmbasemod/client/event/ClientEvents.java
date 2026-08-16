@@ -23,6 +23,7 @@ import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
 import ru.liko.pjmbasemod.client.faction.ClientFactionCommanderState;
 import ru.liko.pjmbasemod.client.gui.RadialMenuScreen;
 import ru.liko.pjmbasemod.client.gui.screen.DeploymentMapScreen;
+import ru.liko.pjmbasemod.client.gui.screen.FieldGuideScreen;
 import ru.liko.pjmbasemod.client.gui.screen.MatchResultsScreen;
 import ru.liko.pjmbasemod.client.gui.screen.PjmDeathScreen;
 import ru.liko.pjmbasemod.client.gui.screen.TacticalMainMenuScreen;
@@ -162,6 +163,9 @@ public final class ClientEvents {
         while (ModKeyBindings.OPEN_KIT.consumeClick()) {
             // Экран открывает сервер после проверки зоны базы — клиент только просит.
             PjmNetworking.sendToServer(ru.liko.pjmbasemod.common.network.packet.RequestKitPacket.INSTANCE);
+        }
+        while (ModKeyBindings.OPEN_FIELD_GUIDE.consumeClick()) {
+            mc.setScreen(new FieldGuideScreen());
         }
     }
 

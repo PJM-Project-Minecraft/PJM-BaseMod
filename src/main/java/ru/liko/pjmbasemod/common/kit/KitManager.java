@@ -375,6 +375,100 @@ public final class KitManager {
     }
 
     /**
+     * Пополняет боезапас до количества, которое выдал бы текущий кит. Оружие, броня и прочие
+     * предметы не затрагиваются; новые патроны кладутся только в основной инвентарь и никогда
+     * не вытесняют имеющиеся предметы.
+     *
+     * @return сколько единиц боеприпасов добавлено
+     */
+    public static int refillAmmo(ServerPlayer player) {
+        if (player == null) return 0;
+        CombatRole role = RoleService.currentRole(player);
+        if (role == null) return 0;
+
+        KitDefinition kit = KitRegistry.get().kit(role);
+        Loadout loadout = currentLoadout(player);
+        List<AmmoQuota> quotas = new ArrayList<>();
+        addWeaponAmmoQuota(quotas, kit.weapon("primary", loadout.weaponId("primary")));
+        addWeaponAmmoQuota(quotas, kit.weapon("sidearm", loadout.weaponId("sidearm")));
+
+        for (String slotId : kit.gear().keySet()) {
+            KitGearItem item = kit.gearItem(slotId, loadout.gearId(slotId));
+            if (item == null || item.ammoCount() <= 0) continue;
+            ItemStack gun = resolveItem(item.itemId(), 1, item.nbt(), player.registryAccess());
+            ItemStack ammo = ammoStack(item, gun, loadout.ammoId(slotId));
+            if (!ammo.isEmpty()) addAmmoQuota(quotas, ammo, effectiveAmmoCount(item, ammo));
+        }
+
+        int added = 0;
+        for (AmmoQuota quota : quotas) {
+            int missing = quota.count() - countAmmo(player.getInventory(), quota.template());
+            if (missing > 0) added += addAmmo(player.getInventory(), quota.template(), missing);
+        }
+        return added;
+    }
+
+    private static void addWeaponAmmoQuota(List<AmmoQuota> quotas, @Nullable KitWeapon weapon) {
+        if (weapon == null || weapon.magazines() <= 0) return;
+        ResourceLocation ammoId = ResourceLocation.tryParse(TaczCompat.ammoId(weapon.gunId()));
+        int magazineSize = TaczCompat.magazineSize(weapon.gunId());
+        if (ammoId == null || magazineSize <= 0) return;
+        ItemStack ammo = TaczCompat.createStack(ammoId, 1);
+        if (!ammo.isEmpty()) addAmmoQuota(quotas, ammo, weapon.magazines() * magazineSize);
+    }
+
+    private static void addAmmoQuota(List<AmmoQuota> quotas, ItemStack template, int count) {
+        if (template == null || template.isEmpty() || count <= 0) return;
+        for (int i = 0; i < quotas.size(); i++) {
+            AmmoQuota existing = quotas.get(i);
+            if (ItemStack.isSameItemSameComponents(existing.template(), template)) {
+                quotas.set(i, new AmmoQuota(existing.template(), existing.count() + count));
+                return;
+            }
+        }
+        ItemStack copy = template.copy();
+        copy.setCount(1);
+        quotas.add(new AmmoQuota(copy, count));
+    }
+
+    private static int countAmmo(Inventory inventory, ItemStack template) {
+        int count = 0;
+        for (int slot = 0; slot < inventory.items.size(); slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (ItemStack.isSameItemSameComponents(stack, template)) count += stack.getCount();
+        }
+        return count;
+    }
+
+    /** Кладёт патроны в основной инвентарь: сперва в неполные стаки, затем в пустые ячейки. */
+    private static int addAmmo(Inventory inventory, ItemStack template, int count) {
+        int added = 0;
+        int firstSlot = KitInventoryPlacement.firstSlot(true);
+        for (int slot = firstSlot; slot < inventory.items.size() && count > 0; slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (!ItemStack.isSameItemSameComponents(stack, template) || stack.getCount() >= stack.getMaxStackSize()) {
+                continue;
+            }
+            int amount = Math.min(count, stack.getMaxStackSize() - stack.getCount());
+            stack.grow(amount);
+            count -= amount;
+            added += amount;
+        }
+        for (int slot = firstSlot; slot < inventory.items.size() && count > 0; slot++) {
+            if (!inventory.getItem(slot).isEmpty()) continue;
+            ItemStack stack = template.copy();
+            int amount = Math.min(count, stack.getMaxStackSize());
+            stack.setCount(amount);
+            inventory.setItem(slot, stack);
+            count -= amount;
+            added += amount;
+        }
+        return added;
+    }
+
+    private record AmmoQuota(ItemStack template, int count) {}
+
+    /**
      * Собирает предмет по registry-id; TACZ-id тоже поддерживается. Публичный, потому что
      * этим же путём экран игрока рисует иконку записи снаряжения: своя копия правила
      * «сначала TACZ, потом ваниль» показывала бы в меню не тот предмет, что выдаст сервер.
