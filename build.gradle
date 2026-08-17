@@ -115,44 +115,44 @@ def superbWarfareVersion = superbWarfareProperties.getProperty('mod_version')
 def superbWarfareMinecraftVersion = superbWarfareProperties.getProperty('minecraft_version')
 def superbWarfareReferenceJar = file("${superbWarfareProjectDir}/build/libs/superbwarfare-${superbWarfareVersion}-mc${superbWarfareMinecraftVersion}.jar")
 
-// Используем собственный wrapper SBW: старый Gradle BaseMod искажает кириллические пути,
-// когда пытается собрать SBW как included build. Вложенная сборка инкрементальна, поэтому
-// reference JAR остаётся актуальным и не требует предварительной ручной сборки.
+// РСЃРїРѕР»СЊР·СѓРµРј СЃРѕР±СЃС‚РІРµРЅРЅС‹Р№ wrapper SBW: СЃС‚Р°СЂС‹Р№ Gradle BaseMod РёСЃРєР°Р¶Р°РµС‚ РєРёСЂРёР»Р»РёС‡РµСЃРєРёРµ РїСѓС‚Рё,
+// РєРѕРіРґР° РїС‹С‚Р°РµС‚СЃСЏ СЃРѕР±СЂР°С‚СЊ SBW РєР°Рє included build. Р’Р»РѕР¶РµРЅРЅР°СЏ СЃР±РѕСЂРєР° РёРЅРєСЂРµРјРµРЅС‚Р°Р»СЊРЅР°, РїРѕСЌС‚РѕРјСѓ
+// reference JAR РѕСЃС‚Р°С‘С‚СЃСЏ Р°РєС‚СѓР°Р»СЊРЅС‹Рј Рё РЅРµ С‚СЂРµР±СѓРµС‚ РїСЂРµРґРІР°СЂРёС‚РµР»СЊРЅРѕР№ СЂСѓС‡РЅРѕР№ СЃР±РѕСЂРєРё.
 def buildSuperbWarfareReferenceJar = tasks.register('buildSuperbWarfareReferenceJar', Exec) {
     workingDir superbWarfareProjectDir
-    commandLine new File(superbWarfareProjectDir, 'gradlew'), 'jar', '--console=plain'
+    commandLine new File(superbWarfareProjectDir, 'gradlew.bat'), 'jar', '--console=plain'
 }
 def superbWarfareReference = files(superbWarfareReferenceJar).builtBy(buildSuperbWarfareReferenceJar)
 
 dependencies {
-    // GeckoLib (required) — common+client side
+    // GeckoLib (required) вЂ” common+client side
     implementation "com.eliotlash.mclib:mclib:20"
     implementation "software.bernie.geckolib:geckolib-neoforge-1.21.1:${geckolib_version}"
 
-    // Simple Voice Chat (optional) — compile-only API
+    // Simple Voice Chat (optional) вЂ” compile-only API
     compileOnly "maven.modrinth:simple-voice-chat:${voicechat_version}"
     'clientCompileOnly' "maven.modrinth:simple-voice-chat:${voicechat_version}"
 
     // BlueMap (optional, server-side integration)
     compileOnly "de.bluecolored:bluemap-api:2.7.7"
 
-    // Curios API (optional) — детект радио-рюкзака Warborn в слоте "back" (спавн на радейках)
+    // Curios API (optional) вЂ” РґРµС‚РµРєС‚ СЂР°РґРёРѕ-СЂСЋРєР·Р°РєР° Warborn РІ СЃР»РѕС‚Рµ "back" (СЃРїР°РІРЅ РЅР° СЂР°РґРµР№РєР°С…)
     compileOnly "top.theillusivec4.curios:curios-neoforge:9.5.1+1.21.1:api"
 
-    // TACZ (optional) — local reference/dev runtime jar, not bundled
+    // TACZ (optional) вЂ” local reference/dev runtime jar, not bundled
     compileOnly files(taczReferenceJar)
     clientCompileOnly files(taczReferenceJar)
     runtimeOnly files(taczReferenceJar)
 
-    // Superb Warfare API нужен compile-time интеграциям техники, оружия и ракет.
+    // Superb Warfare API РЅСѓР¶РµРЅ compile-time РёРЅС‚РµРіСЂР°С†РёСЏРј С‚РµС…РЅРёРєРё, РѕСЂСѓР¶РёСЏ Рё СЂР°РєРµС‚.
     compileOnly superbWarfareReference
     testImplementation platform('org.junit:junit-bom:5.10.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-    // Config тянет Gson на статической инициализации — в игре он приходит с Minecraft.
-    // На compile-классpath тестов он нужен для WarehouseItemConfigTest (правка items.json).
+    // Config С‚СЏРЅРµС‚ Gson РЅР° СЃС‚Р°С‚РёС‡РµСЃРєРѕР№ РёРЅРёС†РёР°Р»РёР·Р°С†РёРё вЂ” РІ РёРіСЂРµ РѕРЅ РїСЂРёС…РѕРґРёС‚ СЃ Minecraft.
+    // РќР° compile-РєР»Р°СЃСЃpath С‚РµСЃС‚РѕРІ РѕРЅ РЅСѓР¶РµРЅ РґР»СЏ WarehouseItemConfigTest (РїСЂР°РІРєР° items.json).
     testImplementation 'com.google.code.gson:gson:2.10.1'
-    // SLF4J-реализация для тестов (API приходит с Minecraft в продакшене)
+    // SLF4J-СЂРµР°Р»РёР·Р°С†РёСЏ РґР»СЏ С‚РµСЃС‚РѕРІ (API РїСЂРёС…РѕРґРёС‚ СЃ Minecraft РІ РїСЂРѕРґР°РєС€РµРЅРµ)
     testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.7'
 }
 
@@ -203,7 +203,7 @@ def sharedManifestAttrs = [
 ]
 
 // ==================== JARS ====================
-// Default `jar` task → используем как клиентский (main + client)
+// Default `jar` task в†’ РёСЃРїРѕР»СЊР·СѓРµРј РєР°Рє РєР»РёРµРЅС‚СЃРєРёР№ (main + client)
 tasks.named('jar', Jar).configure {
     archiveClassifier = 'client'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
