@@ -371,7 +371,7 @@ public final class StrategicMissileEntity extends Entity implements GeoEntity {
                 ServerPlayer commander = serverLevel.getServer().getPlayerList().getPlayer(commanderId);
                 attacker = commander;
             }
-            float radius = explosionRadius * (float) Math.sqrt(power) * 0.5f;
+            float radius = explosionRadius * (float) Math.sqrt(power);
             SbwMissileCompat.detonate(this, attacker, impact,
                     explosionDamage * power, radius,
                     destroyBlocks && !shotDown);
