@@ -6,6 +6,8 @@
   "mixins": [
     "DoublePlantBlockMixin",
     "LevelMapRestoreMixin",
+    "MobRagdollPartBlockCollisionMixin",
+    "RagdollPartBlockCollisionMixin",
     "ServerPlayerMixin",
     "SlotMixin",
     "TallGrassBlockMixin"
