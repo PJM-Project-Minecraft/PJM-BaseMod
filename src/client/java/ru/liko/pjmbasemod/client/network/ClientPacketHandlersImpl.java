@@ -271,6 +271,11 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     }
 
     @Override
+    public void vaultAnimation(ru.liko.pjmbasemod.common.network.packet.VaultAnimationPacket payload) {
+        ru.liko.pjmbasemod.client.parkour.VaultClient.startAnimation(payload);
+    }
+
+    @Override
     public void kitMenuAvailability(
             ru.liko.pjmbasemod.common.network.packet.KitMenuAvailabilityPacket payload) {
         ru.liko.pjmbasemod.client.kit.ClientKitState.setMenuAvailable(payload.available());

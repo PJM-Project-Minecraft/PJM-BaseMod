@@ -11,6 +11,7 @@ import ru.liko.pjmbasemod.common.init.PjmBlocks;
 import ru.liko.pjmbasemod.common.init.PjmEntities;
 import ru.liko.pjmbasemod.common.init.PjmItems;
 import ru.liko.pjmbasemod.common.init.PjmSounds;
+import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 
 @Mod(Pjmbasemod.MODID)
@@ -29,6 +30,7 @@ public final class Pjmbasemod {
         PjmItems.register(modBus);
         modBus.addListener(PjmNetworking::onRegisterPayloads);
         modBus.addListener(this::onCommonSetup);
+        TaczCompat.registerTraversalFireGuard();
 
         // JSON-конфиг в config/pjmbasemod/config.json (см. Config). Грузим сразу при конструировании мода.
         Config.reload();

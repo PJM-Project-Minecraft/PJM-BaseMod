@@ -15,6 +15,13 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 111 — точка хвата за ближайшую верхнюю грань и камера на визуальной голове.
+
+    // 110 — залаз на уступ 1.5-2 блока + точная траектория плавной камеры от первого лица.
+    // 109 — опорная рука удерживает точку ограды при переносе корпуса вперёд.
+    // 108 — перелаз: дальность опорной руки синхронизируется по геометрии ограды.
+    // 107 — перелаз: синхронизированы длительность и сторона переноса ног.
+    // 106 — серверный перелаз через забор: VaultRequestPacket / VaultAnimationPacket.
     // 105 — Loadout несёт список одновременно выбранных предметов специалиста.
     // 104 — DeploymentRejectedPacket оставляет игрока на карте, если точка уже недоступна.
     // 103 — удалён VaultRequestPacket вместе с механикой перелаза.
@@ -56,7 +63,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "105";
+    public static final String VERSION = "111";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -106,6 +113,7 @@ public final class PjmNetworking {
         r.playToServer(PlaceRallyPacket.TYPE, PlaceRallyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handlePlace((ServerPlayer) ctx.player())));
         r.playToServer(RemoveRallyPacket.TYPE, RemoveRallyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handleRemove((ServerPlayer) ctx.player())));
         r.playToServer(MatchVotePacket.TYPE, MatchVotePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.match.MatchManager.vote((ServerPlayer) ctx.player(), p.scenarioId())));
+        r.playToServer(VaultRequestPacket.TYPE, VaultRequestPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.parkour.VaultService.tryStart((ServerPlayer) ctx.player())));
 
         // ===== Server → Client =====
         r.playToClient(SyncPjmDataPacket.TYPE,  SyncPjmDataPacket.STREAM_CODEC,  (p, ctx) -> ctx.enqueueWork(() -> CLIENT.syncPlayerData(p)));
@@ -146,6 +154,7 @@ public final class PjmNetworking {
         r.playToClient(MissileAlertPacket.TYPE, MissileAlertPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.missileAlert(p)));
         r.playToClient(MissileTrackPacket.TYPE, MissileTrackPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.missileTrack(p)));
         r.playToClient(StaminaSyncPacket.TYPE, StaminaSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.staminaSync(p)));
+        r.playToClient(VaultAnimationPacket.TYPE, VaultAnimationPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.vaultAnimation(p)));
         r.playToClient(OpenKitPacket.TYPE, OpenKitPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openKit(p)));
         r.playToClient(KitSyncPacket.TYPE, KitSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.kitSync(p)));
         r.playToClient(KitAdminSyncPacket.TYPE, KitAdminSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.kitAdminSync(p)));
@@ -161,7 +170,7 @@ public final class PjmNetworking {
         r.playToClient(DeploymentRejectedPacket.TYPE, DeploymentRejectedPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentRejected(p)));
         r.playToClient(DeploymentMarkerSyncPacket.TYPE, DeploymentMarkerSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentMarkerSync(p)));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 83);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 85);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

@@ -171,6 +171,7 @@ public final class Config {
     public static double  getStaminaSprintDrainPerSecond()    { return data().stamina.sprintDrainPerSecond; }
     public static double  getStaminaSwimDrainPerSecond()      { return data().stamina.swimDrainPerSecond; }
     public static double  getStaminaJumpCost()                { return data().stamina.jumpCost; }
+    public static double  getStaminaVaultCost()               { return data().stamina.vaultCost; }
     public static double  getStaminaAttackCost()              { return data().stamina.attackCost; }
     public static double  getStaminaRegenPerSecond()          { return data().stamina.regenPerSecond; }
     public static double  getStaminaRegenDelaySeconds()       { return data().stamina.regenDelaySeconds; }
@@ -481,6 +482,7 @@ public final class Config {
             stamina.sprintDrainPerSecond = Math.max(0.0, stamina.sprintDrainPerSecond);
             stamina.swimDrainPerSecond = Math.max(0.0, stamina.swimDrainPerSecond);
             stamina.jumpCost = Math.max(0.0, stamina.jumpCost);
+            stamina.vaultCost = Math.max(0.0, stamina.vaultCost);
             stamina.attackCost = Math.max(0.0, stamina.attackCost);
             stamina.regenPerSecond = Math.max(0.0, stamina.regenPerSecond);
             stamina.regenDelaySeconds = Math.min(Math.max(stamina.regenDelaySeconds, 0.0), 60.0);
@@ -800,6 +802,8 @@ public final class Config {
         double swimDrainPerSecond = 4.0;
         /** Разовая трата на прыжок. */
         double jumpCost = 6.0;
+        /** Разовая трата на перелаз через забор. */
+        double vaultCost = 12.0;
         /** Разовая трата на удар в ближнем бою. 0 — не тратить. */
         double attackCost = 2.0;
         /** Восстановление за секунду. */

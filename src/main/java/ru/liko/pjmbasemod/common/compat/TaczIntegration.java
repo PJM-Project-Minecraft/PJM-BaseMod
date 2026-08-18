@@ -6,6 +6,7 @@ import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IAmmo;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.api.item.builder.AmmoItemBuilder;
 import com.tacz.guns.api.item.builder.AttachmentItemBuilder;
@@ -29,6 +30,9 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.fml.LogicalSide;
+import net.neoforged.neoforge.common.NeoForge;
+import ru.liko.pjmbasemod.common.parkour.VaultService;
 import net.neoforged.neoforge.network.PacketDistributor;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.inventory.AttachmentLockService;
@@ -42,6 +46,17 @@ import java.util.Map;
 
 /** Actual TACZ calls. Only touch this class after confirming the TACZ mod is loaded. */
 final class TaczIntegration {
+
+    static void registerTraversalFireGuard() {
+        NeoForge.EVENT_BUS.addListener(TaczIntegration::blockTraversalFire);
+    }
+
+    private static void blockTraversalFire(GunFireEvent event) {
+        if (event.getLogicalSide() == LogicalSide.SERVER
+                && VaultService.isTraversing(event.getShooter())) {
+            event.setCanceled(true);
+        }
+    }
 
     private TaczIntegration() {}
 

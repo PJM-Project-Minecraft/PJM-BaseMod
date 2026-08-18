@@ -6,7 +6,11 @@
   "mixins": [
     "TaczAttachmentRefitMixin",
     "TaczAttachmentUnloadMixin",
-    "TaczRefitPacketAccessor"
+    "TaczRefitPacketAccessor",
+    "TaczTraversalShootMixin"
+  ],
+  "client": [
+    "TaczTraversalClientShootMixin"
   ],
   "injectors": {
     "defaultRequire": 0

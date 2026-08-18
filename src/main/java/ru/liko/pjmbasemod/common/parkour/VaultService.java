@@ -1,0 +1,285 @@
+package ru.liko.pjmbasemod.common.parkour;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.RelativeMovement;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.WallBlock;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import ru.liko.pjmbasemod.Config;
+import ru.liko.pjmbasemod.common.network.PjmNetworking;
+import ru.liko.pjmbasemod.common.network.packet.VaultAnimationPacket;
+import ru.liko.pjmbasemod.common.stamina.StaminaService;
+
+/** Server-authoritative fence vault and 1.5-2 block ledge mantle. */
+public final class VaultService {
+
+    public static final int TYPE_VAULT = 0;
+    public static final int TYPE_MANTLE = 1;
+    public static final int VAULT_DURATION_TICKS = 22;
+    public static final int MANTLE_DURATION_TICKS = 38;
+    // Walls are 1.5 blocks high; a small margin clears collision without making hands float.
+    private static final double CLEARANCE_HEIGHT = 1.54D;
+    private static final Map<UUID, Traversal> ACTIVE = new HashMap<>();
+
+    private VaultService() {}
+
+    public static void tryStart(ServerPlayer player) {
+        if (player == null || ACTIVE.containsKey(player.getUUID()) || !canMove(player)) return;
+
+        Direction direction = Direction.fromYRot(player.getYRot());
+        ServerLevel level = player.serverLevel();
+        Vec3 start = player.position();
+        BlockPos barrier = barrierAhead(player, direction);
+        TraversalGeometry geometry = isVaultBarrier(level.getBlockState(barrier).getBlock())
+                ? vaultGeometry(level, player, barrier, direction)
+                : mantleGeometry(level, player, barrier, direction);
+        if (geometry == null || !isPathClear(level, player, start, geometry)) return;
+        if (!StaminaService.trySpend(player, (float) Config.getStaminaVaultCost())) return;
+
+        ACTIVE.put(player.getUUID(), new Traversal(level, start, geometry.end(), geometry.type(),
+                geometry.durationTicks(), geometry.lift(), 0));
+        player.setSprinting(false);
+        player.resetFallDistance();
+        int swingSide = player.getRandom().nextBoolean() ? 1 : -1;
+        PjmNetworking.sendToAll(player.getServer(),
+                new VaultAnimationPacket(player.getId(), geometry.durationTicks(), geometry.type(),
+                        swingSide, geometry.handReach(), geometry.handTrail(), (float) geometry.lift(),
+                        start.x, start.y, start.z,
+                        geometry.end().x, geometry.end().y, geometry.end().z,
+                        geometry.grip().x, geometry.grip().y, geometry.grip().z));
+    }
+
+    /** Advances the fixed arc; called from the server player tick. */
+    public static void onPlayerTick(ServerPlayer player) {
+        Traversal traversal = ACTIVE.get(player.getUUID());
+        if (traversal == null) return;
+        if (player.serverLevel() != traversal.level()) {
+            ACTIVE.remove(player.getUUID());
+            return;
+        }
+
+        int step = traversal.step() + 1;
+        double progress = step / (double) traversal.durationTicks();
+        Vec3 point = traversal.type() == TYPE_MANTLE
+                ? pointOnMantle(traversal.start(), traversal.end(), traversal.lift(), progress)
+                : pointOnVault(traversal.start(), traversal.end(), progress);
+        // Move the player along the server-authoritative arc without forcing the camera
+        // back to the last server-side look angles. Relative zero rotation preserves the
+        // yaw/pitch currently controlled by the mouse while position stays absolute.
+        player.connection.teleport(point.x, point.y, point.z, 0.0F, 0.0F,
+                RelativeMovement.ROTATION);
+        player.resetFallDistance();
+        if (step >= traversal.durationTicks()) {
+            ACTIVE.remove(player.getUUID());
+            player.setDeltaMovement(Vec3.ZERO);
+        } else {
+            ACTIVE.put(player.getUUID(), new Traversal(traversal.level(), traversal.start(),
+                    traversal.end(), traversal.type(), traversal.durationTicks(), traversal.lift(), step));
+        }
+    }
+
+    private static boolean canMove(ServerPlayer player) {
+        return player.onGround() && !player.isPassenger() && !player.isSpectator()
+                && !player.isSwimming() && !player.isFallFlying() && !player.isSleeping();
+    }
+
+    /** Used by optional weapon integrations to reject actions during traversal. */
+    public static boolean isTraversing(net.minecraft.world.entity.LivingEntity entity) {
+        return entity != null && ACTIVE.containsKey(entity.getUUID());
+    }
+
+    private static BlockPos barrierAhead(ServerPlayer player, Direction direction) {
+        return BlockPos.containing(
+                player.getX() + direction.getStepX() * 0.9D,
+                player.getY() + 0.1D,
+                player.getZ() + direction.getStepZ() * 0.9D);
+    }
+
+    private static boolean isVaultBarrier(net.minecraft.world.level.block.Block block) {
+        return block instanceof FenceBlock || block instanceof WallBlock;
+    }
+
+    /** Uses the actual connected fence/wall collision shape instead of the block centre. */
+    private static TraversalGeometry vaultGeometry(ServerLevel level, ServerPlayer player,
+                                                   BlockPos barrier, Direction direction) {
+        BlockState state = level.getBlockState(barrier);
+        VoxelShape shape = state.getCollisionShape(level, barrier, CollisionContext.of(player));
+        if (shape.isEmpty()) return null;
+
+        AABB bounds = shape.bounds().move(barrier);
+        Vec3 start = player.position();
+        double halfWidth = player.getBbWidth() * 0.5D;
+        double margin = 0.02D;
+        double endX = start.x;
+        double endZ = start.z;
+        double nearFace;
+        switch (direction) {
+            case EAST -> {
+                nearFace = bounds.minX;
+                endX = bounds.maxX + halfWidth + margin;
+            }
+            case WEST -> {
+                nearFace = bounds.maxX;
+                endX = bounds.minX - halfWidth - margin;
+            }
+            case SOUTH -> {
+                nearFace = bounds.minZ;
+                endZ = bounds.maxZ + halfWidth + margin;
+            }
+            case NORTH -> {
+                nearFace = bounds.maxZ;
+                endZ = bounds.minZ - halfWidth - margin;
+            }
+            default -> throw new IllegalStateException("Horizontal vault direction required");
+        }
+
+        double contactDistance = direction.getAxis() == Direction.Axis.X
+                ? Math.abs(nearFace - start.x) : Math.abs(nearFace - start.z);
+        double trailDistance = direction.getAxis() == Direction.Axis.X
+                ? Math.abs(nearFace - endX) : Math.abs(nearFace - endZ);
+        float handReach = Mth.clamp((float) ((contactDistance - 0.25D) / 0.50D), 0.0F, 1.0F);
+        float handTrail = Mth.clamp((float) ((trailDistance - 0.25D) / 0.50D), 0.0F, 1.0F);
+        double gripX = direction.getAxis() == Direction.Axis.X ? nearFace : start.x;
+        double gripZ = direction.getAxis() == Direction.Axis.Z ? nearFace : start.z;
+        Vec3 grip = new Vec3(gripX, bounds.maxY, gripZ);
+        return new TraversalGeometry(TYPE_VAULT, VAULT_DURATION_TICKS,
+                new Vec3(endX, start.y, endZ), grip, CLEARANCE_HEIGHT, handReach, handTrail);
+    }
+
+    private static TraversalGeometry mantleGeometry(ServerLevel level, ServerPlayer player,
+                                                     BlockPos barrier, Direction direction) {
+        Vec3 start = player.position();
+        int baseY = Mth.floor(start.y + 0.01D);
+        double topY = start.y;
+        boolean foundSurface = false;
+        AABB topBounds = null;
+        for (int y = baseY; y <= baseY + 2; y++) {
+            BlockPos sample = new BlockPos(barrier.getX(), y, barrier.getZ());
+            BlockState state = level.getBlockState(sample);
+            VoxelShape shape = state.getCollisionShape(level, sample, CollisionContext.of(player));
+            if (shape.isEmpty()) {
+                if (foundSurface) break;
+                continue;
+            }
+            double shapeBottom = y + shape.min(Direction.Axis.Y);
+            if (shapeBottom > topY + 0.01D) break;
+            foundSurface = true;
+            double shapeTop = y + shape.max(Direction.Axis.Y);
+            if (shapeTop >= topY - 0.001D) {
+                topY = Math.max(topY, shapeTop);
+                topBounds = shape.bounds().move(sample);
+            }
+        }
+
+        double lift = topY - start.y;
+        if (!foundSurface || topBounds == null || lift < 1.25D || lift > 2.05D) return null;
+
+        double halfWidth = player.getBbWidth() * 0.5D;
+        double margin = 0.03D;
+        double minX = barrier.getX() + halfWidth + margin;
+        double maxX = barrier.getX() + 1.0D - halfWidth - margin;
+        double minZ = barrier.getZ() + halfWidth + margin;
+        double maxZ = barrier.getZ() + 1.0D - halfWidth - margin;
+        double endX = direction.getAxis() == Direction.Axis.X
+                ? barrier.getX() + 0.5D : Mth.clamp(start.x, minX, maxX);
+        double endZ = direction.getAxis() == Direction.Axis.Z
+                ? barrier.getZ() + 0.5D : Mth.clamp(start.z, minZ, maxZ);
+        Vec3 end = new Vec3(endX, topY, endZ);
+        if (!level.noCollision(player, player.getBoundingBox().move(end.subtract(start)))) return null;
+
+        // Hands contact the top edge of the collision shape on the face nearest the player,
+        // not the centre of the block.  The tangent coordinate follows the player's approach.
+        double gripX = Mth.clamp(start.x, topBounds.minX + 0.12D, topBounds.maxX - 0.12D);
+        double gripZ = Mth.clamp(start.z, topBounds.minZ + 0.12D, topBounds.maxZ - 0.12D);
+        double nearFace;
+        switch (direction) {
+            case EAST -> gripX = nearFace = topBounds.minX;
+            case WEST -> gripX = nearFace = topBounds.maxX;
+            case SOUTH -> gripZ = nearFace = topBounds.minZ;
+            case NORTH -> gripZ = nearFace = topBounds.maxZ;
+            default -> throw new IllegalStateException("Horizontal mantle direction required");
+        }
+        double contactDistance = direction.getAxis() == Direction.Axis.X
+                ? Math.abs(nearFace - start.x) : Math.abs(nearFace - start.z);
+        float handReach = Mth.clamp((float) ((contactDistance - 0.28D) / 0.48D), 0.0F, 1.0F);
+        return new TraversalGeometry(TYPE_MANTLE, MANTLE_DURATION_TICKS, end,
+                new Vec3(gripX, topY, gripZ), lift, handReach, 1.0F);
+    }
+
+    private static boolean isPathClear(ServerLevel level, ServerPlayer player, Vec3 start,
+                                       TraversalGeometry geometry) {
+        for (int step = 1; step <= geometry.durationTicks(); step++) {
+            double progress = step / (double) geometry.durationTicks();
+            Vec3 point = geometry.type() == TYPE_MANTLE
+                    ? pointOnMantle(start, geometry.end(), geometry.lift(), progress)
+                    : pointOnVault(start, geometry.end(), progress);
+            if (!level.noCollision(player, player.getBoundingBox().move(point.subtract(start)))) return false;
+        }
+        return true;
+    }
+
+    private static Vec3 pointOnVault(Vec3 start, Vec3 end, double progress) {
+        double horizontal;
+        double height;
+        if (progress < 0.43D) {
+            // Keep the collision box vertically above the rail before moving forward.
+            // Even a tiny horizontal offset while low intersects a fence or wall.
+            horizontal = 0.0D;
+            height = CLEARANCE_HEIGHT * smooth(progress / 0.43D);
+        } else if (progress < 0.74D) {
+            // Both legs travel over the rail while the body stays supported at full height.
+            horizontal = smooth((progress - 0.43D) / 0.31D);
+            height = CLEARANCE_HEIGHT;
+        } else {
+            horizontal = 1.0D;
+            height = CLEARANCE_HEIGHT * (1.0D - smooth((progress - 0.74D) / 0.26D));
+        }
+        return new Vec3(
+                start.x + (end.x - start.x) * horizontal,
+                start.y + height,
+                start.z + (end.z - start.z) * horizontal);
+    }
+
+    private static Vec3 pointOnMantle(Vec3 start, Vec3 end, double lift, double progress) {
+        double horizontal;
+        double height;
+        if (progress < 0.12D) {
+            horizontal = 0.0D;
+            height = 0.0D;
+        } else if (progress < 0.58D) {
+            horizontal = 0.0D;
+            height = (lift + 0.05D) * smooth((progress - 0.12D) / 0.46D);
+        } else if (progress < 0.78D) {
+            horizontal = smooth((progress - 0.58D) / 0.20D);
+            height = lift + 0.05D;
+        } else {
+            horizontal = 1.0D;
+            height = lift + 0.05D * (1.0D - smooth((progress - 0.78D) / 0.14D));
+        }
+        return new Vec3(
+                start.x + (end.x - start.x) * horizontal,
+                start.y + height,
+                start.z + (end.z - start.z) * horizontal);
+    }
+
+    private static double smooth(double value) {
+        double clamped = Math.max(0.0D, Math.min(1.0D, value));
+        return clamped * clamped * (3.0D - 2.0D * clamped);
+    }
+
+    private record Traversal(ServerLevel level, Vec3 start, Vec3 end, int type,
+                             int durationTicks, double lift, int step) {}
+    private record TraversalGeometry(int type, int durationTicks, Vec3 end, Vec3 grip, double lift,
+                                     float handReach, float handTrail) {}
+}

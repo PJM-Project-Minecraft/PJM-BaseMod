@@ -1,0 +1,429 @@
+package ru.liko.pjmbasemod.client.parkour;
+
+import java.util.HashMap;
+import java.util.Map;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.WallBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import ru.liko.pjmbasemod.client.stamina.ClientStaminaState;
+import ru.liko.pjmbasemod.common.network.PjmNetworking;
+import ru.liko.pjmbasemod.common.network.packet.VaultAnimationPacket;
+import ru.liko.pjmbasemod.common.network.packet.VaultRequestPacket;
+
+/** Client input gate and visual state for the server-confirmed vault. */
+public final class VaultClient {
+
+    public static final int TYPE_VAULT = 0;
+    public static final int TYPE_MANTLE = 1;
+    private static final Map<Integer, Animation> ANIMATIONS = new HashMap<>();
+
+    private VaultClient() {}
+
+    /**
+     * Handles the jump press immediately after vanilla updates the key mapping, before the
+     * next player-input tick can turn it into an ordinary jump.  This keeps the server-side
+     * player grounded when the vault request arrives, including in an integrated server.
+     */
+    public static void onKeyInput(Minecraft mc, int keyCode, int scanCode, int action) {
+        if (action != InputConstants.PRESS || !mc.options.keyJump.matches(keyCode, scanCode)) return;
+        if (mc.screen != null || !hasForwardTraversalIntent(mc) || !canRequest(mc.player)) return;
+
+        // This press belongs to the vault, not to a normal jump underneath the fence.
+        mc.options.keyJump.setDown(false);
+        mc.options.keyJump.consumeClick();
+        PjmNetworking.sendToServer(VaultRequestPacket.INSTANCE);
+    }
+
+    /**
+     * Vaulting follows the direction the player faces, so pure strafing must not claim the
+     * jump key and launch the character through the air in front of that facing direction.
+     * Diagonal forward movement remains valid; backwards and sideways input fall through
+     * to the normal vanilla jump.
+     */
+    private static boolean hasForwardTraversalIntent(Minecraft mc) {
+        return mc.options.keyUp.isDown() && !mc.options.keyDown.isDown();
+    }
+
+    public static void startAnimation(VaultAnimationPacket packet) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        int duration = Math.max(1, packet.durationTicks());
+        int side = packet.swingSide() < 0 ? -1 : 1;
+        float handReach = Mth.clamp(packet.handReach(), 0.0F, 1.0F);
+        float handTrail = Mth.clamp(packet.handTrail(), 0.0F, 1.0F);
+        int movementType = packet.movementType() == TYPE_MANTLE ? TYPE_MANTLE : TYPE_VAULT;
+        Vec3 start = new Vec3(packet.startX(), packet.startY(), packet.startZ());
+        Vec3 end = new Vec3(packet.endX(), packet.endY(), packet.endZ());
+        Vec3 grip = new Vec3(packet.gripX(), packet.gripY(), packet.gripZ());
+        ANIMATIONS.put(packet.entityId(),
+                new Animation(mc.level.getGameTime() + duration, duration, movementType, side,
+                        handReach, handTrail, Math.max(0.0F, packet.lift()), start, end, grip));
+    }
+
+    /** Returns -1 when no vault animation is active for this entity. */
+    public static float animationProgress(int entityId) {
+        return animationProgress(entityId, 0.0F);
+    }
+
+    /** Render-interpolated progress; partialTick keeps the short vault fluid above 20 FPS. */
+    public static float animationProgress(int entityId, float partialTick) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return -1.0F;
+        Animation animation = ANIMATIONS.get(entityId);
+        if (animation == null) return -1.0F;
+        float remaining = animation.endTick() - (mc.level.getGameTime() + Mth.clamp(partialTick, 0.0F, 1.0F));
+        if (remaining <= 0L) {
+            ANIMATIONS.remove(entityId);
+            return -1.0F;
+        }
+        return Mth.clamp(1.0F - remaining / (float) animation.durationTicks(), 0.0F, 1.0F);
+    }
+
+    /** Smooth zero-to-one-to-zero envelope shared by the whole-body and limb poses. */
+    public static float animationStrength(int entityId) {
+        float progress = animationProgress(entityId);
+        return progress < 0.0F ? 0.0F : Mth.sin(progress * (float) Math.PI);
+    }
+
+    /** -1 or 1: the side chosen by the server for the leg swing. */
+    public static int animationSwingSide(int entityId) {
+        Animation animation = ANIMATIONS.get(entityId);
+        return animation == null ? 1 : animation.swingSide();
+    }
+
+    /** Normalized distance from the shoulder line to the contacted barrier face. */
+    public static float animationHandReach(int entityId) {
+        Animation animation = ANIMATIONS.get(entityId);
+        return animation == null ? 0.0F : animation.handReach();
+    }
+
+    /** Normalized distance from the landing shoulder line back to the planted hand. */
+    public static float animationHandTrail(int entityId) {
+        Animation animation = ANIMATIONS.get(entityId);
+        return animation == null ? 0.0F : animation.handTrail();
+    }
+
+    public static boolean isMantling(int entityId) {
+        Animation animation = ANIMATIONS.get(entityId);
+        return animation != null && animation.movementType() == TYPE_MANTLE;
+    }
+
+    public static boolean isAnimating(int entityId) {
+        return animationProgress(entityId) >= 0.0F;
+    }
+
+    public static float animationLift(int entityId) {
+        Animation animation = ANIMATIONS.get(entityId);
+        return animation == null ? 0.0F : animation.lift();
+    }
+
+    /** Arm pitch at first contact, derived from the actual ledge height and face distance. */
+    public static float mantleReachPitch(int entityId) {
+        Animation animation = ANIMATIONS.get(entityId);
+        if (animation == null) return -1.6F;
+        float height = Mth.clamp((animation.lift() - 1.25F) / 0.80F, 0.0F, 1.0F);
+        return -1.52F - 1.05F * height - 0.14F * animation.handReach();
+    }
+
+    /** Render-root vertical correction shared by the third-person model and first-person camera. */
+    public static float visualRootYOffset(int entityId, float progress) {
+        Animation animation = ANIMATIONS.get(entityId);
+        if (animation == null) return 0.0F;
+        if (animation.movementType() == TYPE_VAULT) {
+            float drive = pulse(progress, 0.10F, 0.31F, 0.48F, 0.68F);
+            float landing = pulse(progress, 0.72F, 0.82F, 0.90F, 1.0F);
+            return -1.14F * vaultCollisionLift(progress) - 0.04F * drive + 0.05F * landing;
+        }
+        float collisionHeight = mantleCollisionHeight(progress, animation.lift());
+        // The hips stop below the lip for the pull and knee plant, then rise only during
+        // the final stand.  Horizontal compensation below keeps this lowered rig outside.
+        float kneelingHeight = Math.max(0.0F, animation.lift() - 0.55F);
+        float visualHeight = kneelingHeight * phase(progress, 0.12F, 0.50F)
+                + 0.55F * phase(progress, 0.78F, 0.97F);
+        return -Math.max(0.0F, collisionHeight - visualHeight);
+    }
+
+    /** Keeps the lowered kneeling rig on the near side of the ledge until it stands. */
+    public static float visualBackwardOffset(int entityId, float progress) {
+        Animation animation = ANIMATIONS.get(entityId);
+        if (animation == null || animation.movementType() != TYPE_MANTLE) return 0.0F;
+        float crossed = progress < 0.58F ? 0.0F
+                : progress < 0.78F ? phase(progress, 0.58F, 0.78F) : 1.0F;
+        float standRelease = 1.0F - phase(progress, 0.78F, 0.97F);
+        float horizontalDistance = (float) Math.sqrt(
+                Math.pow(animation.end().x - animation.start().x, 2.0D)
+                        + Math.pow(animation.end().z - animation.start().z, 2.0D));
+        return horizontalDistance * crossed * standRelease;
+    }
+
+    public static float bodyPitchDegrees(int entityId, float progress) {
+        if (isMantling(entityId)) {
+            float pull = pulse(progress, 0.18F, 0.34F, 0.54F, 0.70F);
+            float kneel = pulse(progress, 0.48F, 0.62F, 0.82F, 0.96F);
+            return -11.0F * pull - 16.0F * kneel;
+        }
+        float plant = pulse(progress, 0.0F, 0.18F, 0.52F, 0.72F);
+        float drive = pulse(progress, 0.10F, 0.31F, 0.48F, 0.68F);
+        float cross = pulse(progress, 0.34F, 0.53F, 0.72F, 0.90F);
+        float landing = pulse(progress, 0.72F, 0.82F, 0.90F, 1.0F);
+        return -9.0F * plant - 7.0F * drive - 5.0F * cross + 4.0F * landing;
+    }
+
+    public static float bodyYawDegrees(int entityId, float progress) {
+        float side = animationSwingSide(entityId);
+        if (isMantling(entityId)) {
+            float knee = pulse(progress, 0.42F, 0.58F, 0.80F, 0.94F);
+            return side * 3.0F * knee;
+        }
+        float plant = pulse(progress, 0.0F, 0.18F, 0.52F, 0.72F);
+        float cross = pulse(progress, 0.34F, 0.53F, 0.72F, 0.90F);
+        float landing = pulse(progress, 0.72F, 0.82F, 0.90F, 1.0F);
+        return side * (-7.0F * plant - 5.0F * cross + 3.0F * landing);
+    }
+
+    public static float bodyRollDegrees(int entityId, float progress) {
+        float side = animationSwingSide(entityId);
+        if (isMantling(entityId)) {
+            float knee = pulse(progress, 0.42F, 0.58F, 0.80F, 0.94F);
+            return side * 4.0F * knee;
+        }
+        float plant = pulse(progress, 0.0F, 0.18F, 0.52F, 0.72F);
+        float drive = pulse(progress, 0.10F, 0.31F, 0.48F, 0.68F);
+        float cross = pulse(progress, 0.34F, 0.53F, 0.72F, 0.90F);
+        float landing = pulse(progress, 0.72F, 0.82F, 0.90F, 1.0F);
+        return side * (12.0F * plant + 11.0F * drive + 20.0F * cross - 5.0F * landing);
+    }
+
+    /** Smooth feet position used only by the local first-person camera. */
+    public static Vec3 cameraFeetPosition(int entityId, float partialTick) {
+        Animation animation = ANIMATIONS.get(entityId);
+        if (animation == null) return null;
+        float progress = animationProgress(entityId, partialTick);
+        if (progress < 0.0F) return null;
+        return animation.movementType() == TYPE_MANTLE
+                ? pointOnMantle(animation.start(), animation.end(), animation.lift(), progress)
+                : pointOnVault(animation.start(), animation.end(), progress);
+    }
+
+    /** Camera anchor matching the same translated root that renders the animated head. */
+    public static Vec3 animatedHeadPosition(LocalPlayer player, float partialTick) {
+        float progress = animationProgress(player.getId(), partialTick);
+        if (progress < 0.0F) return null;
+        Vec3 feet = cameraFeetPosition(player.getId(), partialTick);
+        if (feet == null) return null;
+        double interpolatedFeetY = player.getPosition(partialTick).y;
+        double eyeOffset = player.getEyePosition(partialTick).y - interpolatedFeetY;
+        double pitch = Math.toRadians(bodyPitchDegrees(player.getId(), progress));
+        double yaw = Math.toRadians(bodyYawDegrees(player.getId(), progress));
+        double roll = Math.toRadians(bodyRollDegrees(player.getId(), progress));
+
+        // Same rotation order as PlayerRendererVaultMixin: local Y, then X, then Z on the
+        // pose stack means the head vector is evaluated as Y * X * Z.
+        double localX = -Math.sin(roll) * eyeOffset;
+        double localY = Math.cos(pitch) * Math.cos(roll) * eyeOffset;
+        double localZ = Math.sin(pitch) * Math.cos(roll) * eyeOffset;
+        double rotatedX = Math.cos(yaw) * localX + Math.sin(yaw) * localZ;
+        double rotatedZ = -Math.sin(yaw) * localX + Math.cos(yaw) * localZ
+                + visualBackwardOffset(player.getId(), progress);
+
+        float bodyYaw = Mth.rotLerp(Mth.clamp(partialTick, 0.0F, 1.0F),
+                player.yBodyRotO, player.yBodyRot);
+        double bodyRadians = Math.toRadians(bodyYaw);
+        double rightX = -Math.cos(bodyRadians);
+        double rightZ = -Math.sin(bodyRadians);
+        double backX = Math.sin(bodyRadians);
+        double backZ = -Math.cos(bodyRadians);
+        return new Vec3(feet.x + rotatedX * rightX + rotatedZ * backX,
+                feet.y + localY + visualRootYOffset(player.getId(), progress),
+                feet.z + rotatedX * rightZ + rotatedZ * backZ);
+    }
+
+    private static boolean canRequest(LocalPlayer player) {
+        if (player == null || ClientStaminaState.exhausted() || !player.onGround()
+                || !player.horizontalCollision || player.isPassenger() || player.isSwimming()) return false;
+        Direction direction = Direction.fromYRot(player.getYRot());
+        BlockPos barrier = BlockPos.containing(
+                player.getX() + direction.getStepX() * 0.9D,
+                player.getY() + 0.1D,
+                player.getZ() + direction.getStepZ() * 0.9D);
+        if (isVaultBarrier(player.level().getBlockState(barrier).getBlock())) {
+            return hasClearVaultPath(player, barrier, direction);
+        }
+        return hasClearMantlePath(player, barrier, direction);
+    }
+
+    private static boolean isVaultBarrier(net.minecraft.world.level.block.Block block) {
+        return block instanceof FenceBlock || block instanceof WallBlock;
+    }
+
+    /**
+     * Do the same conservative collision preflight as the server.  On failure we leave the
+     * jump binding untouched, so pressing Space performs a normal vanilla jump instead.
+     */
+    private static boolean hasClearVaultPath(LocalPlayer player, BlockPos barrier, Direction direction) {
+        Vec3 start = player.position();
+        Vec3 end = landingPoint(player, barrier, direction);
+        if (end == null) return false;
+        for (int step = 1; step <= 22; step++) {
+            Vec3 point = pointOnVault(start, end, step / 22.0D);
+            if (!player.level().noCollision(player, player.getBoundingBox().move(point.subtract(start)))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasClearMantlePath(LocalPlayer player, BlockPos barrier,
+                                              Direction direction) {
+        Vec3 start = player.position();
+        Vec3 end = mantleLandingPoint(player, barrier, direction);
+        if (end == null) return false;
+        double lift = end.y - start.y;
+        for (int step = 1; step <= 38; step++) {
+            Vec3 point = pointOnMantle(start, end, lift, step / 38.0D);
+            if (!player.level().noCollision(player,
+                    player.getBoundingBox().move(point.subtract(start)))) return false;
+        }
+        return true;
+    }
+
+    private static Vec3 mantleLandingPoint(LocalPlayer player, BlockPos barrier,
+                                           Direction direction) {
+        Vec3 start = player.position();
+        int baseY = Mth.floor(start.y + 0.01D);
+        double topY = start.y;
+        boolean foundSurface = false;
+        for (int y = baseY; y <= baseY + 2; y++) {
+            BlockPos sample = new BlockPos(barrier.getX(), y, barrier.getZ());
+            BlockState state = player.level().getBlockState(sample);
+            VoxelShape shape = state.getCollisionShape(
+                    player.level(), sample, CollisionContext.of(player));
+            if (shape.isEmpty()) {
+                if (foundSurface) break;
+                continue;
+            }
+            double shapeBottom = y + shape.min(Direction.Axis.Y);
+            if (shapeBottom > topY + 0.01D) break;
+            foundSurface = true;
+            topY = Math.max(topY, y + shape.max(Direction.Axis.Y));
+        }
+
+        double lift = topY - start.y;
+        if (!foundSurface || lift < 1.25D || lift > 2.05D) return null;
+        double halfWidth = player.getBbWidth() * 0.5D;
+        double margin = 0.03D;
+        double minX = barrier.getX() + halfWidth + margin;
+        double maxX = barrier.getX() + 1.0D - halfWidth - margin;
+        double minZ = barrier.getZ() + halfWidth + margin;
+        double maxZ = barrier.getZ() + 1.0D - halfWidth - margin;
+        double endX = direction.getAxis() == Direction.Axis.X
+                ? barrier.getX() + 0.5D : Mth.clamp(start.x, minX, maxX);
+        double endZ = direction.getAxis() == Direction.Axis.Z
+                ? barrier.getZ() + 0.5D : Mth.clamp(start.z, minZ, maxZ);
+        Vec3 end = new Vec3(endX, topY, endZ);
+        return player.level().noCollision(player,
+                player.getBoundingBox().move(end.subtract(start))) ? end : null;
+    }
+
+    /** Nearest point whose player box is just beyond the real fence/wall collision shape. */
+    private static Vec3 landingPoint(LocalPlayer player, BlockPos barrier, Direction direction) {
+        BlockState state = player.level().getBlockState(barrier);
+        VoxelShape shape = state.getCollisionShape(player.level(), barrier, CollisionContext.of(player));
+        if (shape.isEmpty()) return null;
+
+        AABB bounds = shape.bounds().move(barrier);
+        Vec3 start = player.position();
+        double halfWidth = player.getBbWidth() * 0.5D;
+        double margin = 0.02D;
+        return switch (direction) {
+            case EAST -> new Vec3(bounds.maxX + halfWidth + margin, start.y, start.z);
+            case WEST -> new Vec3(bounds.minX - halfWidth - margin, start.y, start.z);
+            case SOUTH -> new Vec3(start.x, start.y, bounds.maxZ + halfWidth + margin);
+            case NORTH -> new Vec3(start.x, start.y, bounds.minZ - halfWidth - margin);
+            default -> null;
+        };
+    }
+
+    private static Vec3 pointOnVault(Vec3 start, Vec3 end, double progress) {
+        double horizontal;
+        double height;
+        if (progress < 0.43D) {
+            horizontal = 0.0D;
+            height = 1.54D * smooth(progress / 0.43D);
+        } else if (progress < 0.74D) {
+            horizontal = smooth((progress - 0.43D) / 0.31D);
+            height = 1.54D;
+        } else {
+            horizontal = 1.0D;
+            height = 1.54D * (1.0D - smooth((progress - 0.74D) / 0.26D));
+        }
+        return new Vec3(
+                start.x + (end.x - start.x) * horizontal,
+                start.y + height,
+                start.z + (end.z - start.z) * horizontal);
+    }
+
+    private static Vec3 pointOnMantle(Vec3 start, Vec3 end, double lift, double progress) {
+        double horizontal;
+        double height;
+        if (progress < 0.12D) {
+            horizontal = 0.0D;
+            height = 0.0D;
+        } else if (progress < 0.58D) {
+            horizontal = 0.0D;
+            height = (lift + 0.05D) * smooth((progress - 0.12D) / 0.46D);
+        } else if (progress < 0.78D) {
+            horizontal = smooth((progress - 0.58D) / 0.20D);
+            height = lift + 0.05D;
+        } else {
+            horizontal = 1.0D;
+            height = lift + 0.05D * (1.0D - smooth((progress - 0.78D) / 0.14D));
+        }
+        return new Vec3(
+                start.x + (end.x - start.x) * horizontal,
+                start.y + height,
+                start.z + (end.z - start.z) * horizontal);
+    }
+
+    private static double smooth(double value) {
+        double clamped = Math.max(0.0D, Math.min(1.0D, value));
+        return clamped * clamped * (3.0D - 2.0D * clamped);
+    }
+
+    private static float phase(float progress, float start, float end) {
+        float value = Mth.clamp((progress - start) / (end - start), 0.0F, 1.0F);
+        return value * value * (3.0F - 2.0F * value);
+    }
+
+    private static float pulse(float progress, float riseStart, float riseEnd,
+                               float fallStart, float fallEnd) {
+        return phase(progress, riseStart, riseEnd) * (1.0F - phase(progress, fallStart, fallEnd));
+    }
+
+    private static float vaultCollisionLift(float progress) {
+        if (progress < 0.43F) return phase(progress, 0.0F, 0.43F);
+        if (progress < 0.74F) return 1.0F;
+        return 1.0F - phase(progress, 0.74F, 1.0F);
+    }
+
+    private static float mantleCollisionHeight(float progress, float lift) {
+        if (progress < 0.12F) return 0.0F;
+        if (progress < 0.58F) return (lift + 0.05F) * phase(progress, 0.12F, 0.58F);
+        if (progress < 0.78F) return lift + 0.05F;
+        return lift + 0.05F * (1.0F - phase(progress, 0.78F, 0.92F));
+    }
+
+    private record Animation(long endTick, int durationTicks, int movementType, int swingSide,
+                             float handReach, float handTrail, float lift, Vec3 start, Vec3 end,
+                             Vec3 grip) {}
+}

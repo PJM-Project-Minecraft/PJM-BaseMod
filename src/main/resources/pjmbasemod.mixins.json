@@ -14,12 +14,17 @@
   ],
   "client": [
     "AbstractClientPlayerMixin",
+    "CameraTraversalAccessor",
+    "CameraTraversalMixin",
     "ClientLevelWorldMapMixin",
     "ConnectScreenMixin",
     "DisconnectedScreenMixin",
+    "GameRendererTraversalMixin",
     "KeyBindsEntryNameAccessor",
     "KeyBindsScreenSearchMixin",
     "LightTextureMixin",
+    "PlayerModelVaultMixin",
+    "PlayerRendererVaultMixin",
     "ReceivingLevelScreenMixin",
     "ScreenPanoramaMixin",
     "SkinManagerMixin"

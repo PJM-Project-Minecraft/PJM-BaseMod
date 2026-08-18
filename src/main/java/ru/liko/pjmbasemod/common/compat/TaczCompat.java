@@ -19,6 +19,11 @@ public final class TaczCompat {
         return ModList.get().isLoaded("tacz");
     }
 
+    /** Registers the optional TaCZ server fire guard without loading TaCZ classes when absent. */
+    public static void registerTraversalFireGuard() {
+        if (isLoaded()) TaczIntegration.registerTraversalFireGuard();
+    }
+
     /**
      * Повторяет штатную синхронизацию часов стрельбы TACZ после окончательного респавна.
      * Нужна после PJM-телепорта из {@code PlayerRespawnEvent}: ранний пакет TACZ может

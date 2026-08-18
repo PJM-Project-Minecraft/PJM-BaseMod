@@ -173,6 +173,9 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void onKeyInput(InputEvent.Key event) {
         VoiceChatBridge.enforceIfActive();
+        Minecraft mc = Minecraft.getInstance();
+        ru.liko.pjmbasemod.client.parkour.VaultClient.onKeyInput(
+                mc, event.getKey(), event.getScanCode(), event.getAction());
     }
 
     /** Ванильная текстура барьера — маркер заблокированного слота. */

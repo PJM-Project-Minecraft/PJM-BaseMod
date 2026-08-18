@@ -87,6 +87,9 @@ public interface ClientPacketProxy {
     /** Выносливость игрока для HUD и клиентского гейта бега/прыжка. */
     default void staminaSync(ru.liko.pjmbasemod.common.network.packet.StaminaSyncPacket payload) {}
 
+    /** Запускает у клиентов короткую анимацию перелаза игрока. */
+    default void vaultAnimation(ru.liko.pjmbasemod.common.network.packet.VaultAnimationPacket payload) {}
+
     /** Открыть экран снаряжения с присланным снимком. */
     default void openKit(ru.liko.pjmbasemod.common.network.packet.OpenKitPacket payload) {}
 
