@@ -8,6 +8,7 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.RenderShape;
@@ -70,7 +71,9 @@ public final class WorldMapEngine {
     private final java.util.Set<RegionKey> pendingLoad = new java.util.HashSet<>();
     private String dimKey;
     private long tickCounter;
-    private int rescanCursor;
+    /** Chunks with a real client-side block update, deduplicated in arrival order. */
+    private final java.util.Set<Long> dirtyChunks = new java.util.HashSet<>();
+    private final java.util.ArrayDeque<Long> dirtyChunkQueue = new java.util.ArrayDeque<>();
 
     /** Потолок незакрытых заявок на чтение: на минимальном зуме в кадр попадают сотни регионов. */
     private static final int MAX_PENDING_LOADS = 32;
@@ -88,7 +91,7 @@ public final class WorldMapEngine {
         }
         drainLoaded();
         scanAround(mc);
-        rescanAround(mc);
+        rescanDirtyChunks(mc);
         refreshDirty();
         if (++tickCounter % MapConstants.AUTOSAVE_INTERVAL_TICKS == 0) {
             autosave();
@@ -147,6 +150,8 @@ public final class WorldMapEngine {
         regions.clear();
         missingOnDisk.clear();
         pendingLoad.clear(); // результаты уже заявленных чтений отсеются по dimKey
+        dirtyChunks.clear();
+        dirtyChunkQueue.clear();
         dimKey = null;
     }
 
@@ -256,24 +261,24 @@ public final class WorldMapEngine {
         }
     }
 
+    /** Called after ClientLevel accepts a block update. */
+    public void markChunkDirty(Level level, BlockPos pos) {
+        if (dimKey == null || !level.dimension().location().toString().equals(dimKey)) return;
+        long packedChunk = ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4);
+        if (dirtyChunks.add(packedChunk)) dirtyChunkQueue.addLast(packedChunk);
+    }
+
     /**
-     * Фоновое обновление уже отсканированных чанков: карта отражает изменения мира
-     * (постройки, взрывы). Round-robin по квадрату скана, {@code RESCAN_PER_TICK} чанков за
-     * тик — полный круг при радиусе 12 занимает ~8 секунд. Регион дёргается только при
-     * реальном изменении данных, поэтому GPU/диск не гоняются впустую.
+     * Rescans only chunks changed by the server or player. Every changed chunk still
+     * uses the same full scan, including biome tint; unchanged chunks are not scanned.
      */
-    private void rescanAround(Minecraft mc) {
+    private void rescanDirtyChunks(Minecraft mc) {
         Level level = mc.level;
-        BlockPos pp = mc.player.blockPosition();
-        int pcx = pp.getX() >> 4;
-        int pcz = pp.getZ() >> 4;
-        int r = Math.min(MapConstants.SCAN_RADIUS_CHUNKS, mc.options.getEffectiveRenderDistance());
-        int side = r * 2 + 1;
-        int total = side * side;
-        for (int i = 0; i < MapConstants.RESCAN_PER_TICK; i++) {
-            rescanCursor = (rescanCursor + 1) % total;
-            int cx = pcx + rescanCursor % side - r;
-            int cz = pcz + rescanCursor / side - r;
+        for (int i = 0; i < MapConstants.DIRTY_RESCAN_PER_TICK && !dirtyChunkQueue.isEmpty(); i++) {
+            long packedChunk = dirtyChunkQueue.removeFirst();
+            dirtyChunks.remove(packedChunk);
+            int cx = ChunkPos.getX(packedChunk);
+            int cz = ChunkPos.getZ(packedChunk);
             Region region = regions.get(RegionKey.ofChunk(dimKey, cx, cz));
             if (region == null) continue; // первичный скан ещё не добрался
             int lcx = cx - (region.key.rx() << MapConstants.CHUNKS_PER_REGION_SHIFT);

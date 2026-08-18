@@ -20,6 +20,7 @@ public class MobRagdollPartBlockCollisionMixin {
     @Inject(method = "getCollisionShape", at = @At("HEAD"), cancellable = true)
     private void pjm$enableMobCorpseCollision(BlockState state, BlockGetter level, BlockPos pos,
                                               CollisionContext context, CallbackInfoReturnable<VoxelShape> cir) {
-        cir.setReturnValue(Shapes.block());
+        // A quarter-block body is below the player's normal step height.
+        cir.setReturnValue(Shapes.box(0.0, 0.0, 0.0, 1.0, 0.25, 1.0));
     }
 }
