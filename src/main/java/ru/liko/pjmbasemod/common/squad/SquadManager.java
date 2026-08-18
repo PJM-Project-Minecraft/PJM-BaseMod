@@ -10,7 +10,10 @@ import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.SquadSyncPacket;
+import ru.liko.pjmbasemod.common.role.CombatRole;
+import ru.liko.pjmbasemod.common.role.RoleService;
 import ru.liko.pjmbasemod.common.teams.Teams;
+import ru.liko.pjmbasemod.common.voice.AdminRadioService;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -25,6 +28,8 @@ import java.util.UUID;
  * сквад — не онлайн-структура, в отличие от {@code RadioSpawnManager}.</p>
  */
 public final class SquadManager {
+
+    private static final SquadLeaderKitTimer LEADER_KIT_TIMER = new SquadLeaderKitTimer();
 
     private SquadManager() {}
 
@@ -41,14 +46,22 @@ public final class SquadManager {
         return squad != null && squad.isLeader(player.getUUID());
     }
 
+    /** Проверка по SavedData нужна при серверном назначении роли офлайн-цели. */
+    public static boolean isSquadLeader(MinecraftServer server, UUID playerId) {
+        if (server == null || playerId == null || !Config.isSquadEnabled()) return false;
+        Squad squad = SquadSavedData.get(server).squadOf(playerId);
+        return squad != null && squad.isLeader(playerId);
+    }
+
     /**
      * Право вещать в командной сети: командир фракции и лидеры отрядов.
      * При выключенных сквадах остаётся один командир.
      */
     public static boolean canUseCommandChannel(ServerPlayer player) {
         if (player == null || player.getServer() == null) return false;
-        String team = Teams.resolvePlayerTeamId(player);
+        String team = AdminRadioService.effectiveTeam(player);
         if (team == null) return false;
+        if (AdminRadioService.observes(player, team)) return true;
         if (FactionCommanderService.isActiveCommander(player)) return true;
         return isSquadLeader(player);
     }
@@ -63,7 +76,7 @@ public final class SquadManager {
         List<ServerPlayer> result = new ArrayList<>();
         MinecraftServer server = sender == null ? null : sender.getServer();
         if (server == null) return result;
-        String team = Teams.resolvePlayerTeamId(sender);
+        String team = AdminRadioService.effectiveTeam(sender);
         if (team == null) return result;
 
         boolean commandOnly = channel == ru.liko.pjmbasemod.common.voice.RadioChannel.COMMAND;
@@ -73,6 +86,10 @@ public final class SquadManager {
         ServerPlayer[] online = server.getPlayerList().getPlayers().toArray(new ServerPlayer[0]);
         for (ServerPlayer player : online) {
             if (player == null || player.getUUID().equals(sender.getUUID())) continue;
+            if (AdminRadioService.observes(player, team)) {
+                result.add(player);
+                continue;
+            }
             if (!team.equalsIgnoreCase(Teams.resolvePlayerTeamId(player))) continue;
             if (commandOnly && !canUseCommandChannel(player)) continue;
             result.add(player);
@@ -332,12 +349,59 @@ public final class SquadManager {
 
     public static void clearAll(MinecraftServer server) {
         SquadSavedData.get(server).clearAll();
+        LEADER_KIT_TIMER.clear();
         syncAll(server);
     }
 
     public static void clearTeam(MinecraftServer server, String teamId) {
         SquadSavedData.get(server).clearTeam(teamId);
         syncAll(server);
+    }
+
+    /**
+     * Контроль набора Squad Leader. Только живой лидер получает actionbar, поэтому офлайн
+     * не расходует отсчёт; при следующем входе ему честно выдаются все две минуты.
+     */
+    public static void onServerTick(MinecraftServer server) {
+        if (server == null) return;
+        if (!Config.isSquadEnabled()) {
+            LEADER_KIT_TIMER.clear();
+            return;
+        }
+        long gameTick = server.overworld().getGameTime();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            boolean requiresKit = isSquadLeader(player)
+                    && RoleService.currentRole(player) != CombatRole.SQUAD_LEADER;
+            SquadLeaderKitTimer.Outcome outcome = LEADER_KIT_TIMER.update(
+                    player.getUUID(), requiresKit, gameTick);
+            if (!outcome.active()) continue;
+            if (outcome.expired()) {
+                disbandForMissingSquadLeaderKit(player);
+                continue;
+            }
+            if (gameTick % 20L == 0L) {
+                long seconds = (outcome.remainingTicks() + 19L) / 20L;
+                player.displayClientMessage(Component.translatable(
+                        "message.pjmbasemod.squad.squad_leader_kit_countdown", seconds), true);
+            }
+        }
+    }
+
+    public static void clearLeaderKitTimers() {
+        LEADER_KIT_TIMER.clear();
+    }
+
+    /** Истёкший таймер не зависит от ручного права: отряд всё ещё принадлежит этому лидеру. */
+    private static void disbandForMissingSquadLeaderKit(ServerPlayer leader) {
+        MinecraftServer server = leader.getServer();
+        if (server == null) return;
+        SquadSavedData data = SquadSavedData.get(server);
+        Squad squad = data.squadOf(leader.getUUID());
+        if (squad == null || !squad.isLeader(leader.getUUID())) return;
+        String team = squad.teamId();
+        announce(server, squad, "disbanded_missing_squad_leader_kit", squad.displayName());
+        data.remove(squad);
+        syncTeam(server, team);
     }
 
     /**

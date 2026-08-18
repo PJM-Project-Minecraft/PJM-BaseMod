@@ -43,6 +43,7 @@ public interface ClientPacketProxy {
     default void syncPlayerData(SyncPjmDataPacket payload) {}
     default void notification(NotificationPacket payload) {}
     default void radioEvent(RadioEventPacket payload) {}
+    default void adminRadioSync(ru.liko.pjmbasemod.common.network.packet.AdminRadioSyncPacket payload) {}
     default void squadSync(ru.liko.pjmbasemod.common.network.packet.SquadSyncPacket payload) {}
     default void openGarage(OpenGaragePacket payload) {}
     default void garageSync(GarageSyncPacket payload) {}
@@ -108,6 +109,10 @@ public interface ClientPacketProxy {
 
     /** Варианты развёртывания на экран смерти. */
     default void deploymentOptions(ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket payload) {}
+
+    /** Выбранная точка развёртывания успела стать недоступной. */
+    default void deploymentRejected(
+            ru.liko.pjmbasemod.common.network.packet.DeploymentRejectedPacket payload) {}
 
     /** Точки развёртывания своей команды для карты мира. */
     default void deploymentMarkerSync(ru.liko.pjmbasemod.common.network.packet.DeploymentMarkerSyncPacket payload) {}

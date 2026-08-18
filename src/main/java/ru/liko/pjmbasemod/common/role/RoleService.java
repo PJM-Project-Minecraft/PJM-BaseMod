@@ -5,6 +5,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
+import ru.liko.pjmbasemod.common.squad.SquadManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.RoleSyncPacket;
@@ -152,6 +153,14 @@ public final class RoleService {
                 }
             }
             return AssignmentResult.success(Component.translatable("gui.pjmbasemod.role.cleared", targetName));
+        }
+
+        // Это не привилегия администратора, а свойство самой роли: Squad Leader может быть
+        // только текущим лидером отряда. Проверяем SavedData, поэтому правило одинаково для
+        // самовыбора, выдачи командиром и назначения офлайн-игроку.
+        if (role == CombatRole.SQUAD_LEADER && !SquadManager.isSquadLeader(server, targetId)) {
+            return AssignmentResult.failure(Component.translatable(
+                    "gui.pjmbasemod.role.squad_leader_required"));
         }
 
         boolean adminBypass = actor != null && RolePermissions.can(actor, RolePermissions.ADMIN);

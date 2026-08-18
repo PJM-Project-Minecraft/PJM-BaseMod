@@ -11,7 +11,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -56,24 +55,11 @@ public final class KitRegistry {
         if (!Files.isRegularFile(file)) return Set.of();
         try {
             KitConfig source = KitConfig.fromJson(Files.readString(file, StandardCharsets.UTF_8)).normalized();
-            Set<String> keys = new LinkedHashSet<>();
-            for (KitDefinition kit : source.kits().values()) {
-                for (KitWeapon weapon : kit.primary()) addPermission(keys, weapon.permission());
-                for (KitWeapon weapon : kit.sidearm()) addPermission(keys, weapon.permission());
-                for (List<KitGearItem> pool : kit.gear().values()) {
-                    for (KitGearItem gear : pool) addPermission(keys, gear.permission());
-                }
-            }
-            return Set.copyOf(keys);
+            return KitPermissionKeys.from(source);
         } catch (Exception e) {
             Pjmbasemod.LOGGER.error("Киты: не удалось прочитать permission-ключи из {}", file, e);
             return Set.of();
         }
-    }
-
-    private static void addPermission(Set<String> keys, String permission) {
-        String key = KitPermission.normalize(permission);
-        if (!key.isBlank()) keys.add(key);
     }
 
     private static Path loadoutsFile() {
@@ -116,6 +102,7 @@ public final class KitRegistry {
         // Флаг ставится последним: до этого момента config ещё не заполнен, и параллельный
         // get() отдал бы наполовину загруженный реестр вместо того, чтобы дождаться reload().
         loaded = true;
+        ru.liko.pjmbasemod.common.backend.BackendClient.markKitDirty();
         return filled;
     }
 
@@ -221,5 +208,6 @@ public final class KitRegistry {
         } catch (Exception e) {
             Pjmbasemod.LOGGER.error("Киты: не удалось сохранить {}", kitsFile(), e);
         }
+        ru.liko.pjmbasemod.common.backend.BackendClient.markKitDirty();
     }
 }

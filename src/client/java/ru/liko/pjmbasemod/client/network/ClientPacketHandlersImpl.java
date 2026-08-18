@@ -10,6 +10,7 @@ import ru.liko.pjmbasemod.client.gui.overlay.RankHudOverlay;
 import ru.liko.pjmbasemod.client.gui.screen.FactionInviteScreen;
 import ru.liko.pjmbasemod.client.gui.screen.FactionSelectionScreen;
 import ru.liko.pjmbasemod.client.gui.screen.GarageScreen;
+import ru.liko.pjmbasemod.client.gui.screen.DeploymentMapScreen;
 import ru.liko.pjmbasemod.client.gui.screen.ModerationScreen;
 import ru.liko.pjmbasemod.client.gui.screen.MatchResultsScreen;
 import ru.liko.pjmbasemod.client.gui.screen.ReportAdminScreen;
@@ -78,6 +79,11 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
         } else {
             RadioManager.get().onTeammateStopRadio(payload.senderId());
         }
+    }
+
+    @Override
+    public void adminRadioSync(ru.liko.pjmbasemod.common.network.packet.AdminRadioSyncPacket payload) {
+        ru.liko.pjmbasemod.client.radio.ClientAdminRadioState.update(payload);
     }
 
     @Override
@@ -320,6 +326,15 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     @Override
     public void deploymentOptions(DeploymentOptionsPacket payload) {
         PjmDeathScreen.setDeploymentOptions(payload.entries());
+    }
+
+    @Override
+    public void deploymentRejected(
+            ru.liko.pjmbasemod.common.network.packet.DeploymentRejectedPacket payload) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof DeploymentMapScreen screen) {
+            screen.showRejected(payload.message());
+        }
     }
 
     @Override

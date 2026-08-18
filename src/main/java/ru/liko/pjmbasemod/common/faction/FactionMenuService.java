@@ -49,9 +49,10 @@ public final class FactionMenuService {
     }
 
     /**
-     * Нужен ли игроку обязательный экран первого выбора. Смотрит не только на запись выбора,
-     * но и на scoreboard: команда там — источник истины (см. {@code Teams}), а в неё игрок
-     * попадает и мимо этого экрана — по whitelist, приглашением, join-командой, рукой админа.
+     * Нужен ли игроку обязательный экран первого выбора. Смотрит на scoreboard: команда там —
+     * источник истины (см. {@code Teams}), а запись прошлого выбора может устареть после
+     * сброса или ручного исключения. В команду игрок попадает и мимо этого экрана — по
+     * whitelist, приглашением, join-командой, рукой админа.
      *
      * <p>Без проверки scoreboard такой игрок каждый тик уезжал в лобби (см.
      * {@code LobbyService.onPlayerTick}) при живой фракции, а в фазе боя оставался там
@@ -59,9 +60,8 @@ public final class FactionMenuService {
      */
     public static boolean needsFirstJoinSelection(ServerPlayer player) {
         if (player == null || player.getServer() == null) return false;
-        if (FactionSelectionSavedData.get(player.getServer()).isComplete(player.getUUID())) return false;
         String team = Teams.resolvePlayerTeamId(player);
-        return team == null || !Teams.isCombatTeam(team);
+        return FactionSelectionRules.needsFirstJoinSelection(team != null && Teams.isCombatTeam(team));
     }
 
     public static void openSelection(ServerPlayer player) {

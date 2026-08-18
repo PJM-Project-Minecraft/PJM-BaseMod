@@ -130,6 +130,26 @@ public final class StaminaService {
         spend(player, (float) Config.getStaminaAttackCost());
     }
 
+    /**
+     * Атомарно проверяет и списывает стоимость действия. При выключенной выносливости,
+     * в creative/spectator стоимость считается оплаченной без изменения шкалы.
+     */
+    public static boolean trySpend(ServerPlayer player, float amount) {
+        if (player == null) return false;
+        if (!Config.isStaminaEnabled() || amount <= 0f
+                || player.isCreative() || player.isSpectator()) return true;
+        if (player.isPassenger()) return false;
+
+        float max = maxFor(player);
+        State st = STATES.computeIfAbsent(player.getUUID(), id -> new State(max));
+        st.stamina = StaminaRules.rebaseMax(st.stamina, max);
+        if (st.stamina.exhausted() || st.stamina.value() < amount) return false;
+        st.stamina = StaminaRules.spend(st.stamina, amount,
+                (float) Config.getStaminaExhaustedRecoverPercent());
+        sync(player, st, max);
+        return true;
+    }
+
     private static void spend(ServerPlayer player, float amount) {
         if (!Config.isStaminaEnabled() || amount <= 0f) return;
         if (player.isCreative() || player.isSpectator() || player.isPassenger()) return;

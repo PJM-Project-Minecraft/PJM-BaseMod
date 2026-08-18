@@ -98,6 +98,7 @@ public final class ClientEvents {
         ClientRoleState.reset();
         ru.liko.pjmbasemod.client.squad.ClientSquadState.reset();
         RadioManager.get().reset();
+        ru.liko.pjmbasemod.client.radio.ClientAdminRadioState.reset();
         LockedSlotsClientState.reset();
         ru.liko.pjmbasemod.client.gui.screen.WelcomeGuideScreen.reset();
         ru.liko.pjmbasemod.client.worldmap.WorldMapEngine.get().reset();

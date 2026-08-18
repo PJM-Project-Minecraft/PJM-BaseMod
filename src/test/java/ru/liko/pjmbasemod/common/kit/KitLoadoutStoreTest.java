@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -117,5 +118,22 @@ class KitLoadoutStoreTest {
 
         assertEquals("m1", result.gearId("helmet"));
         assertEquals("radio", result.gearId("curio:back"));
+    }
+
+    @Test
+    void roundTripsSeveralSpecialistItemsThroughFile(@TempDir Path dir) {
+        Path file = dir.resolve("loadouts.json");
+        KitLoadoutStore store = new KitLoadoutStore(file);
+        store.load();
+        store.put(PLAYER, "Likonchik", "engineer", Loadout.empty()
+                .withSpecialistItem("radio", true)
+                .withSpecialistItem("toolkit", true));
+        store.saveIfDirty();
+
+        KitLoadoutStore reloaded = new KitLoadoutStore(file);
+        reloaded.load();
+
+        assertEquals(List.of("radio", "toolkit"),
+                reloaded.get(PLAYER, "engineer").specialistItemIds());
     }
 }

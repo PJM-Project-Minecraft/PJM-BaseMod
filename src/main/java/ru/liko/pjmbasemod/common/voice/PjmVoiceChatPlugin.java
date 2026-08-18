@@ -278,6 +278,6 @@ public class PjmVoiceChatPlugin implements VoicechatPlugin {
 
     @Nullable
     private String resolveConfiguredTeam(ServerPlayer player) {
-        return Teams.resolvePlayerTeamId(player);
+        return AdminRadioService.effectiveTeam(player);
     }
 }

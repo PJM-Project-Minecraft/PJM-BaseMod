@@ -34,13 +34,15 @@ public final class LoadoutValidator {
         boolean sidearmKept = sidearm != null && sidearm.id().equals(source.sidearmId());
 
         Map<String, String> gear = validGear(definition, source.gear(), access);
+        List<String> specialistItems = validSpecialistItems(definition, source.specialistItems(), access);
         return new Loadout(
                 primary == null ? "" : primary.id(),
                 sidearm == null ? "" : sidearm.id(),
                 primaryKept ? validAttachments(primary, source.primaryAttachments(), access) : Map.of(),
                 sidearmKept ? validAttachments(sidearm, source.sidearmAttachments(), access) : Map.of(),
                 gear,
-                validAmmo(definition, gear, source.ammo(), access));
+                specialistItems,
+                validAmmo(definition, gear, specialistItems, source.ammo(), access));
     }
 
     /**
@@ -50,6 +52,7 @@ public final class LoadoutValidator {
      * доступный; слоты без белого списка сюда не попадают вовсе — там патрон определяет оружие.
      */
     private static Map<String, String> validAmmo(KitDefinition kit, Map<String, String> gear,
+                                                 List<String> specialistItems,
                                                  Map<String, String> chosen, KitAccess access) {
         Map<String, String> result = new LinkedHashMap<>();
         gear.forEach((slot, itemId) -> {
@@ -68,6 +71,25 @@ public final class LoadoutValidator {
                 return;
             }
         });
+        // У нескольких предметов специалиста белый список боеприпасов пока общий для карточки
+        // слота, поэтому выбор типа патрона применяется к первому выбранному предмету; остальные
+        // получают безопасный дефолт от своего оружия при выдаче.
+        if (!specialistItems.isEmpty()) {
+            KitGearItem item = kit.gearItem(KitManager.CLASS_ITEM_SLOT, specialistItems.getFirst());
+            if (item != null && !item.ammo().isEmpty()) {
+                KitAttachment saved = item.ammoOption(chosen.get(KitManager.CLASS_ITEM_SLOT));
+                if (saved != null && access.rankOk(saved.minRank()) && access.permissionOk(saved.permission())) {
+                    result.put(KitManager.CLASS_ITEM_SLOT, saved.id());
+                } else {
+                    for (KitAttachment option : item.ammo()) {
+                        if (access.rankOk(option.minRank()) && access.permissionOk(option.permission())) {
+                            result.put(KitManager.CLASS_ITEM_SLOT, option.id());
+                            break;
+                        }
+                    }
+                }
+            }
+        }
         return Map.copyOf(result);
     }
 
@@ -103,6 +125,17 @@ public final class LoadoutValidator {
             if (item != null && availableGear(item, access)) result.put(slot, item.id());
         });
         return Map.copyOf(result);
+    }
+
+    /** Предметы специалиста — единственный пул снаряжения, из которого разрешены несколько отметок. */
+    private static List<String> validSpecialistItems(KitDefinition kit, List<String> chosen, KitAccess access) {
+        List<String> result = new java.util.ArrayList<>();
+        if (chosen == null) return List.of();
+        for (String itemId : chosen) {
+            KitGearItem item = kit.gearItem(KitManager.CLASS_ITEM_SLOT, itemId);
+            if (item != null && availableGear(item, access)) result.add(item.id());
+        }
+        return List.copyOf(result);
     }
 
     private static boolean availableGear(KitGearItem gear, KitAccess access) {

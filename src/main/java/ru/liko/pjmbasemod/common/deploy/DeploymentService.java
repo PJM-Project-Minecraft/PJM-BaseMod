@@ -19,6 +19,7 @@ import ru.liko.pjmbasemod.common.basezone.BaseZoneManager;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.DeploymentMarkerSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket;
+import ru.liko.pjmbasemod.common.network.packet.DeploymentRejectedPacket;
 import ru.liko.pjmbasemod.common.network.packet.DeploymentSelectPacket;
 import ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager;
 import ru.liko.pjmbasemod.common.rally.Rally;
@@ -116,10 +117,41 @@ public final class DeploymentService {
      */
     public static void select(ServerPlayer player, DeploymentKind kind, UUID id) {
         if (player == null || player.getServer() == null) return;
+        if (kind == null || id == null) return;
         if (!player.isDeadOrDying()) return;
         if (!delayElapsed(player, kind)) return;
+        if (!selectionAvailable(player, kind, id)) {
+            DeploymentRejectedPacket rejected = new DeploymentRejectedPacket(kind.id());
+            player.sendSystemMessage(rejected.message().copy().withStyle(ChatFormatting.RED));
+            PjmNetworking.sendToPlayer(player, rejected);
+            // Точка могла пропасть после последней секундной рассылки — сразу освежаем карту.
+            sendOptions(player);
+            return;
+        }
         PENDING.put(player.getUUID(), new Choice(kind, id));
         respawnNow(player);
+    }
+
+    /** Проверяет именно текущий серверный список, чтобы скрытую/занятую точку нельзя было выбрать пакетом. */
+    private static boolean selectionAvailable(ServerPlayer player, DeploymentKind kind, UUID id) {
+        boolean offered = options(player, true).stream().anyMatch(entry ->
+                entry.kind() == kind.id()
+                        && entry.id().equals(id)
+                        && entry.cooldownSeconds() <= 0);
+        if (!offered || kind == DeploymentKind.BASE) return offered;
+
+        MinecraftServer server = player.getServer();
+        String team = Teams.resolvePlayerTeamId(player);
+        if (server == null || team == null || team.isBlank()) return false;
+        if (kind == DeploymentKind.RADIO) {
+            return RadioSpawnManager.isValidCarrier(server, team, id);
+        }
+
+        Rally rally = RallySavedData.get(server).byId(id);
+        return rally != null
+                && rally.teamId().equals(team)
+                && RallyManager.levelOf(server, rally) != null
+                && RallyManager.available(server, rally);
     }
 
     /**

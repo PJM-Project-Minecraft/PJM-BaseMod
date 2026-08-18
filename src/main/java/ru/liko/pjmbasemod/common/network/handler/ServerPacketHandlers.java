@@ -17,6 +17,7 @@ import ru.liko.pjmbasemod.common.moderation.ModerationSnapshot;
 import ru.liko.pjmbasemod.common.moderation.PunishmentType;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.ChangeChatModePacket;
+import ru.liko.pjmbasemod.common.network.packet.AdminRadioSelectPacket;
 import ru.liko.pjmbasemod.common.network.packet.ModerationActionPacket;
 import ru.liko.pjmbasemod.common.network.packet.ModerationSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenModerationPacket;
@@ -128,10 +129,16 @@ public final class ServerPacketHandlers {
         VoicechatBridge.onPlayerStopRadio(player);
     }
 
+    public static void handleAdminRadioSelect(AdminRadioSelectPacket packet, ServerPlayer player) {
+        if (player == null) return;
+        ru.liko.pjmbasemod.common.voice.AdminRadioService.select(player, packet.teamId());
+    }
+
     public static void onPlayerLogout(ServerPlayer player) {
         if (player == null) return;
         CHAT_MODE.remove(player.getUUID());
         VoicechatBridge.onPlayerStopRadio(player);
+        ru.liko.pjmbasemod.common.voice.AdminRadioService.onLogout(player);
     }
 
     // ---------------------------------------------------------------- модерация

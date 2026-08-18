@@ -92,6 +92,11 @@ public final class KitScreen extends Screen {
     /** Насколько иконка увеличивает ширину строки относительно прежнего отступа текста 6 px. */
     private static final int DROPDOWN_ICON_EXTRA = DROPDOWN_TEXT_WITH_ICON - 6;
     private static final int MAX_ROWS = 10;
+    /** Выбор четырёх ролей — плитками, а не длинным списком строк. */
+    private static final int ROLE_TILE_GAP = 4;
+    private static final int ROLE_TILE_MIN_W = 64;
+    private static final int ROLE_TILE_MAX_W = 116;
+    private static final int ROLE_TILE_H = 42;
     private static final int ATTACH_ROW_H = 16;
     /** Компактные кнопки обмена сборкой между заголовком «Обвесы» и списком слотов. */
     private static final int BUILD_BUTTON_H = 14;
@@ -177,17 +182,12 @@ public final class KitScreen extends Screen {
      * запись обязана появиться и здесь.
      */
     private static final Map<CombatRole, RoleIcon> ROLE_ICONS = Map.ofEntries(
+            Map.entry(CombatRole.SQUAD_LEADER, roleIcon("special_force", 16)),
             Map.entry(CombatRole.ASSAULT, roleIcon("assault", 16)),
-            Map.entry(CombatRole.MACHINE_GUNNER, roleIcon("machine_gunner_icon", 16)),
-            Map.entry(CombatRole.SNIPER, roleIcon("sniper", 16)),
             Map.entry(CombatRole.MEDIC, roleIcon("medic", 16)),
-            Map.entry(CombatRole.UAV_OPERATOR, roleIcon("drone_icon", 16)),
-            Map.entry(CombatRole.EW_SPECIALIST, roleIcon("electronic_warfare_icon", 16)),
-            Map.entry(CombatRole.SPECIAL_FORCES, roleIcon("special_force", 16)),
-            Map.entry(CombatRole.ANTI_TANK, roleIcon("anti-tank", 16)),
-            Map.entry(CombatRole.AIR_DEFENSE_SPECIALIST, roleIcon("anti-air", 16)),
             Map.entry(CombatRole.PILOT, roleIcon("pilot_icon", 16)),
-            Map.entry(CombatRole.CREW, roleIcon("crew_icon", 16)));
+            Map.entry(CombatRole.CREW, roleIcon("crew_icon", 16)),
+            Map.entry(CombatRole.ENGINEER, roleIcon("electronic_warfare_icon", 16)));
     /** Предел наклона: дальше модель уходит «на спину» и перестаёт читаться. */
     private static final float ROTATE_PITCH_LIMIT = 75f;
     /**
@@ -891,6 +891,7 @@ public final class KitScreen extends Screen {
      * и зажим только снизу выпустил бы список на верхнюю полосу.
      */
     private Rect dropdown() {
+        if (activeKind() == CardKind.ROLE) return roleGrid();
         Rect card = slotCard(activeCard());
         int x = card.x2() + 4;
         int available = Math.max(1, centerX2() - x);
@@ -898,6 +899,59 @@ public final class KitScreen extends Screen {
         int full = Math.max(ROW_H, listRows() * ROW_H);
         int y = Mth.clamp(card.y(), contentY1(), Math.max(contentY1(), contentY2() - full));
         return new Rect(x, y, w, Math.max(1, Math.round(full * listProgress())));
+    }
+
+    /** Число колонок роли: на узком GUI плитки переходят в один столбец, не вылезая за центр. */
+    private int roleGridColumns() {
+        Rect card = slotCard(activeCard());
+        int available = Math.max(1, centerX2() - card.x2() - 4);
+        return available >= ROLE_TILE_MIN_W * 2 + ROLE_TILE_GAP ? 2 : 1;
+    }
+
+    private int roleTileW() {
+        Rect card = slotCard(activeCard());
+        int available = Math.max(1, centerX2() - card.x2() - 4);
+        int columns = roleGridColumns();
+        return Mth.clamp((available - ROLE_TILE_GAP * (columns - 1)) / columns,
+                Math.min(ROLE_TILE_MIN_W, available), ROLE_TILE_MAX_W);
+    }
+
+    private int roleTileH() {
+        return Mth.clamp(cardH(), 30, ROLE_TILE_H);
+    }
+
+    /** Полные границы сетки без анимации — единый источник геометрии плиток. */
+    private Rect roleGridFull() {
+        Rect card = slotCard(activeCard());
+        int columns = roleGridColumns();
+        int rows = Math.max(1, Mth.ceil(snapshot().roles().size() / (float) columns));
+        int w = roleTileW() * columns + ROLE_TILE_GAP * (columns - 1);
+        int h = roleTileH() * rows + ROLE_TILE_GAP * (rows - 1);
+        int y = Mth.clamp(card.y(), contentY1(), Math.max(contentY1(), contentY2() - h));
+        return new Rect(card.x2() + 4, y, w, h);
+    }
+
+    /** Границы сетки с высотой текущего кадра: ей же ограничиваются рисунок и клики. */
+    private Rect roleGrid() {
+        Rect full = roleGridFull();
+        return new Rect(full.x(), full.y(), full.w(), Math.max(1, Math.round(full.h() * listProgress())));
+    }
+
+    private Rect roleTile(int index) {
+        Rect grid = roleGridFull();
+        int columns = roleGridColumns();
+        int x = grid.x() + (index % columns) * (roleTileW() + ROLE_TILE_GAP);
+        int y = grid.y() + (index / columns) * (roleTileH() + ROLE_TILE_GAP);
+        return new Rect(x, y, roleTileW(), roleTileH());
+    }
+
+    /** Индекс плитки роли под курсором; скрытая анимацией часть сетки не кликается. */
+    private int hoveredRole(double mx, double my) {
+        if (!listOpen || activeKind() != CardKind.ROLE || !roleGrid().contains(mx, my)) return -1;
+        for (int i = 0; i < snapshot().roles().size(); i++) {
+            if (roleTile(i).contains(mx, my)) return i;
+        }
+        return -1;
     }
 
     private Rect dropdownRow(int index) {
@@ -1408,13 +1462,12 @@ public final class KitScreen extends Screen {
         g.fill(left + size - corner, top + size - 1, left + size, top + size, color);
         g.fill(left + size - 1, top + size - corner, left + size, top + size, color);
         String mark = switch (role) {
-            case MACHINE_GUNNER -> "MG";
-            case UAV_OPERATOR -> "U";
-            case EW_SPECIALIST -> "EW";
-            case ANTI_TANK -> "AT";
-            case AIR_DEFENSE_SPECIALIST -> "AA";
+            case SQUAD_LEADER -> "SL";
+            case ASSAULT -> "A";
+            case MEDIC -> "+";
             case PILOT -> "P";
             case CREW -> "C";
+            case ENGINEER -> "E";
             case null, default -> "?";
         };
         g.drawCenteredString(font, mark, left + size / 2, top + (size - LINE_H) / 2,
@@ -1458,6 +1511,10 @@ public final class KitScreen extends Screen {
                 yield view == null ? null : weaponName(view);
             }
             case GEAR -> {
+                if (KitManager.CLASS_ITEM_SLOT.equals(card.slot()) && draft().specialistItems().size() > 1) {
+                    yield Component.translatable("gui.pjmbasemod.kit.specialist_items_selected",
+                            draft().specialistItems().size()).getString();
+                }
                 KitSnapshot.GearView view = selectedGear(card.slot());
                 yield view == null ? null : gearName(view);
             }
@@ -2450,14 +2507,16 @@ public final class KitScreen extends Screen {
         g.enableScissor(d.x(), d.y(), d.x2(), d.y2());
         Card card = card(activeCard());
         switch (card.kind()) {
-            case ROLE -> drawRoleRows(g, mouseX, mouseY);
+            case ROLE -> drawRoleGrid(g, mouseX, mouseY);
             case WEAPON -> drawWeaponRows(g, card.slot(), mouseX, mouseY);
             case GEAR -> drawGearRows(g, card.slot(), mouseX, mouseY);
         }
         g.disableScissor();
 
+        if (card.kind() == CardKind.ROLE) drawRoleTooltip(g, mouseX, mouseY);
+
         int size = listSize();
-        if (size > listRows()) {
+        if (card.kind() != CardKind.ROLE && size > listRows()) {
             PjmGuiUtils.drawScrollbar(g, d.x2() - 4, d.y(), d.h(), size, listRows(), listScroll);
         }
     }
@@ -2541,28 +2600,63 @@ public final class KitScreen extends Screen {
         return created;
     }
 
-    private void drawRoleRows(GuiGraphics g, int mouseX, int mouseY) {
+    /** Сетка четырёх классов: все варианты видны сразу, без прокрутки и длинного списка. */
+    private void drawRoleGrid(GuiGraphics g, int mouseX, int mouseY) {
         List<KitSnapshot.RoleView> roles = snapshot().roles();
-        for (int i = 0; i < listRows(); i++) {
-            int index = listScroll + i;
-            if (index >= roles.size()) break;
-            KitSnapshot.RoleView role = roles.get(index);
-            Rect row = dropdownRow(i);
-            boolean hovered = row.contains(mouseX, mouseY);
+        for (int i = 0; i < roles.size(); i++) {
+            KitSnapshot.RoleView role = roles.get(i);
+            Rect tile = roleTile(i);
+            boolean hovered = hoveredRole(mouseX, mouseY) == i;
             boolean current = role.roleId().equalsIgnoreCase(snapshot().roleId());
 
             int base = role.locked() ? PjmGuiUtils.SCREEN_ROW_LOCKED
                     : (current ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW);
-            g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
+            g.fill(tile.x() + 1, tile.y() + 1, tile.x2() - 1, tile.y2() - 1,
                     role.locked() ? base : rowColor(ROW_KEY + "role:" + role.roleId(), hovered, base));
+            if (current) g.fill(tile.x(), tile.y(), tile.x() + 2, tile.y2(), PjmGuiUtils.ACCENT);
 
             CombatRole enumRole = CombatRole.byIdOrAlias(role.roleId());
             int color = role.locked() ? PjmGuiUtils.TEXT_MUTED
                     : (enumRole == null ? PjmGuiUtils.TEXT_PRIMARY : 0xFF000000 | enumRole.color());
             String name = Component.translatable("role.pjmbasemod." + role.roleId()).getString();
-            drawRoleEmblem(g, enumRole, row.x() + 3, row.y() + 1, 16);
-            drawDropdownText(g, row, name, color, roleRight(role), 23);
+            int iconBox = Math.min(24, Math.max(12, tile.h() - 10));
+            drawRoleEmblem(g, enumRole, tile.x() + 5, tile.y() + (tile.h() - iconBox) / 2, iconBox);
+            int textX = tile.x() + iconBox + 10;
+            int textW = tile.x2() - textX - 4;
+            int textY = tile.y() + Math.max(2, tile.h() / 2 - LINE_H - 1);
+            g.drawString(font, PjmGuiUtils.ellipsize(font, name, textW), textX, textY, color, false);
+            g.drawString(font, PjmGuiUtils.ellipsize(font, roleRight(role), textW), textX,
+                    textY + LINE_H + 2, role.locked() ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_DIM, false);
         }
+    }
+
+    /** Ненавязчивая карточка описания: курсор читает роль, но не перекрывает саму сетку. */
+    private void drawRoleTooltip(GuiGraphics g, int mouseX, int mouseY) {
+        int index = hoveredRole(mouseX, mouseY);
+        if (index < 0 || index >= snapshot().roles().size()) return;
+        KitSnapshot.RoleView role = snapshot().roles().get(index);
+        Rect grid = roleGridFull();
+        int w = Math.min(190, Math.max(96, centerX2() - grid.x2() - 8));
+        int h = 54;
+        int x = grid.x2() + 8;
+        int y = Mth.clamp(grid.y(), contentY1(), Math.max(contentY1(), contentY2() - h));
+        if (x + w > centerX2()) {
+            x = grid.x();
+            y = Mth.clamp(grid.y2() + 6, contentY1(), Math.max(contentY1(), contentY2() - h));
+        }
+        g.fill(x, y, x + w, y + h, PjmGuiUtils.SCREEN_BG);
+        PjmGuiUtils.drawBorder(g, x, y, w, h, PjmGuiUtils.SCREEN_BORDER);
+        CombatRole enumRole = CombatRole.byIdOrAlias(role.roleId());
+        drawRoleEmblem(g, enumRole, x + 5, y + 5, 16);
+        String name = Component.translatable("role.pjmbasemod." + role.roleId()).getString();
+        int color = role.locked() ? PjmGuiUtils.TEXT_MUTED
+                : (enumRole == null ? PjmGuiUtils.TEXT_PRIMARY : 0xFF000000 | enumRole.color());
+        g.drawString(font, PjmGuiUtils.ellipsize(font, name, w - 30), x + 25, y + 6, color, false);
+        String description = Component.translatable("gui.pjmbasemod.kit.role.description." + role.roleId()).getString();
+        g.drawString(font, PjmGuiUtils.ellipsize(font, description, w - 10), x + 5, y + 22,
+                PjmGuiUtils.TEXT_DIM, false);
+        g.drawString(font, PjmGuiUtils.ellipsize(font, roleRight(role), w - 10), x + 5, y + 38,
+                role.locked() ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_PRIMARY, false);
     }
 
     private void drawWeaponRows(GuiGraphics g, String slot, int mouseX, int mouseY) {
@@ -2595,6 +2689,7 @@ public final class KitScreen extends Screen {
      */
     private void drawGearRows(GuiGraphics g, String slot, int mouseX, int mouseY) {
         List<KitSnapshot.GearView> pool = gearPool(slot);
+        boolean specialist = KitManager.CLASS_ITEM_SLOT.equals(slot);
         String currentId = draft().gearId(slot);
         for (int i = 0; i < listRows(); i++) {
             int index = listScroll + i;
@@ -2604,7 +2699,8 @@ public final class KitScreen extends Screen {
             if (index == 0) {
                 g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
                         rowColor(ROW_KEY + "gear:none", hovered,
-                                currentId.isEmpty() ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW));
+                                (specialist ? draft().specialistItems().isEmpty() : currentId.isEmpty())
+                                        ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW));
                 drawDropdownItemIcon(g, row, cachedEmptyDropdownIcon());
                 drawDropdownText(g, row,
                         Component.translatable("gui.pjmbasemod.kit.no_item").getString(),
@@ -2612,8 +2708,9 @@ public final class KitScreen extends Screen {
                 continue;
             }
             KitSnapshot.GearView view = pool.get(index - 1);
+            boolean selected = specialist ? draft().hasSpecialistItem(view.id()) : view.id().equals(currentId);
             int base = view.locked() ? PjmGuiUtils.SCREEN_ROW_LOCKED
-                    : (view.id().equals(currentId) ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW);
+                    : (selected ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW);
             g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
                     view.locked() ? base : rowColor(ROW_KEY + "gear:" + view.id(), hovered, base));
 
@@ -2816,14 +2913,18 @@ public final class KitScreen extends Screen {
     }
 
     private boolean handleListClick(double mouseX, double mouseY) {
+        Card card = card(activeCard());
+        if (card.kind() == CardKind.ROLE) {
+            int index = hoveredRole(mouseX, mouseY);
+            return index >= 0 && selectRole(index);
+        }
         int row = hoveredRow(mouseX, mouseY);
         if (row < 0) return false;
         int index = listScroll + row;
-        Card card = card(activeCard());
         return switch (card.kind()) {
-            case ROLE -> selectRole(index);
             case WEAPON -> selectWeapon(card.slot(), index);
             case GEAR -> selectGear(card.slot(), index);
+            case ROLE -> false;
         };
     }
 
@@ -2865,6 +2966,7 @@ public final class KitScreen extends Screen {
 
     /** Выбор снаряжения; строка 0 — «Без предмета», она же снимает выбор (пустой id). */
     private boolean selectGear(String slot, int index) {
+        boolean specialist = KitManager.CLASS_ITEM_SLOT.equals(slot);
         if (index == 0) {
             PjmUiSounds.playClick();
             ClientKitState.setDraft(draft().withGear(slot, null));
@@ -2883,10 +2985,15 @@ public final class KitScreen extends Screen {
             return true;
         }
         PjmUiSounds.playClick();
-        ClientKitState.setDraft(draft().withGear(slot, view.id()));
+        if (specialist) {
+            ClientKitState.setDraft(draft().withSpecialistItem(view.id(), !draft().hasSpecialistItem(view.id())));
+        } else {
+            ClientKitState.setDraft(draft().withGear(slot, view.id()));
+        }
         gearStatsScroll = 0;
         ammoScroll = 0;
-        closeLists();
+        // Оставляем пул открытым, пока игрок отмечает несколько предметов специалиста.
+        if (!specialist) closeLists();
         return true;
     }
 
@@ -2986,6 +3093,7 @@ public final class KitScreen extends Screen {
             return true;
         }
         if (listOpen && dropdown().contains(mouseX, mouseY)) {
+            if (activeKind() == CardKind.ROLE) return true;
             listScroll = Mth.clamp(listScroll - (int) Math.signum(deltaY),
                     0, Math.max(0, listSize() - MAX_ROWS));
             return true;

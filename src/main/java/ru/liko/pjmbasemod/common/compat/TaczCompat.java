@@ -127,6 +127,16 @@ public final class TaczCompat {
         return isLoaded() ? TaczIntegration.magazineSize(gunId) : 0;
     }
 
+    /** Ёмкость уже собранного ствола с учётом его увеличенного магазина. */
+    public static int magazineSize(ItemStack gun) {
+        return isLoaded() ? TaczIntegration.magazineSize(gun) : 0;
+    }
+
+    /** Заполняет магазин собранного ствола до указанного количества. */
+    public static void fillMagazine(ItemStack gun, int count) {
+        if (isLoaded()) TaczIntegration.fillMagazine(gun, count);
+    }
+
     /** TACZ-id патрона ствола; пусто — ствол неизвестен или TACZ не установлен. */
     public static String ammoId(String gunId) {
         return isLoaded() ? TaczIntegration.ammoId(gunId) : "";

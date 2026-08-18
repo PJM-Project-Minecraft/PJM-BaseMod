@@ -5,8 +5,12 @@ public final class RoundEntityCleanupRules {
 
     private RoundEntityCleanupRules() {}
 
-    /** Лобби и игроков очистка никогда не затрагивает; всё остальное относится к полю боя. */
-    public static boolean shouldRemove(boolean lobbyDimension, boolean playerEntity) {
-        return !lobbyDimension && !playerEntity;
+    /**
+     * Лобби, игроков и сущности PJM не трогаем. Техника гаража может принадлежать другому
+     * моду, поэтому для неё нужен отдельный признак, а не только namespace типа entity.
+     */
+    public static boolean shouldRemove(boolean lobbyDimension, boolean playerEntity,
+                                       boolean pjmEntity, boolean garageVehicle) {
+        return !lobbyDimension && !playerEntity && !pjmEntity && !garageVehicle;
     }
 }

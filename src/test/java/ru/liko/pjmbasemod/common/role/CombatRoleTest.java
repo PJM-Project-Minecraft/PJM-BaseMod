@@ -10,42 +10,35 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class CombatRoleTest {
 
     @Test
-    void resolvesNewSpecialistRolesByIdAndRussianAliases() {
-        assertEquals(CombatRole.UAV_OPERATOR, CombatRole.byIdOrAlias("Оператор БПЛА"));
-        assertEquals(CombatRole.UAV_OPERATOR, CombatRole.byIdOrAlias("drone_operator"));
-        assertEquals(CombatRole.EW_SPECIALIST, CombatRole.byIdOrAlias("Специалист РЭБ"));
-        assertEquals(CombatRole.EW_SPECIALIST, CombatRole.byIdOrAlias("reb"));
-        assertEquals(CombatRole.ANTI_TANK, CombatRole.byIdOrAlias("Противотанковый"));
-        assertEquals(CombatRole.AIR_DEFENSE_SPECIALIST, CombatRole.byIdOrAlias("пво"));
+    void resolvesSixRolesAndMigratesLegacyIds() {
+        assertEquals(CombatRole.SQUAD_LEADER, CombatRole.byIdOrAlias("Командир отделения"));
+        assertEquals(CombatRole.ENGINEER, CombatRole.byIdOrAlias("инженер"));
+        assertEquals(CombatRole.SQUAD_LEADER, CombatRole.byIdOrAlias("special_forces"));
+        assertEquals(CombatRole.ASSAULT, CombatRole.byIdOrAlias("sniper"));
+        assertEquals(CombatRole.ENGINEER, CombatRole.byIdOrAlias("uav_operator"));
+        assertEquals(CombatRole.PILOT, CombatRole.byIdOrAlias("пилот"));
+        assertEquals(CombatRole.CREW, CombatRole.byIdOrAlias("экипаж"));
     }
 
     @Test
     void exposesAllRolesInStableOrder() {
         assertEquals(List.of(
-                "assault", "machine_gunner", "sniper", "medic",
-                "uav_operator", "ew_specialist", "special_forces", "anti_tank",
-                "air_defense_specialist", "pilot", "crew"),
+                "squad_leader", "assault", "medic", "pilot", "crew", "engineer"),
                 List.of(CombatRole.values()).stream().map(CombatRole::id).toList());
     }
 
     @Test
-    void defaultKitCatalogContainsAllNewRoles() {
-        assertEquals("uav_operator",
-                KitConfig.defaults().kits().get("uav_operator").roleId());
-        assertEquals("ew_specialist",
-                KitConfig.defaults().kits().get("ew_specialist").roleId());
-        assertEquals("anti_tank",
-                KitConfig.defaults().kits().get("anti_tank").roleId());
-        assertEquals("air_defense_specialist",
-                KitConfig.defaults().kits().get("air_defense_specialist").roleId());
+    void defaultKitCatalogContainsAllSixRoles() {
+        assertEquals("squad_leader", KitConfig.defaults().kits().get("squad_leader").roleId());
+        assertEquals("engineer", KitConfig.defaults().kits().get("engineer").roleId());
+        assertEquals("pilot", KitConfig.defaults().kits().get("pilot").roleId());
+        assertEquals("crew", KitConfig.defaults().kits().get("crew").roleId());
     }
 
     @Test
-    void onlyUavEwAndSpecialForcesRequireDonatePermissions() {
-        assertEquals("role.unlock.uav_operator", RoleUnlockPolicy.permissionPath(CombatRole.UAV_OPERATOR));
-        assertEquals("role.unlock.ew_specialist", RoleUnlockPolicy.permissionPath(CombatRole.EW_SPECIALIST));
-        assertEquals("role.unlock.special_forces", RoleUnlockPolicy.permissionPath(CombatRole.SPECIAL_FORCES));
-        assertEquals("", RoleUnlockPolicy.permissionPath(CombatRole.ANTI_TANK));
-        assertEquals("", RoleUnlockPolicy.permissionPath(CombatRole.AIR_DEFENSE_SPECIALIST));
+    void allCoreRolesAreAvailableWithoutDonatePermissions() {
+        for (CombatRole role : CombatRole.values()) {
+            assertEquals("", RoleUnlockPolicy.permissionPath(role));
+        }
     }
 }

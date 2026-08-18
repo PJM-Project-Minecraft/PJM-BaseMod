@@ -128,6 +128,14 @@ public final class VehicleFleetManager {
                 type, entity.level().dimension(), now, now, false, entity.blockPosition()));
     }
 
+    /**
+     * Техника, выданная гаражом или сценарием. Метка ставится до проверки {@code fleet.enabled},
+     * поэтому годится и для сохранения такой сущности при массовой очистке матча.
+     */
+    public static boolean isGarageVehicle(Entity entity) {
+        return entity != null && entity.getPersistentData().contains(TEAM_TAG);
+    }
+
     /** Команда, которой принадлежит техника на момент её выдачи из гаража. */
     public static String teamId(MinecraftServer server, Entity entity) {
         if (server == null || entity == null) return "";

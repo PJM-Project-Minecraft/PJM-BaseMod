@@ -15,6 +15,11 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 105 — Loadout несёт список одновременно выбранных предметов специалиста.
+    // 104 — DeploymentRejectedPacket оставляет игрока на карте, если точка уже недоступна.
+    // 103 — удалён VaultRequestPacket вместе с механикой перелаза.
+    // 102 — MatchSyncPacket несёт счёт всех игроков онлайн для таблицы TAB.
+    // 101 — админский выбор радиосети и серверно проверяемый перелаз.
     // 100 — удалены подсистема serverevent и встроенная web-панель.
     // 99 — CapturePointHudPacket несёт секундомер текущей стадии захвата точки.
     // 98 — RemoveRallyPacket: лидер снимает точку сбора из radial-меню.
@@ -51,7 +56,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "100";
+    public static final String VERSION = "105";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -70,6 +75,7 @@ public final class PjmNetworking {
         r.playToServer(ChangeChatModePacket.TYPE,      ChangeChatModePacket.STREAM_CODEC,      (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleChangeChatMode(p, (ServerPlayer) ctx.player())));
         r.playToServer(SelectCustomizationPacket.TYPE, SelectCustomizationPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleSelectCustomization(p, (ServerPlayer) ctx.player())));
         r.playToServer(RadioSwitchPacket.TYPE,         RadioSwitchPacket.STREAM_CODEC,         (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleRadioSwitch(p, (ServerPlayer) ctx.player())));
+        r.playToServer(AdminRadioSelectPacket.TYPE,    AdminRadioSelectPacket.STREAM_CODEC,    (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleAdminRadioSelect(p, (ServerPlayer) ctx.player())));
         r.playToServer(SquadActionPacket.TYPE,         SquadActionPacket.STREAM_CODEC,         (p, ctx) -> ctx.enqueueWork(() -> ServerPacketHandlers.handleSquadAction(p, (ServerPlayer) ctx.player())));
         r.playToServer(CraftVehiclePacket.TYPE,        CraftVehiclePacket.STREAM_CODEC,        (p, ctx) -> ctx.enqueueWork(() -> GarageManager.handleCraft((ServerPlayer) ctx.player(), p.defId())));
         r.playToServer(SpawnVehiclePacket.TYPE,        SpawnVehiclePacket.STREAM_CODEC,        (p, ctx) -> ctx.enqueueWork(() -> GarageManager.handleSpawn((ServerPlayer) ctx.player(), p.instanceId())));
@@ -105,6 +111,7 @@ public final class PjmNetworking {
         r.playToClient(SyncPjmDataPacket.TYPE,  SyncPjmDataPacket.STREAM_CODEC,  (p, ctx) -> ctx.enqueueWork(() -> CLIENT.syncPlayerData(p)));
         r.playToClient(NotificationPacket.TYPE, NotificationPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.notification(p)));
         r.playToClient(RadioEventPacket.TYPE,   RadioEventPacket.STREAM_CODEC,   (p, ctx) -> ctx.enqueueWork(() -> CLIENT.radioEvent(p)));
+        r.playToClient(AdminRadioSyncPacket.TYPE, AdminRadioSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.adminRadioSync(p)));
         r.playToClient(SquadSyncPacket.TYPE,    SquadSyncPacket.STREAM_CODEC,    (p, ctx) -> ctx.enqueueWork(() -> CLIENT.squadSync(p)));
         r.playToClient(OpenGaragePacket.TYPE,   OpenGaragePacket.STREAM_CODEC,   (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openGarage(p)));
         r.playToClient(GarageSyncPacket.TYPE,   GarageSyncPacket.STREAM_CODEC,   (p, ctx) -> ctx.enqueueWork(() -> CLIENT.garageSync(p)));
@@ -151,9 +158,10 @@ public final class PjmNetworking {
         r.playToClient(MatchVoteSyncPacket.TYPE, MatchVoteSyncPacket.STREAM_CODEC,
                 (p, ctx) -> ctx.enqueueWork(() -> CLIENT.matchVoteSync(p)));
         r.playToClient(DeploymentOptionsPacket.TYPE, DeploymentOptionsPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentOptions(p)));
+        r.playToClient(DeploymentRejectedPacket.TYPE, DeploymentRejectedPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentRejected(p)));
         r.playToClient(DeploymentMarkerSyncPacket.TYPE, DeploymentMarkerSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentMarkerSync(p)));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 79);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 83);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

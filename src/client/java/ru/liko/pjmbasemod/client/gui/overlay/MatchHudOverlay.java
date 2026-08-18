@@ -175,8 +175,9 @@ public final class MatchHudOverlay {
                 y += BOX + 4;
             }
 
-            // Точка, внутри которой стоит игрок, дублируется крупным маркером под рядом —
-            // так в Battlefield виден захват «своей» точки, не выцеливая её в ленте.
+            // Точка, внутри которой стоит игрок, дублируется крупным маркером под рядом.
+            // Это единственный подробный статус захвата: отдельная выезжающая плашка
+            // намеренно не используется, чтобы HUD оставался собранным по центру.
             if (here >= 0) {
                 int size = Math.round(BOX * HERE_SCALE);
                 g.pose().pushPose();
@@ -185,6 +186,7 @@ public final class MatchHudOverlay {
                 drawPointMarker(g, font, -BOX / 2, 0, points.get(here), here, teams, myTeamId);
                 g.pose().popPose();
                 y += size + 4;
+                y = drawCurrentPointStatus(g, font, centerX, y, points.get(here), teams);
             }
 
             drawSubline(g, font, centerX, y);
@@ -272,10 +274,9 @@ public final class MatchHudOverlay {
      */
     private static void drawSubline(GuiGraphics g, Font font, int centerX, int y) {
         String role = ClientMatchState.myRole();
-        int score = ClientMatchState.myScore();
         var captureHud = ClientCapturePointState.hud();
 
-        List<String> parts = new ArrayList<>(3);
+        List<String> parts = new ArrayList<>(2);
         if (!role.isEmpty()) {
             parts.add(Component.translatable("attacker".equals(role)
                     ? "gui.pjmbasemod.match.role.attacker"
@@ -283,9 +284,6 @@ public final class MatchHudOverlay {
         }
         if (captureHud != null && (captureHud.neutralizing() || captureHud.capturing())) {
             parts.add(formatStopwatch(captureHud.captureElapsedSeconds()));
-        }
-        if (score != 0) {
-            parts.add(Component.translatable("gui.pjmbasemod.match.score", score).getString());
         }
         if (parts.isEmpty()) return;
 
@@ -295,6 +293,38 @@ public final class MatchHudOverlay {
         int color = role.isEmpty() ? 0xFFE3E7EC
                 : "attacker".equals(role) ? PjmGuiUtils.TEXT_GOLD : 0xFFE3E7EC;
         hudText(g, font, line, centerX - font.width(line) / 2, y, color);
+    }
+
+    /** Подпись активной точки под увеличенным маркером, строго по центральной оси HUD. */
+    private static int drawCurrentPointStatus(GuiGraphics g, Font font, int centerX, int y,
+                                              CapturePoint point, List<MatchSyncPacket.TeamLine> teams) {
+        String name = point.displayName().strip();
+        if (name.isEmpty()) name = point.id();
+        name = PjmGuiUtils.ellipsize(font, name, 160);
+        hudText(g, font, name, centerX - font.width(name) / 2, y, 0xFFFFFFFF);
+
+        String status;
+        int color;
+        if (point.contested()) {
+            status = "ОСПАРИВАЕТСЯ";
+            color = 0xFFFFFFFF;
+        } else if (!point.captureTeamId().isEmpty() && point.progressPercent() > 0) {
+            boolean neutralizing = !point.ownerTeamId().isEmpty()
+                    && !point.captureTeamId().equals(point.ownerTeamId());
+            status = (neutralizing ? "НЕЙТРАЛИЗАЦИЯ " : "ЗАХВАТ ")
+                    + Math.round(point.progressPercent()) + "%";
+            color = neutralizing
+                    ? 0xFF000000 | (point.ownerColor() & 0xFFFFFF)
+                    : teamColor(teams, point.captureTeamId());
+        } else if (point.ownerTeamId().isEmpty()) {
+            status = "НЕЙТРАЛЬНАЯ";
+            color = NEUTRAL_FILL;
+        } else {
+            status = "ПОД КОНТРОЛЕМ";
+            color = 0xFF000000 | (point.ownerColor() & 0xFFFFFF);
+        }
+        hudText(g, font, status, centerX - font.width(status) / 2, y + font.lineHeight + 1, color);
+        return y + font.lineHeight * 2 + 5;
     }
 
     /**
@@ -342,7 +372,9 @@ public final class MatchHudOverlay {
         if (letter.isEmpty()) return;
         int letterX = cx - font.width(letter) / 2;
         // На белом круге буква тёмная и без обводки, на цветном — белая в чёрной.
-        int letterY = cy - font.lineHeight / 2;
+        // У глифов ванильного шрифта видимая область на пиксель выше lineHeight:
+        // без этой поправки символ смотрится прижатым к верхней половине маркера.
+        int letterY = cy - font.lineHeight / 2 + 1;
         if (neutral) g.drawString(font, letter, letterX, letterY, NEUTRAL_LETTER, false);
         else hudText(g, font, letter, letterX, letterY, 0xFFFFFFFF);
     }

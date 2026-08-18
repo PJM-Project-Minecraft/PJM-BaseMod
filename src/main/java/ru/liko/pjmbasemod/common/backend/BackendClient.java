@@ -27,6 +27,7 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Мост к бэкенду инфраструктуры (Launcher): выгружает XP/ранг игроков и забирает
@@ -43,6 +44,7 @@ public final class BackendClient {
 
     private static final SyncQueue QUEUE = new SyncQueue();
     private static final DeliveryQueue DELIVERY_QUEUE = new DeliveryQueue();
+    private static final AtomicBoolean KIT_DIRTY = new AtomicBoolean(true);
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .build();
@@ -63,6 +65,11 @@ public final class BackendClient {
         QUEUE.markDirty(playerId);
     }
 
+    /** Каталог китов изменился — при активном backend выгрузить полный публичный снимок. */
+    public static void markKitDirty() {
+        KIT_DIRTY.set(true);
+    }
+
     public static void onServerStarted(MinecraftServer server) {
         if (!active() || scheduler != null) return;
         linkOk = null; // новая сессия — прежнее состояние связи не при делах, снова «неизвестно»
@@ -76,10 +83,12 @@ public final class BackendClient {
         long push = Config.getBackendPushSeconds();
         long poll = Config.getBackendPollSeconds();
         exec.scheduleWithFixedDelay(() -> safely(() -> pushOnce(server)), push, push, TimeUnit.SECONDS);
+        exec.scheduleWithFixedDelay(() -> safely(() -> pushKitsOnce(server)), push, push, TimeUnit.SECONDS);
         exec.scheduleWithFixedDelay(() -> safely(() -> pollOnce(server)), poll, poll, TimeUnit.SECONDS);
         exec.scheduleWithFixedDelay(() -> safely(() -> deliveryPollOnce(server)), poll, poll, TimeUnit.SECONDS);
         Pjmbasemod.LOGGER.info("Backend sync: включён ({}, push {}с, poll {}с)",
                 Config.getBackendUrl(), push, poll);
+        exec.execute(() -> safely(() -> pushKitsOnce(server)));
     }
 
     /**
@@ -102,6 +111,7 @@ public final class BackendClient {
         // без ACK бэкенд пришлёт эти правки заново, и применить их будет нужно.
         QUEUE.clearInFlight();
         DELIVERY_QUEUE.clear();
+        KIT_DIRTY.set(true);
     }
 
     /** Немедленная выгрузка (логаут игрока) — не ждём следующего тика планировщика. */
@@ -170,6 +180,21 @@ public final class BackendClient {
         JsonObject root = new JsonObject();
         root.add("players", players);
         return root.toString();
+    }
+
+    private static void pushKitsOnce(MinecraftServer server) {
+        if (!KIT_DIRTY.compareAndSet(true, false)) return;
+        String body;
+        try {
+            body = server.submit(() -> ru.liko.pjmbasemod.common.kit.PublicKitCatalog
+                    .from(ru.liko.pjmbasemod.common.kit.KitRegistry.get().config()).toJson())
+                    .get(5, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            KIT_DIRTY.set(true);
+            Pjmbasemod.LOGGER.warn("Backend kits: серверный тред не отдал снимок за 5с ({})", e.toString());
+            return;
+        }
+        if (!post("/api/game/kits/sync", body)) KIT_DIRTY.set(true);
     }
 
     /** Ник для отображения в панели. Офлайн-игрока в кеше профилей может не быть — тогда пусто. */

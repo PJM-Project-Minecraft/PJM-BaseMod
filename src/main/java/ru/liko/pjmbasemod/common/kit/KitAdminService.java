@@ -25,12 +25,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Применение действий редактора китов. Каждое действие правит {@link KitConfig},
  * немедленно пишет файл и отвечает свежим снапшотом.
  */
 public final class KitAdminService {
+
+    /** Последняя позиция каждого администратора: переживает закрытие и повторное открытие GUI. */
+    private static final Map<UUID, EditorSelection> LAST_SELECTIONS = new LinkedHashMap<>();
+
+    private record EditorSelection(String roleId, String slot, String selectedId) {}
 
     private KitAdminService() {}
 
@@ -41,20 +47,30 @@ public final class KitAdminService {
             return;
         }
 
-        String roleId = packet.roleId().isBlank() ? CombatRole.DEFAULT.id() : packet.roleId();
+        EditorSelection remembered = LAST_SELECTIONS.get(player.getUUID());
+        boolean reopen = packet.action() == KitAdminActionPacket.Action.OPEN;
+        String roleId = packet.roleId().isBlank()
+                ? (reopen && remembered != null ? remembered.roleId() : CombatRole.DEFAULT.id())
+                : packet.roleId();
+        String slot = packet.slot().isBlank() && reopen && remembered != null
+                ? remembered.slot() : packet.slot();
         // OPEN/SELECT_ROLE/SELECT_WEAPON конфиг не правят и выбор задают явно (у первых двух
         // weaponId пуст — выбор упадёт на последнюю запись пула).
         String selected = switch (packet.action()) {
-            case OPEN, SELECT_ROLE, SELECT_WEAPON -> packet.weaponId();
+            case OPEN -> remembered == null ? packet.weaponId() : remembered.selectedId();
+            case SELECT_ROLE, SELECT_WEAPON -> packet.weaponId();
             default -> apply(player, packet, roleId);
         };
+        KitAdminSnapshot snapshot = buildSnapshot(player, roleId, slot, selected);
+        LAST_SELECTIONS.put(player.getUUID(), new EditorSelection(
+                snapshot.roleId(), snapshot.slot(), snapshot.selectedId()));
         PjmNetworking.sendToPlayer(player,
-                new KitAdminSyncPacket(buildSnapshot(player, roleId, packet.slot(), selected)));
+                new KitAdminSyncPacket(snapshot));
     }
 
     /**
      * Слоты снаряжения, которые редактор показывает этому админу: предмет специалиста,
-     * граната, четыре слота брони
+     * граната, медицина, четыре слота брони
      * ({@link KitManager#ARMOR_ORDER} — ровно те, что понимает выдача) плюс curios-слоты
      * самого админа с префиксом {@code curio:}. Порядок стабильный (броня в анатомическом,
      * curios по алфавиту): {@code Map.copyOf} внутри Curios порядка не гарантирует, и без
@@ -64,6 +80,7 @@ public final class KitAdminService {
         List<String> slots = new ArrayList<>();
         slots.add(KitManager.CLASS_ITEM_SLOT);
         slots.add(KitManager.GRENADE_SLOT);
+        slots.add(KitManager.MEDICAL_SLOT);
         slots.addAll(KitManager.ARMOR_ORDER);
         List<String> curios = new ArrayList<>(CuriosCompat.slotIds(admin));
         curios.sort(Comparator.naturalOrder());

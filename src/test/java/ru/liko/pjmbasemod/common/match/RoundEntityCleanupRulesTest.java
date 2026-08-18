@@ -8,14 +8,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RoundEntityCleanupRulesTest {
 
     @Test
-    void удаляетЛюбуюНеигровуюСущностьСПоляБоя() {
-        assertTrue(RoundEntityCleanupRules.shouldRemove(false, false));
+    void удаляетТолькоПостороннююНеигровуюСущностьСПоляБоя() {
+        assertTrue(RoundEntityCleanupRules.shouldRemove(false, false, false, false));
     }
 
     @Test
-    void сохраняетИгроковИЛобби() {
-        assertFalse(RoundEntityCleanupRules.shouldRemove(false, true));
-        assertFalse(RoundEntityCleanupRules.shouldRemove(true, false));
-        assertFalse(RoundEntityCleanupRules.shouldRemove(true, true));
+    void сохраняетИгроковЛоббиИСущностиPjm() {
+        assertFalse(RoundEntityCleanupRules.shouldRemove(false, true, false, false));
+        assertFalse(RoundEntityCleanupRules.shouldRemove(true, false, false, false));
+        assertFalse(RoundEntityCleanupRules.shouldRemove(false, false, true, false));
+    }
+
+    @Test
+    void сохраняетТехникуГаражаДажеЕслиЕёТипПринадлежитДругомуМоду() {
+        assertFalse(RoundEntityCleanupRules.shouldRemove(false, false, false, true));
     }
 }

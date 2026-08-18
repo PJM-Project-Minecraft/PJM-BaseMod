@@ -23,6 +23,7 @@ import com.tacz.guns.resource.pojo.data.gun.GunRecoil;
 import com.tacz.guns.resource.pojo.data.gun.GunRecoilKeyFrame;
 import com.tacz.guns.resource.pojo.data.gun.InaccuracyType;
 import com.tacz.guns.util.AllowAttachmentTagMatcher;
+import com.tacz.guns.util.AttachmentDataUtils;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
@@ -41,11 +42,6 @@ import java.util.Map;
 
 /** Actual TACZ calls. Only touch this class after confirming the TACZ mod is loaded. */
 final class TaczIntegration {
-
-    private static final Map<ResourceLocation, ResourceLocation> LEGACY_GUN_ALIASES = Map.of(
-            ResourceLocation.fromNamespaceAndPath("superbwarfare", "ak_47"),
-            ResourceLocation.fromNamespaceAndPath("tacz", "ak47")
-    );
 
     private TaczIntegration() {}
 
@@ -255,12 +251,10 @@ final class TaczIntegration {
     }
 
     private static List<ResourceLocation> candidates(ResourceLocation configuredId) {
-        ResourceLocation alias = LEGACY_GUN_ALIASES.get(configuredId);
-        ResourceLocation taczWithoutUnderscores = ResourceLocation.fromNamespaceAndPath(
-                "tacz", configuredId.getPath().replace("_", ""));
-        return alias == null
-                ? List.of(configuredId, taczWithoutUnderscores)
-                : List.of(configuredId, alias, taczWithoutUnderscores);
+        return TaczIdCandidates.forConfigured(configuredId.toString()).stream()
+                .map(ResourceLocation::tryParse)
+                .filter(java.util.Objects::nonNull)
+                .toList();
     }
 
     static List<String> allGunIds() {
@@ -325,6 +319,22 @@ final class TaczIntegration {
         if (gunId == null) return 0;
         return TimelessAPI.getCommonGunIndex(gunId)
                 .map(index -> index.getGunData().getAmmoAmount()).orElse(0);
+    }
+
+    /** Ёмкость собранного ствола с учётом установленного увеличенного магазина. */
+    static int magazineSize(ItemStack gun) {
+        if (gun == null || gun.isEmpty() || !(gun.getItem() instanceof IGun iGun)) return 0;
+        ResourceLocation gunId = iGun.getGunId(gun);
+        if (gunId == null) return 0;
+        return TimelessAPI.getCommonGunIndex(gunId)
+                .map(index -> AttachmentDataUtils.getAmmoCountWithAttachment(gun, index.getGunData()))
+                .orElse(0);
+    }
+
+    static void fillMagazine(ItemStack gun, int count) {
+        if (gun == null || gun.isEmpty() || !(gun.getItem() instanceof IGun iGun)) return;
+        iGun.setCurrentAmmoCount(gun, Math.max(0, count));
+        iGun.setBulletInBarrel(gun, count > 0);
     }
 
     /** TACZ-id патрона этого ствола; пусто — ствол неизвестен. */

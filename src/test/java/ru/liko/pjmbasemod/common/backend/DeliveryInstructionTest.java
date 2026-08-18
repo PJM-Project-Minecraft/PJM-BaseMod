@@ -9,14 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class DeliveryInstructionTest {
 
     @Test
-    void parsesRestrictedRoleAndBuildsSafeLuckPermsCommand() {
-        DeliveryInstruction instruction = DeliveryInstruction.parse(JsonParser.parseString("""
-                {"id":7,"nick":"Liko","delivery":{"type":"role","roleId":"uav_operator"}}
-                """).getAsJsonObject());
-
-        assertEquals(7L, instruction.id());
-        assertEquals("lp user Liko permission set pjmbasemod.role.unlock.uav_operator true",
-                instruction.luckPermsCommand());
+    void rejectsRoleDeliveryBecauseAllFourRolesAreBaseRoles() {
+        assertThrows(IllegalArgumentException.class, () -> DeliveryInstruction.parse(JsonParser.parseString("""
+                {"id":7,"nick":"Liko","delivery":{"type":"role","roleId":"engineer"}}
+                """).getAsJsonObject()));
     }
 
     @Test
@@ -33,7 +29,7 @@ class DeliveryInstructionTest {
     @Test
     void rejectsCommandInjectionAndUnknownDelivery() {
         assertThrows(IllegalArgumentException.class, () -> DeliveryInstruction.parse(JsonParser.parseString("""
-                {"id":9,"nick":"Liko op Liko","delivery":{"type":"role","roleId":"uav_operator"}}
+                {"id":9,"nick":"Liko op Liko","delivery":{"type":"role","roleId":"engineer"}}
                 """).getAsJsonObject()));
         assertThrows(IllegalArgumentException.class, () -> DeliveryInstruction.parse(JsonParser.parseString("""
                 {"id":10,"nick":"Liko","delivery":{"type":"role","roleId":"assault"}}

@@ -42,6 +42,8 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
     static final int MAX_GEAR_NBT = 4096;
     /** Выбранных слотов снаряжения в лоадауте — столько же, сколько слотов в снапшоте. */
     static final int MAX_LOADOUT_GEAR = MAX_GEAR_SLOTS;
+    /** Отмеченных одновременно предметов специалиста; ограничение защищает сетевой пакет. */
+    static final int MAX_SPECIALIST_ITEMS = MAX_GEAR_ITEMS;
 
     /**
      * {@code lockReason} — ключ локализации либо пустая строка. {@code requiredRank} —
@@ -164,6 +166,8 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
         // Ключ — id слота (у curios это "curio:<id>", он длиннее ключа обвеса), значение —
         // id записи пула: те же 64 символа, что и у id в самом пуле снаряжения.
         writeStringMap(buf, loadout.gear(), MAX_LOADOUT_GEAR, 64, 64, "снаряжение лоадаута");
+        writeStringList(buf, loadout.specialistItems(), MAX_SPECIALIST_ITEMS, 64,
+                "предметы специалиста лоадаута");
         // Значение здесь — registry-id патрона, а не id записи пула: длина как у itemId.
         writeStringMap(buf, loadout.ammo(), MAX_LOADOUT_GEAR, 64, 128, "боеприпасы лоадаута");
     }
@@ -174,8 +178,10 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
         Map<String, String> primaryAttachments = readStringMap(buf, MAX_LOADOUT_ATTACHMENTS, 32, 128);
         Map<String, String> sidearmAttachments = readStringMap(buf, MAX_LOADOUT_ATTACHMENTS, 32, 128);
         Map<String, String> gear = readStringMap(buf, MAX_LOADOUT_GEAR, 64, 64);
+        List<String> specialistItems = readStringList(buf, MAX_SPECIALIST_ITEMS, 64);
         Map<String, String> ammo = readStringMap(buf, MAX_LOADOUT_GEAR, 64, 128);
-        return new Loadout(primaryId, sidearmId, primaryAttachments, sidearmAttachments, gear, ammo);
+        return new Loadout(primaryId, sidearmId, primaryAttachments, sidearmAttachments,
+                gear, specialistItems, ammo);
     }
 
     /**
@@ -211,6 +217,21 @@ public record KitSnapshot(String roleId, List<RoleView> roles, Loadout current,
             map.put(buf.readUtf(keyLength), buf.readUtf(valueLength));
         }
         return map;
+    }
+
+    private static void writeStringList(RegistryFriendlyByteBuf buf, List<String> values,
+                                        int max, int valueLength, String what) {
+        List<String> clamped = clamp(values, max, what);
+        buf.writeVarInt(clamped.size());
+        for (String value : clamped) buf.writeUtf(value, valueLength);
+    }
+
+    private static List<String> readStringList(RegistryFriendlyByteBuf buf, int max, int valueLength) {
+        int size = buf.readVarInt();
+        if (size < 0 || size > max) throw new IllegalArgumentException("Некорректный размер списка: " + size);
+        List<String> values = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) values.add(buf.readUtf(valueLength));
+        return values;
     }
 
     /**

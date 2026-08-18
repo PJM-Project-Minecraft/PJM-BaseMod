@@ -30,7 +30,9 @@ public record MatchSyncPacket(
         /** Роль фракции получателя в Invasion: {@code attacker} / {@code defender}, иначе пусто. */
         String myRole,
         /** Личный счёт получателя за раунд — то, что в конце станет XP. */
-        int myScore
+        int myScore,
+        /** Счёт каждого игрока онлайн для таблицы TAB. */
+        List<PlayerScore> playerScores
 ) implements CustomPacketPayload {
 
     /**
@@ -40,6 +42,9 @@ public record MatchSyncPacket(
      */
     public record TeamLine(String teamId, String displayName, int color,
                            int tickets, int startTickets, int points, boolean eliminated) {}
+
+    /** Строка счёта игрока онлайн; офлайн-игроки в TAB не отображаются. */
+    public record PlayerScore(String playerName, int score) {}
 
     public static final Type<MatchSyncPacket> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "match_sync"));
@@ -64,6 +69,11 @@ public record MatchSyncPacket(
                 buf.writeUtf(packet.mode());
                 buf.writeUtf(packet.myRole());
                 buf.writeVarInt(packet.myScore());
+                buf.writeVarInt(packet.playerScores().size());
+                for (PlayerScore score : packet.playerScores()) {
+                    buf.writeUtf(score.playerName());
+                    buf.writeVarInt(score.score());
+                }
             },
             buf -> {
                 boolean active = buf.readBoolean();
@@ -76,13 +86,22 @@ public record MatchSyncPacket(
                     teams.add(new TeamLine(buf.readUtf(), buf.readUtf(), buf.readVarInt(),
                             buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean()));
                 }
+                String scenarioName = buf.readUtf();
+                String mode = buf.readUtf();
+                String myRole = buf.readUtf();
+                int myScore = buf.readVarInt();
+                int scoreCount = buf.readVarInt();
+                List<PlayerScore> playerScores = new ArrayList<>(scoreCount);
+                for (int i = 0; i < scoreCount; i++) {
+                    playerScores.add(new PlayerScore(buf.readUtf(), buf.readVarInt()));
+                }
                 return new MatchSyncPacket(active, phase, secondsLeft, myTeamId, List.copyOf(teams),
-                        buf.readUtf(), buf.readUtf(), buf.readUtf(), buf.readVarInt());
+                        scenarioName, mode, myRole, myScore, List.copyOf(playerScores));
             }
     );
 
     public static MatchSyncPacket empty() {
-        return new MatchSyncPacket(false, "LOBBY", 0, "", List.of(), "", "", "", 0);
+        return new MatchSyncPacket(false, "LOBBY", 0, "", List.of(), "", "", "", 0, List.of());
     }
 
     public boolean isInvasion() {

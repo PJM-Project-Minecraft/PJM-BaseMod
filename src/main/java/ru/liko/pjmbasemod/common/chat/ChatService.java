@@ -34,6 +34,7 @@ public final class ChatService {
                 }
                 if (p == sender || p.position().distanceToSqr(origin) <= LOCAL_RADIUS_SQ) out.add(p);
             }
+            addAdminObservers(all, out);
             return out;
         }
 
@@ -42,6 +43,7 @@ public final class ChatService {
             if (senderTeam == null) {
                 // Вне команды командный чат видит только сам отправитель — не рассылаем всем.
                 out.add(sender);
+                addAdminObservers(all, out);
                 return out;
             }
             for (ServerPlayer p : all) {
@@ -49,10 +51,17 @@ public final class ChatService {
                     out.add(p);
                 }
             }
+            addAdminObservers(all, out);
             return out;
         }
 
         return new ArrayList<>(all);
+    }
+
+    private static void addAdminObservers(List<ServerPlayer> all, List<ServerPlayer> recipients) {
+        for (ServerPlayer player : all) {
+            if (player.hasPermissions(2) && !recipients.contains(player)) recipients.add(player);
+        }
     }
 
     public static Component decorate(ServerPlayer sender, ChatMode mode, Component raw) {

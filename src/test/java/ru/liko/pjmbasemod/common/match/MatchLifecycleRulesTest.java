@@ -31,6 +31,14 @@ class MatchLifecycleRulesTest {
     }
 
     @Test
+    void lateJoinerNeedsBaseSpawnOnlyWhileRoundIsActive() {
+        assertTrue(MatchLifecycleRules.needsBaseSpawnAfterLogin(MatchPhase.STAGING));
+        assertTrue(MatchLifecycleRules.needsBaseSpawnAfterLogin(MatchPhase.BATTLE));
+        assertFalse(MatchLifecycleRules.needsBaseSpawnAfterLogin(MatchPhase.LOBBY));
+        assertFalse(MatchLifecycleRules.needsBaseSpawnAfterLogin(MatchPhase.RESULTS));
+    }
+
+    @Test
     void advancingLastResultsPageClosesScreenEvenWhenVotingIsShown() {
         assertEquals(-1, MatchLifecycleRules.nextResultsPage(3, 4));
     }

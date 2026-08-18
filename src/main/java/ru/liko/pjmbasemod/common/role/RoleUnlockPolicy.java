@@ -10,12 +10,7 @@ public final class RoleUnlockPolicy {
 
     public static String permissionPath(CombatRole role) {
         if (role == null) return "";
-        return switch (role) {
-            case UAV_OPERATOR -> "role.unlock.uav_operator";
-            case EW_SPECIALIST -> "role.unlock.ew_specialist";
-            case SPECIAL_FORCES -> "role.unlock.special_forces";
-            default -> "";
-        };
+        return "";
     }
 
     public static boolean isRestricted(CombatRole role) {

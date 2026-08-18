@@ -235,6 +235,19 @@ class LoadoutValidationTest {
     }
 
     @Test
+    void keepsSeveralSelectedSpecialistItems() {
+        KitDefinition definition = kitWithGear(Map.of("class_item", List.of(
+                gear("radio", ""), gear("binoculars", ""), gear("uav", ""))));
+        Loadout saved = Loadout.empty()
+                .withSpecialistItem("radio", true)
+                .withSpecialistItem("binoculars", true);
+
+        Loadout result = LoadoutValidator.validate(definition, saved, allowAll());
+
+        assertEquals(List.of("radio", "binoculars"), result.specialistItemIds());
+    }
+
+    @Test
     void gearLockedByTeamResetsToEmptyInsteadOfFallback() {
         KitGearItem foreign = new KitGearItem("radio", "warbornrenewed:radio", "", "", List.of("team2"));
         KitDefinition definition = kitWithGear(Map.of("curio:back", List.of(foreign)));

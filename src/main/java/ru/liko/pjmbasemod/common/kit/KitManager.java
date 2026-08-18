@@ -24,6 +24,7 @@ import ru.liko.pjmbasemod.common.role.CombatRole;
 import ru.liko.pjmbasemod.common.role.RoleLimitRegistry;
 import ru.liko.pjmbasemod.common.role.RolePermissions;
 import ru.liko.pjmbasemod.common.role.RoleService;
+import ru.liko.pjmbasemod.common.squad.SquadManager;
 import ru.liko.pjmbasemod.common.role.RoleService.AssignmentResult;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
@@ -79,6 +80,9 @@ public final class KitManager {
 
     /** Выбираемая граната: осколочная, дымовая, светошумовая. Выдаётся в инвентарь. */
     public static final String GRENADE_SLOT = "grenade";
+
+    /** Выбираемый медицинский предмет: аптечка, бинты, стимулятор и т.п. Выдаётся в инвентарь. */
+    public static final String MEDICAL_SLOT = "medical";
 
     private KitManager() {}
 
@@ -261,10 +265,13 @@ public final class KitManager {
         if (weapon == null) return;
 
         Map<String, String> attachments = loadout.attachments(slot);
-        int magazineSize = TaczCompat.magazineSize(weapon.gunId());
-        ItemStack gun = TaczCompat.createGun(player.registryAccess(), weapon.gunId(), magazineSize,
+        int baseMagazineSize = TaczCompat.magazineSize(weapon.gunId());
+        ItemStack gun = TaczCompat.createGun(player.registryAccess(), weapon.gunId(), baseMagazineSize,
                 weapon.fireMode().isBlank() ? null : weapon.fireMode(), null, attachments, 1);
         if (gun.isEmpty()) return;
+        int magazineSize = KitAmmoRules.effectiveMagazineSize(
+                baseMagazineSize, TaczCompat.magazineSize(gun));
+        TaczCompat.fillMagazine(gun, magazineSize);
 
         // Слот может быть занят предметом из пула deathKeep (очистка намеренно его не трогает) —
         // в этом случае ствол уходит в extras, как и при заблокированном слоте, а не затирает его.
@@ -315,14 +322,14 @@ public final class KitManager {
             String curioSlot = curio ? slotId.substring(CURIO_PREFIX.length()) : "";
             if (curio && CuriosCompat.isLoaded() && !curioSlots.contains(curioSlot)) continue;
 
-            KitGearItem item = kit.gearItem(slotId, loadout.gearId(slotId));
-            ItemStack stack = item == null ? ItemStack.EMPTY
-                    : resolveItem(item.itemId(), 1, item.nbt(), player.registryAccess());
+            List<KitGearItem> selectedItems = selectedGearItems(kit, loadout, slotId);
+            for (KitGearItem item : selectedItems) {
+                ItemStack stack = resolveItem(item.itemId(), 1, item.nbt(), player.registryAccess());
 
             // SuperbWarfare хранит типы боеприпаса в данных самого оружия. Админ задаёт
             // количество и (необязательно) белый список типов со званием у каждого, поэтому
             // ракета Javelin не сможет случайно получить патроны автомата.
-            if (item != null && item.ammoCount() > 0 && !stack.isEmpty()) {
+            if (item.ammoCount() > 0 && !stack.isEmpty()) {
                 ItemStack ammo = ammoStack(item, stack, loadout.ammoId(slotId));
                 if (ammo.isEmpty()) {
                     // Запись без боеприпаса (граната, аптечка): то же поле задаёт размер
@@ -355,7 +362,22 @@ public final class KitManager {
                 // Неизвестный слот (задел под гаджеты и гранаты) — предмет всё равно выдаём.
                 extras.add(stack);
             }
+            }
         }
+    }
+
+    /** Один предмет у брони/curios, несколько независимых отметок только у предметов специалиста. */
+    private static List<KitGearItem> selectedGearItems(KitDefinition kit, Loadout loadout, String slotId) {
+        if (!CLASS_ITEM_SLOT.equals(slotId)) {
+            KitGearItem item = kit.gearItem(slotId, loadout.gearId(slotId));
+            return item == null ? List.of() : List.of(item);
+        }
+        List<KitGearItem> result = new ArrayList<>();
+        for (String itemId : loadout.specialistItems()) {
+            KitGearItem item = kit.gearItem(slotId, itemId);
+            if (item != null) result.add(item);
+        }
+        return result;
     }
 
     /**
@@ -389,8 +411,10 @@ public final class KitManager {
         KitDefinition kit = KitRegistry.get().kit(role);
         Loadout loadout = currentLoadout(player);
         List<AmmoQuota> quotas = new ArrayList<>();
-        addWeaponAmmoQuota(quotas, kit.weapon("primary", loadout.weaponId("primary")));
-        addWeaponAmmoQuota(quotas, kit.weapon("sidearm", loadout.weaponId("sidearm")));
+        addWeaponAmmoQuota(player, quotas, kit.weapon("primary", loadout.weaponId("primary")),
+                loadout.attachments("primary"));
+        addWeaponAmmoQuota(player, quotas, kit.weapon("sidearm", loadout.weaponId("sidearm")),
+                loadout.attachments("sidearm"));
 
         for (String slotId : kit.gear().keySet()) {
             KitGearItem item = kit.gearItem(slotId, loadout.gearId(slotId));
@@ -408,13 +432,18 @@ public final class KitManager {
         return added;
     }
 
-    private static void addWeaponAmmoQuota(List<AmmoQuota> quotas, @Nullable KitWeapon weapon) {
+    private static void addWeaponAmmoQuota(ServerPlayer player, List<AmmoQuota> quotas,
+                                           @Nullable KitWeapon weapon, Map<String, String> attachments) {
         if (weapon == null || weapon.magazines() <= 0) return;
         ResourceLocation ammoId = ResourceLocation.tryParse(TaczCompat.ammoId(weapon.gunId()));
-        int magazineSize = TaczCompat.magazineSize(weapon.gunId());
+        ItemStack gun = TaczCompat.createGun(player.registryAccess(), weapon.gunId(), 0,
+                weapon.fireMode().isBlank() ? null : weapon.fireMode(), false, attachments, 1);
+        int magazineSize = KitAmmoRules.effectiveMagazineSize(
+                TaczCompat.magazineSize(weapon.gunId()), TaczCompat.magazineSize(gun));
         if (ammoId == null || magazineSize <= 0) return;
         ItemStack ammo = TaczCompat.createStack(ammoId, 1);
-        if (!ammo.isEmpty()) addAmmoQuota(quotas, ammo, weapon.magazines() * magazineSize);
+        if (!ammo.isEmpty()) addAmmoQuota(quotas, ammo,
+                KitAmmoRules.spareRounds(weapon.magazines(), magazineSize));
     }
 
     private static void addAmmoQuota(List<AmmoQuota> quotas, ItemStack template, int count) {
@@ -654,7 +683,10 @@ public final class KitManager {
             String reason = "";
             String requiredRank = RankService.rankDisplayName(RoleLimitRegistry.get().minRankFor(role));
             if (role != currentRole) {
-                if (!RolePermissions.hasRoleAccess(player, role)) {
+                if (role == CombatRole.SQUAD_LEADER && !SquadManager.isSquadLeader(player)) {
+                    locked = true;
+                    reason = "gui.pjmbasemod.role.squad_leader_required";
+                } else if (!RolePermissions.hasRoleAccess(player, role)) {
                     locked = true;
                     reason = "gui.pjmbasemod.donate.required";
                 } else if (!RoleService.meetsRoleRank(player, role)) {
@@ -809,6 +841,11 @@ public final class KitManager {
             refuseRoleMismatch(player);
             return;
         }
+        if (target == CombatRole.SQUAD_LEADER && !SquadManager.isSquadLeader(player)) {
+            player.displayClientMessage(Component.translatable("gui.pjmbasemod.role.squad_leader_required"), true);
+            PjmNetworking.sendToPlayer(player, new KitSyncPacket(buildSnapshot(player)));
+            return;
+        }
 
         if (target != assigned) {
             AssignmentResult result = RoleService.selfAssign(player, target);
@@ -868,6 +905,11 @@ public final class KitManager {
         }
         CombatRole role = CombatRole.byIdOrAlias(roleId);
         if (role == null) return;
+        if (role == CombatRole.SQUAD_LEADER && !SquadManager.isSquadLeader(player)) {
+            player.displayClientMessage(Component.translatable("gui.pjmbasemod.role.squad_leader_required"), true);
+            PjmNetworking.sendToPlayer(player, new KitSyncPacket(buildSnapshot(player)));
+            return;
+        }
 
         PjmNetworking.sendToPlayer(player, new KitSyncPacket(buildSnapshot(player, role)));
     }

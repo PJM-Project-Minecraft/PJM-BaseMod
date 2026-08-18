@@ -123,6 +123,20 @@ public final class DeathKeepService {
         return matches(stack, ids, tags);
     }
 
+    /**
+     * Сбрасывает временно отложенные предметы всех игроков. Нужен на границе раунда:
+     * иначе игрок, вышедший между смертью и респавном, получил бы старый боевой предмет
+     * уже в следующем раунде при входе на сервер.
+     */
+    public static void clearAll() {
+        STASH.clear();
+    }
+
+    /** Не возвращает отложенные deathKeep-предметы конкретному игроку после границы раунда. */
+    public static void clear(UUID playerId) {
+        if (playerId != null) STASH.remove(playerId);
+    }
+
     private static void resolvePool(Set<ResourceLocation> ids, List<TagKey<Item>> tags) {
         for (String raw : Config.getDeathKeepItems()) {
             if (raw == null) continue;

@@ -5,6 +5,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.basezone.BaseZone;
@@ -15,9 +16,13 @@ import ru.liko.pjmbasemod.common.logging.LogCategory;
 import ru.liko.pjmbasemod.common.logging.PjmActionLogger;
 import ru.liko.pjmbasemod.common.network.packet.MatchResultsPacket;
 import ru.liko.pjmbasemod.common.rank.RankSavedData;
+import ru.liko.pjmbasemod.common.role.RoleSavedData;
+import ru.liko.pjmbasemod.common.role.RoleService;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -50,6 +55,8 @@ public final class MatchManager {
      */
     private static final List<String> voteCandidates = new java.util.ArrayList<>();
     private static final Map<UUID, String> votes = new LinkedHashMap<>();
+    /** Поздние входы: телепортируем только на PlayerTick, когда сущность уже заспавнена. */
+    private static final Set<UUID> pendingBaseSpawnsAfterLogin = new HashSet<>();
 
     private MatchManager() {}
 
@@ -468,7 +475,11 @@ public final class MatchManager {
             java.util.List<net.minecraft.world.entity.Entity> toRemove = new java.util.ArrayList<>();
             for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
                 if (RoundEntityCleanupRules.shouldRemove(
-                        lobby, entity instanceof net.minecraft.world.entity.player.Player)) {
+                        lobby,
+                        entity instanceof net.minecraft.world.entity.player.Player,
+                        Pjmbasemod.MODID.equals(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE
+                                .getKey(entity.getType()).getNamespace()),
+                        ru.liko.pjmbasemod.common.fleet.VehicleFleetManager.isGarageVehicle(entity))) {
                     toRemove.add(entity);
                 }
             }
@@ -855,7 +866,7 @@ public final class MatchManager {
         finishRound(server, data, winner, "команда админа");
     }
 
-    /** Финал раунда: RESULTS, перенос в лобби, очистка entity, итоги и XP-бонус победителю. */
+    /** Финал раунда: RESULTS, очистка игроков/ралли/сущностей, перенос в лобби и итоги. */
     static void finishRound(MinecraftServer server, MatchSavedData data, String winner, String reason) {
         CapturePointManager.setEnabled(server, false);
         data.setPhase(MatchPhase.RESULTS,
@@ -864,7 +875,10 @@ public final class MatchManager {
         // делаем оба перехода, и только затем шлём RESULTS: иначе загрузочный экран затрёт итоги.
         MatchResultsSequence.enter(
                 () -> stabilizeResultsPlayers(server, data),
+                () -> clearPlayerInventoriesOnResults(server),
+                () -> clearPlayerRolesOnResults(server),
                 () -> sendAllToLobby(server),
+                () -> ru.liko.pjmbasemod.common.rally.RallyManager.clearAll(server),
                 () -> clearEntitiesOnResults(server),
                 () -> syncAll(server));
 
@@ -882,6 +896,57 @@ public final class MatchManager {
     private static void sendAllToLobby(MinecraftServer server) {
         for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
             ru.liko.pjmbasemod.common.dimension.LobbyService.sendToLobby(player);
+        }
+    }
+
+    /**
+     * Убирает всё с игроков на границе раунда, включая слоты Curios и предмет в курсоре
+     * открытого контейнера. Делается до телепорта в лобби, чтобы боевой кит не пережил
+     * смену измерения и не был виден на экране итогов.
+     */
+    private static void clearPlayerInventoriesOnResults(MinecraftServer server) {
+        int cleared = 0;
+        for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
+            clearPlayerInventory(player);
+            cleared++;
+        }
+        ru.liko.pjmbasemod.common.death.DeathKeepService.clearAll();
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                "матч: при входе в RESULTS очищен инвентарь игроков " + cleared);
+    }
+
+    /**
+     * Класс хранится отдельно от инвентаря. Стираем его на входе в RESULTS, а не после
+     * таймера итогов: игрок не должен сохранить выбранную боевую роль до следующего раунда.
+     */
+    private static void clearPlayerRolesOnResults(MinecraftServer server) {
+        RoleSavedData.get(server).clearAll();
+        RoleService.syncAll(server);
+        PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
+                "матч: при входе в RESULTS сброшены боевые классы");
+    }
+
+    private static void clearPlayerInventory(ServerPlayer player) {
+        player.getInventory().clearContent();
+        player.containerMenu.setCarried(ItemStack.EMPTY);
+        for (String slotId : ru.liko.pjmbasemod.common.compat.CuriosCompat.slotIds(player)) {
+            ru.liko.pjmbasemod.common.compat.CuriosCompat.clear(player, slotId, stack -> false);
+        }
+        ru.liko.pjmbasemod.common.death.DeathKeepService.clear(player.getUUID());
+        player.containerMenu.broadcastChanges();
+    }
+
+    /** Поздний вход во время экрана итогов не должен вернуть игроку старый боевой кит. */
+    public static void onPlayerLogin(ServerPlayer player) {
+        if (player == null || !Config.isMatchEnabled()) return;
+        MatchPhase phase = MatchSavedData.get(player.getServer()).phase();
+        if (phase == MatchPhase.RESULTS) {
+            clearPlayerInventory(player);
+            ru.liko.pjmbasemod.common.dimension.LobbyService.sendToLobby(player);
+            return;
+        }
+        if (MatchLifecycleRules.needsBaseSpawnAfterLogin(phase)) {
+            pendingBaseSpawnsAfterLogin.add(player.getUUID());
         }
     }
 
@@ -1214,6 +1279,11 @@ public final class MatchManager {
         MinecraftServer server = player.getServer();
         MatchSavedData data = MatchSavedData.get(server);
 
+        if (pendingBaseSpawnsAfterLogin.contains(player.getUUID())
+                && spawnLateJoinerAtBase(server, data, player)) {
+            pendingBaseSpawnsAfterLogin.remove(player.getUUID());
+        }
+
         if (player.level().dimension() == ru.liko.pjmbasemod.common.dimension.PjmDimensions.LOBBY) {
             returnFromLobby(server, data, player);
             return;
@@ -1245,6 +1315,20 @@ public final class MatchManager {
         if (!ru.liko.pjmbasemod.common.basezone.BaseZoneManager.teleportToOwnBase(server, player)) return;
         // Неуязвимость ставит sendToLobby, и без снятия боец вернулся бы в бой бессмертным.
         player.setInvulnerable(false);
+    }
+
+    /**
+     * Завершает отложенное перемещение игрока, вошедшего посреди раунда. Пока он не выбрал
+     * боевую фракцию или у неё ещё нет зоны базы, запись оставляем: последующий тик повторит
+     * попытку без привязки к небезопасному моменту {@code PlayerLoggedInEvent}.
+     */
+    private static boolean spawnLateJoinerAtBase(MinecraftServer server, MatchSavedData data,
+                                                 ServerPlayer player) {
+        if (!MatchLifecycleRules.needsBaseSpawnAfterLogin(data.phase())) return true;
+        String team = Teams.resolvePlayerTeamId(player);
+        if (team == null || !Teams.isCombatTeam(team)) return false;
+        if (data.isEliminated(team)) return true;
+        return ru.liko.pjmbasemod.common.basezone.BaseZoneManager.teleportToOwnBase(server, player);
     }
 
     /**
@@ -1338,6 +1422,7 @@ public final class MatchManager {
      */
     public static void onPlayerLogout(ServerPlayer player) {
         if (player == null || player.getServer() == null) return;
+        pendingBaseSpawnsAfterLogin.remove(player.getUUID());
         // Голос за следующий сценарий уходит вместе с игроком: считать голоса тех, кого
         // на сервере уже нет, — значит дать вышедшим решать за оставшихся.
         if (votes.remove(player.getUUID()) != null) broadcastVotes(player.getServer());
@@ -1507,7 +1592,7 @@ public final class MatchManager {
         }
         MatchSavedData data = MatchSavedData.get(server);
         ru.liko.pjmbasemod.common.network.PjmNetworking.sendToPlayer(
-                player, buildSync(data, buildLines(server, data), player));
+                player, buildSync(data, buildLines(server, data), buildPlayerScores(server, data), player));
     }
 
     /**
@@ -1525,9 +1610,11 @@ public final class MatchManager {
         MatchSavedData data = MatchSavedData.get(server);
         List<ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.TeamLine> lines =
                 buildLines(server, data);
+        List<ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.PlayerScore> playerScores =
+                buildPlayerScores(server, data);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             ru.liko.pjmbasemod.common.network.PjmNetworking.sendToPlayer(
-                    player, buildSync(data, lines, player));
+                    player, buildSync(data, lines, playerScores, player));
         }
     }
 
@@ -1558,6 +1645,7 @@ public final class MatchManager {
     private static ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket buildSync(
             MatchSavedData data,
             List<ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.TeamLine> lines,
+            List<ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.PlayerScore> playerScores,
             ServerPlayer player) {
         long secondsLeft = data.phaseEndsAtMs() <= 0 ? 0
                 : Math.max(0L, (data.phaseEndsAtMs() - System.currentTimeMillis()) / 1000L);
@@ -1577,6 +1665,18 @@ public final class MatchManager {
                 scenario == null ? "" : scenario.displayName(),
                 scenario == null ? "" : scenario.mode().name().toLowerCase(java.util.Locale.ROOT),
                 role,
-                data.score(player.getUUID()));
+                data.score(player.getUUID()),
+                playerScores);
+    }
+
+    /** Общая для всех получателей часть TAB-табло, собираемая один раз за синхронизацию. */
+    private static List<ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.PlayerScore>
+    buildPlayerScores(MinecraftServer server, MatchSavedData data) {
+        List<ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.PlayerScore> scores = new ArrayList<>();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            scores.add(new ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket.PlayerScore(
+                    player.getGameProfile().getName(), data.score(player.getUUID())));
+        }
+        return List.copyOf(scores);
     }
 }

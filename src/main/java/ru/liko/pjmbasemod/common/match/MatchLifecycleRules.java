@@ -19,6 +19,11 @@ public final class MatchLifecycleRules {
         return phase == MatchPhase.RESULTS && deadOrDying;
     }
 
+    /** Поздно вошедший боец должен попасть на базу, а не на сохранённую ванильную позицию. */
+    public static boolean needsBaseSpawnAfterLogin(MatchPhase phase) {
+        return phase == MatchPhase.STAGING || phase == MatchPhase.BATTLE;
+    }
+
     /** Следующая страница итогов; {@code -1} означает, что экран пора закрыть. */
     public static int nextResultsPage(int currentPage, int pageCount) {
         int pages = Math.max(1, pageCount);

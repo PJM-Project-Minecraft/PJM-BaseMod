@@ -8,28 +8,27 @@ import java.util.Locale;
 import java.util.Set;
 
 public enum CombatRole {
+    SQUAD_LEADER("squad_leader", "Командир отделения", 0xD8C34C,
+            "leader", "squadleader", "командир", "командир_отделения",
+            // Старые id остаются алиасами, чтобы сохранённая роль не превратилась молча
+            // в штурмовика после обновления набора классов.
+            "special_forces", "sso", "ссо", "spec_ops", "spetsnaz", "спецназ", "special_force"),
     ASSAULT("assault", "Штурмовик", 0xD84C3E,
-            "stormtrooper", "shturmovik", "штурмовик"),
-    MACHINE_GUNNER("machine_gunner", "Пулеметчик", 0xD88B3E,
-            "machinegunner", "mg", "pulemetchik", "пулеметчик", "пулемётчик"),
-    SNIPER("sniper", "Снайпер", 0x4C7FD8,
-            "снайпер"),
+            "stormtrooper", "shturmovik", "штурмовик",
+            "machine_gunner", "machinegunner", "mg", "pulemetchik", "пулеметчик", "пулемётчик",
+            "sniper", "снайпер", "anti_tank", "antitank", "anti-tank", "at", "пт", "противотанкист",
+            "air_defense_specialist", "air_defense", "air-defense", "aa", "pvo", "пво", "специалист_пво"),
     MEDIC("medic", "Медик", 0x4CD86A,
             "медик", "врач", "санитар", "doc", "corpsman"),
-    UAV_OPERATOR("uav_operator", "Оператор БПЛА", 0x5BB8D8,
-            "drone_operator", "uav", "operator_uav", "оператор_бпла", "оператор_дрона", "бпла"),
-    EW_SPECIALIST("ew_specialist", "Специалист РЭБ", 0x9B68D8,
-            "ew", "reb", "рэб", "specialist_reb", "electronic_warfare"),
-    SPECIAL_FORCES("special_forces", "ССО", 0xD84C9B,
-            "sso", "ссо", "spec_ops", "spetsnaz", "спецназ", "special_force"),
-    ANTI_TANK("anti_tank", "Противотанковый", 0xD86C3E,
-            "antitank", "anti-tank", "at", "пт", "противотанкист"),
-    AIR_DEFENSE_SPECIALIST("air_defense_specialist", "Специалист ПВО", 0x69A8D8,
-            "air_defense", "air-defense", "aa", "pvo", "пво", "специалист_пво"),
-    PILOT("pilot", "Пилот", 0x4CB8D8,
+    PILOT("pilot", "Пилот", 0x6E9FE9,
             "пилот", "летчик", "лётчик", "aviator"),
-    CREW("crew", "Экипаж", 0xD8C34C,
-            "vehicle_crew", "экипаж");
+    CREW("crew", "Экипаж", 0xB98B5F,
+            "crew", "vehicle_crew", "экипаж", "танкист"),
+    ENGINEER("engineer", "Инженер", 0x5BB8D8,
+            "инженер", "сапер", "сапёр", "engineer",
+            "uav_operator", "drone_operator", "uav", "operator_uav", "оператор_бпла", "оператор_дрона", "бпла",
+            "ew_specialist", "ew", "reb", "рэб", "specialist_reb", "electronic_warfare",
+            "техник", "механик");
 
     /**
      * Роль по умолчанию: состояния «игрок во фракции без роли» не существует — все, кому

@@ -13,6 +13,7 @@ import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import ru.liko.pjmbasemod.client.faction.FactionRankIcons;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
+import ru.liko.pjmbasemod.client.match.ClientMatchState;
 import ru.liko.pjmbasemod.common.rank.RankDefinition;
 import ru.liko.pjmbasemod.common.rank.RankRegistry;
 import ru.liko.pjmbasemod.common.rank.RankService;
@@ -29,8 +30,8 @@ import java.util.TreeMap;
  * в {@link CancelVanillaHotbar}.
  *
  * Минималистичный стиль: чистый текст на размытом blur-фоне без рамок и
- * разделителей, тонкая цветная полоска-акцент слева у имени фракции.
- * Пинг игроков — числом в мс цветом по латентности.
+ * разделителей, тонкая цветная полоска-акцент слева у имени фракции. Во время
+ * матча справа от каждого игрока выводится его счёт, а строки отсортированы по нему.
  */
 public class TacticalTabOverlay {
 
@@ -193,11 +194,13 @@ public class TacticalTabOverlay {
         graphics.pose().popPose();
     };
 
-    /** КМД первым, остальные по алфавиту. */
+    /** Сначала игроки с большим счётом, затем КМД и алфавит для стабильного порядка. */
     private static List<PlayerInfo> sortColumn(List<PlayerInfo> players) {
         List<PlayerInfo> sorted = new ArrayList<>(players);
         sorted.sort(Comparator
-                .comparingInt((PlayerInfo info) -> tabText(info).contains("[КМД]") ? 0 : 1)
+                .comparingInt((PlayerInfo info) -> ClientMatchState.playerScore(info.getProfile().getName()))
+                .reversed()
+                .thenComparingInt(info -> tabText(info).contains("[КМД]") ? 0 : 1)
                 .thenComparing(info -> info.getProfile().getName(), String.CASE_INSENSITIVE_ORDER));
         return sorted;
     }
@@ -239,46 +242,19 @@ public class TacticalTabOverlay {
             }
         }
 
-        // Пинг числом в мс, выровнен по правому краю колонки; имя — что осталось.
-        int ping = info.getLatency();
-        String pingText = (ping < 0 ? "??" : String.valueOf(ping)) + "ms";
-        int pingWidth = font.width(pingText) + PADDING;
-
-        // Личный счёт раунда — только на своей строке: пакет матча адресный, чужой счёт
-        // клиенту не присылается вовсе (и присылать его было бы лишним каналом разведки).
-        String scoreText = selfScoreText(rawName);
+        // Счёт раунда заменяет пинг: TAB остаётся компактным именно табло игроков.
+        // Вне активного матча все значения нулевые, поэтому не создаём ложного столбца.
+        boolean showScore = ClientMatchState.teams() != null;
+        String scoreText = showScore ? String.valueOf(ClientMatchState.playerScore(rawName)) : "";
         int scoreWidth = scoreText.isEmpty() ? 0 : font.width(scoreText) + PADDING;
 
         String name = font.plainSubstrByWidth(rawName,
-                colRight - PADDING - pingWidth - scoreWidth - currentX);
+                colRight - PADDING - scoreWidth - currentX);
         PjmGuiUtils.drawOutlinedString(graphics, font, name, currentX, y, teamColor);
         if (!scoreText.isEmpty()) {
-            graphics.drawString(font, scoreText,
-                    colRight - PADDING - font.width(pingText) - scoreWidth, y,
+            graphics.drawString(font, scoreText, colRight - PADDING - font.width(scoreText), y,
                     PjmGuiUtils.TEXT_GOLD, false);
         }
-        graphics.drawString(font, pingText, colRight - PADDING - font.width(pingText), y, pingColor(ping), false);
-    }
-
-    /**
-     * Счёт раунда для своей строки TAB; пусто для чужих строк и вне фазы боя.
-     * В бою виден всегда, включая ноль: пропадающая при нуле цифра читалась
-     * как сломанный счётчик, а не как «пока не заработал».
-     */
-    private static String selfScoreText(String rowPlayerName) {
-        var self = net.minecraft.client.Minecraft.getInstance().player;
-        if (self == null || !self.getGameProfile().getName().equals(rowPlayerName)) return "";
-        if (!"BATTLE".equals(ru.liko.pjmbasemod.client.match.ClientMatchState.phase())) return "";
-        return Component.translatable("gui.pjmbasemod.match.score",
-                ru.liko.pjmbasemod.client.match.ClientMatchState.myScore()).getString();
-    }
-
-    /** Цвет пинга по латентности: зелёный < 80, оранжевый < 160, красный иначе. */
-    private static int pingColor(int ping) {
-        if (ping < 0) return 0xFF888888;
-        if (ping < 80) return 0xFF55FF55;
-        if (ping < 160) return 0xFFFFAA00;
-        return 0xFFFF5555;
     }
 
     private record Column(String name, int color, List<PlayerInfo> players) {

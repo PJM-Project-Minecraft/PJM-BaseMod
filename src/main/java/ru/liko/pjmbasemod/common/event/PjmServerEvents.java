@@ -38,6 +38,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.antigrief.AntiGriefService;
+import ru.liko.pjmbasemod.common.antigrief.ItemDropPolicy;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneManager;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePointManager;
 import ru.liko.pjmbasemod.common.chat.ChatMode;
@@ -85,6 +86,7 @@ public final class PjmServerEvents {
         RankService.sync(sp);
         CapturePointManager.sendInitialSync(sp);
         ru.liko.pjmbasemod.common.match.MatchManager.sendInitialSync(sp);
+        ru.liko.pjmbasemod.common.match.MatchManager.onPlayerLogin(sp);
         ru.liko.pjmbasemod.common.basezone.BaseZoneManager.sendTo(sp);
         FactionCommanderService.onPlayerLogin(sp);
         RoleService.onPlayerLogin(sp);
@@ -114,7 +116,10 @@ public final class PjmServerEvents {
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onLoginAfterPermissions(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer sp) FactionMenuService.onPlayerLogin(sp);
+        if (event.getEntity() instanceof ServerPlayer sp) {
+            FactionMenuService.onPlayerLogin(sp);
+            ru.liko.pjmbasemod.common.voice.AdminRadioService.sync(sp);
+        }
     }
 
     /**
@@ -337,6 +342,7 @@ public final class PjmServerEvents {
         FactionMenuService.onPlayerTick(player);
         BaseZoneManager.onPlayerTick(player);
         ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerTick(player);
+        ru.liko.pjmbasemod.common.voice.AdminRadioService.onPlayerTick(player);
         ru.liko.pjmbasemod.common.kit.KitManager.syncMenuAvailability(player);
         WeaponLimitService.enforce(player);
         if (player.tickCount % Math.max(1, InventoryLimitRegistry.get().config().enforceEveryTicks()) == 0) {
@@ -453,21 +459,23 @@ public final class PjmServerEvents {
         }
     }
 
-    /** Запрещает игрокам в выживании выбрасывать блоки клавишей Q или из окна инвентаря. */
+    /** Запрещает игрокам в выживании выбрасывать предметы клавишей Q или из окна инвентаря. */
     @SubscribeEvent
     public static void onItemToss(ItemTossEvent event) {
         if (!(event.getPlayer() instanceof ServerPlayer player)) return;
-        if (player.gameMode.getGameModeForPlayer() != GameType.SURVIVAL) return;
-
         ItemStack stack = event.getEntity().getItem();
-        if (!(stack.getItem() instanceof BlockItem)) return;
+        ItemDropPolicy.ItemKind itemKind = stack.getItem() instanceof BlockItem
+                ? ItemDropPolicy.ItemKind.BLOCK
+                : ItemDropPolicy.ItemKind.OTHER;
+        if (!ItemDropPolicy.shouldCancel(
+                player.gameMode.getGameModeForPlayer() == GameType.SURVIVAL, itemKind)) return;
 
         // ItemTossEvent вызывается уже после извлечения стака из инвентаря. При простой
         // отмене NeoForge не создаст ItemEntity, но и не вернёт предмет игроку.
         event.setCanceled(true);
         player.getInventory().add(stack);
         // При выбросе с курсора инвентарь может быть полон: остаток возвращаем
-        // в переносимый стак, чтобы отмена никогда не удаляла блоки.
+        // в переносимый стак, чтобы отмена никогда не удаляла предметы.
         if (!stack.isEmpty()) player.containerMenu.setCarried(stack);
         player.containerMenu.broadcastChanges();
     }
@@ -504,6 +512,8 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.session.PlayerReconnectService.clear();
         ru.liko.pjmbasemod.common.maprestore.MapRestoreService.resetRuntimeState();
         VoicechatBridge.onServerStop();
+        ru.liko.pjmbasemod.common.voice.AdminRadioService.clear();
+        ru.liko.pjmbasemod.common.squad.SquadManager.clearLeaderKitTimers();
         // Последний шанс дописать лоадауты: запись идёт по флагу «грязно», и если предыдущая
         // попытка упала на вводе-выводе, повторить её больше некому.
         ru.liko.pjmbasemod.common.kit.KitRegistry.get().loadouts().saveIfDirty();
@@ -526,6 +536,7 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.missile.MissileStrikeManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.deploy.DeploymentService.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.rally.RallyManager.onServerTick(event.getServer());
+        ru.liko.pjmbasemod.common.squad.SquadManager.onServerTick(event.getServer());
         tickDayCycle(event.getServer());
     }
 
@@ -553,6 +564,7 @@ public final class PjmServerEvents {
         // предыдущего сервера к нему не относятся.
         ru.liko.pjmbasemod.common.session.PlayerReconnectService.clear();
         ru.liko.pjmbasemod.common.maprestore.MapRestoreService.resetRuntimeState();
+        ru.liko.pjmbasemod.common.squad.SquadManager.clearLeaderKitTimers();
         PjmActionLogger.instance().start();
         if (Config.getDayCycleRealHours() > 0.0D) {
             // Иначе ваниль крутила бы время параллельно с нашим шагом.

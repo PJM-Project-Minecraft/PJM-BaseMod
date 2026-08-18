@@ -27,6 +27,7 @@ import ru.liko.pjmbasemod.client.input.ModKeyBindings;
 import ru.liko.pjmbasemod.client.faction.ClientFactionCommanderState;
 import ru.liko.pjmbasemod.client.faction.FactionRankIcons;
 import ru.liko.pjmbasemod.client.radio.RadioVolume;
+import ru.liko.pjmbasemod.client.radio.ClientAdminRadioState;
 import ru.liko.pjmbasemod.client.gui.screen.FieldGuideScreen;
 import ru.liko.pjmbasemod.client.role.ClientRoleState;
 import ru.liko.pjmbasemod.client.squad.ClientSquadState;
@@ -36,6 +37,7 @@ import ru.liko.pjmbasemod.common.compat.SbwVehicleSeats;
 import ru.liko.pjmbasemod.common.customization.CustomizationType;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.ChangeChatModePacket;
+import ru.liko.pjmbasemod.common.network.packet.AdminRadioSelectPacket;
 import ru.liko.pjmbasemod.common.network.packet.EnterVehicleSeatPacket;
 import ru.liko.pjmbasemod.common.network.packet.SelectCustomizationPacket;
 import ru.liko.pjmbasemod.common.network.packet.SelectRolePacket;
@@ -538,6 +540,18 @@ public class RadialMenuScreen extends Screen {
                     openRadioSubmenu();
                 }));
 
+        if (ClientAdminRadioState.admin()) {
+            actions.add(new RadialAction(
+                    Component.translatable("gui.pjmbasemod.radial.radio.admin"),
+                    0xFFE0A030,
+                    new ItemStack(Items.SPYGLASS),
+                    null,
+                    null,
+                    null,
+                    true,
+                    (SubmenuAction) p -> openAdminRadioSubmenu()));
+        }
+
         actions.add(new RadialAction(
                 Component.translatable("gui.pjmbasemod.radial.back"),
                 0xFFAAAAAA,
@@ -547,6 +561,46 @@ public class RadialMenuScreen extends Screen {
                 null,
                 true,
                 (SubmenuAction) p -> buildMainActions()));
+    }
+
+    private void openAdminRadioSubmenu() {
+        page = Page.ADMIN_RADIO;
+        hoveredIndex = -1;
+        lastHoveredIndex = -1;
+        hoveredProgress = 0f;
+        actions = new ArrayList<>();
+
+        actions.add(new RadialAction(
+                Component.translatable("gui.pjmbasemod.radial.radio.admin.normal"),
+                0xFFAAAAAA,
+                new ItemStack(Items.COMPASS),
+                null,
+                null,
+                "admin-team:",
+                true,
+                p -> PjmNetworking.sendToServer(new AdminRadioSelectPacket(""))));
+
+        for (var team : ClientAdminRadioState.teams()) {
+            actions.add(new RadialAction(
+                    Component.literal(team.displayName()),
+                    0xFF000000 | team.color(),
+                    new ItemStack(Items.NOTE_BLOCK),
+                    null,
+                    null,
+                    "admin-team:" + team.id(),
+                    true,
+                    p -> PjmNetworking.sendToServer(new AdminRadioSelectPacket(team.id()))));
+        }
+
+        actions.add(new RadialAction(
+                Component.translatable("gui.pjmbasemod.radial.back"),
+                0xFFAAAAAA,
+                new ItemStack(Items.ARROW),
+                null,
+                null,
+                null,
+                true,
+                (SubmenuAction) p -> openRadioSubmenu()));
     }
 
     private void openCharacterSubmenu() {
@@ -870,6 +924,11 @@ public class RadialMenuScreen extends Screen {
     }
 
     private boolean isActive(RadialAction action) {
+        if (page == Page.ADMIN_RADIO && action.roleId() != null
+                && action.roleId().startsWith("admin-team:")) {
+            return action.roleId().substring("admin-team:".length())
+                    .equals(ClientAdminRadioState.selectedTeam());
+        }
         if (page == Page.RADIO && action.roleId() != null) {
             return action.roleId().equals("vol:" + RadioVolume.currentStep());
         }
@@ -904,6 +963,17 @@ public class RadialMenuScreen extends Screen {
         if (page == Page.RADIO) {
             int percent = (int) Math.round(RadioVolume.get() * 100);
             return Component.translatable("gui.pjmbasemod.radial.radio.center", percent);
+        }
+        if (page == Page.ADMIN_RADIO) {
+            String selected = ClientAdminRadioState.selectedTeam();
+            if (selected.isBlank()) {
+                return Component.translatable("gui.pjmbasemod.radial.radio.admin.normal");
+            }
+            return ClientAdminRadioState.teams().stream()
+                    .filter(team -> team.id().equals(selected))
+                    .findFirst()
+                    .<Component>map(team -> Component.literal(team.displayName()))
+                    .orElseGet(() -> Component.literal(selected));
         }
         if (page == Page.COMMANDER || page == Page.COMMANDER_VOTE) {
             ClientFactionCommanderState.State state = ClientFactionCommanderState.state();
@@ -961,17 +1031,12 @@ public class RadialMenuScreen extends Screen {
 
     private ItemStack iconFor(CombatRole role) {
         return switch (role) {
+            case SQUAD_LEADER -> new ItemStack(Items.BELL);
             case ASSAULT -> new ItemStack(Items.IRON_SWORD);
-            case MACHINE_GUNNER -> new ItemStack(Items.CROSSBOW);
-            case SNIPER -> new ItemStack(Items.SPYGLASS);
             case MEDIC -> new ItemStack(Items.GOLDEN_APPLE);
-            case UAV_OPERATOR -> new ItemStack(Items.COMPASS);
-            case EW_SPECIALIST -> new ItemStack(Items.REPEATER);
-            case SPECIAL_FORCES -> new ItemStack(Items.NETHERITE_SWORD);
-            case ANTI_TANK -> new ItemStack(Items.TNT);
-            case AIR_DEFENSE_SPECIALIST -> new ItemStack(Items.TARGET);
             case PILOT -> new ItemStack(Items.ELYTRA);
             case CREW -> new ItemStack(Items.MINECART);
+            case ENGINEER -> new ItemStack(Items.IRON_PICKAXE);
         };
     }
 
@@ -1091,6 +1156,7 @@ public class RadialMenuScreen extends Screen {
         SKIN,
         VEHICLE,
         RADIO,
+        ADMIN_RADIO,
         RALLY,
         COMMANDER,
         COMMANDER_VOTE

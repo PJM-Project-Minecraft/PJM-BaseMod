@@ -39,6 +39,8 @@ public final class DeploymentMapScreen extends Screen {
     private boolean dragging;
     private double downMouseX, downMouseY, downCamX, downCamZ;
     private boolean deployed; // защита от двойного клика
+    private Component rejectionMessage = Component.empty();
+    private long rejectionMessageUntil;
 
     /** Точка спавна на карте: база, рация или ралли. */
     private record SpawnPoint(String label, int x, int z, DeploymentOptionsPacket.Entry entry) {}
@@ -159,6 +161,14 @@ public final class DeploymentMapScreen extends Screen {
         gg.fill(x0, 6, x1, 22, PjmGuiUtils.SCREEN_HEADER);
         gg.fill(x0, 20, x1, 22, PjmGuiUtils.ACCENT_DIM);
         gg.drawCenteredString(font, text, width / 2, 10, PjmGuiUtils.ACCENT);
+        if (!rejectionMessage.getString().isEmpty() && Util.getMillis() < rejectionMessageUntil) {
+            String visibleMessage = font.plainSubstrByWidth(rejectionMessage.getString(), width - 36);
+            int messageWidth = font.width(visibleMessage);
+            int messageX = width / 2;
+            gg.fill(messageX - messageWidth / 2 - 6, 27,
+                    messageX + messageWidth / 2 + 6, 43, 0xD0200808);
+            gg.drawCenteredString(font, visibleMessage, messageX, 31, 0xFFFF6666);
+        }
     }
 
     // ─── панель-список слева ───
@@ -217,9 +227,17 @@ public final class DeploymentMapScreen extends Screen {
     private void deploy(SpawnPoint p) {
         if (deployed || minecraft == null || minecraft.player == null) return;
         if (respawnDelayLeft(p) > 0 || cooldownLeft(p.entry()) > 0) return;
+        rejectionMessage = Component.empty();
         PjmNetworking.sendToServer(new DeploymentSelectPacket(p.entry().kind(), p.entry().id()));
         // Респавн инициирует сервер: только он знает, истекла ли задержка.
         deployed = true;
+    }
+
+    /** Сервер отказал до респавна: показываем причину и разрешаем выбрать другую точку. */
+    public void showRejected(Component message) {
+        deployed = false;
+        rejectionMessage = message == null ? Component.empty() : message;
+        rejectionMessageUntil = Util.getMillis() + 5_000L;
     }
 
     // ─── ввод ───

@@ -157,6 +157,20 @@ class KitConfigTest {
     }
 
     @Test
+    void parsesSelectableMedicalItem() {
+        KitConfig config = KitConfig.fromJson("""
+                { "kits": { "medic": { "gear": { "medical": [
+                    { "id": "first_aid", "itemId": "minecraft:honey_bottle", "ammoCount": 2 }
+                ] } } } }
+                """).normalized();
+
+        KitGearItem item = config.kits().get("medic").gearPool(KitManager.MEDICAL_SLOT).getFirst();
+        assertEquals("first_aid", item.id());
+        assertEquals("minecraft:honey_bottle", item.itemId());
+        assertEquals(2, item.ammoCount());
+    }
+
+    @Test
     void gearAmmoCountIsClamped() {
         KitGearItem negative = new KitGearItem("igla", "superbwarfare:igla_9k38", "", "",
                 List.of(), "", -1);
@@ -255,6 +269,20 @@ class KitConfigTest {
         assertEquals("sso_elite", kit.primary().getFirst().permission());
         assertEquals("sso_elite", kit.gearPool("helmet").getFirst().permission());
         assertEquals("kit.perm.sso_elite", KitPermission.permissionPath("SSO Elite"));
+    }
+
+    @Test
+    void collectsPermissionsForWeaponsGearAttachmentsAndAmmoOptions() {
+        KitConfig config = KitConfig.fromJson("""
+                { "kits": { "assault": {
+                  "primary": [ { "id": "elite", "gunId": "tacz:ak47", "permission": "weapon",
+                    "attachments": { "muzzle": [ { "id": "tacz:silencer", "permission": "attachment" } ] } } ],
+                  "gear": { "class_item": [ { "id": "rpg", "itemId": "superbwarfare:rpg_7",
+                    "permission": "gear", "ammo": [ { "id": "superbwarfare:rpg_rocket", "permission": "ammo" } ] } ] }
+                } } }
+                """).normalized();
+
+        assertEquals(Set.of("weapon", "attachment", "gear", "ammo"), KitPermissionKeys.from(config));
     }
 
     @Test
