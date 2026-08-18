@@ -261,7 +261,7 @@ public final class KitManager {
         if (weapon == null) return;
 
         Map<String, String> attachments = loadout.attachments(slot);
-        int magazineSize = TaczCompat.magazineSize(weapon.gunId());
+        int magazineSize = TaczCompat.magazineSizeWithAttachments(weapon.gunId(), attachments);
         ItemStack gun = TaczCompat.createGun(player.registryAccess(), weapon.gunId(), magazineSize,
                 weapon.fireMode().isBlank() ? null : weapon.fireMode(), null, attachments, 1);
         if (gun.isEmpty()) return;
@@ -389,8 +389,8 @@ public final class KitManager {
         KitDefinition kit = KitRegistry.get().kit(role);
         Loadout loadout = currentLoadout(player);
         List<AmmoQuota> quotas = new ArrayList<>();
-        addWeaponAmmoQuota(quotas, kit.weapon("primary", loadout.weaponId("primary")));
-        addWeaponAmmoQuota(quotas, kit.weapon("sidearm", loadout.weaponId("sidearm")));
+        addWeaponAmmoQuota(quotas, kit.weapon("primary", loadout.weaponId("primary")), loadout.attachments("primary"));
+        addWeaponAmmoQuota(quotas, kit.weapon("sidearm", loadout.weaponId("sidearm")), loadout.attachments("sidearm"));
 
         for (String slotId : kit.gear().keySet()) {
             KitGearItem item = kit.gearItem(slotId, loadout.gearId(slotId));
@@ -408,10 +408,10 @@ public final class KitManager {
         return added;
     }
 
-    private static void addWeaponAmmoQuota(List<AmmoQuota> quotas, @Nullable KitWeapon weapon) {
+    private static void addWeaponAmmoQuota(List<AmmoQuota> quotas, @Nullable KitWeapon weapon, @Nullable Map<String, String> attachments) {
         if (weapon == null || weapon.magazines() <= 0) return;
         ResourceLocation ammoId = ResourceLocation.tryParse(TaczCompat.ammoId(weapon.gunId()));
-        int magazineSize = TaczCompat.magazineSize(weapon.gunId());
+        int magazineSize = TaczCompat.magazineSizeWithAttachments(weapon.gunId(), attachments);
         if (ammoId == null || magazineSize <= 0) return;
         ItemStack ammo = TaczCompat.createStack(ammoId, 1);
         if (!ammo.isEmpty()) addAmmoQuota(quotas, ammo, weapon.magazines() * magazineSize);
