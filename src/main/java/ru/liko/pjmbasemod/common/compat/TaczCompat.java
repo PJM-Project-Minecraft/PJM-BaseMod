@@ -137,6 +137,16 @@ public final class TaczCompat {
         if (isLoaded()) TaczIntegration.fillMagazine(gun, count);
     }
 
+    /**
+     * Ёмкость магазина ствола с учётом обвеса «расширенный магазин».
+     * Если в attachments есть {@code extended_mag}, читает уровень из данных обвеса
+     * и возвращает соответствующий размер из {@code extended_mag_ammo_amount}.
+     * Без обвеса — возвращает базовый размер.
+     */
+    public static int magazineSizeWithAttachments(String gunId, java.util.Map<String, String> attachments) {
+        return isLoaded() ? TaczIntegration.magazineSizeWithAttachments(gunId, attachments) : 0;
+    }
+
     /** TACZ-id патрона ствола; пусто — ствол неизвестен или TACZ не установлен. */
     public static String ammoId(String gunId) {
         return isLoaded() ? TaczIntegration.ammoId(gunId) : "";

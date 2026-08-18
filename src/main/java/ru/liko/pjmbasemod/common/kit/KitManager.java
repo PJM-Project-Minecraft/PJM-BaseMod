@@ -265,12 +265,12 @@ public final class KitManager {
         if (weapon == null) return;
 
         Map<String, String> attachments = loadout.attachments(slot);
-        int baseMagazineSize = TaczCompat.magazineSize(weapon.gunId());
-        ItemStack gun = TaczCompat.createGun(player.registryAccess(), weapon.gunId(), baseMagazineSize,
+        int configuredMagazineSize = TaczCompat.magazineSizeWithAttachments(weapon.gunId(), attachments);
+        ItemStack gun = TaczCompat.createGun(player.registryAccess(), weapon.gunId(), configuredMagazineSize,
                 weapon.fireMode().isBlank() ? null : weapon.fireMode(), null, attachments, 1);
         if (gun.isEmpty()) return;
         int magazineSize = KitAmmoRules.effectiveMagazineSize(
-                baseMagazineSize, TaczCompat.magazineSize(gun));
+                configuredMagazineSize, TaczCompat.magazineSize(gun));
         TaczCompat.fillMagazine(gun, magazineSize);
 
         // Слот может быть занят предметом из пула deathKeep (очистка намеренно его не трогает) —
@@ -436,10 +436,11 @@ public final class KitManager {
                                            @Nullable KitWeapon weapon, Map<String, String> attachments) {
         if (weapon == null || weapon.magazines() <= 0) return;
         ResourceLocation ammoId = ResourceLocation.tryParse(TaczCompat.ammoId(weapon.gunId()));
+        int configuredMagazineSize = TaczCompat.magazineSizeWithAttachments(weapon.gunId(), attachments);
         ItemStack gun = TaczCompat.createGun(player.registryAccess(), weapon.gunId(), 0,
                 weapon.fireMode().isBlank() ? null : weapon.fireMode(), false, attachments, 1);
         int magazineSize = KitAmmoRules.effectiveMagazineSize(
-                TaczCompat.magazineSize(weapon.gunId()), TaczCompat.magazineSize(gun));
+                configuredMagazineSize, TaczCompat.magazineSize(gun));
         if (ammoId == null || magazineSize <= 0) return;
         ItemStack ammo = TaczCompat.createStack(ammoId, 1);
         if (!ammo.isEmpty()) addAmmoQuota(quotas, ammo,

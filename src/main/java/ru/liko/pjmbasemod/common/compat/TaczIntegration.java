@@ -337,6 +337,45 @@ final class TaczIntegration {
         iGun.setBulletInBarrel(gun, count > 0);
     }
 
+    /**
+     * Ёмкость магазина ствола с учётом обвеса «расширенный магазин».
+     * Берёт уровень extended_mag из attachments kit config и читает
+     * {@code extended_mag_ammo_amount[level-1]} из GunData.
+     * Если обвеса нет или данных нет — возвращает базовый размер.
+     */
+    static int magazineSizeWithAttachments(String gunIdStr, Map<String, String> attachments) {
+        ResourceLocation gunId = ResourceLocation.tryParse(gunIdStr);
+        if (gunId == null) return 0;
+        return TimelessAPI.getCommonGunIndex(gunId).map(index -> {
+            GunData data = index.getGunData();
+            int base = data.getAmmoAmount();
+
+            // Нет обвесов — базовый размер
+            if (attachments == null || attachments.isEmpty()) return base;
+
+            // Ищем extended_mag attachment
+            String attIdStr = attachments.get("extended_mag");
+            if (attIdStr == null || attIdStr.isBlank()) return base;
+
+            ResourceLocation attId = ResourceLocation.tryParse(attIdStr);
+            if (attId == null) return base;
+
+            // Читаем уровень расширенного магазина из данных обвеса
+            int level = TimelessAPI.getCommonAttachmentIndex(attId).map(attIndex -> {
+                var attData = attIndex.getData();
+                return attData == null ? 0 : Math.min(3, Math.max(0, attData.getExtendedMagLevel()));
+            }).orElse(0);
+
+            if (level <= 0) return base;
+
+            // Читаем размер магазина для этого уровня
+            int[] extendedAmounts = data.getExtendedMagAmmoAmount();
+            if (extendedAmounts == null || extendedAmounts.length < level) return base;
+
+            return extendedAmounts[level - 1];
+        }).orElse(0);
+    }
+
     /** TACZ-id патрона этого ствола; пусто — ствол неизвестен. */
     static String ammoId(String gunIdStr) {
         ResourceLocation gunId = ResourceLocation.tryParse(gunIdStr);

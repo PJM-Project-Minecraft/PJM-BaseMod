@@ -1883,6 +1883,18 @@ public final class KitScreen extends Screen {
                 draft().attachments(slot), 1);
     }
 
+    /** Конвертирует Map<String, List<AttachmentView>> в Map<String, String> (attachmentId). */
+    private static java.util.Map<String, String> flattenAttachments(java.util.Map<String, java.util.List<KitSnapshot.AttachmentView>> attachments) {
+        if (attachments == null || attachments.isEmpty()) return java.util.Map.of();
+        java.util.Map<String, String> result = new java.util.LinkedHashMap<>();
+        for (var entry : attachments.entrySet()) {
+            if (entry.getValue() != null && !entry.getValue().isEmpty()) {
+                result.put(entry.getKey(), entry.getValue().get(0).id());
+            }
+        }
+        return result;
+    }
+
     private String weaponName(KitSnapshot.WeaponView view) {
         if (!view.displayName().isBlank()) return view.displayName();
         ItemStack stack = cachedWeaponDropdownIcon(view);
@@ -1975,7 +1987,7 @@ public final class KitScreen extends Screen {
         // Было «308 · 20» — сырой хвост id патрона и голое число без единицы. Теперь имя
         // патрона так, как его зовёт сам ганпак, и ёмкость магазина с подписью.
         String rounds = Component.translatable("gui.pjmbasemod.kit.stat.rounds",
-                TaczCompat.magazineSize(view.gunId())).getString();
+                TaczCompat.magazineSizeWithAttachments(view.gunId(), flattenAttachments(view.attachments()))).getString();
         // Ганпак может не знать ни патрона, ни ствола — тогда имени нет, и разделитель повис бы
         // в начале строки («· 0 патр.»).
         String ammo = ammoName(view.gunId());
