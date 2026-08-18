@@ -8,7 +8,7 @@ import ru.liko.pjmbasemod.Pjmbasemod;
 
 /** S→C: сервер подтвердил перелаз/залаз и прислал точную визуальную траекторию. */
 public record VaultAnimationPacket(int entityId, int durationTicks, int movementType, int swingSide,
-                                   float handReach, float handTrail, float lift,
+                                   float handReach, float handTrail, float lift, float travelYaw,
                                    double startX, double startY, double startZ,
                                    double endX, double endY, double endZ,
                                    double gripX, double gripY, double gripZ) implements CustomPacketPayload {
@@ -22,7 +22,7 @@ public record VaultAnimationPacket(int entityId, int durationTicks, int movement
                     return new VaultAnimationPacket(
                             buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(),
                             buffer.readVarInt(), buffer.readFloat(), buffer.readFloat(),
-                            buffer.readFloat(), buffer.readDouble(), buffer.readDouble(),
+                            buffer.readFloat(), buffer.readFloat(), buffer.readDouble(), buffer.readDouble(),
                             buffer.readDouble(), buffer.readDouble(), buffer.readDouble(),
                             buffer.readDouble(), buffer.readDouble(), buffer.readDouble(),
                             buffer.readDouble());
@@ -37,6 +37,7 @@ public record VaultAnimationPacket(int entityId, int durationTicks, int movement
                     buffer.writeFloat(packet.handReach());
                     buffer.writeFloat(packet.handTrail());
                     buffer.writeFloat(packet.lift());
+                    buffer.writeFloat(packet.travelYaw());
                     buffer.writeDouble(packet.startX());
                     buffer.writeDouble(packet.startY());
                     buffer.writeDouble(packet.startZ());

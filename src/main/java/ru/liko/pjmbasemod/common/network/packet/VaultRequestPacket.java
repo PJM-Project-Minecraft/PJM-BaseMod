@@ -7,13 +7,22 @@ import net.minecraft.resources.ResourceLocation;
 import ru.liko.pjmbasemod.Pjmbasemod;
 
 /** C→S: игрок нажал прыжок у забора; условия перелаза проверяются на сервере. */
-public record VaultRequestPacket() implements CustomPacketPayload {
+public record VaultRequestPacket(int direction2d) implements CustomPacketPayload {
 
-    public static final VaultRequestPacket INSTANCE = new VaultRequestPacket();
     public static final Type<VaultRequestPacket> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "vault_request"));
     public static final StreamCodec<RegistryFriendlyByteBuf, VaultRequestPacket> STREAM_CODEC =
-            StreamCodec.unit(INSTANCE);
+            new StreamCodec<>() {
+                @Override
+                public VaultRequestPacket decode(RegistryFriendlyByteBuf buffer) {
+                    return new VaultRequestPacket(buffer.readVarInt());
+                }
+
+                @Override
+                public void encode(RegistryFriendlyByteBuf buffer, VaultRequestPacket packet) {
+                    buffer.writeVarInt(packet.direction2d());
+                }
+            };
 
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 }

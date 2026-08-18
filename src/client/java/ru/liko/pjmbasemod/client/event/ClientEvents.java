@@ -129,6 +129,7 @@ public final class ClientEvents {
         ru.liko.pjmbasemod.client.missile.DistantMissileRenderer.tick(mc);
         VoiceChatActionBarHud.tick(mc);
         ru.liko.pjmbasemod.client.stamina.ClientStaminaState.enforce(mc);
+        ru.liko.pjmbasemod.client.parkour.VaultClient.onClientTick(mc);
 
         // Скан мировой карты идёт всегда (и с открытым экраном карты) — до guard'а на mc.screen ниже.
         ru.liko.pjmbasemod.client.worldmap.WorldMapEngine.get().onClientTick(mc);

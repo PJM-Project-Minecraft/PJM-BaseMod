@@ -2,9 +2,11 @@ package ru.liko.pjmbasemod.mixin;
 
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.util.Mth;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -33,6 +35,19 @@ public abstract class PlayerModelVaultMixin<T extends LivingEntity> extends Huma
         float partialTick = ageInTicks - (float) Math.floor(ageInTicks);
         float progress = VaultClient.animationProgress(player.getId(), partialTick);
         if (progress < 0.0F) return;
+        // The renderer faces the body into the obstacle. Counter-rotate the neck by the
+        // same delta so the animated head still follows the mouse-controlled look yaw.
+        float travelYaw = VaultClient.animationTravelYaw(player.getId());
+        if (player instanceof LocalPlayer localPlayer) {
+            // Match the first-person clamp: the local head cannot rotate behind the body while
+            // hands and torso are committed to the obstacle.
+            this.head.yRot = (float) Math.toRadians(Mth.wrapDegrees(
+                    VaultClient.traversalLookYaw(localPlayer) - travelYaw));
+        } else {
+            float vanillaBodyYaw = Mth.rotLerp(partialTick, player.yBodyRotO, player.yBodyRot);
+            this.head.yRot += (float) Math.toRadians(Mth.wrapDegrees(vanillaBodyYaw - travelYaw));
+        }
+        this.hat.copyFrom(this.head);
         if (VaultClient.isMantling(player.getId())) {
             poseMantle(player.getId(), progress, VaultClient.animationSwingSide(player.getId()));
             copyOuterLayers();

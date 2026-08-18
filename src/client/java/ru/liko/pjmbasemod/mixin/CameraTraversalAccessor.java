@@ -9,4 +9,7 @@ public interface CameraTraversalAccessor {
 
     @Invoker("setPosition")
     void pjm$setTraversalPosition(double x, double y, double z);
+
+    @Invoker("setRotation")
+    void pjm$setTraversalRotation(float yaw, float pitch);
 }

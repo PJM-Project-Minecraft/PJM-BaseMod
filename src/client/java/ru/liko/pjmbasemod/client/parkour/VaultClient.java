@@ -3,6 +3,7 @@ package ru.liko.pjmbasemod.client.parkour;
 import java.util.HashMap;
 import java.util.Map;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.tacz.guns.client.event.TraversalWeaponAnimation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -25,7 +26,14 @@ public final class VaultClient {
 
     public static final int TYPE_VAULT = 0;
     public static final int TYPE_MANTLE = 1;
+    private static final float MAX_HEAD_TURN_DEGREES = 89.0F;
+    private static final int REQUEST_TIMEOUT_TICKS = 12;
     private static final Map<Integer, Animation> ANIMATIONS = new HashMap<>();
+    /** Last look explicitly produced by the local mouse while a traversal is active. */
+    private static Look localLook;
+    private static float localLookAnchorYaw;
+    private static PendingTraversal pendingTraversal;
+    private static long awaitingTraversalUntil = Long.MIN_VALUE;
 
     private VaultClient() {}
 
@@ -36,22 +44,65 @@ public final class VaultClient {
      */
     public static void onKeyInput(Minecraft mc, int keyCode, int scanCode, int action) {
         if (action != InputConstants.PRESS || !mc.options.keyJump.matches(keyCode, scanCode)) return;
-        if (mc.screen != null || !hasForwardTraversalIntent(mc) || !canRequest(mc.player)) return;
+        Direction direction = traversalDirection(mc);
+        if (mc.screen != null || pendingTraversal != null || direction == null || !canRequest(mc.player, direction)) return;
 
         // This press belongs to the vault, not to a normal jump underneath the fence.
         mc.options.keyJump.setDown(false);
         mc.options.keyJump.consumeClick();
-        PjmNetworking.sendToServer(VaultRequestPacket.INSTANCE);
+        int holsterTicks = TraversalWeaponAnimation.holster(mc.player);
+        if (holsterTicks > 0) {
+            pendingTraversal = new PendingTraversal(mc.level.getGameTime(), direction, holsterTicks);
+            return;
+        }
+        requestTraversal(direction);
+    }
+
+    /** Converts forward/strafe input into a world-space barrier normal, independently of view. */
+    private static Direction movementDirection(Minecraft mc) {
+        if (mc.player == null) return null;
+        double forward = (mc.options.keyUp.isDown() ? 1.0D : 0.0D)
+                - (mc.options.keyDown.isDown() ? 1.0D : 0.0D);
+        double left = (mc.options.keyLeft.isDown() ? 1.0D : 0.0D)
+                - (mc.options.keyRight.isDown() ? 1.0D : 0.0D);
+        if (forward == 0.0D && left == 0.0D) return null;
+
+        double yaw = Math.toRadians(mc.player.getYRot());
+        double moveX = -Math.sin(yaw) * forward + Math.cos(yaw) * left;
+        double moveZ = Math.cos(yaw) * forward + Math.sin(yaw) * left;
+        if (Math.abs(moveX) >= Math.abs(moveZ)) {
+            return moveX >= 0.0D ? Direction.EAST : Direction.WEST;
+        }
+        return moveZ >= 0.0D ? Direction.SOUTH : Direction.NORTH;
     }
 
     /**
-     * Vaulting follows the direction the player faces, so pure strafing must not claim the
-     * jump key and launch the character through the air in front of that facing direction.
-     * Diagonal forward movement remains valid; backwards and sideways input fall through
-     * to the normal vanilla jump.
+     * Prefer the direction in which vanilla movement is currently travelling, but if it no
+     * longer contains a valid obstacle (for example, on the exact collision tick), use the
+     * obstacle physically touching the player.  This keeps a side-step vault on the fence,
+     * rather than on empty space in front of the camera.
      */
-    private static boolean hasForwardTraversalIntent(Minecraft mc) {
-        return mc.options.keyUp.isDown() && !mc.options.keyDown.isDown();
+    private static Direction traversalDirection(Minecraft mc) {
+        Direction inputDirection = movementDirection(mc);
+        if (inputDirection != null && canRequest(mc.player, inputDirection)) return inputDirection;
+        if (mc.player == null || !mc.player.horizontalCollision) return null;
+        Direction closest = null;
+        double closestDistance = Double.MAX_VALUE;
+        for (Direction candidate : Direction.Plane.HORIZONTAL) {
+            if (!canRequest(mc.player, candidate)) continue;
+            BlockPos barrier = BlockPos.containing(
+                    mc.player.getX() + candidate.getStepX() * 0.9D,
+                    mc.player.getY() + 0.1D,
+                    mc.player.getZ() + candidate.getStepZ() * 0.9D);
+            double distance = candidate.getAxis() == Direction.Axis.X
+                    ? Math.abs((barrier.getX() + 0.5D) - mc.player.getX())
+                    : Math.abs((barrier.getZ() + 0.5D) - mc.player.getZ());
+            if (distance < closestDistance) {
+                closest = candidate;
+                closestDistance = distance;
+            }
+        }
+        return closest;
     }
 
     public static void startAnimation(VaultAnimationPacket packet) {
@@ -67,7 +118,78 @@ public final class VaultClient {
         Vec3 grip = new Vec3(packet.gripX(), packet.gripY(), packet.gripZ());
         ANIMATIONS.put(packet.entityId(),
                 new Animation(mc.level.getGameTime() + duration, duration, movementType, side,
-                        handReach, handTrail, Math.max(0.0F, packet.lift()), start, end, grip));
+                        handReach, handTrail, Math.max(0.0F, packet.lift()), packet.travelYaw(),
+                        start, end, grip));
+        TraversalWeaponAnimation.holster(packet.entityId());
+        if (mc.player != null && packet.entityId() == mc.player.getId()) {
+            awaitingTraversalUntil = Long.MIN_VALUE;
+            localLook = new Look(mc.player.getYRot(), mc.player.getXRot());
+            localLookAnchorYaw = mc.player.getYRot();
+        }
+    }
+
+    /** Called immediately after mouse input; this is the only source of local camera rotation. */
+    public static void rememberMouseLook(LocalPlayer player) {
+        if (player != null && ANIMATIONS.containsKey(player.getId())) {
+            float yawOffset = Mth.clamp(Mth.wrapDegrees(player.getYRot() - localLookAnchorYaw),
+                    -MAX_HEAD_TURN_DEGREES, MAX_HEAD_TURN_DEGREES);
+            localLook = new Look(localLookAnchorYaw + yawOffset, player.getXRot());
+        }
+    }
+
+    public static float traversalLookYaw(LocalPlayer player) {
+        return localLook == null ? player.getYRot() : localLook.yaw();
+    }
+
+    public static float traversalLookPitch(LocalPlayer player) {
+        return localLook == null ? player.getXRot() : localLook.pitch();
+    }
+
+    /** Follows the server-approved curve locally without replacing mouse-controlled rotation. */
+    public static void onClientTick(Minecraft mc) {
+        LocalPlayer player = mc.player;
+        if (player == null || mc.level == null) return;
+        long gameTime = mc.level.getGameTime();
+        if (pendingTraversal != null && gameTime - pendingTraversal.startTick() >= pendingTraversal.durationTicks()) {
+            requestTraversal(pendingTraversal.direction());
+            pendingTraversal = null;
+            awaitingTraversalUntil = gameTime + REQUEST_TIMEOUT_TICKS;
+        }
+        if (awaitingTraversalUntil != Long.MIN_VALUE && gameTime >= awaitingTraversalUntil) {
+            awaitingTraversalUntil = Long.MIN_VALUE;
+            TraversalWeaponAnimation.draw(player);
+        }
+        ANIMATIONS.entrySet().removeIf(entry -> {
+            if (entry.getKey() == player.getId() || gameTime < entry.getValue().endTick()) return false;
+            TraversalWeaponAnimation.draw(entry.getKey());
+            return true;
+        });
+        Animation animation = ANIMATIONS.get(player.getId());
+        if (animation == null) return;
+
+        long remaining = animation.endTick() - mc.level.getGameTime();
+        if (remaining <= 0L) {
+            player.setPos(animation.end().x, animation.end().y, animation.end().z);
+            player.setDeltaMovement(Vec3.ZERO);
+            ANIMATIONS.remove(player.getId());
+            localLook = null;
+            localLookAnchorYaw = 0.0F;
+            TraversalWeaponAnimation.draw(player);
+            return;
+        }
+
+        double progress = Mth.clamp(
+                1.0D - remaining / (double) animation.durationTicks(), 0.0D, 1.0D);
+        Vec3 point = animation.movementType() == TYPE_MANTLE
+                ? pointOnMantle(animation.start(), animation.end(), animation.lift(), progress)
+                : pointOnVault(animation.start(), animation.end(), progress);
+        player.setPos(point.x, point.y, point.z);
+        player.setDeltaMovement(Vec3.ZERO);
+        player.resetFallDistance();
+    }
+
+    private static void requestTraversal(Direction direction) {
+        PjmNetworking.sendToServer(new VaultRequestPacket(direction.get2DDataValue()));
     }
 
     /** Returns -1 when no vault animation is active for this entity. */
@@ -82,8 +204,9 @@ public final class VaultClient {
         Animation animation = ANIMATIONS.get(entityId);
         if (animation == null) return -1.0F;
         float remaining = animation.endTick() - (mc.level.getGameTime() + Mth.clamp(partialTick, 0.0F, 1.0F));
-        if (remaining <= 0L) {
-            ANIMATIONS.remove(entityId);
+        if (remaining <= 0.0F) {
+            // Only the client tick clears state: render cleanup could skip the
+            // local end-of-traversal callback that restores the held item.
             return -1.0F;
         }
         return Mth.clamp(1.0F - remaining / (float) animation.durationTicks(), 0.0F, 1.0F);
@@ -125,6 +248,11 @@ public final class VaultClient {
     public static float animationLift(int entityId) {
         Animation animation = ANIMATIONS.get(entityId);
         return animation == null ? 0.0F : animation.lift();
+    }
+
+    public static float animationTravelYaw(int entityId) {
+        Animation animation = ANIMATIONS.get(entityId);
+        return animation == null ? 0.0F : animation.travelYaw();
     }
 
     /** Arm pitch at first contact, derived from the actual ledge height and face distance. */
@@ -236,8 +364,7 @@ public final class VaultClient {
         double rotatedZ = -Math.sin(yaw) * localX + Math.cos(yaw) * localZ
                 + visualBackwardOffset(player.getId(), progress);
 
-        float bodyYaw = Mth.rotLerp(Mth.clamp(partialTick, 0.0F, 1.0F),
-                player.yBodyRotO, player.yBodyRot);
+        float bodyYaw = animationTravelYaw(player.getId());
         double bodyRadians = Math.toRadians(bodyYaw);
         double rightX = -Math.cos(bodyRadians);
         double rightZ = -Math.sin(bodyRadians);
@@ -248,10 +375,9 @@ public final class VaultClient {
                 feet.z + rotatedX * rightZ + rotatedZ * backZ);
     }
 
-    private static boolean canRequest(LocalPlayer player) {
+    private static boolean canRequest(LocalPlayer player, Direction direction) {
         if (player == null || ClientStaminaState.exhausted() || !player.onGround()
                 || !player.horizontalCollision || player.isPassenger() || player.isSwimming()) return false;
-        Direction direction = Direction.fromYRot(player.getYRot());
         BlockPos barrier = BlockPos.containing(
                 player.getX() + direction.getStepX() * 0.9D,
                 player.getY() + 0.1D,
@@ -424,6 +550,8 @@ public final class VaultClient {
     }
 
     private record Animation(long endTick, int durationTicks, int movementType, int swingSide,
-                             float handReach, float handTrail, float lift, Vec3 start, Vec3 end,
-                             Vec3 grip) {}
+                             float handReach, float handTrail, float lift, float travelYaw,
+                             Vec3 start, Vec3 end, Vec3 grip) {}
+    private record Look(float yaw, float pitch) {}
+    private record PendingTraversal(long startTick, Direction direction, int durationTicks) {}
 }

@@ -23,6 +23,7 @@
     "KeyBindsEntryNameAccessor",
     "KeyBindsScreenSearchMixin",
     "LightTextureMixin",
+    "EntityTraversalMixin",
     "PlayerModelVaultMixin",
     "PlayerRendererVaultMixin",
     "ReceivingLevelScreenMixin",

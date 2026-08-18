@@ -8,7 +8,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.RelativeMovement;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.WallBlock;
@@ -34,10 +33,11 @@ public final class VaultService {
 
     private VaultService() {}
 
-    public static void tryStart(ServerPlayer player) {
+    public static void tryStart(ServerPlayer player, int direction2d) {
         if (player == null || ACTIVE.containsKey(player.getUUID()) || !canMove(player)) return;
 
-        Direction direction = Direction.fromYRot(player.getYRot());
+        Direction direction = horizontalDirection(direction2d);
+        if (direction == null) return;
         ServerLevel level = player.serverLevel();
         Vec3 start = player.position();
         BlockPos barrier = barrierAhead(player, direction);
@@ -48,13 +48,14 @@ public final class VaultService {
         if (!StaminaService.trySpend(player, (float) Config.getStaminaVaultCost())) return;
 
         ACTIVE.put(player.getUUID(), new Traversal(level, start, geometry.end(), geometry.type(),
-                geometry.durationTicks(), geometry.lift(), 0));
+                geometry.durationTicks(), geometry.lift(), direction, 0));
         player.setSprinting(false);
         player.resetFallDistance();
         int swingSide = player.getRandom().nextBoolean() ? 1 : -1;
         PjmNetworking.sendToAll(player.getServer(),
                 new VaultAnimationPacket(player.getId(), geometry.durationTicks(), geometry.type(),
                         swingSide, geometry.handReach(), geometry.handTrail(), (float) geometry.lift(),
+                        yawFor(direction),
                         start.x, start.y, start.z,
                         geometry.end().x, geometry.end().y, geometry.end().z,
                         geometry.grip().x, geometry.grip().y, geometry.grip().z));
@@ -74,18 +75,19 @@ public final class VaultService {
         Vec3 point = traversal.type() == TYPE_MANTLE
                 ? pointOnMantle(traversal.start(), traversal.end(), traversal.lift(), progress)
                 : pointOnVault(traversal.start(), traversal.end(), progress);
-        // Move the player along the server-authoritative arc without forcing the camera
-        // back to the last server-side look angles. Relative zero rotation preserves the
-        // yaw/pitch currently controlled by the mouse while position stays absolute.
-        player.connection.teleport(point.x, point.y, point.z, 0.0F, 0.0F,
-                RelativeMovement.ROTATION);
+        // Per-tick teleports continuously restart the acknowledgement handshake and make
+        // mouse look appear locked. The client follows this validated curve locally, while
+        // setPos keeps the server authoritative without sending any rotation correction.
+        player.setPos(point.x, point.y, point.z);
+        player.setDeltaMovement(Vec3.ZERO);
         player.resetFallDistance();
         if (step >= traversal.durationTicks()) {
             ACTIVE.remove(player.getUUID());
             player.setDeltaMovement(Vec3.ZERO);
         } else {
             ACTIVE.put(player.getUUID(), new Traversal(traversal.level(), traversal.start(),
-                    traversal.end(), traversal.type(), traversal.durationTicks(), traversal.lift(), step));
+                    traversal.end(), traversal.type(), traversal.durationTicks(), traversal.lift(),
+                    traversal.direction(), step));
         }
     }
 
@@ -108,6 +110,26 @@ public final class VaultService {
 
     private static boolean isVaultBarrier(net.minecraft.world.level.block.Block block) {
         return block instanceof FenceBlock || block instanceof WallBlock;
+    }
+
+    private static Direction horizontalDirection(int direction2d) {
+        return switch (direction2d) {
+            case 0 -> Direction.SOUTH;
+            case 1 -> Direction.WEST;
+            case 2 -> Direction.NORTH;
+            case 3 -> Direction.EAST;
+            default -> null;
+        };
+    }
+
+    private static float yawFor(Direction direction) {
+        return switch (direction) {
+            case SOUTH -> 0.0F;
+            case WEST -> 90.0F;
+            case NORTH -> 180.0F;
+            case EAST -> -90.0F;
+            default -> 0.0F;
+        };
     }
 
     /** Uses the actual connected fence/wall collision shape instead of the block centre. */
@@ -279,7 +301,7 @@ public final class VaultService {
     }
 
     private record Traversal(ServerLevel level, Vec3 start, Vec3 end, int type,
-                             int durationTicks, double lift, int step) {}
+                             int durationTicks, double lift, Direction direction, int step) {}
     private record TraversalGeometry(int type, int durationTicks, Vec3 end, Vec3 grip, double lift,
                                      float handReach, float handTrail) {}
 }

@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.util.Mth;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -22,6 +23,10 @@ public abstract class PlayerRendererVaultMixin {
                                      CallbackInfo ci) {
         float progress = VaultClient.animationProgress(player.getId(), partialTick);
         if (progress < 0.0F) return;
+        // Vanilla already used bodyYaw. Replace only the rendered body direction with the
+        // barrier normal; the entity and first-person camera remain mouse-controlled.
+        poseStack.mulPose(Axis.YP.rotationDegrees(Mth.wrapDegrees(
+                bodyYaw - VaultClient.animationTravelYaw(player.getId()))));
         poseStack.translate(0.0F, VaultClient.visualRootYOffset(player.getId(), progress),
                 VaultClient.visualBackwardOffset(player.getId(), progress));
         poseStack.mulPose(Axis.YP.rotationDegrees(VaultClient.bodyYawDegrees(player.getId(), progress)));

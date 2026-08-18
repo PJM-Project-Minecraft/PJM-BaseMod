@@ -27,5 +27,10 @@ public abstract class CameraTraversalMixin {
         if (head == null) return;
         ((CameraTraversalAccessor) this).pjm$setTraversalPosition(
                 head.x, head.y, head.z);
+        // Camera.setup normally copies the entity rotation.  Position reconciliation from the
+        // integrated server can overwrite that entity rotation during a traversal, so restore
+        // the look recorded directly from the mouse instead.
+        ((CameraTraversalAccessor) this).pjm$setTraversalRotation(
+                VaultClient.traversalLookYaw(player), VaultClient.traversalLookPitch(player));
     }
 }
