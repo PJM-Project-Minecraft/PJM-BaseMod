@@ -824,7 +824,7 @@
   "item.pjmbasemod.ammo_bag.uses": "Запаси: %s/%s",
   "entity.pjmbasemod.ammo_bag": "Сумка з боєприпасами",
   "interaction.pjmbasemod.ammo_bag.refill": "Поповнити боєзапас (%s/%s)",
-  "interaction.pjmbasemod.ammo_bag.pickup": "Присядьте: забрати сумку",
+  "interaction.pjmbasemod.ammo_bag.pickup": "Забрати сумку",
   "interaction.pjmbasemod.notebook.open": "Відкрити гараж",
   "interaction.pjmbasemod.garage.store_vehicle": "Прибрати техніку в гараж",
   "interaction.pjmbasemod.rally.renew": "Подовжити точку збору",

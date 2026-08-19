@@ -824,7 +824,7 @@
   "item.pjmbasemod.ammo_bag.uses": "Supplies: %s/%s",
   "entity.pjmbasemod.ammo_bag": "Ammo Bag",
   "interaction.pjmbasemod.ammo_bag.refill": "Replenish ammunition (%s/%s)",
-  "interaction.pjmbasemod.ammo_bag.pickup": "Crouch: pick up bag",
+  "interaction.pjmbasemod.ammo_bag.pickup": "Pick up ammo bag",
   "interaction.pjmbasemod.notebook.open": "Open garage",
   "interaction.pjmbasemod.garage.store_vehicle": "Store vehicle in garage",
   "interaction.pjmbasemod.rally.renew": "Renew rally point",

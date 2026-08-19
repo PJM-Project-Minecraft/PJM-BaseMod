@@ -824,7 +824,7 @@
   "item.pjmbasemod.ammo_bag.uses": "Vorräte: %s/%s",
   "entity.pjmbasemod.ammo_bag": "Munitionstasche",
   "interaction.pjmbasemod.ammo_bag.refill": "Munition auffüllen (%s/%s)",
-  "interaction.pjmbasemod.ammo_bag.pickup": "Ducken: Tasche aufnehmen",
+  "interaction.pjmbasemod.ammo_bag.pickup": "Munitionstasche aufnehmen",
   "interaction.pjmbasemod.notebook.open": "Garage öffnen",
   "interaction.pjmbasemod.garage.store_vehicle": "Fahrzeug in Garage einlagern",
   "interaction.pjmbasemod.rally.renew": "Sammelpunkt erneuern",

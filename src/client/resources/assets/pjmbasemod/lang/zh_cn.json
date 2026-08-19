@@ -824,7 +824,7 @@
   "item.pjmbasemod.ammo_bag.uses": "补给次数：%s/%s",
   "entity.pjmbasemod.ammo_bag": "弹药包",
   "interaction.pjmbasemod.ammo_bag.refill": "补充弹药（%s/%s）",
-  "interaction.pjmbasemod.ammo_bag.pickup": "蹲下：收回弹药包",
+  "interaction.pjmbasemod.ammo_bag.pickup": "收回弹药包",
   "interaction.pjmbasemod.notebook.open": "打开车库",
   "interaction.pjmbasemod.garage.store_vehicle": "将载具存入车库",
   "interaction.pjmbasemod.rally.renew": "续用集结点",
