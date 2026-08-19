@@ -45,6 +45,29 @@ class AmmoBagRulesTest {
     }
 
     @Test
+    void playerCanKeepUpToThreeDeployedBags() {
+        assertTrue(AmmoBagRules.canDeploy(0));
+        assertTrue(AmmoBagRules.canDeploy(2));
+        assertFalse(AmmoBagRules.canDeploy(3));
+        assertFalse(AmmoBagRules.canDeploy(4));
+    }
+
+    @Test
+    void bagExpiresAfterThreeMinutesWithoutInteraction() {
+        long placedAt = 100L;
+        assertFalse(AmmoBagRules.hasTimedOut(placedAt,
+                placedAt + AmmoBagRules.INACTIVITY_TIMEOUT_TICKS - 1));
+        assertTrue(AmmoBagRules.hasTimedOut(placedAt,
+                placedAt + AmmoBagRules.INACTIVITY_TIMEOUT_TICKS));
+    }
+
+    @Test
+    void legacyTimestampAndClockRollbackDoNotExpireBag() {
+        assertFalse(AmmoBagRules.hasTimedOut(-1L, 50_000L));
+        assertFalse(AmmoBagRules.hasTimedOut(500L, 499L));
+    }
+
+    @Test
     void itemDamageRoundTripsRemainingUses() {
         for (int uses = 0; uses <= AmmoBagRules.MAX_USES; uses++) {
             assertEquals(uses, AmmoBagRules.remainingUsesFromDamage(

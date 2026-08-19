@@ -829,7 +829,7 @@
   "interaction.pjmbasemod.garage.store_vehicle": "Store vehicle in garage",
   "interaction.pjmbasemod.rally.renew": "Renew rally point",
   "message.pjmbasemod.ammo_bag.no_team": "Only a faction member can deploy an ammo bag.",
-  "message.pjmbasemod.ammo_bag.already_deployed": "Your ammo bag is already deployed.",
+  "message.pjmbasemod.ammo_bag.deployment_limit": "Deployed ammo bag limit reached: %s.",
   "message.pjmbasemod.ammo_bag.no_space": "The ammo bag needs a flat, clear surface.",
   "message.pjmbasemod.ammo_bag.allies_only": "You can only resupply from your faction's ammo bag.",
   "message.pjmbasemod.ammo_bag.full_or_no_space": "Ammunition is full or there is no inventory space.",

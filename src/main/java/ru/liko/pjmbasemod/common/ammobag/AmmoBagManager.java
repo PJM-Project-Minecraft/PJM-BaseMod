@@ -39,13 +39,12 @@ public final class AmmoBagManager {
         }
 
         AmmoBagSavedData data = AmmoBagSavedData.get(server);
-        AmmoBag active = data.byOwner(player.getUUID());
-        if (active != null && staleLoadedRecord(server, active)) {
-            data.remove(active.id());
-            active = null;
-        }
-        if (active != null) {
-            player.displayClientMessage(Component.translatable("message.pjmbasemod.ammo_bag.already_deployed")
+        long nowTick = server.overworld().getGameTime();
+        removeExpired(server, data, nowTick);
+        removeStaleOwnerRecords(server, data, player.getUUID());
+        if (!AmmoBagRules.canDeploy(data.countByOwner(player.getUUID()))) {
+            player.displayClientMessage(Component.translatable("message.pjmbasemod.ammo_bag.deployment_limit",
+                            AmmoBagRules.MAX_DEPLOYED_BAGS)
                     .withStyle(ChatFormatting.YELLOW), true);
             return false;
         }
@@ -58,7 +57,7 @@ public final class AmmoBagManager {
         entity.moveTo(origin.x, origin.y, origin.z, player.getYRot(), 0.0F);
 
         AmmoBag bag = new AmmoBag(entity.getUUID(), player.getUUID(), team,
-                level.dimension().location().toString(), entity.blockPosition(), remainingUses);
+                level.dimension().location().toString(), entity.blockPosition(), remainingUses, nowTick);
         entity.applyState(bag);
         entity.beginThrow(player);
         data.put(bag);
@@ -92,6 +91,11 @@ public final class AmmoBagManager {
         AmmoBagSavedData data = AmmoBagSavedData.get(server);
         AmmoBag bag = data.byId(bagId);
         if (bag == null) return;
+        long nowTick = server.overworld().getGameTime();
+        if (AmmoBagRules.hasTimedOut(bag.lastInteractionTick(), nowTick)) {
+            remove(server, data, bag, true);
+            return;
+        }
 
         if (pickupRequested) {
             pickup(player, data, bag);
@@ -103,6 +107,10 @@ public final class AmmoBagManager {
             return;
         }
 
+        // Даже если боезапас уже полон, допустимое нажатие на F считается
+        // взаимодействием: живая сумка не должна исчезнуть под игроком.
+        bag = bag.withLastInteractionTick(nowTick);
+        data.put(bag);
         int replenished = KitManager.refillAmmo(player);
         if (replenished <= 0) {
             player.displayClientMessage(Component.translatable("message.pjmbasemod.ammo_bag.full_or_no_space")
@@ -124,6 +132,14 @@ public final class AmmoBagManager {
         AmmoBag updated = bag.withRemainingUses(remaining);
         data.put(updated);
         syncLoadedEntity(server, updated);
+    }
+
+    /** Удаляет неиспользуемые сумки раз в секунду, включая записи из выгруженных чанков. */
+    public static void onServerTick(MinecraftServer server) {
+        if (server == null) return;
+        long nowTick = server.overworld().getGameTime();
+        if (nowTick % 20L != 0L) return;
+        removeExpired(server, AmmoBagSavedData.get(server), nowTick);
     }
 
     private static void pickup(ServerPlayer player, AmmoBagSavedData data, AmmoBag bag) {
@@ -183,6 +199,23 @@ public final class AmmoBagManager {
     private static boolean staleLoadedRecord(MinecraftServer server, AmmoBag bag) {
         ServerLevel level = levelOf(server, bag);
         return level == null || (level.hasChunkAt(bag.pos()) && level.getEntity(bag.id()) == null);
+    }
+
+    private static void removeExpired(MinecraftServer server, AmmoBagSavedData data, long nowTick) {
+        for (AmmoBag bag : new ArrayList<>(data.all())) {
+            if (bag.lastInteractionTick() < 0L) {
+                // Миграция сохранений без таймера: даём полные три минуты после обновления.
+                data.put(bag.withLastInteractionTick(nowTick));
+            } else if (AmmoBagRules.hasTimedOut(bag.lastInteractionTick(), nowTick)) {
+                remove(server, data, bag, true);
+            }
+        }
+    }
+
+    private static void removeStaleOwnerRecords(MinecraftServer server, AmmoBagSavedData data, UUID ownerId) {
+        for (AmmoBag bag : new ArrayList<>(data.all())) {
+            if (bag.ownerId().equals(ownerId) && staleLoadedRecord(server, bag)) data.remove(bag.id());
+        }
     }
 
     @Nullable

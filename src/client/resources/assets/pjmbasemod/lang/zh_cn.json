@@ -829,7 +829,7 @@
   "interaction.pjmbasemod.garage.store_vehicle": "将载具存入车库",
   "interaction.pjmbasemod.rally.renew": "续用集结点",
   "message.pjmbasemod.ammo_bag.no_team": "只有阵营成员可以部署弹药包。",
-  "message.pjmbasemod.ammo_bag.already_deployed": "你的弹药包已经部署。",
+  "message.pjmbasemod.ammo_bag.deployment_limit": "已达到弹药包部署上限：%s。",
   "message.pjmbasemod.ammo_bag.no_space": "弹药包需要平坦且空旷的表面。",
   "message.pjmbasemod.ammo_bag.allies_only": "只能使用己方阵营的弹药包补给。",
   "message.pjmbasemod.ammo_bag.full_or_no_space": "弹药已满或物品栏没有空间。",

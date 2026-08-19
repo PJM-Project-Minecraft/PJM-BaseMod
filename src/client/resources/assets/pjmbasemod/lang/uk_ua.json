@@ -829,7 +829,7 @@
   "interaction.pjmbasemod.garage.store_vehicle": "Прибрати техніку в гараж",
   "interaction.pjmbasemod.rally.renew": "Подовжити точку збору",
   "message.pjmbasemod.ammo_bag.no_team": "Сумку може розгорнути лише боєць фракції.",
-  "message.pjmbasemod.ammo_bag.already_deployed": "Ваша сумка вже розгорнута.",
+  "message.pjmbasemod.ammo_bag.deployment_limit": "Досягнуто ліміту розгорнутих сумок: %s.",
   "message.pjmbasemod.ammo_bag.no_space": "Для сумки потрібна рівна вільна поверхня.",
   "message.pjmbasemod.ammo_bag.allies_only": "Поповнюватися можна лише із сумки своєї фракції.",
   "message.pjmbasemod.ammo_bag.full_or_no_space": "Боєзапас уже повний або в інвентарі немає місця.",

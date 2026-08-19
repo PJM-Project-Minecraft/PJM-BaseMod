@@ -514,6 +514,7 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.missile.MissileStrikeManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.deploy.DeploymentService.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.rally.RallyManager.onServerTick(event.getServer());
+        ru.liko.pjmbasemod.common.ammobag.AmmoBagManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.squad.SquadManager.onServerTick(event.getServer());
         tickDayCycle(event.getServer());
     }

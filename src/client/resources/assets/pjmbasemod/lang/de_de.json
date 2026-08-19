@@ -829,7 +829,7 @@
   "interaction.pjmbasemod.garage.store_vehicle": "Fahrzeug in Garage einlagern",
   "interaction.pjmbasemod.rally.renew": "Sammelpunkt erneuern",
   "message.pjmbasemod.ammo_bag.no_team": "Nur ein Fraktionsmitglied kann eine Munitionstasche aufstellen.",
-  "message.pjmbasemod.ammo_bag.already_deployed": "Deine Munitionstasche ist bereits aufgestellt.",
+  "message.pjmbasemod.ammo_bag.deployment_limit": "Limit aufgestellter Munitionstaschen erreicht: %s.",
   "message.pjmbasemod.ammo_bag.no_space": "Die Munitionstasche benötigt eine ebene, freie Fläche.",
   "message.pjmbasemod.ammo_bag.allies_only": "Du kannst nur Munitionstaschen deiner Fraktion benutzen.",
   "message.pjmbasemod.ammo_bag.full_or_no_space": "Munition ist voll oder im Inventar ist kein Platz.",

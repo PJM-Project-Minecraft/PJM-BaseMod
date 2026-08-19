@@ -7,6 +7,8 @@ public final class AmmoBagRules {
 
     public static final int MAX_USES = 5;
     public static final int HIT_POINTS = 3;
+    public static final int MAX_DEPLOYED_BAGS = 3;
+    public static final long INACTIVITY_TIMEOUT_TICKS = 3L * 60L * 20L;
 
     private AmmoBagRules() {}
 
@@ -28,6 +30,15 @@ public final class AmmoBagRules {
 
     public static boolean shouldSettle(boolean onGround, double verticalSpeed) {
         return onGround && verticalSpeed <= 0.0D;
+    }
+
+    public static boolean canDeploy(int deployedBags) {
+        return deployedBags >= 0 && deployedBags < MAX_DEPLOYED_BAGS;
+    }
+
+    public static boolean hasTimedOut(long lastInteractionTick, long nowTick) {
+        return lastInteractionTick >= 0L && nowTick >= lastInteractionTick
+                && nowTick - lastInteractionTick >= INACTIVITY_TIMEOUT_TICKS;
     }
 
     public static int damageForRemainingUses(int remainingUses) {

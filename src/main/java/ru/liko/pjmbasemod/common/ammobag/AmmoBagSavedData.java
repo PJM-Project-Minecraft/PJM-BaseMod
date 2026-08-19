@@ -13,7 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** Развёрнутые сумки: запись переживает выгрузку чанка и ограничивает владельца одной сумкой. */
+/** Развёрнутые сумки: запись переживает выгрузку чанка и участвует в лимите владельца. */
 public final class AmmoBagSavedData extends SavedData {
 
     private static final String DATA_NAME = "pjmbasemod_ammo_bags";
@@ -53,12 +53,12 @@ public final class AmmoBagSavedData extends SavedData {
         return bags.get(id);
     }
 
-    @Nullable
-    public AmmoBag byOwner(UUID ownerId) {
+    public int countByOwner(UUID ownerId) {
+        int count = 0;
         for (AmmoBag bag : bags.values()) {
-            if (bag.ownerId().equals(ownerId)) return bag;
+            if (bag.ownerId().equals(ownerId)) count++;
         }
-        return null;
+        return count;
     }
 
     public void put(AmmoBag bag) {
