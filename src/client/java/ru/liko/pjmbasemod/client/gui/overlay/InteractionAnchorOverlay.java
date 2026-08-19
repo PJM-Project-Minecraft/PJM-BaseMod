@@ -52,7 +52,6 @@ public final class InteractionAnchorOverlay {
     private static final int TEXT_ACTIVE = 0xFFF3F1EA;
     private static final int TEXT_DISABLED = 0xFF92938D;
     private static final int OPTION_TEXT = 0xC0B7B8B2;
-    private static final int PANEL_BG = 0xB30B0D0E;
     private static final int KEY_ACTIVE = 0xFFE2A13E;
     private static final int KEY_DISABLED = 0xFF77766E;
     private static final int KEY_BORDER = 0xFF6E4718;
@@ -174,7 +173,6 @@ public final class InteractionAnchorOverlay {
             widestPanel = Math.max(widestPanel,
                     TEXT_PADDING_LEFT + minecraft.font.width(candidateLabel) + TEXT_PADDING_RIGHT);
         }
-        int panelWidth = widestPanel;
         int markerWidth = keyWidth - 1 + widestPanel;
 
         // Клавиша сидит на world-space якоре, а текст уходит вправо —
@@ -188,7 +186,6 @@ public final class InteractionAnchorOverlay {
         int top = Mth.clamp(anchor.y() - MARKER_HEIGHT / 2, minTop, Math.max(minTop, maxTop));
         int panelX = left + keyWidth - 1;
 
-        graphics.fill(panelX, top, panelX + panelWidth, top + MARKER_HEIGHT, PANEL_BG);
         drawKeyBadge(graphics, left, top, key, keyWidth, action.active());
         drawAnimatedActions(graphics, target, selectedIndex, animatedActionIndex(Util.getMillis()),
                 panelX, top + (MARKER_HEIGHT - minecraft.font.lineHeight) / 2);
@@ -234,11 +231,9 @@ public final class InteractionAnchorOverlay {
         fillRoundedBadge(graphics, x, y, width, MARKER_HEIGHT, KEY_BORDER);
         fillRoundedBadge(graphics, x + 1, y + 1, width - 2, MARKER_HEIGHT - 2,
                 active ? KEY_ACTIVE : KEY_DISABLED);
-        // У стандартного шрифта advance на пиксель шире видимой буквы: оптическая
-        // поправка вправо и вниз ставит сам глиф, а не его метрики, ровно в центр таба.
         graphics.drawString(minecraft.font, key,
-                x + (width - minecraft.font.width(key)) / 2 + 1,
-                y + (MARKER_HEIGHT - minecraft.font.lineHeight) / 2 + 1, KEY_TEXT, false);
+                x + (width - minecraft.font.width(key)) / 2,
+                y + (MARKER_HEIGHT - minecraft.font.lineHeight) / 2, KEY_TEXT, false);
     }
 
     private static void drawAnimatedActions(GuiGraphics graphics, Target target, int selectedIndex,
