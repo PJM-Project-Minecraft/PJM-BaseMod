@@ -1,13 +1,23 @@
 package ru.liko.pjmbasemod.client.gui.overlay;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.Camera;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.joml.Matrix4f;
+import org.joml.Vector4f;
+import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.client.squad.ClientSquadState;
 import ru.liko.pjmbasemod.common.ammobag.AmmoBagRules;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
@@ -20,26 +30,54 @@ import ru.liko.pjmbasemod.common.init.PjmItems;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import org.lwjgl.glfw.GLFW;
 
-import java.util.List;
+import java.util.Locale;
 
 /**
- * Контекстный якорь действий в духе Arma Reforger: список расположен рядом с прицелом,
- * активное действие белое, остальные остаются видимыми серым.
+ * Контекстный world-space якорь в духе Arma Reforger. Подсказка остаётся
+ * экранным UI читаемого размера, но её позиция каждый кадр проецируется
+ * из центра самой интерактивной сущности, а не привязана к центру экрана.
  */
+@EventBusSubscriber(modid = Pjmbasemod.MODID, value = Dist.CLIENT)
 public final class InteractionAnchorOverlay {
 
     private static final InputConstants.Key INTERACTION_KEY =
             InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F);
-    private static final int ROW_HEIGHT = 14;
-    private static final int ACTIVE = 0xFFF4F4F0;
-    private static final int DISABLED = 0x708F938F;
-    private static final int KEY_BG = 0xD5B88755;
-    private static final int KEY_BORDER = 0xFFE0C58C;
+    private static final int MARKER_HEIGHT = 16;
+    private static final int TEXT_PADDING_LEFT = 4;
+    private static final int TEXT_PADDING_RIGHT = 5;
+    private static final int TEXT_ACTIVE = 0xFFF3F1EA;
+    private static final int TEXT_DISABLED = 0xFF92938D;
+    private static final int PANEL_BORDER = 0x956A6B65;
+    private static final int PANEL_BG = 0xB30B0D0E;
+    private static final int KEY_ACTIVE = 0xFFE2A13E;
+    private static final int KEY_DISABLED = 0xFF77766E;
+    private static final int KEY_BORDER = 0xFF6E4718;
+    private static final int KEY_TEXT = 0xFF241E16;
+    private static final int MARKER_SHADOW = 0x72000000;
+
+    /** Матрицы и камера именно из мирового рендера текущего кадра. */
+    private static Matrix4f viewProjection;
+    private static Vec3 cameraPosition;
+    private static float partialTick;
 
     public static final net.minecraft.client.gui.LayeredDraw.Layer OVERLAY =
             (graphics, deltaTracker) -> render(graphics);
 
     private InteractionAnchorOverlay() {}
+
+    /**
+     * GUI рисуется после мира, когда RenderSystem уже сменил проекцию на ортогональную.
+     * Поэтому сохраняем мировую view-projection в конце рендера уровня. Так якорь
+     * учитывает реальный FOV, ADS, hurt/bob и любую камеру от третьего лица.
+     */
+    @SubscribeEvent
+    public static void captureWorldProjection(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
+        viewProjection = new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
+        Camera camera = event.getCamera();
+        cameraPosition = camera.getPosition();
+        partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+    }
 
     public static boolean hasVisibleTarget() {
         return resolve(Minecraft.getInstance()) != null;
@@ -86,35 +124,77 @@ public final class InteractionAnchorOverlay {
         Target target = resolve(minecraft);
         if (target == null || minecraft.options.hideGui || minecraft.screen != null) return;
 
-        int anchorX = graphics.guiWidth() / 2 + 10;
-        int anchorY = graphics.guiHeight() / 2;
-        int listX = anchorX + 22;
-        int top = anchorY - target.actions().size() * ROW_HEIGHT / 2;
+        ScreenPoint anchor = project(target.entity(), graphics.guiWidth(), graphics.guiHeight());
+        if (anchor == null) return;
 
-        // Тонкая связь с точкой прицеливания: меню не выглядит отдельным экранным виджетом.
-        graphics.fill(graphics.guiWidth() / 2 + 2, anchorY, listX - 5, anchorY + 1, 0x80D3D3CD);
-        graphics.fill(listX - 7, top - 3, listX - 6,
-                top + target.actions().size() * ROW_HEIGHT + 2, 0x50D3D3CD);
+        Action action = target.action();
+        String key = INTERACTION_KEY.getDisplayName().getString().toUpperCase(Locale.ROOT);
+        String label = action.label().getString().toUpperCase(Locale.ROOT);
+        int keyWidth = Math.max(MARKER_HEIGHT, minecraft.font.width(key) + 8);
+        int panelWidth = TEXT_PADDING_LEFT + minecraft.font.width(label) + TEXT_PADDING_RIGHT;
+        int markerWidth = keyWidth - 1 + panelWidth;
 
-        String key = INTERACTION_KEY.getDisplayName().getString();
-        for (int i = 0; i < target.actions().size(); i++) {
-            Action action = target.actions().get(i);
-            int y = top + i * ROW_HEIGHT;
-            int color = action.active() ? ACTIVE : DISABLED;
-            int badgeWidth = action.active() ? drawKeyBadge(graphics, listX, y + 1, key) : 14;
-            if (!action.active()) graphics.drawString(minecraft.font, "⊘", listX + 1, y + 2, color, true);
-            graphics.drawString(minecraft.font, action.label(), listX + badgeWidth + 8, y + 2, color, true);
-        }
+        // Клавиша сидит на world-space якоре, а текст уходит вправо —
+        // та же композиция, что у маркера Arma Reforger на целевом референсе.
+        int left = Mth.clamp(anchor.x() - keyWidth / 2, 4,
+                Math.max(4, graphics.guiWidth() - markerWidth - 4));
+        int top = Mth.clamp(anchor.y() - MARKER_HEIGHT / 2, 4,
+                graphics.guiHeight() - MARKER_HEIGHT - 4);
+        int panelX = left + keyWidth - 1;
+
+        graphics.fill(panelX + 1, top + 1, panelX + panelWidth + 1,
+                top + MARKER_HEIGHT + 1, MARKER_SHADOW);
+        graphics.fill(panelX, top, panelX + panelWidth, top + MARKER_HEIGHT, PANEL_BORDER);
+        graphics.fill(panelX + 1, top + 1, panelX + panelWidth - 1,
+                top + MARKER_HEIGHT - 1, PANEL_BG);
+        drawKeyBadge(graphics, left, top, key, keyWidth, action.active());
+        graphics.drawString(minecraft.font, label, panelX + TEXT_PADDING_LEFT,
+                top + (MARKER_HEIGHT - minecraft.font.lineHeight) / 2,
+                action.active() ? TEXT_ACTIVE : TEXT_DISABLED, true);
     }
 
-    private static int drawKeyBadge(GuiGraphics graphics, int x, int y, String key) {
+    /** Переводит центр сущности из мира в GUI-координаты теми же матрицами, которыми был нарисован мир. */
+    private static ScreenPoint project(Entity entity, int guiWidth, int guiHeight) {
+        Matrix4f projection = viewProjection;
+        Vec3 camera = cameraPosition;
+        if (projection == null || camera == null) return null;
+
+        double x = Mth.lerp(partialTick, entity.xo, entity.getX());
+        double y = Mth.lerp(partialTick, entity.yo, entity.getY()) + entity.getBbHeight() * 0.5;
+        double z = Mth.lerp(partialTick, entity.zo, entity.getZ());
+        Vector4f clip = new Vector4f(
+                (float) (x - camera.x),
+                (float) (y - camera.y),
+                (float) (z - camera.z),
+                1.0F);
+        projection.transform(clip);
+        if (clip.w <= 1.0E-4F) return null;
+
+        float ndcX = clip.x / clip.w;
+        float ndcY = clip.y / clip.w;
+        if (Math.abs(ndcX) > 1.0F || Math.abs(ndcY) > 1.0F) return null;
+        int screenX = Math.round((ndcX * 0.5F + 0.5F) * guiWidth);
+        int screenY = Math.round((0.5F - ndcY * 0.5F) * guiHeight);
+        return new ScreenPoint(screenX, screenY);
+    }
+
+    private static void drawKeyBadge(GuiGraphics graphics, int x, int y, String key,
+                                     int width, boolean active) {
         Minecraft minecraft = Minecraft.getInstance();
-        int width = Math.max(14, minecraft.font.width(key) + 6);
-        graphics.fill(x, y, x + width, y + 11, KEY_BORDER);
-        graphics.fill(x + 1, y + 1, x + width - 1, y + 10, KEY_BG);
+        // Радиус в два GUI-пикселя без текстуры: три прямоугольника дают
+        // тот самый мягкий скруглённый таб, наложенный поверх тёмной плашки.
+        graphics.fill(x + 1, y + 2, x + width + 1, y + MARKER_HEIGHT, MARKER_SHADOW);
+        fillRoundedBadge(graphics, x, y, width, MARKER_HEIGHT, KEY_BORDER);
+        fillRoundedBadge(graphics, x + 1, y + 1, width - 2, MARKER_HEIGHT - 2,
+                active ? KEY_ACTIVE : KEY_DISABLED);
         graphics.drawString(minecraft.font, key, x + (width - minecraft.font.width(key)) / 2,
-                y + 2, 0xFF2B251B, false);
-        return width;
+                y + (MARKER_HEIGHT - minecraft.font.lineHeight) / 2, KEY_TEXT, false);
+    }
+
+    private static void fillRoundedBadge(GuiGraphics graphics, int x, int y,
+                                         int width, int height, int color) {
+        graphics.fill(x + 1, y, x + width - 1, y + height, color);
+        graphics.fill(x, y + 1, x + width, y + height - 1, color);
     }
 
     private static Target resolve(Minecraft minecraft) {
@@ -123,37 +203,38 @@ public final class InteractionAnchorOverlay {
             return null;
         }
         Entity entity = hit.getEntity();
-        List<Action> actions;
+        Action action;
         if (entity instanceof AmmoBagEntity bag) {
             String playerTeam = player.getTeam() == null ? null : Teams.normalize(player.getTeam().getName());
             boolean ally = AmmoBagRules.sameTeam(playerTeam, bag.teamId());
             boolean owner = AmmoBagRules.isOwner(player.getUUID(), bag.ownerId());
             boolean pickup = owner && player.isShiftKeyDown();
-            actions = List.of(
-                    new Action(Component.translatable("interaction.pjmbasemod.ammo_bag.refill",
-                            bag.remainingUses(), AmmoBagRules.MAX_USES), ally && !pickup),
-                    new Action(Component.translatable("interaction.pjmbasemod.ammo_bag.pickup"), pickup));
+            action = pickup
+                    ? new Action(Component.translatable("interaction.pjmbasemod.ammo_bag.pickup"), true)
+                    : new Action(Component.translatable("interaction.pjmbasemod.ammo_bag.refill",
+                            bag.remainingUses(), AmmoBagRules.MAX_USES), ally);
         } else if (entity instanceof NotebookEntity) {
-            actions = List.of(new Action(Component.translatable("interaction.pjmbasemod.notebook.open"), true));
+            action = new Action(Component.translatable("interaction.pjmbasemod.notebook.open"), true);
         } else if (entity instanceof RallyEntity rally) {
             boolean renew = ClientSquadState.amLeader()
                     && ClientSquadState.mySquadId() == rally.squadId()
                     && rally.remainingSpawns() == 1;
-            actions = List.of(new Action(Component.translatable("interaction.pjmbasemod.rally.renew"), renew));
+            action = new Action(Component.translatable("interaction.pjmbasemod.rally.renew"), renew);
         } else if ((player.getMainHandItem().is(PjmItems.NOTEBOOK.get())
                 || player.getMainHandItem().is(PjmItems.NOTEBOOK_AIR.get()))
                 && SbwVehicleClassifier.isVehicleEntity(entity)) {
-            actions = List.of(new Action(Component.translatable("interaction.pjmbasemod.garage.store_vehicle"), true));
+            action = new Action(Component.translatable("interaction.pjmbasemod.garage.store_vehicle"), true);
         } else {
             return null;
         }
-        return new Target(entity, actions);
+        return new Target(entity, action);
     }
 
     private record Action(Component label, boolean active) {}
-    private record Target(Entity entity, List<Action> actions) {
+    private record ScreenPoint(int x, int y) {}
+    private record Target(Entity entity, Action action) {
         private boolean hasActiveAction() {
-            return actions.stream().anyMatch(Action::active);
+            return action.active();
         }
     }
 }
