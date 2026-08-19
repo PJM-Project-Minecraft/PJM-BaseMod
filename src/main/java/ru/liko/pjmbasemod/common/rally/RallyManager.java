@@ -135,7 +135,7 @@ public final class RallyManager {
         broadcastToTeam(server, team, "Лидер отряда " + squad.callsign() + " убрал точку сбора.");
     }
 
-    /** ПКМ по сущности ралли: только продление своей точки лидером на последнем использовании. */
+    /** Контекстное действие по F: только продление своей точки лидером на последнем использовании. */
     public static void handleInteract(ServerPlayer player, UUID rallyId) {
         MinecraftServer server = player == null ? null : player.getServer();
         if (server == null || rallyId == null) return;

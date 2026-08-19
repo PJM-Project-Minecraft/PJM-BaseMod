@@ -15,6 +15,8 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 113 — ContextInteractPacket: единое серверно проверяемое взаимодействие по F.
+    // 112 — направление перелаза зависит от движения, поворот камеры остаётся клиентским.
     // 111 — точка хвата за ближайшую верхнюю грань и камера на визуальной голове.
 
     // 110 — залаз на уступ 1.5-2 блока + точная траектория плавной камеры от первого лица.
@@ -63,8 +65,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    // 112: traversal direction is movement-based and camera rotation remains client-owned.
-    public static final String VERSION = "112";
+    public static final String VERSION = "113";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -113,6 +114,7 @@ public final class PjmNetworking {
         r.playToServer(KitSelectRolePacket.TYPE, KitSelectRolePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitManager.handlePreviewRole((ServerPlayer) ctx.player(), p.roleId())));
         r.playToServer(PlaceRallyPacket.TYPE, PlaceRallyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handlePlace((ServerPlayer) ctx.player())));
         r.playToServer(RemoveRallyPacket.TYPE, RemoveRallyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handleRemove((ServerPlayer) ctx.player())));
+        r.playToServer(ContextInteractPacket.TYPE, ContextInteractPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.interaction.ContextInteractionManager.handle((ServerPlayer) ctx.player(), p.entityId(), p.secondaryAction())));
         r.playToServer(MatchVotePacket.TYPE, MatchVotePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.match.MatchManager.vote((ServerPlayer) ctx.player(), p.scenarioId())));
         r.playToServer(VaultRequestPacket.TYPE, VaultRequestPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.parkour.VaultService.tryStart((ServerPlayer) ctx.player(), p.direction2d())));
 

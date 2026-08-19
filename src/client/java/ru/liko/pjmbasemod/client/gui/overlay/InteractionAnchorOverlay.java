@@ -1,5 +1,6 @@
 package ru.liko.pjmbasemod.client.gui.overlay;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -7,17 +8,17 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.EntityHitResult;
-import net.neoforged.fml.ModList;
-import ru.liko.pjmbasemod.client.compat.TaczInteractionClientCompat;
 import ru.liko.pjmbasemod.client.squad.ClientSquadState;
 import ru.liko.pjmbasemod.common.ammobag.AmmoBagRules;
+import ru.liko.pjmbasemod.common.network.PjmNetworking;
+import ru.liko.pjmbasemod.common.network.packet.ContextInteractPacket;
 import ru.liko.pjmbasemod.common.entity.AmmoBagEntity;
 import ru.liko.pjmbasemod.common.entity.NotebookEntity;
 import ru.liko.pjmbasemod.common.entity.RallyEntity;
 import ru.liko.pjmbasemod.common.compat.SbwVehicleClassifier;
 import ru.liko.pjmbasemod.common.init.PjmItems;
-import ru.liko.pjmbasemod.common.inventory.WeaponLimitService;
 import ru.liko.pjmbasemod.common.teams.Teams;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
@@ -27,6 +28,8 @@ import java.util.List;
  */
 public final class InteractionAnchorOverlay {
 
+    private static final InputConstants.Key INTERACTION_KEY =
+            InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F);
     private static final int ROW_HEIGHT = 14;
     private static final int ACTIVE = 0xFFF4F4F0;
     private static final int DISABLED = 0x708F938F;
@@ -40,6 +43,42 @@ public final class InteractionAnchorOverlay {
 
     public static boolean hasVisibleTarget() {
         return resolve(Minecraft.getInstance()) != null;
+    }
+
+    /**
+     * Перехватывает F до ванильной раздачи по KeyMapping. Пока есть контекстная цель,
+     * событие не должно попасть ни в один другой бинд; действие выполняется один раз на PRESS.
+     */
+    public static boolean handleKeyEvent(long window, int key, int action) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (window != minecraft.getWindow().getWindow() || key != GLFW.GLFW_KEY_F
+                || minecraft.screen != null) {
+            return false;
+        }
+        Target target = resolve(minecraft);
+        if (target == null) return false;
+        if (action == GLFW.GLFW_PRESS && target.hasActiveAction()) {
+            PjmNetworking.sendToServer(new ContextInteractPacket(
+                    target.entity().getId(), minecraft.player != null && minecraft.player.isShiftKeyDown()));
+        }
+        return true;
+    }
+
+    /**
+     * Сбрасывает уже зажатые/накопленные F-бинды при наведении на цель. Это закрывает случай,
+     * когда игрок зажал F раньше, чем перевёл прицел на интерактивную сущность.
+     */
+    public static void suppressBoundKeys() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen != null || resolve(minecraft) == null) return;
+        KeyMapping.set(INTERACTION_KEY, false);
+        for (KeyMapping mapping : minecraft.options.keyMappings) {
+            if (!mapping.matches(GLFW.GLFW_KEY_F, 0)) continue;
+            mapping.setDown(false);
+            while (mapping.consumeClick()) {
+                // Удаляем клики всех назначенных на F действий, пока якорь захватил ввод.
+            }
+        }
     }
 
     private static void render(GuiGraphics graphics) {
@@ -57,7 +96,7 @@ public final class InteractionAnchorOverlay {
         graphics.fill(listX - 7, top - 3, listX - 6,
                 top + target.actions().size() * ROW_HEIGHT + 2, 0x50D3D3CD);
 
-        String key = target.key().getTranslatedKeyMessage().getString();
+        String key = INTERACTION_KEY.getDisplayName().getString();
         for (int i = 0; i < target.actions().size(); i++) {
             Action action = target.actions().get(i);
             int y = top + i * ROW_HEIGHT;
@@ -95,10 +134,7 @@ public final class InteractionAnchorOverlay {
                             bag.remainingUses(), AmmoBagRules.MAX_USES), ally && !pickup),
                     new Action(Component.translatable("interaction.pjmbasemod.ammo_bag.pickup"), pickup));
         } else if (entity instanceof NotebookEntity) {
-            boolean taczGun = holdsTaczGun(player);
-            boolean supportedHand = WeaponLimitService.weaponType(player.getMainHandItem()) == null || taczGun;
-            actions = List.of(new Action(Component.translatable("interaction.pjmbasemod.notebook.open"),
-                    supportedHand));
+            actions = List.of(new Action(Component.translatable("interaction.pjmbasemod.notebook.open"), true));
         } else if (entity instanceof RallyEntity rally) {
             boolean renew = ClientSquadState.amLeader()
                     && ClientSquadState.mySquadId() == rally.squadId()
@@ -111,30 +147,13 @@ public final class InteractionAnchorOverlay {
         } else {
             return null;
         }
-        return new Target(actions, interactionKey(minecraft, player));
-    }
-
-    private static KeyMapping interactionKey(Minecraft minecraft, LocalPlayer player) {
-        if (holdsTaczGun(player)) {
-            try {
-                return TaczInteractionClientCompat.interactKey();
-            } catch (LinkageError ignored) {
-                // TaCZ другой версии: остаётся ванильная клавиша использования.
-            }
-        }
-        return minecraft.options.keyUse;
-    }
-
-    private static boolean holdsTaczGun(LocalPlayer player) {
-        if (!ModList.get().isLoaded("tacz")) return false;
-        try {
-            return TaczInteractionClientCompat.holdsGun(player);
-        } catch (LinkageError ignored) {
-            // TaCZ другой версии: остаётся ванильная клавиша использования.
-            return false;
-        }
+        return new Target(entity, actions);
     }
 
     private record Action(Component label, boolean active) {}
-    private record Target(List<Action> actions, KeyMapping key) {}
+    private record Target(Entity entity, List<Action> actions) {
+        private boolean hasActiveAction() {
+            return actions.stream().anyMatch(Action::active);
+        }
+    }
 }

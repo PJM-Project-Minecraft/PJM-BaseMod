@@ -49,7 +49,6 @@ import ru.liko.pjmbasemod.common.dimension.LobbyService;
 import ru.liko.pjmbasemod.common.faction.FactionMenuService;
 import ru.liko.pjmbasemod.common.faction.FactionOrderManager;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
-import ru.liko.pjmbasemod.common.garage.GarageManager;
 import ru.liko.pjmbasemod.common.garage.VehicleDefinition;
 import ru.liko.pjmbasemod.common.garage.VehicleRegistry;
 import ru.liko.pjmbasemod.common.inventory.InventoryLimitRegistry;
@@ -57,7 +56,6 @@ import ru.liko.pjmbasemod.common.inventory.InventoryLimitService;
 import ru.liko.pjmbasemod.common.inventory.WeaponLimitService;
 import ru.liko.pjmbasemod.common.logging.PjmActionLogger;
 import ru.liko.pjmbasemod.common.moderation.ModerationService;
-import ru.liko.pjmbasemod.common.init.PjmItems;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.handler.ServerPacketHandlers;
 import ru.liko.pjmbasemod.common.network.packet.SyncPjmDataPacket;
@@ -410,27 +408,6 @@ public final class PjmServerEvents {
     }
 
     private record RegisteredVehicle(Entity entity, VehicleDefinition definition) {}
-
-    @SubscribeEvent
-    public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
-        if (event.getLevel().isClientSide()) return;
-        if (event.getHand() != InteractionHand.MAIN_HAND) return;
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-
-        ru.liko.pjmbasemod.common.garage.GarageType garageType;
-        if (player.getMainHandItem().is(PjmItems.NOTEBOOK.get())) {
-            garageType = ru.liko.pjmbasemod.common.garage.GarageType.GROUND;
-        } else if (player.getMainHandItem().is(PjmItems.NOTEBOOK_AIR.get())) {
-            garageType = ru.liko.pjmbasemod.common.garage.GarageType.AVIATION;
-        } else {
-            return;
-        }
-
-        if (GarageManager.storeVehicle(player, event.getTarget(), garageType)) {
-            event.setCanceled(true);
-            event.setCancellationResult(InteractionResult.SUCCESS);
-        }
-    }
 
     @SubscribeEvent
     public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {

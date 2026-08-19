@@ -4,16 +4,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.server.level.ServerPlayer;
-import ru.liko.pjmbasemod.common.rally.RallyManager;
 import ru.liko.pjmbasemod.common.rally.RallySavedData;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -28,7 +23,7 @@ import javax.annotation.Nullable;
  * Визуализация точки сбора. Состояния не держит вовсе: источник истины — запись в
  * {@code RallySavedData}, и её id равен UUID этой сущности, так что связь двусторонняя
  * без единого поля — запись находит сущность через {@code ServerLevel.getEntity(UUID)}.
- * Живёт и умирает по команде {@code RallyManager}.
+ * Живёт и умирает вместе с серверной записью точки сбора.
  */
 public class RallyEntity extends Entity implements GeoEntity {
 
@@ -98,19 +93,6 @@ public class RallyEntity extends Entity implements GeoEntity {
 
     public int squadId() { return entityData.get(SQUAD_ID); }
     public int remainingSpawns() { return entityData.get(REMAINING_SPAWNS); }
-
-    /**
-     * ПКМ по ралли: лидер продлевает свою точку на последнем использовании, остальные бойцы
-     * фракции пополняют штатный боезапас. Проверки принадлежности и состояния живут в менеджере.
-     */
-    @Override
-    public InteractionResult interact(Player player, InteractionHand hand) {
-        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
-        if (!level().isClientSide() && player instanceof ServerPlayer serverPlayer) {
-            RallyManager.handleInteract(serverPlayer, getUUID());
-        }
-        return InteractionResult.sidedSuccess(level().isClientSide());
-    }
 
     @Override
     public boolean isPickable() {

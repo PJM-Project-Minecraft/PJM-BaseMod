@@ -2,18 +2,11 @@ package ru.liko.pjmbasemod.common.entity;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import ru.liko.pjmbasemod.common.garage.GarageManager;
 import ru.liko.pjmbasemod.common.garage.GarageType;
-import ru.liko.pjmbasemod.common.compat.TaczCompat;
-import ru.liko.pjmbasemod.common.inventory.WeaponLimitService;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -25,7 +18,7 @@ import javax.annotation.Nullable;
 import java.util.UUID;
 
 /**
- * Размещаемый терминал-«ноутбук». ПКМ открывает GUI гаража интерактирующего игрока.
+ * Размещаемый терминал-«ноутбук». Контекстное действие по F открывает GUI гаража игрока.
  * Сущность неподвижна, рендерится через GeckoLib.
  */
 public class NotebookEntity extends Entity implements GeoEntity {
@@ -112,23 +105,6 @@ public class NotebookEntity extends Entity implements GeoEntity {
         if (ownerId != null) tag.putUUID("Owner", ownerId);
         tag.putFloat("FacingYaw", this.getYRot());
         tag.putString("GarageType", getGarageType().id());
-    }
-
-    @Override
-    public InteractionResult interact(Player player, InteractionHand hand) {
-        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
-        // Обычный ПКМ с оружием отсекает сам TaCZ. Его отдельная клавиша Interact пропускает
-        // whitelisted entity сюда тем же ванильным пакетом, поэтому сервер не должен повторно
-        // запрещать именно TaCZ-ствол. Для SBW и других стволов отдельного interaction manager
-        // нет: сохраняем прежний PASS, иначе их обычный ПКМ неожиданно откроет гараж.
-        if (WeaponLimitService.weaponType(player.getMainHandItem()) != null
-                && !TaczCompat.isGun(player.getMainHandItem())) {
-            return InteractionResult.PASS;
-        }
-        if (!level().isClientSide() && player instanceof ServerPlayer serverPlayer) {
-            GarageManager.openGarage(serverPlayer, this);
-        }
-        return InteractionResult.sidedSuccess(level().isClientSide());
     }
 
     @Override

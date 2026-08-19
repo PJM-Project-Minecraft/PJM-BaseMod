@@ -72,14 +72,14 @@ public final class AmmoBagManager {
         return true;
     }
 
-    public static void interact(ServerPlayer player, UUID bagId) {
+    public static void interact(ServerPlayer player, UUID bagId, boolean pickupRequested) {
         MinecraftServer server = player == null ? null : player.getServer();
         if (server == null || bagId == null) return;
         AmmoBagSavedData data = AmmoBagSavedData.get(server);
         AmmoBag bag = data.byId(bagId);
         if (bag == null) return;
 
-        if (player.isShiftKeyDown()) {
+        if (pickupRequested) {
             pickup(player, data, bag);
             return;
         }

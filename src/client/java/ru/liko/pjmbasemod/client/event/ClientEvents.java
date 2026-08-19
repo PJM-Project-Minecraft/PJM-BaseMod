@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
@@ -22,6 +23,7 @@ import ru.liko.pjmbasemod.client.chat.ClientChatModeState;
 import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
 import ru.liko.pjmbasemod.client.faction.ClientFactionCommanderState;
 import ru.liko.pjmbasemod.client.gui.RadialMenuScreen;
+import ru.liko.pjmbasemod.client.gui.overlay.InteractionAnchorOverlay;
 import ru.liko.pjmbasemod.client.gui.screen.DeploymentMapScreen;
 import ru.liko.pjmbasemod.client.gui.screen.FieldGuideScreen;
 import ru.liko.pjmbasemod.client.gui.screen.MatchResultsScreen;
@@ -45,6 +47,11 @@ import ru.liko.pjmbasemod.common.network.packet.RequestModerationPacket;
 public final class ClientEvents {
 
     private ClientEvents() {}
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onClientTickPre(ClientTickEvent.Pre event) {
+        InteractionAnchorOverlay.suppressBoundKeys();
+    }
 
     @SubscribeEvent
     public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
