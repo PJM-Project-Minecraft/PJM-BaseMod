@@ -878,7 +878,10 @@ public final class MatchManager {
                 () -> clearPlayerInventoriesOnResults(server),
                 () -> clearPlayerRolesOnResults(server),
                 () -> sendAllToLobby(server),
-                () -> ru.liko.pjmbasemod.common.rally.RallyManager.clearAll(server),
+                () -> {
+                    ru.liko.pjmbasemod.common.rally.RallyManager.clearAll(server);
+                    ru.liko.pjmbasemod.common.ammobag.AmmoBagManager.clearAll(server);
+                },
                 () -> clearEntitiesOnResults(server),
                 () -> syncAll(server));
 

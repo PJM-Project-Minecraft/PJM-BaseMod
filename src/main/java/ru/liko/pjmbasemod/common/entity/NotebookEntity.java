@@ -11,8 +11,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import ru.liko.pjmbasemod.common.garage.GarageManager;
-import ru.liko.pjmbasemod.common.inventory.WeaponLimitService;
 import ru.liko.pjmbasemod.common.garage.GarageType;
+import ru.liko.pjmbasemod.common.compat.TaczCompat;
+import ru.liko.pjmbasemod.common.inventory.WeaponLimitService;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -115,10 +116,13 @@ public class NotebookEntity extends Entity implements GeoEntity {
 
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
-        // С оружием в основной руке ПКМ — это прицеливание, а не «открыть гараж»: иначе терминал
-        // выскакивает посреди боя, стоит прицелу задеть его. Проверяем именно основную руку —
-        // при PASS клиент повторяет интеракцию второй рукой.
-        if (WeaponLimitService.weaponType(player.getMainHandItem()) != null) {
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        // Обычный ПКМ с оружием отсекает сам TaCZ. Его отдельная клавиша Interact пропускает
+        // whitelisted entity сюда тем же ванильным пакетом, поэтому сервер не должен повторно
+        // запрещать именно TaCZ-ствол. Для SBW и других стволов отдельного interaction manager
+        // нет: сохраняем прежний PASS, иначе их обычный ПКМ неожиданно откроет гараж.
+        if (WeaponLimitService.weaponType(player.getMainHandItem()) != null
+                && !TaczCompat.isGun(player.getMainHandItem())) {
             return InteractionResult.PASS;
         }
         if (!level().isClientSide() && player instanceof ServerPlayer serverPlayer) {

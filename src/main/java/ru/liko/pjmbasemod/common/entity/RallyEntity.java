@@ -2,6 +2,8 @@ package ru.liko.pjmbasemod.common.entity;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -33,6 +35,10 @@ public class RallyEntity extends Entity implements GeoEntity {
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("animation.rally_point.static");
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+    private static final EntityDataAccessor<Integer> SQUAD_ID =
+            SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> REMAINING_SPAWNS =
+            SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.INT);
 
     /** Якорь: сущность возвращается сюда, если её сдвинули взрывом или крючком. */
     @Nullable
@@ -46,7 +52,8 @@ public class RallyEntity extends Entity implements GeoEntity {
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
-        // нет синхронизируемых полей
+        builder.define(SQUAD_ID, -1);
+        builder.define(REMAINING_SPAWNS, 0);
     }
 
     @Override
@@ -58,6 +65,14 @@ public class RallyEntity extends Entity implements GeoEntity {
                 && RallySavedData.get(level().getServer()).byId(getUUID()) == null) {
             discard();
             return;
+        }
+        if (!level().isClientSide() && tickCount % 20 == 0 && level().getServer() != null) {
+            ru.liko.pjmbasemod.common.rally.Rally rally =
+                    RallySavedData.get(level().getServer()).byId(getUUID());
+            if (rally != null) {
+                entityData.set(SQUAD_ID, rally.squadId());
+                entityData.set(REMAINING_SPAWNS, rally.remainingSpawns());
+            }
         }
         if (anchor == null) anchor = position();
         this.setDeltaMovement(0, 0, 0);
@@ -80,6 +95,9 @@ public class RallyEntity extends Entity implements GeoEntity {
     protected void addAdditionalSaveData(CompoundTag tag) {
         tag.putFloat("FacingYaw", this.getYRot());
     }
+
+    public int squadId() { return entityData.get(SQUAD_ID); }
+    public int remainingSpawns() { return entityData.get(REMAINING_SPAWNS); }
 
     /**
      * ПКМ по ралли: лидер продлевает свою точку на последнем использовании, остальные бойцы

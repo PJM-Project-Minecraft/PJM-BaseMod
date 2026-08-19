@@ -12,7 +12,6 @@ import ru.liko.pjmbasemod.common.basezone.BaseZoneSavedData;
 import ru.liko.pjmbasemod.common.entity.RallyEntity;
 import ru.liko.pjmbasemod.common.init.PjmEntities;
 import ru.liko.pjmbasemod.common.init.PjmSounds;
-import ru.liko.pjmbasemod.common.kit.KitManager;
 import ru.liko.pjmbasemod.common.squad.Squad;
 import ru.liko.pjmbasemod.common.squad.SquadManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
@@ -136,10 +135,7 @@ public final class RallyManager {
         broadcastToTeam(server, team, "Лидер отряда " + squad.callsign() + " убрал точку сбора.");
     }
 
-    /**
-     * ПКМ по сущности ралли. Лидер отряда сначала получает возможность продлить именно свою
-     * точку на последнем использовании; во всех остальных случаях союзник пополняет боезапас.
-     */
+    /** ПКМ по сущности ралли: только продление своей точки лидером на последнем использовании. */
     public static void handleInteract(ServerPlayer player, UUID rallyId) {
         MinecraftServer server = player == null ? null : player.getServer();
         if (server == null || rallyId == null) return;
@@ -165,14 +161,8 @@ public final class RallyManager {
             return;
         }
 
-        int replenished = KitManager.refillAmmo(player);
-        if (replenished > 0) {
-            player.displayClientMessage(Component.literal("Боеприпасы пополнены: +" + replenished)
-                    .withStyle(ChatFormatting.GREEN), true);
-        } else {
-            player.displayClientMessage(Component.literal("Боеприпасы уже полные или нет места в инвентаре.")
-                    .withStyle(ChatFormatting.YELLOW), true);
-        }
+        player.displayClientMessage(Component.translatable("message.pjmbasemod.rally.ammo_bag_required")
+                .withStyle(ChatFormatting.YELLOW), true);
     }
 
     private static void renew(MinecraftServer server, Rally rally, Squad squad) {

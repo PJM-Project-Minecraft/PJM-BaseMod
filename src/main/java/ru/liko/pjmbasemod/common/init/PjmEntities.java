@@ -8,6 +8,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.entity.NotebookEntity;
+import ru.liko.pjmbasemod.common.entity.AmmoBagEntity;
 import ru.liko.pjmbasemod.common.entity.RallyEntity;
 import ru.liko.pjmbasemod.common.entity.StrategicMissileEntity;
 
@@ -41,6 +42,13 @@ public final class PjmEntities {
                     .clientTrackingRange(16)
                     .updateInterval(20)
                     .build("rally"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<AmmoBagEntity>> AMMO_BAG =
+            ENTITIES.register("ammo_bag", () -> EntityType.Builder.<AmmoBagEntity>of(AmmoBagEntity::new, MobCategory.MISC)
+                    .sized(0.7F, 0.4F)
+                    .clientTrackingRange(12)
+                    .updateInterval(10)
+                    .build("ammo_bag"));
 
     private PjmEntities() {}
 

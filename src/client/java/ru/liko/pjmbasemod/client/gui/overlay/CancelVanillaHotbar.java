@@ -41,6 +41,14 @@ public final class CancelVanillaHotbar {
         // Compat: скрываем HUD стороннего гана-фреймворка TaCZ, если установлен.
         if ("tacz".equals(name.getNamespace()) && "tac_gun_hud_overlay".equals(name.getPath())) {
             e.setCanceled(true);
+            return;
+        }
+
+        // Общий PJM-якорь уже показывает реальную назначенную клавишу TaCZ и полный список
+        // действий. Дублирующую строку TaCZ скрываем только над нашими интерактивными entity.
+        if ("tacz".equals(name.getNamespace()) && "tac_interact_key_overlay".equals(name.getPath())
+                && InteractionAnchorOverlay.hasVisibleTarget()) {
+            e.setCanceled(true);
         }
     }
 

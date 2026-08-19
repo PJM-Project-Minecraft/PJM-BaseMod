@@ -1,0 +1,28 @@
+{
+	"format_version": "1.21.110",
+	"minecraft:geometry": [
+		{
+			"description": {
+				"identifier": "geometry.ammo_bag",
+				"texture_width": 32,
+				"texture_height": 32,
+				"visible_bounds_width": 2,
+				"visible_bounds_height": 1.5,
+				"visible_bounds_offset": [0, 0.25, 0]
+			},
+			"bones": [
+				{
+					"name": "group",
+					"pivot": [0, 2.20711, -0.0625],
+					"cubes": [
+						{"origin": [-3, 0.01961, -2.23039], "size": [6, 2.75, 7], "uv": [0, 0]},
+						{"origin": [-4.25, 0.51961, 0.51961], "size": [2, 2, 4], "pivot": [-3.25, 1.51961, 2.51961], "rotation": [0, 0, 22.5], "uv": [17, 10]},
+						{"origin": [-3.25, 2.47357, -3.44768], "size": [6.5, 2.5, 2.5], "inflate": 0.1, "pivot": [0, 2.20711, -0.0625], "rotation": [45, 0, 0], "uv": [0, 17]},
+						{"origin": [-2, 1.76961, 0.51961], "size": [4, 2, 4], "uv": [0, 10]},
+						{"origin": [2.25, 0.51961, 0.51961], "size": [2, 2, 4], "pivot": [3.25, 1.51961, 2.51961], "rotation": [0, 0, -22.5], "uv": [17, 17]}
+					]
+				}
+			]
+		}
+	]
+}
