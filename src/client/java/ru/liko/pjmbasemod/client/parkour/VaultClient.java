@@ -152,6 +152,11 @@ public final class VaultClient {
                 || ANIMATIONS.containsKey(player.getId()));
     }
 
+    /** Traversal uses a full-height collision path, so crouch input is not permitted. */
+    public static boolean blocksCrouching(LocalPlayer player) {
+        return blocksWeaponUse(player);
+    }
+
     /** Follows the server-approved curve locally without replacing mouse-controlled rotation. */
     public static void onClientTick(Minecraft mc) {
         LocalPlayer player = mc.player;

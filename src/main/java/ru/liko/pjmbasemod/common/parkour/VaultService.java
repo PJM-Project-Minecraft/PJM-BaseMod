@@ -49,6 +49,7 @@ public final class VaultService {
 
         ACTIVE.put(player.getUUID(), new Traversal(level, start, geometry.end(), geometry.type(),
                 geometry.durationTicks(), geometry.lift(), direction, 0));
+        player.setShiftKeyDown(false);
         player.setSprinting(false);
         player.resetFallDistance();
         int swingSide = player.getRandom().nextBoolean() ? 1 : -1;
@@ -70,6 +71,7 @@ public final class VaultService {
             return;
         }
 
+        player.setShiftKeyDown(false);
         int step = traversal.step() + 1;
         double progress = step / (double) traversal.durationTicks();
         Vec3 point = traversal.type() == TYPE_MANTLE

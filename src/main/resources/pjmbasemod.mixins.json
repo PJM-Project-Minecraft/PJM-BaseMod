@@ -21,6 +21,7 @@
     "DisconnectedScreenMixin",
     "GameRendererTraversalMixin",
     "KeyboardHandlerMixin",
+    "KeyboardInputTraversalMixin",
     "KeyBindsEntryNameAccessor",
     "KeyBindsScreenSearchMixin",
     "LightTextureMixin",
