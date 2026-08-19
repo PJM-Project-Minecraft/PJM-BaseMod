@@ -19,7 +19,7 @@ public abstract class TaczTraversalClientShootMixin {
 
     @Inject(method = "shoot", at = @At("HEAD"), cancellable = true, remap = false)
     private void pjm$blockTraversalShot(CallbackInfoReturnable<ShootResult> cir) {
-        if (VaultClient.isAnimating(this.player.getId())) {
+        if (VaultClient.blocksWeaponUse(this.player)) {
             cir.setReturnValue(ShootResult.FORGE_EVENT_CANCEL);
         }
     }

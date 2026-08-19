@@ -145,6 +145,13 @@ public final class VaultClient {
         return localLook == null ? player.getXRot() : localLook.pitch();
     }
 
+    /** True from the first put-away frame until the traversal has either begun or been rejected. */
+    public static boolean blocksWeaponUse(LocalPlayer player) {
+        return player != null && (pendingTraversal != null
+                || awaitingTraversalUntil != Long.MIN_VALUE
+                || ANIMATIONS.containsKey(player.getId()));
+    }
+
     /** Follows the server-approved curve locally without replacing mouse-controlled rotation. */
     public static void onClientTick(Minecraft mc) {
         LocalPlayer player = mc.player;
