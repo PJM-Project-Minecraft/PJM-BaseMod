@@ -25,7 +25,7 @@ import ru.liko.pjmbasemod.client.customization.ClientSkinState;
 import ru.liko.pjmbasemod.client.inventory.LockedSlotsClientState;
 import ru.liko.pjmbasemod.client.moderation.ClientModerationState;
 import ru.liko.pjmbasemod.client.match.ClientMatchState;
-import ru.liko.pjmbasemod.common.customization.PlayerSkinClientCache;
+import ru.liko.pjmbasemod.client.customization.PlayerSkinClientCache;
 import ru.liko.pjmbasemod.common.network.packet.HudConfigPacket;
 import ru.liko.pjmbasemod.common.network.packet.PlayerSkinSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.SkinSelectionSyncPacket;

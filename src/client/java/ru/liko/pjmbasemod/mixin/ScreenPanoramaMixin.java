@@ -6,7 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import ru.liko.pjmbasemod.common.menu.MenuBackdrop;
+import ru.liko.pjmbasemod.client.gui.MenuBackdrop;
 
 /**
  * Убивает ванильную панораму главного меню: вместо кубической сцены рисуется слайд-шоу мода.

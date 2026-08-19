@@ -13,6 +13,7 @@
 ./gradlew compileClientJava  # сборка client (src/client)
 ./gradlew build              # полная сборка трёх JAR + datagen
 ./gradlew runData            # datagen → src/generated/resources (вливается обратно в main)
+./gradlew verifySourceSetBoundaries verifyServerJarContents  # строгая проверка разделения
 ```
 
 **`runClient` / `runServer` НЕ РАБОТАЮТ из этого каталога.** Путь содержит `!Curseforge Mods`, символ `!` ломает dev-лаунчер NeoForge на bootstrap: `IllegalArgumentException: Invalid package name: '!MSD'`. Ограничение пути, не кода. **Верификация — `compileJava` + `compileClientJava` + валидация JSON.** Внутриигровую проверку (GUI, телепорт, кастомные дименшены) выполняет пользователь из пути без `!`.
@@ -23,13 +24,48 @@
 
 | Source set | Путь | Назначение |
 |------------|------|------------|
-| `common` | `src/main` | Сервер-логика, сеть, данные, регистры |
+| `common` | `src/main` | Общие типы и серверная gameplay-логика для integrated/dedicated server |
 | `client` | `src/client` | GUI, рендер, ввод — зависит от `main` |
-| `server` | `src/server` | Серверная точка входа |
+| `server` | `src/server` | Только dedicated-server entrypoint и dedicated-only адаптеры |
 
 **Жёсткое правило:** `client`/`server` могут импортировать `main`, но **`main` НИКОГДА не импортирует `client`** (ломается dedicated-server JAR).
 
 Развязка через **прокси**: `PjmNetworking.CLIENT` — интерфейс `ClientPacketProxy` (по умолчанию `NOOP`). `ClientInit.onClientSetup` подменяет его на `ClientPacketHandlersImpl`. Весь S→C код в common вызывает `CLIENT.someMethod(packet)`, не зная о клиентских классах.
+
+### Как выбирать source set для нового кода
+
+`main` упаковывается и в client JAR, и в server JAR. Это намеренно: клиент Minecraft содержит
+integrated server, поэтому gameplay-менеджеры, `SavedData`, серверные события, авторитетные проверки
+C→S пакетов, сущности, реестры и сетевые snapshots должны работать из `src/main`. Большой объём
+серверной логики в `main` не означает, что она стала клиентской.
+
+В `src/server` кладётся только dedicated-only поведение: отдельный entrypoint, интеграция с
+процессом dedicated server или адаптер, который не должен запускаться в одиночной игре. Перенос
+обычной gameplay-логики в `src/server` сломает integrated server.
+
+В `src/client` обязательно лежат:
+
+- GUI, HUD, рендер, ввод, звук и локальные настройки;
+- client-state и клиентские кэши, даже если это чистые Java-классы без Minecraft-импортов;
+- все mixin-классы из секции `client` mixin-конфига;
+- любые классы с `net.minecraft.client`, Blaze3D, LWJGL или импортом
+  `ru.liko.pjmbasemod.client`;
+- все `assets/**`: текстуры, модели, локализация, звуки и шейдеры.
+
+Клиентские mixin-классы хранятся в `src/client/java/ru/liko/pjmbasemod/mixin/`; общий mixin JSON
+может оставаться в `src/main/resources`, потому что его секция `client` не применяется на dedicated
+server. В `src/main/resources` также остаются `data/**`, metadata и общие/server mixin-конфиги.
+
+Граница проверяется двумя задачами:
+
+- `verifySourceSetBoundaries` запрещает client runtime-ссылки в `main`/`server` и `assets` в
+  common resources; она запускается перед `compileJava` и входит в `check`;
+- `verifyServerJarContents` открывает собранный server JAR и запрещает в нём client-пакеты и
+  `assets/**`; она входит в `build`.
+
+Если проверка упала, не добавляй исключение без архитектурной причины. Перемести клиентскую
+реализацию в `src/client`, а для вызова из common используй существующий seam (`ClientPacketProxy`)
+или небольшой общий интерфейс/immutable snapshot без клиентских типов.
 
 ## Точки входа
 
@@ -88,13 +124,13 @@
 (orderMaxLength, orderDefaultTtlMinutes, orderMaxTtlMinutes, orderZoneXpMultiplier, inviteTtlMinutes).
 
 ### menu
-`MenuBackdrop` — слайд-шоу семи фонов (`textures/gui/menu_background_1..7.png`) вместо ванильной
+`client/gui/MenuBackdrop` — слайд-шоу семи фонов (`textures/gui/menu_background_1..7.png`) вместо ванильной
 панорамы. Единственный источник фона: его зовёт и `TacticalMainMenuScreen`, и `ScreenPanoramaMixin`,
 который глушит `Screen.renderPanorama` — поэтому свой фон стоит на всех экранах без загруженного
-мира (настройки, список серверов, подключение, кик). `MenuTiming` — чистая арифметика циклов
-(индекс кадра, прогресс кросс-фейда), покрыта `MenuTimingTest`. `PjmPalette` — два цвета, общих
-для клиентского GUI и меню-хрома из миксинов.
-`PjmConnectionScreen` — интерфейс-маркер, который через миксины реализуют `ConnectScreen`,
+мира (настройки, список серверов, подключение, кик). `common/menu/MenuTiming` — чистая арифметика
+циклов (индекс кадра, прогресс кросс-фейда), покрыта `MenuTimingTest`.
+`common/menu/PjmPalette` — два цвета, общих для клиентского GUI и меню-хрома из миксинов.
+`common/menu/PjmConnectionScreen` — интерфейс-маркер, который через миксины реализуют `ConnectScreen`,
 `ReceivingLevelScreen` и `DisconnectedScreen`: отдаёт статус и пояснение, `null` в статусе означает
 «оставить ванильным» (портальные переходы). Хром рисует клиентский `client/gui/ConnectionSkin`
 из `ScreenEvent.Render.Post`, кнопки меняет на `PjmUiButton` `client/gui/ConnectionScreens` в

@@ -191,6 +191,55 @@ tasks.named('processServerResources', ProcessResources).configure {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
+// ==================== Source-set boundaries ====================
+def forbiddenClientReferences = [
+    'net.minecraft.client.',
+    'com.mojang.blaze3d.',
+    'org.lwjgl.',
+    'ru.liko.pjmbasemod.client.'
+]
+
+def verifySourceSetBoundaries = tasks.register('verifySourceSetBoundaries') {
+    group = 'verification'
+    description = 'Проверяет отсутствие клиентского кода и assets в common/server source set.'
+    inputs.files(fileTree('src/main/java') { include '**/*.java' })
+    inputs.files(fileTree('src/server/java') { include '**/*.java' })
+    inputs.files(fileTree('src/main/resources/assets'))
+
+    doLast {
+        def violations = []
+        ['src/main/java', 'src/server/java'].each { sourceRoot ->
+            fileTree(sourceRoot).matching { include '**/*.java' }.each { sourceFile ->
+                def source = sourceFile.getText('UTF-8')
+                forbiddenClientReferences.each { reference ->
+                    if (source.contains(reference)) {
+                        violations << "${project.relativePath(sourceFile)} -> ${reference}"
+                    }
+                }
+            }
+        }
+
+        def commonAssets = fileTree('src/main/resources/assets').files
+        commonAssets.each { asset ->
+            violations << "${project.relativePath(asset)} -> client asset в common resources"
+        }
+
+        if (!violations.isEmpty()) {
+            throw new GradleException(
+                'Нарушена граница source set:\n - ' + violations.sort().join('\n - ')
+            )
+        }
+    }
+}
+
+tasks.named('compileJava').configure {
+    dependsOn verifySourceSetBoundaries
+}
+
+tasks.named('check').configure {
+    dependsOn verifySourceSetBoundaries
+}
+
 // ==================== Shared manifest attributes ====================
 def sharedManifestAttrs = [
     'Specification-Title'     : mod_id,
@@ -213,7 +262,7 @@ tasks.named('jar', Jar).configure {
 }
 
 // Server-only jar (main + server)
-tasks.register('serverJar', Jar) {
+def serverJar = tasks.register('serverJar', Jar) {
     group = 'build'
     description = 'Builds the dedicated-server JAR (main + server source sets, no client code/assets).'
     archiveClassifier = 'server'
@@ -222,6 +271,28 @@ tasks.register('serverJar', Jar) {
     from sourceSets.server.output
     from tasks.named('jarJar')
     manifest { attributes(sharedManifestAttrs + ['Side': 'SERVER']) }
+}
+
+def verifyServerJarContents = tasks.register('verifyServerJarContents') {
+    group = 'verification'
+    description = 'Проверяет отсутствие клиентских пакетов и assets в dedicated-server JAR.'
+    dependsOn serverJar
+    inputs.file(serverJar.flatMap { it.archiveFile })
+
+    doLast {
+        def archive = serverJar.get().archiveFile.get().asFile
+        def forbiddenEntries = zipTree(archive).matching {
+            include 'ru/liko/pjmbasemod/client/**'
+            include 'assets/**'
+        }.files.collect { entry -> entry.path }.sort()
+
+        if (!forbiddenEntries.isEmpty()) {
+            throw new GradleException(
+                "Server JAR ${archive.name} содержит клиентские файлы:\n - "
+                    + forbiddenEntries.join('\n - ')
+            )
+        }
+    }
 }
 
 // Local testing jar (main + client + server)
@@ -238,7 +309,7 @@ tasks.register('localJar', Jar) {
 }
 
 tasks.named('build').configure {
-    dependsOn 'serverJar', 'localJar'
+    dependsOn serverJar, 'localJar', verifyServerJarContents
 }
 
 tasks.withType(JavaCompile).configureEach {

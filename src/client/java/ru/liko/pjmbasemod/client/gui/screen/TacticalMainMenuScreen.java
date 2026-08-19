@@ -19,7 +19,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.Util;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
-import ru.liko.pjmbasemod.common.menu.MenuBackdrop;
+import ru.liko.pjmbasemod.client.gui.MenuBackdrop;
 import ru.liko.pjmbasemod.common.menu.PjmPalette;
 
 import java.util.ArrayList;

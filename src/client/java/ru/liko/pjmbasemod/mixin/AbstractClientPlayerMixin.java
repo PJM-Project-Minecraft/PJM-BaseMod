@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import ru.liko.pjmbasemod.Pjmbasemod;
-import ru.liko.pjmbasemod.common.customization.PlayerSkinClientCache;
+import ru.liko.pjmbasemod.client.customization.PlayerSkinClientCache;
 
 /**
  * Подменяет скин игрока на командный из {@link PlayerSkinClientCache}: и текстуру, и тип модели.

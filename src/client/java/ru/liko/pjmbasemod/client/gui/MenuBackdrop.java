@@ -1,10 +1,11 @@
-package ru.liko.pjmbasemod.common.menu;
+package ru.liko.pjmbasemod.client.gui;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import ru.liko.pjmbasemod.Pjmbasemod;
+import ru.liko.pjmbasemod.common.menu.MenuTiming;
 
 /**
  * Слайд-шоу фонов меню — замена ванильной панорамы. Единственный источник фона: его рисует и
@@ -13,8 +14,8 @@ import ru.liko.pjmbasemod.Pjmbasemod;
  * <p>Состояние статическое: таймер не сбрасывается при переходе между экранами, поэтому фон
  * не «прыгает» при открытии настроек или подключении к серверу.</p>
  *
- * <p>Класс клиентский по факту вызова, но лежит в {@code src/main}: его зовёт миксин, а миксины
- * из main не имеют права импортировать {@code src/client} (см. {@code PlayerSkinClientCache}).</p>
+ * <p>Класс живёт в клиентском source set: рендер и его состояние не должны попадать в
+ * dedicated-server JAR.</p>
  */
 public final class MenuBackdrop {
 

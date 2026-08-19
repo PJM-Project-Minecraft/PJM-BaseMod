@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import ru.liko.pjmbasemod.Pjmbasemod;
-import ru.liko.pjmbasemod.common.customization.PlayerSkinClientCache;
+import ru.liko.pjmbasemod.client.customization.PlayerSkinClientCache;
 
 /**
  * То же, что {@link AbstractClientPlayerMixin}, но для рендеров, которые берут скин не у

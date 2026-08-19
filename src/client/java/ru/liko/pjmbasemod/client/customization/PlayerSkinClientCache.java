@@ -1,4 +1,4 @@
-package ru.liko.pjmbasemod.common.customization;
+package ru.liko.pjmbasemod.client.customization;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -8,10 +8,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Клиентский кэш скинов игроков для рендера (UUID → skinId).
  *
- * <p>Намеренно лежит в common ({@code src/main}), а не в client: его читает
- * {@code PlayerRendererMixin}, который тоже находится в {@code src/main} и не может
- * импортировать классы из {@code src/client}. Пишется клиентским обработчиком пакетов
- * ({@code ClientPacketHandlersImpl}), на dedicated-сервере остаётся пустым.</p>
+ * <p>Пишется клиентским обработчиком пакетов и читается клиентскими mixin-классами. На
+ * dedicated-сервере этот класс отсутствует.</p>
  */
 public final class PlayerSkinClientCache {
 
