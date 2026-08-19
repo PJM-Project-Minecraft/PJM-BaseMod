@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.client.gui.overlay;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -57,6 +58,9 @@ public final class InteractionAnchorOverlay {
     private static final int KEY_BORDER = 0xFF6E4718;
     private static final int KEY_TEXT = 0xFF241E16;
     private static final int KEY_SHADOW = 0x72000000;
+    private static final int SCROLL_ARROW = 0xE0D7A24C;
+    private static final int ACTION_ROW_STEP = 15;
+    private static final long SCROLL_ANIMATION_MS = 160L;
 
     /** Матрицы и камера именно из мирового рендера текущего кадра. */
     private static Matrix4f viewProjection;
@@ -64,6 +68,8 @@ public final class InteractionAnchorOverlay {
     private static float partialTick;
     private static int selectedEntityId = -1;
     private static int selectedActionIndex;
+    private static double animationFromIndex;
+    private static long animationStartedAt;
 
     public static final net.minecraft.client.gui.LayeredDraw.Layer OVERLAY =
             (graphics, deltaTracker) -> render(graphics);
@@ -122,7 +128,13 @@ public final class InteractionAnchorOverlay {
 
         int current = selectedIndex(target);
         int direction = event.getScrollDeltaY() > 0.0D ? -1 : 1;
-        selectedActionIndex = Mth.clamp(current + direction, 0, target.actions().size() - 1);
+        int next = Mth.clamp(current + direction, 0, target.actions().size() - 1);
+        if (next != current) {
+            long now = Util.getMillis();
+            animationFromIndex = animatedActionIndex(now);
+            selectedActionIndex = next;
+            animationStartedAt = now;
+        }
         event.setCanceled(true);
     }
 
@@ -156,13 +168,13 @@ public final class InteractionAnchorOverlay {
         String key = INTERACTION_KEY.getDisplayName().getString().toUpperCase(Locale.ROOT);
         String label = action.label().getString().toUpperCase(Locale.ROOT);
         int keyWidth = Math.max(MARKER_HEIGHT, minecraft.font.width(key) + 8);
-        int panelWidth = TEXT_PADDING_LEFT + minecraft.font.width(label) + TEXT_PADDING_RIGHT;
-        int widestPanel = panelWidth;
+        int widestPanel = TEXT_PADDING_LEFT + minecraft.font.width(label) + TEXT_PADDING_RIGHT;
         for (Action candidate : target.actions()) {
             String candidateLabel = candidate.label().getString().toUpperCase(Locale.ROOT);
             widestPanel = Math.max(widestPanel,
                     TEXT_PADDING_LEFT + minecraft.font.width(candidateLabel) + TEXT_PADDING_RIGHT);
         }
+        int panelWidth = widestPanel;
         int markerWidth = keyWidth - 1 + widestPanel;
 
         // Клавиша сидит на world-space якоре, а текст уходит вправо —
@@ -178,17 +190,13 @@ public final class InteractionAnchorOverlay {
 
         graphics.fill(panelX, top, panelX + panelWidth, top + MARKER_HEIGHT, PANEL_BG);
         drawKeyBadge(graphics, left, top, key, keyWidth, action.active());
-        graphics.drawString(minecraft.font, label, panelX + TEXT_PADDING_LEFT,
-                top + (MARKER_HEIGHT - minecraft.font.lineHeight) / 2,
-                action.active() ? TEXT_ACTIVE : TEXT_DISABLED, true);
+        drawAnimatedActions(graphics, target, selectedIndex, animatedActionIndex(Util.getMillis()),
+                panelX, top + (MARKER_HEIGHT - minecraft.font.lineHeight) / 2);
 
-        if (selectedIndex > 0) {
-            drawOption(graphics, target.actions().get(selectedIndex - 1), panelX,
-                    top - minecraft.font.lineHeight - 2);
-        }
+        int arrowX = left + keyWidth / 2;
+        if (selectedIndex > 0) drawScrollArrow(graphics, arrowX, top - 5, true);
         if (selectedIndex + 1 < target.actions().size()) {
-            drawOption(graphics, target.actions().get(selectedIndex + 1), panelX,
-                    top + MARKER_HEIGHT + 2);
+            drawScrollArrow(graphics, arrowX, top + MARKER_HEIGHT + 2, false);
         }
     }
 
@@ -233,10 +241,28 @@ public final class InteractionAnchorOverlay {
                 y + (MARKER_HEIGHT - minecraft.font.lineHeight) / 2 + 1, KEY_TEXT, false);
     }
 
-    private static void drawOption(GuiGraphics graphics, Action action, int x, int y) {
-        String label = action.label().getString().toUpperCase(Locale.ROOT);
-        graphics.drawString(Minecraft.getInstance().font, label, x + TEXT_PADDING_LEFT, y,
-                action.active() ? OPTION_TEXT : TEXT_DISABLED, true);
+    private static void drawAnimatedActions(GuiGraphics graphics, Target target, int selectedIndex,
+                                            double animatedIndex, int x, int centerY) {
+        Minecraft minecraft = Minecraft.getInstance();
+        for (int i = 0; i < target.actions().size(); i++) {
+            double distance = i - animatedIndex;
+            if (Math.abs(distance) > 1.05D) continue;
+            Action action = target.actions().get(i);
+            String label = action.label().getString().toUpperCase(Locale.ROOT);
+            int color = i == selectedIndex
+                    ? (action.active() ? TEXT_ACTIVE : TEXT_DISABLED)
+                    : (action.active() ? OPTION_TEXT : TEXT_DISABLED);
+            graphics.drawString(minecraft.font, label, x + TEXT_PADDING_LEFT,
+                    centerY + (int) Math.round(distance * ACTION_ROW_STEP), color, true);
+        }
+    }
+
+    /** Пятиточечный шеврон в колонке бинда, без зависимости от Unicode-шрифта. */
+    private static void drawScrollArrow(GuiGraphics graphics, int centerX, int y, boolean up) {
+        for (int offset = -2; offset <= 2; offset++) {
+            int py = up ? y + Math.abs(offset) : y + 2 - Math.abs(offset);
+            graphics.fill(centerX + offset, py, centerX + offset + 1, py + 1, SCROLL_ARROW);
+        }
     }
 
     private static void fillRoundedBadge(GuiGraphics graphics, int x, int y,
@@ -285,9 +311,32 @@ public final class InteractionAnchorOverlay {
         if (selectedEntityId != entityId) {
             selectedEntityId = entityId;
             selectedActionIndex = 0;
+            animationFromIndex = 0.0D;
+            animationStartedAt = 0L;
         }
-        selectedActionIndex = Mth.clamp(selectedActionIndex, 0, target.actions().size() - 1);
+        int clamped = Mth.clamp(selectedActionIndex, 0, target.actions().size() - 1);
+        if (clamped != selectedActionIndex) {
+            selectedActionIndex = clamped;
+            animationFromIndex = clamped;
+            animationStartedAt = 0L;
+        }
         return selectedActionIndex;
+    }
+
+    private static double animatedActionIndex(long now) {
+        if (animationStartedAt == 0L || animationFromIndex == selectedActionIndex) {
+            return selectedActionIndex;
+        }
+        double progress = Mth.clamp((now - animationStartedAt) / (double) SCROLL_ANIMATION_MS,
+                0.0D, 1.0D);
+        if (progress >= 1.0D) {
+            animationFromIndex = selectedActionIndex;
+            animationStartedAt = 0L;
+            return selectedActionIndex;
+        }
+        double remaining = 1.0D - progress;
+        double eased = 1.0D - remaining * remaining * remaining;
+        return Mth.lerp(eased, animationFromIndex, selectedActionIndex);
     }
 
     private static Action selectedAction(Target target) {
