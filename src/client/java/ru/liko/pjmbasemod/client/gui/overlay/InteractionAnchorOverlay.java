@@ -57,6 +57,7 @@ public final class InteractionAnchorOverlay {
     private static final int KEY_BORDER = 0xFF6E4718;
     private static final int KEY_TEXT = 0xFF241E16;
     private static final int KEY_SHADOW = 0x72000000;
+    private static final int KEY_GLYPH_Y_OFFSET = 1;
     private static final int SCROLL_ARROW = 0xE0D7A24C;
     private static final int ACTION_ROW_STEP = 15;
     private static final long SCROLL_ANIMATION_MS = 160L;
@@ -233,7 +234,8 @@ public final class InteractionAnchorOverlay {
                 active ? KEY_ACTIVE : KEY_DISABLED);
         graphics.drawString(minecraft.font, key,
                 x + (width - minecraft.font.width(key)) / 2,
-                y + (MARKER_HEIGHT - minecraft.font.lineHeight) / 2, KEY_TEXT, false);
+                y + (MARKER_HEIGHT - minecraft.font.lineHeight) / 2 + KEY_GLYPH_Y_OFFSET,
+                KEY_TEXT, false);
     }
 
     private static void drawAnimatedActions(GuiGraphics graphics, Target target, int selectedIndex,
