@@ -3,7 +3,6 @@ package ru.liko.pjmbasemod.client.parkour;
 import java.util.HashMap;
 import java.util.Map;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.tacz.guns.client.event.TraversalWeaponAnimation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -16,6 +15,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import ru.liko.pjmbasemod.client.compat.TaczTraversalAnimationCompat;
 import ru.liko.pjmbasemod.client.stamina.ClientStaminaState;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.VaultAnimationPacket;
@@ -50,7 +50,7 @@ public final class VaultClient {
         // This press belongs to the vault, not to a normal jump underneath the fence.
         mc.options.keyJump.setDown(false);
         mc.options.keyJump.consumeClick();
-        int holsterTicks = TraversalWeaponAnimation.holster(mc.player);
+        int holsterTicks = TaczTraversalAnimationCompat.holster(mc.player);
         if (holsterTicks > 0) {
             pendingTraversal = new PendingTraversal(mc.level.getGameTime(), direction, holsterTicks);
             return;
@@ -120,7 +120,7 @@ public final class VaultClient {
                 new Animation(mc.level.getGameTime() + duration, duration, movementType, side,
                         handReach, handTrail, Math.max(0.0F, packet.lift()), packet.travelYaw(),
                         start, end, grip));
-        TraversalWeaponAnimation.holster(packet.entityId());
+        TaczTraversalAnimationCompat.holster(packet.entityId());
         if (mc.player != null && packet.entityId() == mc.player.getId()) {
             awaitingTraversalUntil = Long.MIN_VALUE;
             localLook = new Look(mc.player.getYRot(), mc.player.getXRot());
@@ -164,11 +164,11 @@ public final class VaultClient {
         }
         if (awaitingTraversalUntil != Long.MIN_VALUE && gameTime >= awaitingTraversalUntil) {
             awaitingTraversalUntil = Long.MIN_VALUE;
-            TraversalWeaponAnimation.draw(player);
+            TaczTraversalAnimationCompat.draw(player);
         }
         ANIMATIONS.entrySet().removeIf(entry -> {
             if (entry.getKey() == player.getId() || gameTime < entry.getValue().endTick()) return false;
-            TraversalWeaponAnimation.draw(entry.getKey());
+            TaczTraversalAnimationCompat.draw(entry.getKey());
             return true;
         });
         Animation animation = ANIMATIONS.get(player.getId());
@@ -181,7 +181,7 @@ public final class VaultClient {
             ANIMATIONS.remove(player.getId());
             localLook = null;
             localLookAnchorYaw = 0.0F;
-            TraversalWeaponAnimation.draw(player);
+            TaczTraversalAnimationCompat.draw(player);
             return;
         }
 
