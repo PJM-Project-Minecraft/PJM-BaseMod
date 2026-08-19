@@ -216,10 +216,7 @@ public final class InteractionAnchorOverlay {
         } else if (entity instanceof NotebookEntity) {
             action = new Action(Component.translatable("interaction.pjmbasemod.notebook.open"), true);
         } else if (entity instanceof RallyEntity rally) {
-            boolean renew = ClientSquadState.amLeader()
-                    && ClientSquadState.mySquadId() == rally.squadId()
-                    && rally.remainingSpawns() == 1;
-            action = new Action(Component.translatable("interaction.pjmbasemod.rally.renew"), renew);
+            action = new Action(Component.empty(), false);
         } else if ((player.getMainHandItem().is(PjmItems.NOTEBOOK.get())
                 || player.getMainHandItem().is(PjmItems.NOTEBOOK_AIR.get()))
                 && SbwVehicleClassifier.isVehicleEntity(entity)) {

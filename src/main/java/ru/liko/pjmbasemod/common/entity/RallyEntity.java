@@ -1,14 +1,20 @@
 package ru.liko.pjmbasemod.common.entity;
 
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import ru.liko.pjmbasemod.common.rally.RallyManager;
 import ru.liko.pjmbasemod.common.rally.RallySavedData;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -32,12 +38,12 @@ public class RallyEntity extends Entity implements GeoEntity {
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private static final EntityDataAccessor<Integer> SQUAD_ID =
             SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> REMAINING_SPAWNS =
-            SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.INT);
 
     /** Якорь: сущность возвращается сюда, если её сдвинули взрывом или крючком. */
     @Nullable
     private Vec3 anchor;
+    /** Ралли уничтожается после 45 очков урона от вражеского выстрела или взрыва. */
+    private float health = 45.0F;
 
     public RallyEntity(EntityType<?> type, Level level) {
         super(type, level);
@@ -48,7 +54,6 @@ public class RallyEntity extends Entity implements GeoEntity {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(SQUAD_ID, -1);
-        builder.define(REMAINING_SPAWNS, 0);
     }
 
     @Override
@@ -66,7 +71,6 @@ public class RallyEntity extends Entity implements GeoEntity {
                     RallySavedData.get(level().getServer()).byId(getUUID());
             if (rally != null) {
                 entityData.set(SQUAD_ID, rally.squadId());
-                entityData.set(REMAINING_SPAWNS, rally.remainingSpawns());
             }
         }
         if (anchor == null) anchor = position();
@@ -84,15 +88,38 @@ public class RallyEntity extends Entity implements GeoEntity {
             this.setYRot(yaw);
             this.yRotO = yaw;
         }
+        health = tag.contains("Health") ? Math.max(0.0F, tag.getFloat("Health")) : 45.0F;
     }
 
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
         tag.putFloat("FacingYaw", this.getYRot());
+        tag.putFloat("Health", health);
     }
 
     public int squadId() { return entityData.get(SQUAD_ID); }
-    public int remainingSpawns() { return entityData.get(REMAINING_SPAWNS); }
+
+    /** Ралли не является ящиком с боеприпасами: ПКМ не расходует и не продлевает его. */
+    @Override
+    public InteractionResult interact(Player player, InteractionHand hand) {
+        return InteractionResult.PASS;
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        if (level().isClientSide() || amount <= 0.0F || isInvulnerableTo(source)) return false;
+        MinecraftServer server = level().getServer();
+        if (server == null || !RallyManager.acceptsDamage(server, getUUID(), source)) return false;
+        health -= amount;
+        if (health <= 0.0F) RallyManager.destroyByDamage(server, getUUID(), source);
+        return true;
+    }
+
+    /** Точка попадания по составной повернутой геометрии модели, а не по AABB сущности. */
+    @Nullable
+    public Vec3 raycastHitboxes(Vec3 from, Vec3 to) {
+        return RallyHitboxes.raycast(this, from, to);
+    }
 
     @Override
     public boolean isPickable() {

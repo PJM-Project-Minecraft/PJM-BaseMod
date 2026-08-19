@@ -8,20 +8,6 @@ public final class RallyRules {
 
     private RallyRules() {}
 
-    /**
-     * Накопление присутствия врага у точки, шаг — одна секунда.
-     * Счётчик именно непрерывный: тик без врага обнуляет его, иначе ралли снёс бы
-     * любой проход мимо, растянутый на всю битву.
-     */
-    public static int accumulateEnemySeconds(int current, boolean enemyPresent) {
-        return enemyPresent ? current + 1 : 0;
-    }
-
-    /** Снесено ли ралли простоявшим рядом врагом. {@code destroySeconds <= 0} — механика выключена. */
-    public static boolean destroyedByEnemy(int enemySeconds, int destroySeconds) {
-        return destroySeconds > 0 && enemySeconds >= destroySeconds;
-    }
-
     /** Ближе ли две точки, чем разрешено. Расстояние плоское, по X/Z. */
     public static boolean tooClose(int x1, int z1, int x2, int z2, int minDistance) {
         if (minDistance <= 0) return false;
@@ -30,9 +16,9 @@ public final class RallyRules {
         return dx * dx + dz * dz < (long) minDistance * minDistance;
     }
 
-    /** Можно ли возродиться на точке прямо сейчас. */
-    public static boolean available(int remainingSpawns, int cooldownSecondsLeft, boolean enemyNearby) {
-        return remainingSpawns > 0 && cooldownSecondsLeft <= 0 && !enemyNearby;
+    /** Можно ли возродиться на точке прямо сейчас. Лимита на число возрождений нет. */
+    public static boolean available(int cooldownSecondsLeft, boolean enemyNearby) {
+        return cooldownSecondsLeft <= 0 && !enemyNearby;
     }
 
     /** Управлять точкой может только лидер существующего отряда при включённой подсистеме. */
@@ -40,9 +26,14 @@ public final class RallyRules {
         return enabled && hasTeam && inSquad && leader;
     }
 
-    /** Продлить точку можно только до того, как будет потрачен её последний респавн. */
-    public static boolean canRenew(int remainingSpawns) {
-        return remainingSpawns == 1;
+    /** Разрешает заменить точку только в её двухминутное окно перестановки. */
+    public static boolean canRelocate(long nowTick, long relocateUntilTick) {
+        return relocateUntilTick > nowTick;
+    }
+
+    /** Более поздний из независимых персональных КД. */
+    public static long laterCooldown(long firstUntilTick, long secondUntilTick) {
+        return Math.max(firstUntilTick, secondUntilTick);
     }
 
 }

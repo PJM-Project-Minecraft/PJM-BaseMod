@@ -185,7 +185,7 @@ public final class RankService {
     private static int applyOrderZoneBonus(ServerPlayer player, int delta, String reason) {
         double multiplier = Config.getFactionOrderZoneXpMultiplier();
         if (multiplier <= 1.0 || delta <= 0) return delta;
-        if ("order_complete".equals(reason) || "admin".equals(reason)) return delta;
+        if ("order_complete".equals(reason) || "admin".equals(reason) || "rally_destroy".equals(reason)) return delta;
 
         String team = Teams.resolvePlayerTeamId(player);
         if (team == null || team.isBlank()) return delta;

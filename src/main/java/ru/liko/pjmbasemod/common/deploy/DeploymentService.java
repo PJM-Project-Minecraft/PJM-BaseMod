@@ -331,7 +331,7 @@ public final class DeploymentService {
             entries.add(new DeploymentOptionsPacket.Entry(
                     DeploymentKind.RALLY.id(), rally.id(),
                     "Точка сбора", rally.pos(),
-                    RallyManager.cooldownSeconds(server, rally), rally.remainingSpawns()));
+                    RallyManager.cooldownSeconds(server, rally), -1));
         }
         return entries;
     }

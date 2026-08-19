@@ -147,7 +147,7 @@ public final class DeploymentMapScreen extends Screen {
                 gg.fill(sx - 12, sy - 12, sx + 12, sy + 12, PjmGuiUtils.withAlpha(PjmGuiUtils.ACCENT, 0x30));
             }
             MapOverlays.drawSpawnMarker(gg, font, sx, sy, p.entry().label(), markerCooldown(p),
-                    markerRgb(p.entry()));
+                    markerRgb(p.entry()), p.entry().kind() == DeploymentKind.RALLY.id(), scale);
         }
 
         drawHeader(gg);
@@ -211,17 +211,25 @@ public final class DeploymentMapScreen extends Screen {
 
     private SpawnPoint pointAtScreen(List<SpawnPoint> points, double mx, double my) {
         SpawnPoint best = null;
-        double bestSq = (double) HIT_RADIUS * HIT_RADIUS;
+        double bestSq = Double.POSITIVE_INFINITY;
         for (SpawnPoint p : points) {
             double sx = MapRenderer.worldToScreenX(p.x() + 0.5, cameraX, scale, width);
             double sy = MapRenderer.worldToScreenY(p.z() + 0.5, cameraZ, scale, height);
             double d = (sx - mx) * (sx - mx) + (sy - my) * (sy - my);
-            if (d <= bestSq) {
+            int radius = markerHitRadius(p);
+            if (d <= (double) radius * radius && d < bestSq) {
                 bestSq = d;
                 best = p;
             }
         }
         return best;
+    }
+
+    /** Клик-зона ралли следует за иконкой, уменьшающейся на дальнем масштабе. */
+    private int markerHitRadius(SpawnPoint point) {
+        if (point.entry().kind() != DeploymentKind.RALLY.id()) return HIT_RADIUS;
+        double multiplier = Mth.clamp(Math.sqrt(Math.max(scale, 0.0625D) / 1.5D), 0.35D, 1.0D);
+        return Math.max(8, (int) Math.ceil(9.0D * multiplier) + 4);
     }
 
     private void deploy(SpawnPoint p) {

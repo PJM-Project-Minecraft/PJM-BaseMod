@@ -34,11 +34,9 @@ public final class PjmEntities {
 
     public static final DeferredHolder<EntityType<?>, EntityType<RallyEntity>> RALLY =
             ENTITIES.register("rally", () -> EntityType.Builder.<RallyEntity>of(RallyEntity::new, MobCategory.MISC)
-                    // Под габариты geo-модели (≈1.1 × 2.2 блока в плане, 2.1 в высоту):
-                    // прежние 0.8 × 1.2 сидели внутри модели, из-за чего курсор ловил
-                    // точку только по центру, а сама она отсекалась фрустумом с краёв.
-                    // Квадрат в плане — модель крутится по yaw, стороны меняются местами.
-                    .sized(1.6F, 1.8F)
+                    // Служебная коробка намеренно мала: реальное попадание проверяется
+                    // по составным OBB кубов модели в EntityUtilRallyHitboxMixin.
+                    .sized(0.25F, 0.25F)
                     .clientTrackingRange(16)
                     .updateInterval(20)
                     .build("rally"));

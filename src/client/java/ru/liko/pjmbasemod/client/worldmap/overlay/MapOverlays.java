@@ -42,6 +42,11 @@ public final class MapOverlays {
 
     private static final int NEUTRAL_COLOR = 0x9B9B9B;
     private static final int CONTESTED_COLOR = 0xE0A020;
+    private static final ResourceLocation RALLY_ICON =
+            ResourceLocation.fromNamespaceAndPath("pjmbasemod", "textures/gui/map/rally.png");
+    private static final ResourceLocation MISSILE_WARNING_ICON =
+            ResourceLocation.fromNamespaceAndPath("pjmbasemod", "textures/gui/map/missile_warning.png");
+    private static final int TACTICAL_ICON_TEX_SIZE = 32;
 
     private MapOverlays() {}
 
@@ -114,14 +119,17 @@ public final class MapOverlays {
                         xs[(i + 1) % IMPACT_SEGMENTS], ys[(i + 1) % IMPACT_SEGMENTS],
                         1.5f + pulse * 1.5f, outline);
             }
-            float t = (now % 1400L) / 1400f;
-            blitSprite(gg, PING, sx, sy, 16 + t * 26, PING_TW, PING_TH, rgb, (1f - t) * 0.85f);
+            int iconSize = tacticalIconSize(scale, 20);
+            blitSprite(gg, MISSILE_WARNING_ICON, sx, sy, iconSize, TACTICAL_ICON_TEX_SIZE,
+                    TACTICAL_ICON_TEX_SIZE, rgb, 1.0f);
 
             String label = alert.ownTeam() && !alert.missileName().isBlank()
                     ? alert.missileName()
                     : net.minecraft.network.chat.Component.translatable(
                             "gui.pjmbasemod.missile.warning.title").getString();
-            drawLabelPill(gg, font, sx, sy - 18, label, rgb);
+            if (scale >= 0.85D) {
+                drawLabelPill(gg, font, sx, sy - iconSize / 2 - 8, label, rgb);
+            }
         }
     }
 
@@ -192,8 +200,10 @@ public final class MapOverlays {
             if (DeploymentKind.byId(e.kind()) == DeploymentKind.BASE) continue;
             int sx = (int) MapRenderer.worldToScreenX(e.pos().getX() + 0.5, camX, scale, width);
             int sy = (int) MapRenderer.worldToScreenY(e.pos().getZ() + 0.5, camZ, scale, height);
-            if (sx < -24 || sx > width + 24 || sy < -32 || sy > height + 24) continue;
-            drawSpawnMarker(gg, font, sx, sy, markerLabel(e), e.cooldownSeconds(), markerRgb(e));
+            boolean rally = DeploymentKind.byId(e.kind()) == DeploymentKind.RALLY;
+            int markerSize = rally ? tacticalIconSize(scale, 18) : 12;
+            if (sx < -markerSize || sx > width + markerSize || sy < -markerSize || sy > height + markerSize) continue;
+            drawSpawnMarker(gg, font, sx, sy, markerLabel(e), e.cooldownSeconds(), markerRgb(e), rally, scale);
         }
     }
 
@@ -210,39 +220,62 @@ public final class MapOverlays {
 
     /**
      * Подпись маркера. Развилка трёхсторонняя, а не «база / всё остальное»: прежнее
-     * «остальное» подписывало точку сбора как «Рация: Точка сбора». У ралли к имени
-     * дописан остаток возрождений — главный её ресурс, без него подпись ни о чём.
+     * «остальное» подписывало точку сбора как «Рация: Точка сбора».
      */
     public static String markerLabel(DeploymentOptionsPacket.Entry e) {
         return switch (DeploymentKind.byId(e.kind())) {
             case BASE -> e.label();
             case RADIO -> "Рация: " + e.label();
-            case RALLY -> e.label() + " ×" + e.remainingSpawns();
+            case RALLY -> e.label();
         };
     }
 
     /**
-     * Маяк точки возрождения: диск с тёмной обводкой и точкой + расходящийся пинг;
-     * серый с отсчётом на перезарядке. Цвет готового маяка задаёт вызывающий — рация и точка
-     * сбора рисуются одной формой и различаются только им.
+     * Маяк точки возрождения: у рации — диск с пингом, у ралли — только иконка без фоновой
+     * точки. На дальнем масштабе иконка уменьшается и не превращается в огромную метку.
      */
     public static void drawSpawnMarker(GuiGraphics gg, Font font, int sx, int sy, String name,
-                                       int cooldown, int readyRgb) {
+                                       int cooldown, int readyRgb, boolean rally, double mapScale) {
         int rgb = cooldown > 0 ? 0x9AA0A6 : readyRgb;
-        if (cooldown == 0) {
+        if (cooldown == 0 && !rally) {
             float t = (Util.getMillis() % 1600L) / 1600f;
             blitSprite(gg, PING, sx, sy, 12 + t * 18, PING_TW, PING_TH, rgb, (1f - t) * 0.7f);
         }
-        drawDisc(gg, sx, sy, 6.0, 0xD00A0A12);
-        drawDisc(gg, sx, sy, 4.5, 0xFF000000 | (rgb & 0xFFFFFF));
-        gg.fill(sx - 1, sy - 1, sx + 1, sy + 1, 0xE00A0A12);
-        drawLabelPill(gg, font, sx, sy + 8, name, rgb);
-        if (cooldown > 0) {
+        int iconSize = rally ? tacticalIconSize(mapScale, 18) : 0;
+        if (rally) {
+            blitSprite(gg, RALLY_ICON, sx, sy, iconSize, TACTICAL_ICON_TEX_SIZE,
+                    TACTICAL_ICON_TEX_SIZE, rgb, 1.0f);
+        } else {
+            drawDisc(gg, sx, sy, 6.0, 0xD00A0A12);
+            drawDisc(gg, sx, sy, 4.5, 0xFF000000 | (rgb & 0xFFFFFF));
+            gg.fill(sx - 1, sy - 1, sx + 1, sy + 1, 0xE00A0A12);
+        }
+        if (mapScale >= 0.85D) {
+            drawLabelPill(gg, font, sx, sy + (rally ? iconSize / 2 + 3 : 8), name, rgb);
+        }
+        if (cooldown > 0 && mapScale >= 0.85D) {
             String cd = cooldown + "s";
             int cw = font.width(cd);
-            gg.fill(sx - cw / 2 - 2, sy - 20, sx + cw / 2 + 2, sy - 9, PjmGuiUtils.SCREEN_HEADER);
-            gg.drawCenteredString(font, cd, sx, sy - 18, 0xFFFF7777);
+            int cooldownBottom = sy - (rally ? iconSize / 2 + 3 : 9);
+            gg.fill(sx - cw / 2 - 2, cooldownBottom - 11, sx + cw / 2 + 2, cooldownBottom, PjmGuiUtils.SCREEN_HEADER);
+            gg.drawCenteredString(font, cd, sx, cooldownBottom - 9, 0xFFFF7777);
         }
+    }
+
+    /**
+     * Иконка рисуется в экранных пикселях, поэтому при удалении карты не должна раздуваться
+     * вместе с обзором. Базовый размер — потолок; на дальнем масштабе она лишь плавно
+     * уменьшается до малого, но всё ещё различимого минимума.
+     */
+    private static int tacticalIconSize(double mapScale, int baseSize) {
+        double multiplier = Mth.clamp(Math.sqrt(Math.max(mapScale, 0.0625D) / 1.5D), 0.35D, 1.0D);
+        return Math.max(1, (int) Math.round(baseSize * multiplier));
+    }
+
+    /** Для игроков диапазон ещё мягче: значок остаётся узнаваемым на любом зуме. */
+    private static int playerIconSize(double mapScale, int baseSize) {
+        double multiplier = Mth.clamp(Math.sqrt(Math.max(mapScale, 0.0625D) / 1.5D), 0.55D, 1.0D);
+        return Math.max(1, (int) Math.round(baseSize * multiplier));
     }
 
     // ── тактические метки команды (иконки NATO-стиля, видны только своей команде) ──
@@ -273,7 +306,8 @@ public final class MapOverlays {
 
             boolean sameSquad = mySquad >= 0 && m.squadId() == mySquad;
             int rgb = sameSquad ? SQUAD_RGB : teamRgb;
-            int iw = 9, ih = 14;
+            int iw = playerIconSize(scale, 9);
+            int ih = playerIconSize(scale, 14);
             gg.pose().pushPose();
             gg.pose().translate(sx, sy, 0);
             gg.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(m.yaw()));
@@ -282,7 +316,7 @@ public final class MapOverlays {
             gg.setColor(1f, 1f, 1f, 1f);
             gg.pose().popPose();
 
-            if (sameSquad || scale >= 2.0) {
+            if (scale >= 0.85D && (sameSquad || scale >= 2.0D)) {
                 drawLabelPill(gg, font, (int) sx, (int) sy + 9, m.name(), rgb);
             }
         }

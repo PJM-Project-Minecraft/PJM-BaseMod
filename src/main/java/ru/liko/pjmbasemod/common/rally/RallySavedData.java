@@ -26,6 +26,8 @@ public final class RallySavedData extends SavedData {
     );
 
     private final Map<UUID, Rally> rallies = new LinkedHashMap<>();
+    /** Два независимых КД постановки на игрока: разрушение и пропущенная перестановка. */
+    private final Map<UUID, PlacementCooldown> placementCooldowns = new LinkedHashMap<>();
 
     public static RallySavedData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
@@ -38,6 +40,13 @@ public final class RallySavedData extends SavedData {
             Rally rally = Rally.load(list.getCompound(i));
             if (rally != null) data.rallies.put(rally.id(), rally);
         }
+        ListTag cooldowns = tag.getList("placementCooldowns", Tag.TAG_COMPOUND);
+        for (int i = 0; i < cooldowns.size(); i++) {
+            CompoundTag entry = cooldowns.getCompound(i);
+            if (!entry.hasUUID("Player")) continue;
+            data.placementCooldowns.put(entry.getUUID("Player"), new PlacementCooldown(
+                    entry.getLong("DestroyedUntil"), entry.getLong("ExpiredWindowUntil")));
+        }
         return data;
     }
 
@@ -46,6 +55,15 @@ public final class RallySavedData extends SavedData {
         ListTag list = new ListTag();
         for (Rally rally : rallies.values()) list.add(rally.save());
         tag.put("rallies", list);
+        ListTag cooldowns = new ListTag();
+        for (Map.Entry<UUID, PlacementCooldown> entry : placementCooldowns.entrySet()) {
+            CompoundTag value = new CompoundTag();
+            value.putUUID("Player", entry.getKey());
+            value.putLong("DestroyedUntil", entry.getValue().destroyedUntilTick);
+            value.putLong("ExpiredWindowUntil", entry.getValue().expiredWindowUntilTick);
+            cooldowns.add(value);
+        }
+        tag.put("placementCooldowns", cooldowns);
         return tag;
     }
 
@@ -89,13 +107,58 @@ public final class RallySavedData extends SavedData {
     }
 
     public void clearAll() {
-        if (rallies.isEmpty()) return;
+        if (rallies.isEmpty() && placementCooldowns.isEmpty()) return;
         rallies.clear();
+        placementCooldowns.clear();
         setDirty();
+    }
+
+    public boolean canPlace(UUID playerId, long nowTick) {
+        return placementCooldownUntil(playerId) <= nowTick;
+    }
+
+    public long placementCooldownUntil(UUID playerId) {
+        PlacementCooldown cooldown = placementCooldowns.get(playerId);
+        return cooldown == null ? 0L : RallyRules.laterCooldown(
+                cooldown.destroyedUntilTick, cooldown.expiredWindowUntilTick);
+    }
+
+    public void startDestroyedCooldown(UUID playerId, long untilTick) {
+        setCooldown(playerId, untilTick, true);
+    }
+
+    public void startExpiredWindowCooldown(UUID playerId, long untilTick) {
+        setCooldown(playerId, untilTick, false);
+    }
+
+    private void setCooldown(UUID playerId, long untilTick, boolean destroyed) {
+        PlacementCooldown previous = placementCooldowns.get(playerId);
+        long destroyedUntil = previous == null ? 0L : previous.destroyedUntilTick;
+        long expiredUntil = previous == null ? 0L : previous.expiredWindowUntilTick;
+        if (destroyed) destroyedUntil = Math.max(destroyedUntil, untilTick);
+        else expiredUntil = Math.max(expiredUntil, untilTick);
+        placementCooldowns.put(playerId, new PlacementCooldown(destroyedUntil, expiredUntil));
+        setDirty();
+    }
+
+    public void prunePlacementCooldowns(long nowTick) {
+        if (placementCooldowns.entrySet().removeIf(entry -> placementCooldownUntil(entry.getKey()) <= nowTick)) {
+            setDirty();
+        }
     }
 
     /** Мутаторы полей записи не проходят через этот класс — помечать грязным приходится извне. */
     public void markDirty() {
         setDirty();
+    }
+
+    private static final class PlacementCooldown {
+        private final long destroyedUntilTick;
+        private final long expiredWindowUntilTick;
+
+        private PlacementCooldown(long destroyedUntilTick, long expiredWindowUntilTick) {
+            this.destroyedUntilTick = destroyedUntilTick;
+            this.expiredWindowUntilTick = expiredWindowUntilTick;
+        }
     }
 }

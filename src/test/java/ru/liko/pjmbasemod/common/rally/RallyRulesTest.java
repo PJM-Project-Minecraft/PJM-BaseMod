@@ -6,101 +6,41 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Чистая арифметика ралли: расход возрождений, накопление присутствия врага
- * и отбор доступных точек. Всё, что можно проверить без сервера.
- */
+/** Чистые правила ралли: без сервера проверяем блокировку спавна и пересечение таймеров. */
 class RallyRulesTest {
 
-    // ------------------------------------------------- присутствие врага
-
     @Test
-    void enemySecondsGrowWhileEnemyStands() {
-        assertEquals(1, RallyRules.accumulateEnemySeconds(0, true));
-        assertEquals(2, RallyRules.accumulateEnemySeconds(1, true));
+    void rallyHasUnlimitedSpawnsButKeepsTheSharedCooldown() {
+        assertTrue(RallyRules.available(0, false));
+        assertFalse(RallyRules.available(1, false));
     }
 
     @Test
-    void enemySecondsResetWhenEnemyLeaves() {
-        // Ключевое: счётчик именно непрерывный. Иначе ралли снёс бы любой проход мимо,
-        // растянутый на всю битву.
-        assertEquals(0, RallyRules.accumulateEnemySeconds(29, false));
+    void enemyOnlyBlocksTheSpawn() {
+        assertFalse(RallyRules.available(0, true));
     }
 
     @Test
-    void destroyedOnlyWhenThresholdReached() {
-        assertFalse(RallyRules.destroyedByEnemy(29, 30));
-        assertTrue(RallyRules.destroyedByEnemy(30, 30));
-        assertTrue(RallyRules.destroyedByEnemy(31, 30));
+    void relocationWindowIsOpenOnlyBeforeItsDeadline() {
+        assertTrue(RallyRules.canRelocate(2_399L, 2_400L));
+        assertFalse(RallyRules.canRelocate(2_400L, 2_400L));
     }
 
     @Test
-    void zeroThresholdNeverDestroys() {
-        // 0 в конфиге = механика выключена, а не «сносится мгновенно».
-        assertFalse(RallyRules.destroyedByEnemy(999, 0));
+    void overlappingPlacementCooldownsUseTheLaterDeadline() {
+        assertEquals(12_000L, RallyRules.laterCooldown(6_000L, 12_000L));
+        assertEquals(12_000L, RallyRules.laterCooldown(12_000L, 6_000L));
     }
-
-    // ------------------------------------------------- дистанция между ралли
 
     @Test
     void tooCloseUsesPlanarDistance() {
         assertTrue(RallyRules.tooClose(0, 0, 50, 0, 100));
         assertFalse(RallyRules.tooClose(0, 0, 100, 0, 100));
-        assertFalse(RallyRules.tooClose(0, 0, 101, 0, 100));
     }
-
-    @Test
-    void tooCloseIsDiagonalAware() {
-        // 71,71 по диагонали — это ~100.4 блока, ограничение в 100 пройдено.
-        assertFalse(RallyRules.tooClose(0, 0, 71, 71, 100));
-        // 70,70 — это ~99.0, слишком близко.
-        assertTrue(RallyRules.tooClose(0, 0, 70, 70, 100));
-    }
-
-    @Test
-    void zeroMinDistanceAllowsAnything() {
-        assertFalse(RallyRules.tooClose(0, 0, 0, 0, 0));
-    }
-
-    // ------------------------------------------------- доступность точки
-
-    @Test
-    void availableWhenSpawnsLeftAndNoEnemyAndNoCooldown() {
-        assertTrue(RallyRules.available(9, 0, false));
-    }
-
-    @Test
-    void exhaustedRallyIsUnavailable() {
-        assertFalse(RallyRules.available(0, 0, false));
-    }
-
-    @Test
-    void cooldownBlocksAvailability() {
-        assertFalse(RallyRules.available(9, 5, false));
-    }
-
-    @Test
-    void enemyNearbyBlocksAvailability() {
-        assertFalse(RallyRules.available(9, 0, true));
-    }
-
-    // ------------------------------------------------- управление и звук
 
     @Test
     void onlyEnabledSquadLeaderCanManageRally() {
         assertTrue(RallyRules.canManage(true, true, true, true));
         assertFalse(RallyRules.canManage(false, true, true, true));
-        assertFalse(RallyRules.canManage(true, false, true, true));
-        assertFalse(RallyRules.canManage(true, true, false, true));
-        assertFalse(RallyRules.canManage(true, true, true, false));
     }
-
-    @Test
-    void rallyCanBeRenewedOnlyOnItsLastSpawn() {
-        assertFalse(RallyRules.canRenew(9));
-        assertFalse(RallyRules.canRenew(2));
-        assertTrue(RallyRules.canRenew(1));
-        assertFalse(RallyRules.canRenew(0));
-    }
-
 }

@@ -4,6 +4,7 @@
   "package": "ru.liko.pjmbasemod.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "EntityUtilRallyHitboxMixin",
     "TaczAttachmentRefitMixin",
     "TaczAttachmentUnloadMixin",
     "TaczRefitPacketAccessor",

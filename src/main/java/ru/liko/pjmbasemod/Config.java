@@ -238,11 +238,6 @@ public final class Config {
     }
 
     public static boolean isRallyEnabled()                 { return data().rally.enabled; }
-    public static int     getRallySpawns()                 { return data().rally.spawns; }
-    public static int     getRallyCooldownSeconds()        { return data().rally.cooldownSeconds; }
-    public static double  getRallyEnemyBlockRadius()       { return data().rally.enemyBlockRadius; }
-    public static int     getRallyEnemyDestroySeconds()    { return data().rally.enemyDestroySeconds; }
-    public static int     getRallyMinDistance()            { return data().rally.minDistance; }
 
     public static int     getRadioSpawnMaxActive()         { return data().radioSpawn.maxActive; }
     public static int     getRadioSpawnCooldownSeconds()   { return data().radioSpawn.cooldownSeconds; }
@@ -991,24 +986,8 @@ public final class Config {
      */
     static final class Rally {
         boolean enabled = true;
-        /** Возрождений на одну точку; исчерпалась — исчезает. */
-        int spawns = 9;
-        /** Кулдаун между возрождениями на одной точке, секунды. */
-        int cooldownSeconds = 20;
-        /** Радиус, в котором живой противник блокирует возрождение и постановку. */
-        double enemyBlockRadius = 15.0;
-        /** Сколько секунд НЕПРЕРЫВНО противник должен простоять рядом, чтобы снести точку; 0 — не сносится. */
-        int enemyDestroySeconds = 30;
-        /** Минимум между двумя точками одной фракции, блоки. */
-        int minDistance = 100;
-
-        void normalize() {
-            spawns = clamp(spawns, 1, 1000);
-            cooldownSeconds = clamp(cooldownSeconds, 0, 3600);
-            enemyBlockRadius = Math.min(Math.max(enemyBlockRadius, 0.0), 512.0);
-            enemyDestroySeconds = clamp(enemyDestroySeconds, 0, 3600);
-            minDistance = clamp(minDistance, 0, 10_000);
-        }
+        /** Правила ралли фиксированы игровым дизайном, здесь остаётся только общий выключатель. */
+        void normalize() {}
     }
 
     /**

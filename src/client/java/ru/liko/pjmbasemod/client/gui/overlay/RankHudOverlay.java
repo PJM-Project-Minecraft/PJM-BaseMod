@@ -229,6 +229,7 @@ public final class RankHudOverlay {
         return switch (reason == null ? "" : reason) {
             case "kill" -> "УБИЙСТВО";
             case "vehicle" -> "УНИЧТОЖЕННАЯ ТЕХНИКА";
+            case "rally_destroy" -> "УНИЧТОЖЕННАЯ ТОЧКА СБОРА";
             case "teamkill" -> "ТИМКИЛЛ";
             case "sector", "capture_point" -> "ТОЧКА";
             case "radio_spawn" -> "РЕСПАВН НА РАЦИИ";

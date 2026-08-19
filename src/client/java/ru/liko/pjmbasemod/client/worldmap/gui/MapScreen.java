@@ -234,7 +234,10 @@ public final class MapScreen extends Screen {
         if (player == null) return;
         float px = (float) MapRenderer.worldToScreenX(player.getX(), cameraX, scale, width);
         float py = (float) MapRenderer.worldToScreenY(player.getZ(), cameraZ, scale, height);
-        int iw = 11, ih = 17;
+        // Игрок не должен закрывать карту на дальнем зуме: мягкий предел 55–100%.
+        double multiplier = Mth.clamp(Math.sqrt(Math.max(scale, 0.0625D) / 1.5D), 0.55D, 1.0D);
+        int iw = Math.max(1, (int) Math.round(11 * multiplier));
+        int ih = Math.max(1, (int) Math.round(17 * multiplier));
         gg.pose().pushPose();
         gg.pose().translate(px, py, 0);
         gg.pose().mulPose(Axis.ZP.rotationDegrees(player.getYRot())); // остриё по взгляду
