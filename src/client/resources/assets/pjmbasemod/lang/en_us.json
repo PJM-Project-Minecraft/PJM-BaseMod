@@ -820,7 +820,7 @@
   "gui.pjmbasemod.match.results.points": "Points",
   "gui.pjmbasemod.match.results.kills": "Kills",
   "item.pjmbasemod.ammo_bag": "Ammo Bag",
-  "item.pjmbasemod.ammo_bag.desc": "Deploy to replenish allies' standard kit ammunition",
+  "item.pjmbasemod.ammo_bag.desc": "Throw it so allies can replenish their standard kit ammunition",
   "item.pjmbasemod.ammo_bag.uses": "Supplies: %s/%s",
   "entity.pjmbasemod.ammo_bag": "Ammo Bag",
   "interaction.pjmbasemod.ammo_bag.refill": "Replenish ammunition (%s/%s)",

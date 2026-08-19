@@ -820,7 +820,7 @@
   "gui.pjmbasemod.match.results.points": "Точки",
   "gui.pjmbasemod.match.results.kills": "Убийства",
   "item.pjmbasemod.ammo_bag": "Сумка с боеприпасами",
-  "item.pjmbasemod.ammo_bag.desc": "Разверните для пополнения штатного боезапаса союзников",
+  "item.pjmbasemod.ammo_bag.desc": "Бросьте, чтобы союзники могли пополнить штатный боезапас",
   "item.pjmbasemod.ammo_bag.uses": "Заряды: %s/%s",
   "entity.pjmbasemod.ammo_bag": "Сумка с боеприпасами",
   "interaction.pjmbasemod.ammo_bag.refill": "Пополнить боезапас (%s/%s)",

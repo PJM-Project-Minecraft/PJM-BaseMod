@@ -1,15 +1,15 @@
 package ru.liko.pjmbasemod.common.item;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionResult;
+import net.minecraft.stats.Stats;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import ru.liko.pjmbasemod.common.ammobag.AmmoBagManager;
 import ru.liko.pjmbasemod.common.ammobag.AmmoBagRules;
@@ -21,7 +21,7 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.List;
 
-/** Переносимая сумка, разворачиваемая на твёрдой поверхности. */
+/** Переносимая сумка, которую боец бросает по направлению взгляда. */
 public final class AmmoBagItem extends Item implements GeoItem {
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
@@ -41,24 +41,17 @@ public final class AmmoBagItem extends Item implements GeoItem {
     }
 
     @Override
-    public InteractionResult useOn(UseOnContext context) {
-        Level level = context.getLevel();
-        if (level.isClientSide()) return InteractionResult.sidedSuccess(true);
-        Player rawPlayer = context.getPlayer();
-        if (!(rawPlayer instanceof ServerPlayer player)) return InteractionResult.FAIL;
+    public InteractionResultHolder<ItemStack> use(Level level, Player rawPlayer, InteractionHand hand) {
+        ItemStack stack = rawPlayer.getItemInHand(hand);
+        if (level.isClientSide()) return InteractionResultHolder.sidedSuccess(stack, true);
+        if (!(rawPlayer instanceof ServerPlayer player)
+                || !AmmoBagManager.throwBag(player, remainingUses(stack))) {
+            return InteractionResultHolder.fail(stack);
+        }
 
-        BlockPos pos = context.getClickedPos().relative(context.getClickedFace());
-        if (!level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), net.minecraft.core.Direction.UP)) {
-            player.displayClientMessage(Component.translatable("message.pjmbasemod.ammo_bag.no_space")
-                    .withStyle(ChatFormatting.RED), true);
-            return InteractionResult.FAIL;
-        }
-        ItemStack stack = context.getItemInHand();
-        if (!AmmoBagManager.deploy(player, pos, player.getYRot(), remainingUses(stack))) {
-            return InteractionResult.FAIL;
-        }
+        player.awardStat(Stats.ITEM_USED.get(this));
         if (!player.getAbilities().instabuild) stack.shrink(1);
-        return InteractionResult.CONSUME;
+        return InteractionResultHolder.consume(stack);
     }
 
     @Override

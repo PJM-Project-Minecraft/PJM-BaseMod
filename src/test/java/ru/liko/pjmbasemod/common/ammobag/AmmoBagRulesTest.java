@@ -37,6 +37,14 @@ class AmmoBagRulesTest {
     }
 
     @Test
+    void bagSettlesOnlyOnDownwardGroundContact() {
+        assertTrue(AmmoBagRules.shouldSettle(true, -0.2D));
+        assertTrue(AmmoBagRules.shouldSettle(true, 0.0D));
+        assertFalse(AmmoBagRules.shouldSettle(true, 0.2D));
+        assertFalse(AmmoBagRules.shouldSettle(false, -0.2D));
+    }
+
+    @Test
     void itemDamageRoundTripsRemainingUses() {
         for (int uses = 0; uses <= AmmoBagRules.MAX_USES; uses++) {
             assertEquals(uses, AmmoBagRules.remainingUsesFromDamage(

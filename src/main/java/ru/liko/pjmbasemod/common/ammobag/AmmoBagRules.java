@@ -26,6 +26,10 @@ public final class AmmoBagRules {
         return playerId != null && playerId.equals(ownerId);
     }
 
+    public static boolean shouldSettle(boolean onGround, double verticalSpeed) {
+        return onGround && verticalSpeed <= 0.0D;
+    }
+
     public static int damageForRemainingUses(int remainingUses) {
         return MAX_USES - clampUses(remainingUses);
     }

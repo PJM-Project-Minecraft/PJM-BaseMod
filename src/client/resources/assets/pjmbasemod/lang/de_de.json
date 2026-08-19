@@ -820,7 +820,7 @@
   "gui.pjmbasemod.match.results.points": "Punkte",
   "gui.pjmbasemod.match.results.kills": "Kills",
   "item.pjmbasemod.ammo_bag": "Munitionstasche",
-  "item.pjmbasemod.ammo_bag.desc": "Aufstellen, um die Standardmunition von Verbündeten aufzufüllen",
+  "item.pjmbasemod.ammo_bag.desc": "Werfen, damit Verbündete ihre Standardmunition auffüllen können",
   "item.pjmbasemod.ammo_bag.uses": "Vorräte: %s/%s",
   "entity.pjmbasemod.ammo_bag": "Munitionstasche",
   "interaction.pjmbasemod.ammo_bag.refill": "Munition auffüllen (%s/%s)",

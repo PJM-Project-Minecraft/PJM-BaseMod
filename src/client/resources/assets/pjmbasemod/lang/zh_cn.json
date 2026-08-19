@@ -820,7 +820,7 @@
   "gui.pjmbasemod.match.results.points": "据点",
   "gui.pjmbasemod.match.results.kills": "击杀",
   "item.pjmbasemod.ammo_bag": "弹药包",
-  "item.pjmbasemod.ammo_bag.desc": "部署后可为友军补充标准配装弹药",
+  "item.pjmbasemod.ammo_bag.desc": "投掷后可供友军补充标准配装弹药",
   "item.pjmbasemod.ammo_bag.uses": "补给次数：%s/%s",
   "entity.pjmbasemod.ammo_bag": "弹药包",
   "interaction.pjmbasemod.ammo_bag.refill": "补充弹药（%s/%s）",

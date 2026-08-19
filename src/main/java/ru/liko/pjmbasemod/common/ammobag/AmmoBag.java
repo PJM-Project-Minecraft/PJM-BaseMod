@@ -20,6 +20,10 @@ public record AmmoBag(UUID id, UUID ownerId, String teamId, String dimension,
         return new AmmoBag(id, ownerId, teamId, dimension, pos, uses);
     }
 
+    public AmmoBag withPosition(BlockPos position) {
+        return new AmmoBag(id, ownerId, teamId, dimension, position, remainingUses);
+    }
+
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         tag.putUUID("Id", id);

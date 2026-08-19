@@ -11,6 +11,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import ru.liko.pjmbasemod.common.entity.AmmoBagEntity;
 import ru.liko.pjmbasemod.common.init.PjmEntities;
 import ru.liko.pjmbasemod.common.item.AmmoBagItem;
@@ -26,8 +27,8 @@ public final class AmmoBagManager {
 
     private AmmoBagManager() {}
 
-    public static boolean deploy(ServerPlayer player, BlockPos pos, float yaw, int remainingUses) {
-        if (player == null || pos == null || remainingUses <= 0) return false;
+    public static boolean throwBag(ServerPlayer player, int remainingUses) {
+        if (player == null || remainingUses <= 0) return false;
         MinecraftServer server = player.getServer();
         if (server == null) return false;
         String team = Teams.resolvePlayerTeamId(player);
@@ -52,24 +53,37 @@ public final class AmmoBagManager {
         ServerLevel level = player.serverLevel();
         AmmoBagEntity entity = PjmEntities.AMMO_BAG.get().create(level);
         if (entity == null) return false;
-        entity.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, yaw, 0F);
-        entity.yRotO = yaw;
-        if (!level.noCollision(entity)) {
-            player.displayClientMessage(Component.translatable("message.pjmbasemod.ammo_bag.no_space")
-                    .withStyle(ChatFormatting.RED), true);
-            return false;
-        }
+        Vec3 look = player.getLookAngle();
+        Vec3 origin = player.getEyePosition().add(look.scale(0.35D)).add(0.0D, -0.25D, 0.0D);
+        entity.moveTo(origin.x, origin.y, origin.z, player.getYRot(), 0.0F);
 
         AmmoBag bag = new AmmoBag(entity.getUUID(), player.getUUID(), team,
-                level.dimension().location().toString(), pos, remainingUses);
+                level.dimension().location().toString(), entity.blockPosition(), remainingUses);
         entity.applyState(bag);
+        entity.beginThrow(player);
         data.put(bag);
         if (!level.addFreshEntity(entity)) {
             data.remove(bag.id());
             return false;
         }
-        level.playSound(null, pos, SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 0.9F, 0.9F);
+        level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.SNOWBALL_THROW,
+                SoundSource.PLAYERS, 0.75F, 0.7F + level.getRandom().nextFloat() * 0.15F);
         return true;
+    }
+
+    /** Фиксирует фактическую точку приземления после физического броска. */
+    public static void settle(AmmoBagEntity entity) {
+        if (entity == null || !(entity.level() instanceof ServerLevel level)) return;
+        MinecraftServer server = level.getServer();
+        AmmoBagSavedData data = AmmoBagSavedData.get(server);
+        AmmoBag bag = data.byId(entity.getUUID());
+        if (bag == null) {
+            entity.discard();
+            return;
+        }
+        BlockPos pos = entity.blockPosition();
+        data.put(bag.withPosition(pos));
+        level.playSound(null, pos, SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 0.9F, 0.9F);
     }
 
     public static void interact(ServerPlayer player, UUID bagId, boolean pickupRequested) {
