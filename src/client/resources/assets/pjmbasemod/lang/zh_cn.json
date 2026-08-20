@@ -836,5 +836,16 @@
   "message.pjmbasemod.ammo_bag.replenished": "已补充弹药：+%s。剩余补给次数：%s。",
   "message.pjmbasemod.ammo_bag.owner_only": "只有部署该弹药包的玩家可以收回它。",
   "message.pjmbasemod.ammo_bag.picked_up": "弹药包及剩余补给已收回。",
-  "message.pjmbasemod.rally.ammo_bag_required": "弹药现在需要通过 Ammo Bag 补充。"
+  "message.pjmbasemod.rally.ammo_bag_required": "弹药现在需要通过 Ammo Bag 补充。",
+  "interaction.pjmbasemod.rally.remove": "移除集结点",
+  "item.pjmbasemod.medkit": "医疗包",
+  "item.pjmbasemod.medkit.desc": "持续恢复生命值且不会消耗",
+  "item.pjmbasemod.medkit.hint.ally": "对准受伤友军并按住鼠标左键",
+  "item.pjmbasemod.medkit.hint.self": "按住鼠标右键治疗自己",
+  "message.pjmbasemod.medkit.medic_only": "只有医疗兵可以使用医疗包。",
+  "message.pjmbasemod.medkit.allies_only": "医疗包只能治疗友军。",
+  "message.pjmbasemod.medkit.downed": "请先用绷带救起士兵，再使用医疗包。",
+  "message.pjmbasemod.medkit.full_health": "无需治疗：生命值已满。",
+  "message.pjmbasemod.medkit.too_far": "请靠近并持续对准士兵使用医疗包。",
+  "message.pjmbasemod.medkit.unavailable": "现在无法使用医疗包。"
 }

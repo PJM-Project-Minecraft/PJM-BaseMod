@@ -33,6 +33,7 @@ import ru.liko.pjmbasemod.client.gui.screen.TacticalPauseMenuScreen;
 import ru.liko.pjmbasemod.client.input.ModKeyBindings;
 import ru.liko.pjmbasemod.client.inventory.LockedSlotsClientState;
 import ru.liko.pjmbasemod.client.match.ClientMatchState;
+import ru.liko.pjmbasemod.client.medkit.MedkitClientController;
 import ru.liko.pjmbasemod.client.radio.RadioManager;
 import ru.liko.pjmbasemod.client.radio.VoiceChatActionBarHud;
 import ru.liko.pjmbasemod.client.radio.VoiceChatBridge;
@@ -99,6 +100,7 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        MedkitClientController.reset(false);
         ru.liko.pjmbasemod.client.gui.overlay.HudOverlay.reset();
         ClientCapturePointState.reset();
         ClientFactionCommanderState.reset();
@@ -127,6 +129,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
+        MedkitClientController.tick(mc);
         if (mc.player == null) {
             VoiceChatActionBarHud.tick(mc);
             return;
@@ -185,6 +188,11 @@ public final class ClientEvents {
         Minecraft mc = Minecraft.getInstance();
         ru.liko.pjmbasemod.client.parkour.VaultClient.onKeyInput(
                 mc, event.getKey(), event.getScanCode(), event.getAction());
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onInteractionKeyMapping(InputEvent.InteractionKeyMappingTriggered event) {
+        MedkitClientController.interceptAttack(event);
     }
 
     /** Ванильная текстура барьера — маркер заблокированного слота. */

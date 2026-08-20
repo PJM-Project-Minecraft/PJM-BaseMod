@@ -10,6 +10,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.garage.GarageType;
 import ru.liko.pjmbasemod.common.item.AmmoBagItem;
+import ru.liko.pjmbasemod.common.item.MedkitItem;
 import ru.liko.pjmbasemod.common.item.NotebookItem;
 import ru.liko.pjmbasemod.common.item.RemkaItem;
 
@@ -35,6 +36,10 @@ public final class PjmItems {
     public static final DeferredHolder<Item, AmmoBagItem> AMMO_BAG =
             ITEMS.register("ammo_bag", () -> new AmmoBagItem(new Item.Properties()));
 
+    /** Аптечка роли медика для непрерывного лечения себя и союзников. */
+    public static final DeferredHolder<Item, MedkitItem> MEDKIT =
+            ITEMS.register("medkit", () -> new MedkitItem(new Item.Properties()));
+
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB =
             TABS.register("main", () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.pjmbasemod"))
@@ -44,6 +49,7 @@ public final class PjmItems {
                         output.accept(NOTEBOOK_AIR.get());
                         output.accept(REMKA.get());
                         output.accept(AMMO_BAG.get());
+                        output.accept(MEDKIT.get());
                     })
                     .build());
 

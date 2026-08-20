@@ -302,6 +302,7 @@ public final class PjmServerEvents {
             ru.liko.pjmbasemod.common.garage.GarageManager.onPlayerLogout(sp.getUUID());
             ru.liko.pjmbasemod.common.vanish.VanishService.onPlayerLogout(sp);
             ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerLogout(sp.getUUID());
+            ru.liko.pjmbasemod.common.medkit.MedkitManager.onPlayerLogout(sp);
             ru.liko.pjmbasemod.common.kit.KitManager.onPlayerLogout(sp.getUUID());
             // Комбат-логаут стоит фракции тикетов, а голос за следующий сценарий уходит с игроком.
             ru.liko.pjmbasemod.common.match.MatchManager.onPlayerLogout(sp);
@@ -341,6 +342,7 @@ public final class PjmServerEvents {
         BaseZoneManager.onPlayerTick(player);
         ru.liko.pjmbasemod.common.parkour.VaultService.onPlayerTick(player);
         ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerTick(player);
+        ru.liko.pjmbasemod.common.medkit.MedkitManager.onPlayerTick(player);
         ru.liko.pjmbasemod.common.voice.AdminRadioService.onPlayerTick(player);
         ru.liko.pjmbasemod.common.kit.KitManager.syncMenuAvailability(player);
         WeaponLimitService.enforce(player);
@@ -482,6 +484,11 @@ public final class PjmServerEvents {
     public static void onAttackEntity(AttackEntityEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         if (player.level().isClientSide()) return;
+        if (player.getMainHandItem().is(ru.liko.pjmbasemod.common.init.PjmItems.MEDKIT.get())) {
+            // ЛКМ у аптечки зарезервирован под лечение союзника и никогда не наносит удар.
+            event.setCanceled(true);
+            return;
+        }
         ru.liko.pjmbasemod.common.stamina.StaminaService.onMeleeAttack(player);
     }
 
@@ -492,6 +499,7 @@ public final class PjmServerEvents {
         VoicechatBridge.onServerStop();
         ru.liko.pjmbasemod.common.voice.AdminRadioService.clear();
         ru.liko.pjmbasemod.common.squad.SquadManager.clearLeaderKitTimers();
+        ru.liko.pjmbasemod.common.medkit.MedkitManager.clear();
         // Последний шанс дописать лоадауты: запись идёт по флагу «грязно», и если предыдущая
         // попытка упала на вводе-выводе, повторить её больше некому.
         ru.liko.pjmbasemod.common.kit.KitRegistry.get().loadouts().saveIfDirty();

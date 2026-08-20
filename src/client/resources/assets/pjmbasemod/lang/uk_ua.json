@@ -836,5 +836,16 @@
   "message.pjmbasemod.ammo_bag.replenished": "Боєприпаси поповнено: +%s. Залишилося запасів: %s.",
   "message.pjmbasemod.ammo_bag.owner_only": "Забрати сумку може лише гравець, який її встановив.",
   "message.pjmbasemod.ammo_bag.picked_up": "Сумку із залишком запасів повернуто.",
-  "message.pjmbasemod.rally.ammo_bag_required": "Боєприпаси тепер поповнюються з Ammo Bag."
+  "message.pjmbasemod.rally.ammo_bag_required": "Боєприпаси тепер поповнюються з Ammo Bag.",
+  "interaction.pjmbasemod.rally.remove": "Прибрати точку збору",
+  "item.pjmbasemod.medkit": "Аптечка медика",
+  "item.pjmbasemod.medkit.desc": "Безперервно відновлює здоров'я та не витрачається",
+  "item.pjmbasemod.medkit.hint.ally": "Утримуйте ЛКМ на пораненому союзнику",
+  "item.pjmbasemod.medkit.hint.self": "Утримуйте ПКМ, щоб лікувати себе",
+  "message.pjmbasemod.medkit.medic_only": "Аптечкою може користуватися лише медик.",
+  "message.pjmbasemod.medkit.allies_only": "Аптечкою можна лікувати лише союзників.",
+  "message.pjmbasemod.medkit.downed": "Спочатку підніміть бійця бинтом, потім використайте аптечку.",
+  "message.pjmbasemod.medkit.full_health": "Лікування не потрібне: здоров'я вже повне.",
+  "message.pjmbasemod.medkit.too_far": "Підійдіть ближче й утримуйте аптечку на бійцеві.",
+  "message.pjmbasemod.medkit.unavailable": "Зараз використати аптечку не можна."
 }

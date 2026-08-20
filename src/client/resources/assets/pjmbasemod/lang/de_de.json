@@ -836,5 +836,16 @@
   "message.pjmbasemod.ammo_bag.replenished": "Munition aufgefüllt: +%s. Verbleibende Vorräte: %s.",
   "message.pjmbasemod.ammo_bag.owner_only": "Nur der Spieler, der diese Tasche aufgestellt hat, kann sie aufnehmen.",
   "message.pjmbasemod.ammo_bag.picked_up": "Die Tasche mit den übrigen Vorräten wurde zurückgegeben.",
-  "message.pjmbasemod.rally.ammo_bag_required": "Munition wird jetzt aus einer Ammo Bag aufgefüllt."
+  "message.pjmbasemod.rally.ammo_bag_required": "Munition wird jetzt aus einer Ammo Bag aufgefüllt.",
+  "interaction.pjmbasemod.rally.remove": "Sammelpunkt entfernen",
+  "item.pjmbasemod.medkit": "Sanitätstasche",
+  "item.pjmbasemod.medkit.desc": "Stellt fortlaufend Gesundheit wieder her und wird nicht verbraucht",
+  "item.pjmbasemod.medkit.hint.ally": "LMT auf einem verwundeten Verbündeten halten",
+  "item.pjmbasemod.medkit.hint.self": "RMT halten, um dich selbst zu heilen",
+  "message.pjmbasemod.medkit.medic_only": "Nur ein Sanitäter kann die Sanitätstasche benutzen.",
+  "message.pjmbasemod.medkit.allies_only": "Die Sanitätstasche kann nur Verbündete heilen.",
+  "message.pjmbasemod.medkit.downed": "Belebe den Soldaten zuerst mit einem Verband wieder.",
+  "message.pjmbasemod.medkit.full_health": "Keine Behandlung nötig: Gesundheit ist bereits voll.",
+  "message.pjmbasemod.medkit.too_far": "Geh näher heran und halte die Sanitätstasche auf den Soldaten.",
+  "message.pjmbasemod.medkit.unavailable": "Die Sanitätstasche kann gerade nicht benutzt werden."
 }

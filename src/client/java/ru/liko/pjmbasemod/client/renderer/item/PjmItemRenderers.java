@@ -25,5 +25,14 @@ public final class PjmItemRenderers {
                 return renderer;
             }
         }, PjmItems.AMMO_BAG.get());
+        event.registerItem(new IClientItemExtensions() {
+            private BlockEntityWithoutLevelRenderer renderer;
+
+            @Override
+            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                if (renderer == null) renderer = new MedkitItemRenderer();
+                return renderer;
+            }
+        }, PjmItems.MEDKIT.get());
     }
 }
