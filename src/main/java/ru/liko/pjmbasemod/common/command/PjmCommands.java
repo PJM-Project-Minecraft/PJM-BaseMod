@@ -57,6 +57,7 @@ import ru.liko.pjmbasemod.common.role.CombatRole;
 import ru.liko.pjmbasemod.common.role.RolePermissions;
 import ru.liko.pjmbasemod.common.role.RoleSavedData;
 import ru.liko.pjmbasemod.common.role.RoleService;
+import ru.liko.pjmbasemod.common.rally.RallySavedData;
 
 import javax.annotation.Nullable;
 import java.util.Collection;
@@ -85,6 +86,7 @@ public final class PjmCommands {
                 .then(rankCommand())
                 .then(garageCommand())
                 .then(kitCommand())
+                .then(rallyCommand())
                 .then(SquadCommands.build())
                 .then(CommanderCommands.build())
                 // --- админ / управление миром ---
@@ -106,6 +108,37 @@ public final class PjmCommands {
 
         // Короткий алиас /vanish — команда используется часто, отдельное дерево дешевле, чем /pjm vanish.
         d.register(vanishCommand());
+    }
+
+    // ---------------------------------------------------------------- rally (админ: обслуживание КД постановки)
+
+    /**
+     * {@code /pjm rally resetcooldown <игроки>} — снимает все КД постановки ралли.
+     * Команда намеренно доступна только операторам: иначе игрок может обойти КД после
+     * разрушения или пропущенного окна перестановки.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> rallyCommand() {
+        return Commands.literal("rally")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("resetcooldown")
+                        .then(Commands.argument("players", EntityArgument.players())
+                                .executes(ctx -> resetRallyCooldowns(ctx.getSource(),
+                                        EntityArgument.getPlayers(ctx, "players")))));
+    }
+
+    private static int resetRallyCooldowns(CommandSourceStack source, Collection<ServerPlayer> players) {
+        RallySavedData data = RallySavedData.get(source.getServer());
+        int reset = 0;
+        for (ServerPlayer player : players) {
+            if (data.clearPlacementCooldown(player.getUUID())) reset++;
+            player.sendSystemMessage(Component.literal("Ваш КД на установку ралли сброшен оператором.")
+                    .withStyle(ChatFormatting.GREEN));
+        }
+        int count = players.size();
+        int cleared = reset;
+        source.sendSuccess(() -> Component.literal("КД ралли сброшен игрокам: " + count
+                + " (активных КД снято: " + cleared + ")."), true);
+        return count;
     }
 
     // ---------------------------------------------------------------- tpdim (админ: телепорт между измерениями)

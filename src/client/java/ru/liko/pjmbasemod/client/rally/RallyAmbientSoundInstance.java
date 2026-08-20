@@ -20,7 +20,9 @@ public final class RallyAmbientSoundInstance extends AbstractTickableSoundInstan
         this.relative = false;
         // Ручное затухание даёт предсказуемый радиус, а не стандартные 16 блоков.
         this.attenuation = Attenuation.NONE;
-        this.volume = 0.0F;
+        // SoundEngine отбрасывает звук с нулевой стартовой громкостью ещё до его
+        // первого tick(). Начинаем с обычного уровня, а затем затухание уточняется.
+        this.volume = 0.46F;
         this.pitch = 1.0F;
         updatePosition();
     }

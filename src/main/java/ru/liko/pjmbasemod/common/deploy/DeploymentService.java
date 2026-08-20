@@ -7,7 +7,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -22,6 +24,8 @@ import ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket;
 import ru.liko.pjmbasemod.common.network.packet.DeploymentRejectedPacket;
 import ru.liko.pjmbasemod.common.network.packet.DeploymentSelectPacket;
 import ru.liko.pjmbasemod.common.radiospawn.RadioSpawnManager;
+import ru.liko.pjmbasemod.common.entity.RallyEntity;
+import ru.liko.pjmbasemod.common.entity.RallyHitboxes;
 import ru.liko.pjmbasemod.common.rally.Rally;
 import ru.liko.pjmbasemod.common.rally.RallyManager;
 import ru.liko.pjmbasemod.common.rally.RallySavedData;
@@ -255,11 +259,73 @@ public final class DeploymentService {
         }
         ServerLevel level = RallyManager.levelOf(server, rally);
         if (level == null) return false;
-        player.teleportTo(level, rally.position().x, rally.position().y, rally.position().z,
+        Vec3 spawn = findRallySpawn(level, player, rally);
+        if (spawn == null) {
+            player.sendSystemMessage(Component.literal(
+                    "Возле точки сбора нет безопасного места — возрождение на базе.")
+                    .withStyle(ChatFormatting.RED));
+            return false;
+        }
+        player.teleportTo(level, spawn.x, spawn.y, spawn.z,
                 player.getYRot(), player.getXRot());
         // Списываем только после успешного телепорта.
         RallyManager.consumeSpawn(server, rally);
         return true;
+    }
+
+    /** Ищет свободное место вокруг модели, а если его нет — безопасную верхнюю площадку. */
+    @javax.annotation.Nullable
+    private static Vec3 findRallySpawn(ServerLevel level, ServerPlayer player, Rally rally) {
+        // Точка может быть в выгруженном чанке: загрузка нужна и для сущности, и для
+        // реальной проверки блоков, иначе старый телепорт помещал игрока прямо в OBB.
+        level.getChunkAt(BlockPos.containing(rally.position()));
+        if (!(level.getEntity(rally.id()) instanceof RallyEntity entity)) return null;
+
+        Vec3 origin = entity.position();
+        // Entity-origin ралли поднят относительно пола на величину общего сдвига
+        // Geo-модели/OBB. Игроку нужна реальная плоскость земли, иначе проверка
+        // опоры смотрит в воздух и отвергает каждую боковую точку.
+        double floorY = origin.y + RallyHitboxes.RALLY_RENDER_OFFSET_Y;
+        Vec3 best = null;
+        double bestDistanceSqr = Double.POSITIVE_INFINITY;
+        for (int dy : new int[] {0, 1, -1}) {
+            for (int dxStep = -8; dxStep <= 8; dxStep++) {
+                for (int dzStep = -8; dzStep <= 8; dzStep++) {
+                    double dx = dxStep * 0.5D;
+                    double dz = dzStep * 0.5D;
+                    double distanceSqr = dx * dx + dz * dz;
+                    if (distanceSqr < 1.0D || distanceSqr > 16.0D) continue;
+                    Vec3 candidate = new Vec3(origin.x + dx, floorY + dy, origin.z + dz);
+                    if (!hasSafeRallySpawnSpace(level, player, entity, candidate, false)) continue;
+                    double score = distanceSqr + Math.abs(dy) * 0.25D;
+                    if (score < bestDistanceSqr) {
+                        best = candidate;
+                        bestDistanceSqr = score;
+                    }
+                }
+            }
+        }
+        if (best != null) return best;
+
+        AABB modelBounds = RallyHitboxes.modelBounds(origin, entity.getYRot());
+        Vec3 onTop = new Vec3(modelBounds.getCenter().x, modelBounds.maxY + 0.03125D,
+                modelBounds.getCenter().z);
+        return hasSafeRallySpawnSpace(level, player, entity, onTop, true) ? onTop : null;
+    }
+
+    private static boolean hasSafeRallySpawnSpace(ServerLevel level, ServerPlayer player,
+                                                  RallyEntity rally, Vec3 position,
+                                                  boolean allowRallyTopAsSupport) {
+        BlockPos support = BlockPos.containing(position.x, position.y - 0.01D, position.z);
+        if (!allowRallyTopAsSupport
+                && !level.getBlockState(support).isFaceSturdy(level, support, net.minecraft.core.Direction.UP)) {
+            return false;
+        }
+        AABB playerBox = player.getDimensions(Pose.STANDING).makeBoundingBox(position);
+        if (!level.noCollision(player, playerBox)) return false;
+        if (RallyHitboxes.intersectsModel(playerBox, rally.position(), rally.getYRot())) return false;
+        return !rally.hasAmmoPallet() || !RallyHitboxes.intersectsAmmoPallet(playerBox,
+                rally.position().add(rally.ammoPalletOffset()), rally.getYRot());
     }
 
     /** Возрождение на рации. {@code false} — носитель отвалился, зовущий откатит на базу. */

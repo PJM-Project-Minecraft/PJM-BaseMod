@@ -222,7 +222,11 @@ def verifySourceSetBoundaries = tasks.register('verifySourceSetBoundaries') {
             }
         }
 
-        def commonAssets = fileTree('src/main/resources/assets').files
+        // Серверу также нужны сгенерированные модельные OBB: это игровые данные
+        // коллизии, а не клиентский asset. Остальные файлы assets в common запрещены.
+        def commonAssets = fileTree('src/main/resources/assets').files.findAll { asset ->
+            !project.relativePath(asset).replace('\\', '/').contains('/assets/pjmbasemod/hitboxes/')
+        }
         commonAssets.each { asset ->
             violations << "${project.relativePath(asset)} -> client asset в common resources"
         }

@@ -29,6 +29,8 @@ import ru.liko.pjmbasemod.common.squad.SquadManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
 import javax.annotation.Nullable;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -44,8 +46,12 @@ public final class RallyManager {
     private static final long RELOCATE_WINDOW_TICKS = 2L * 60L * 20L;
     private static final long EXPIRED_WINDOW_COOLDOWN_TICKS = 10L * 60L * 20L;
     private static final long DESTROYED_COOLDOWN_TICKS = 5L * 60L * 20L;
+    private static final double PLACEMENT_HINT_TOLERANCE = 0.20D;
+    private static final long PLACEMENT_HINT_LIFETIME_TICKS = 100L;
 
     private static int tickCounter;
+    /** Последняя серверная подсказка: она же является авторитетной точкой повторной постановки. */
+    private static final Map<UUID, PlacementHint> PLACEMENT_HINTS = new HashMap<>();
 
     private RallyManager() {}
 
@@ -82,20 +88,27 @@ public final class RallyManager {
         }
 
         ServerLevel level = player.serverLevel();
-        Vec3 position = new Vec3(player.getX(), player.getY(), player.getZ());
-        if (!hasPlacementSpace(level, position, player.getYRot())) {
-            Vec3 suggested = nearestPlacement(level, position, player.getYRot());
+        long nowTick = server.overworld().getGameTime();
+        // Не оставляем якорь модели на дробной координате ног: при обычном FOV это
+        // выглядело как случайная постановка у края блока. Центрируем именно модель,
+        // а не её GeoJSON-origin, который может быть смещён от визуального центра.
+        PlannedPlacement placement = hintedPlacement(player, level, nowTick);
+        if (placement == null) {
+            Vec3 directPosition = placementOriginForModelCenter(blockCenterAt(player.position()), player.getYRot());
+            placement = planPlacement(level, directPosition, player.getYRot());
+        }
+        if (placement == null) {
+            PlannedPlacement suggested = nearestPlacement(level, player.position(), player.getYRot());
             if (suggested == null) {
-                player.displayClientMessage(Component.literal("Нет свободной площадки")
+                player.displayClientMessage(Component.literal("Нет места для точки сбора и поддона БК")
                         .withStyle(ChatFormatting.RED), true);
             } else {
-                showPlacementHint(player, suggested, player.getYRot());
+                showPlacementHint(player, level, suggested, nowTick);
             }
             return;
         }
 
         RallySavedData data = RallySavedData.get(server);
-        long nowTick = server.overworld().getGameTime();
         armExpiredRelocationCooldowns(data, nowTick);
         if (!data.canPlace(player.getUUID(), nowTick)) {
             deny(player, "Точку сбора можно поставить через "
@@ -121,17 +134,23 @@ public final class RallyManager {
         // увидит отсутствие записи и сочтёт себя осиротевшей.
         RallyEntity entity = PjmEntities.RALLY.get().create(level);
         if (entity == null) return;
-        if (previous != null) removeRally(server, data, previous);
 
-        entity.moveTo(position.x, position.y, position.z, player.getYRot(), 0F);
-        entity.yRotO = player.getYRot();
-        entity.setAmmoPalletOffset(nearestAmmoPalletOffset(level, position, player.getYRot()));
+        entity.moveTo(placement.rallyPosition.x, placement.rallyPosition.y, placement.rallyPosition.z,
+                placement.yaw, 0F);
+        entity.yRotO = placement.yaw;
+        entity.markBoxFloorAligned();
+        entity.setOwnerId(player.getUUID());
+        entity.setAmmoPalletOffset(placement.ammoPalletOffset);
         data.put(new Rally(entity.getUUID(), team, squad.id(),
-                level.dimension().location().toString(), position, player.getUUID(),
+                level.dimension().location().toString(), placement.rallyPosition, player.getUUID(),
                 nowTick + RELOCATE_WINDOW_TICKS));
         level.addFreshEntity(entity);
-        level.playSound(null, position.x, position.y, position.z, PjmSounds.RALLY_PLACE.get(), SoundSource.BLOCKS, 1.0F, 1.0F);
-        broadcastToTeam(server, team, "Отряд " + squad.callsign() + " развернул точку сбора.");
+        // Старая точка остаётся, пока новая не была записана и добавлена в мир. После
+        // успешной новой постановки она удаляется автоматически, включая её поддон.
+        if (previous != null) removeRally(server, data, previous);
+        PLACEMENT_HINTS.remove(player.getUUID());
+        level.playSound(null, placement.rallyPosition.x, placement.rallyPosition.y, placement.rallyPosition.z,
+                PjmSounds.RALLY_PLACE.get(), SoundSource.BLOCKS, 1.0F, 1.0F);
     }
 
     /** Удаление через старую кнопку больше не даёт обойти окно перестановки. */
@@ -164,6 +183,26 @@ public final class RallyManager {
                 net.minecraft.ChatFormatting.GREEN), true);
     }
 
+    /** Удаление из контекстного взаимодействия: только конкретная точка и только её автор. */
+    public static void handleRemove(ServerPlayer player, UUID rallyId) {
+        MinecraftServer server = player == null ? null : player.getServer();
+        if (server == null || rallyId == null) return;
+        Rally rally = RallySavedData.get(server).byId(rallyId);
+        if (rally == null || !player.getUUID().equals(rally.ownerId())) {
+            deny(player, "Убрать точку сбора может только поставивший её игрок.");
+            return;
+        }
+        ServerLevel level = levelOf(server, rally);
+        if (level == null || !(level.getEntity(rallyId) instanceof RallyEntity entity)
+                || !player.canInteractWithEntity(entity.getBoundingBox(), 1.0D)) {
+            deny(player, "Подойди ближе к своей точке сбора.");
+            return;
+        }
+        removeRally(server, RallySavedData.get(server), rally);
+        player.displayClientMessage(Component.literal("Точка сбора убрана.")
+                .withStyle(ChatFormatting.GREEN), true);
+    }
+
     /** Пополнение БК из поддона ралли. */
     public static void handleInteract(ServerPlayer player, UUID rallyId) {
         MinecraftServer server = player == null ? null : player.getServer();
@@ -193,94 +232,156 @@ public final class RallyManager {
     /** Проверяет каждый куб модели ралли индивидуально — с небольшим зазором, чтобы
      *  не блокировать места, где модель лишь касается края блока. */
     private static boolean hasPlacementSpace(ServerLevel level, Vec3 position, float yaw) {
-        for (RallyHitboxes.ModelCube cube : RallyHitboxes.rallyCubes()) {
-            AABB box = cube.obb(position, yaw).bounds();
-            // Inflate slightly so tiny float-precision overlaps don't cause false rejections.
-            AABB check = box.inflate(-0.05);
-            if (!level.noCollision(check)) return false;
-        }
-        return true;
+        return RallyHitboxes.rallyFits(level, position, yaw);
     }
 
     private static AABB placementBounds(Vec3 position, float yaw) {
         return RallyHitboxes.modelBounds(position, yaw);
     }
 
+    /** Переводит центр желаемого места в origin модели с учётом её асимметрии. */
+    private static Vec3 placementOriginForModelCenter(Vec3 modelCenter, float yaw) {
+        AABB localBounds = placementBounds(Vec3.ZERO, yaw);
+        Vec3 localCenter = localBounds.getCenter();
+        return new Vec3(modelCenter.x - localCenter.x,
+                modelCenter.y - RallyHitboxes.RALLY_RENDER_OFFSET_Y,
+                modelCenter.z - localCenter.z);
+    }
+
+    private static Vec3 blockCenterAt(Vec3 position) {
+        return new Vec3(Math.floor(position.x) + 0.5D, position.y,
+                Math.floor(position.z) + 0.5D);
+    }
+
+    /** Ралли и поддон — единый набор: частичную постановку не создаём никогда. */
+    @Nullable
+    private static PlannedPlacement planPlacement(ServerLevel level, Vec3 rallyPosition, float yaw) {
+        if (!hasPlacementSpace(level, rallyPosition, yaw)) return null;
+        Vec3 palletOffset = nearestAmmoPalletOffset(level, rallyPosition, yaw);
+        return palletOffset == null ? null : new PlannedPlacement(rallyPosition, palletOffset, yaw);
+    }
+
+    /** Принимает игрока в пределах 0.2 блока от показанной сервером точки. */
+    @Nullable
+    private static PlannedPlacement hintedPlacement(ServerPlayer player, ServerLevel level, long nowTick) {
+        PlacementHint hint = PLACEMENT_HINTS.get(player.getUUID());
+        if (hint == null) return null;
+        if (hint.expiresAtTick <= nowTick || !hint.dimension.equals(level.dimension().location().toString())) {
+            PLACEMENT_HINTS.remove(player.getUUID());
+            return null;
+        }
+        Vec3 current = player.position();
+        double dx = current.x - hint.placement.rallyPosition.x;
+        double dz = current.z - hint.placement.rallyPosition.z;
+        if (dx * dx + dz * dz > PLACEMENT_HINT_TOLERANCE * PLACEMENT_HINT_TOLERANCE
+                || Math.abs(current.y - rallyFloorY(hint.placement.rallyPosition)) > 0.55D) return null;
+        // Перепроверка исключает установку в блок, который появился после подсказки.
+        return planPlacement(level, hint.placement.rallyPosition, hint.placement.yaw);
+    }
+
     /** Ближайшая свободная площадка: сначала на уровне игрока, потом на 1 блок выше. */
     @Nullable
-    private static Vec3 nearestPlacement(ServerLevel level, Vec3 origin, float yaw) {
+    private static PlannedPlacement nearestPlacement(ServerLevel level, Vec3 playerPosition, float yaw) {
+        Vec3 gridCenter = blockCenterAt(playerPosition);
         for (int dy : new int[] {0, 1}) {
-            Vec3 best = null;
-            double bestDistanceSqr = Double.POSITIVE_INFINITY;
-            // Start from the player's exact position (0,0) and spiral outward.
-            // Step 0.5 blocks, radius 6 blocks.
-            for (double offsetX = 0.0; offsetX <= 6.0; offsetX += 0.5) {
-                for (double offsetZ = -6.0; offsetZ <= 6.0; offsetZ += 0.5) {
-                    // Check all 4 quadrants at this radius
-                    double[][] signs = {{offsetX, offsetZ}, {-offsetX, offsetZ}, {offsetX, -offsetZ}, {-offsetX, -offsetZ}};
-                    for (double[] s : signs) {
-                        double dx = s[0], dz = s[1];
-                        double distanceSqr = dx * dx + dz * dz;
-                        if (distanceSqr > 36.0) continue;
-                        Vec3 candidate = new Vec3(origin.x + dx, origin.y + dy, origin.z + dz);
-                        BlockPos support = BlockPos.containing(candidate.x, candidate.y - 0.01, candidate.z);
-                        if (hasPlacementSpace(level, candidate, yaw)
-                                && level.getBlockState(support).isFaceSturdy(level, support, Direction.UP)
-                                && distanceSqr < bestDistanceSqr) {
-                            best = candidate;
-                            bestDistanceSqr = distanceSqr;
-                        }
+            // Полублочная сетка всё ещё находит позиции вне центра блока, но не
+            // превращает один клик в тысячи проверок 3D-моделей.
+            // блока. Поэтому обычная постановка остаётся ровной, а подсказка может
+            // показать точную свободную точку, не привязанную к середине блока.
+            // Идём от ближайшего кольца к дальнему: после найденного места не нужно
+            // просчитывать тысячи комбинаций из модели ралли и 139 кубов поддона.
+            for (int radius = 0; radius <= 10; radius++) {
+                PlannedPlacement bestOnRing = null;
+                double bestDistanceSqr = Double.POSITIVE_INFINITY;
+                for (int dxStep = -radius; dxStep <= radius; dxStep++) {
+                    for (int dzStep = -radius; dzStep <= radius; dzStep++) {
+                        if (Math.max(Math.abs(dxStep), Math.abs(dzStep)) != radius) continue;
+                    double dx = dxStep * 0.5D;
+                    double dz = dzStep * 0.5D;
+                    double distanceSqr = dx * dx + dz * dz;
+                    if (distanceSqr > 25.0D) continue;
+                    Vec3 modelCenter = gridCenter.add(dx, dy, dz);
+                    BlockPos support = BlockPos.containing(modelCenter.x, modelCenter.y - 0.01D, modelCenter.z);
+                    // Опора — дешёвый отсев. Нельзя запускать OBB-планирование на воздухе.
+                    if (!level.getBlockState(support).isFaceSturdy(level, support, Direction.UP)) continue;
+                    Vec3 candidate = placementOriginForModelCenter(modelCenter, yaw);
+                    PlannedPlacement planned = planPlacement(level, candidate, yaw);
+                    if (planned != null && distanceSqr < bestDistanceSqr) {
+                        bestOnRing = planned;
+                        bestDistanceSqr = distanceSqr;
                     }
                 }
             }
-            if (best != null) return best;
+                if (bestOnRing != null) return bestOnRing;
+            }
         }
         return null;
     }
 
     /** Клиентский круг показывает место, в котором должна стоять модель ралли. */
-    private static void showPlacementHint(ServerPlayer player, Vec3 position, float yaw) {
+    private static void showPlacementHint(ServerPlayer player, ServerLevel level,
+                                          PlannedPlacement placement, long nowTick) {
         // Это не контур модели, а точная метка позиции ног игрока: Ø 0.5 блока.
+        PLACEMENT_HINTS.put(player.getUUID(), new PlacementHint(placement,
+                level.dimension().location().toString(), nowTick + PLACEMENT_HINT_LIFETIME_TICKS));
         PjmNetworking.sendToPlayer(player, new RallyPlacementHintPacket(
-                position.x, position.y, position.z, 0.25F, 100));
-        player.displayClientMessage(Component.literal("Встань в отмеченный круг для установки точки сбора.")
+                placement.rallyPosition.x, rallyFloorY(placement.rallyPosition), placement.rallyPosition.z, 0.25F,
+                (int) PLACEMENT_HINT_LIFETIME_TICKS));
+        player.displayClientMessage(Component.literal("Встань в отмеченную область")
                 .withStyle(ChatFormatting.GREEN), true);
     }
 
     /** Ищет ближайшее место для декоративного поддона, не пересекающее блоки и модель ралли. */
     @Nullable
-    private static Vec3 nearestAmmoPalletOffset(ServerLevel level, Vec3 rallyCenter, float yaw) {
-        Vec3 best = null;
-        double bestDistanceSqr = Double.POSITIVE_INFINITY;
-        // Поддон не обязан стоять в центре соседнего блока. Шаг в четверть блока
-        // находит свободные участки у края модели, которые прежняя сетка пропускала.
+    private static Vec3 nearestAmmoPalletOffset(ServerLevel level, Vec3 rallyOrigin, float yaw) {
+        // Поддон не обязан стоять в центре соседнего блока. Идём кольцами от ралли,
+        // чтобы после первого свободного кольца не тратить серверный тик на тысячи
+        // дальних OBB-проверок.
         final double step = 0.25D;
         final int radiusSteps = 20; // 5 блоков от ралли
-        for (int dxStep = -radiusSteps; dxStep <= radiusSteps; dxStep++) {
-            for (int dzStep = -radiusSteps; dzStep <= radiusSteps; dzStep++) {
-                if (dxStep == 0 && dzStep == 0) continue;
-                double x = rallyCenter.x + dxStep * step;
-                double z = rallyCenter.z + dzStep * step;
-                for (int dy : new int[] {0, -1, 1}) {
-                    double y = rallyCenter.y + dy;
+        // Origin ралли — его игровая и видимая плоскость пола. Наклонная
+        // декоративная деталь GeoJSON может выступать ниже, но не задаёт высоту
+        // постановки ни ралли, ни поддона.
+        double rallyFloor = rallyFloorY(rallyOrigin);
+        double palletLocalFloor = RallyHitboxes.ammoPalletBounds(Vec3.ZERO, yaw).minY;
+        double palletBaseY = rallyFloor - palletLocalFloor;
+        AABB rallyBounds = RallyHitboxes.modelBounds(rallyOrigin, yaw);
+        for (int radius = 1; radius <= radiusSteps; radius++) {
+            Vec3 bestOnRing = null;
+            double bestDistanceSqr = Double.POSITIVE_INFINITY;
+            for (int dxStep = -radius; dxStep <= radius; dxStep++) {
+                for (int dzStep = -radius; dzStep <= radius; dzStep++) {
+                    if (Math.max(Math.abs(dxStep), Math.abs(dzStep)) != radius) continue;
+                double x = rallyOrigin.x + dxStep * step;
+                double z = rallyOrigin.z + dzStep * step;
+                for (int dy : new int[] {0, 1}) {
+                    double y = palletBaseY + dy;
                     BlockPos support = BlockPos.containing(x, y - 0.01D, z);
                     if (!level.getBlockState(support).isFaceSturdy(level, support, Direction.UP)) continue;
                     Vec3 palletOrigin = new Vec3(x, y, z);
-                    // Проверяем каждый реальный куб поддона и ралли. Общий AABB здесь давал
-                    // ложный отказ даже когда между деталями модели оставалось место.
-                    if (RallyHitboxes.ammoPalletFits(level, palletOrigin, yaw)
-                            && !RallyHitboxes.rallyIntersectsAmmoPallet(rallyCenter, palletOrigin, yaw)) {
-                        Vec3 offset = new Vec3(x - rallyCenter.x, y - rallyCenter.y, z - rallyCenter.z);
+                    // Сначала дешёвая envelope-проверка между двумя обязательными
+                    // объектами. Для расстановки безопасный зазор лучше, чем попытка
+                    // поставить модели вплотную с десятками тысяч SAT-проверок.
+                    if (!rallyBounds.intersects(RallyHitboxes.ammoPalletBounds(palletOrigin, yaw))
+                            && RallyHitboxes.ammoPalletFits(level, palletOrigin, yaw)) {
+                        Vec3 offset = new Vec3(x - rallyOrigin.x, y - rallyOrigin.y, z - rallyOrigin.z);
                         double distanceSqr = offset.lengthSqr();
                         if (distanceSqr < bestDistanceSqr) {
                             bestDistanceSqr = distanceSqr;
-                            best = offset;
+                            bestOnRing = offset;
                         }
                     }
                 }
             }
+            }
+            if (bestOnRing != null) return bestOnRing;
         }
-        return best;
+        return null;
+    }
+
+    /** Высота пола модели после общего сдвига рендера и OBB. */
+    private static double rallyFloorY(Vec3 rallyOrigin) {
+        return rallyOrigin.y + RallyHitboxes.RALLY_RENDER_OFFSET_Y;
     }
 
     private static int secondsLeft(long untilTick, long nowTick) {
@@ -364,6 +465,7 @@ public final class RallyManager {
         long nowTick = server.overworld().getGameTime();
         armExpiredRelocationCooldowns(data, nowTick);
         data.prunePlacementCooldowns(nowTick);
+        PLACEMENT_HINTS.entrySet().removeIf(entry -> entry.getValue().expiresAtTick <= nowTick);
     }
 
     private static void armExpiredRelocationCooldowns(RallySavedData data, long nowTick) {
@@ -404,5 +506,9 @@ public final class RallyManager {
         RallySavedData data = RallySavedData.get(server);
         for (Rally rally : java.util.List.copyOf(data.all())) removeRally(server, data, rally);
         data.clearAll();
+        PLACEMENT_HINTS.clear();
     }
+
+    private record PlannedPlacement(Vec3 rallyPosition, Vec3 ammoPalletOffset, float yaw) {}
+    private record PlacementHint(PlannedPlacement placement, String dimension, long expiresAtTick) {}
 }

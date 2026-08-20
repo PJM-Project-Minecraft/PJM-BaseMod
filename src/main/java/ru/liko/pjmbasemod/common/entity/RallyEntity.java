@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.common.entity;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -11,6 +12,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -24,6 +26,8 @@ import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import javax.annotation.Nullable;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Визуализация точки сбора. Состояния не держит вовсе: источник истины — запись в
@@ -34,10 +38,14 @@ import javax.annotation.Nullable;
 public class RallyEntity extends Entity implements GeoEntity {
 
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("animation.rally_point.static");
+    /** Высота, на которую старые точки были подняты низкой деталью рюкзака. */
+    private static final double LEGACY_STRAP_FLOOR_LIFT = 0.097949D;
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private static final EntityDataAccessor<Integer> SQUAD_ID =
             SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Optional<UUID>> OWNER_ID =
+            SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.OPTIONAL_UUID);
     private static final EntityDataAccessor<Boolean> HAS_AMMO_PALLET =
             SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Float> AMMO_PALLET_X =
@@ -52,6 +60,10 @@ public class RallyEntity extends Entity implements GeoEntity {
     private Vec3 anchor;
     /** Ралли уничтожается после 45 очков урона от вражеского выстрела или взрыва. */
     private float health = 45.0F;
+    /** Новые точки уже привязаны к низу ящика; старые мигрируются при первом тике. */
+    private boolean boxFloorAligned;
+    /** Ралли уже перенесено в общий origin рендера и OBB. */
+    private boolean modelTransformAligned;
 
     public RallyEntity(EntityType<?> type, Level level) {
         super(type, level);
@@ -62,6 +74,7 @@ public class RallyEntity extends Entity implements GeoEntity {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(SQUAD_ID, -1);
+        builder.define(OWNER_ID, Optional.empty());
         builder.define(HAS_AMMO_PALLET, false);
         builder.define(AMMO_PALLET_X, 0.0F);
         builder.define(AMMO_PALLET_Y, 0.0F);
@@ -70,6 +83,12 @@ public class RallyEntity extends Entity implements GeoEntity {
 
     @Override
     public void tick() {
+        if (!level().isClientSide() && !boxFloorAligned) {
+            migrateLegacyStrapAlignment();
+        }
+        if (!level().isClientSide() && !modelTransformAligned) {
+            migrateModelTransformAlignment();
+        }
         // Осиротевшая сущность убирает себя сама: запись могли снести, пока чанк был выгружен,
         // а сущность выгруженного чанка не существует в памяти и снаружи её не достать.
         // Раз в секунду, а не каждый тик: это страховка, а не горячий путь.
@@ -83,6 +102,7 @@ public class RallyEntity extends Entity implements GeoEntity {
                     RallySavedData.get(level().getServer()).byId(getUUID());
             if (rally != null) {
                 entityData.set(SQUAD_ID, rally.squadId());
+                setOwnerId(rally.ownerId());
             }
         }
         if (anchor == null) anchor = position();
@@ -100,7 +120,10 @@ public class RallyEntity extends Entity implements GeoEntity {
             this.setYRot(yaw);
             this.yRotO = yaw;
         }
+        setOwnerId(tag.hasUUID("OwnerId") ? tag.getUUID("OwnerId") : null);
         health = tag.contains("Health") ? Math.max(0.0F, tag.getFloat("Health")) : 45.0F;
+        boxFloorAligned = tag.getBoolean("BoxFloorAligned");
+        modelTransformAligned = tag.getBoolean("ModelTransformAligned");
         if (tag.getBoolean("HasAmmoPallet")) {
             setAmmoPalletOffset(new Vec3(tag.getFloat("AmmoPalletX"),
                     tag.getFloat("AmmoPalletY"), tag.getFloat("AmmoPalletZ")));
@@ -111,6 +134,9 @@ public class RallyEntity extends Entity implements GeoEntity {
     protected void addAdditionalSaveData(CompoundTag tag) {
         tag.putFloat("FacingYaw", this.getYRot());
         tag.putFloat("Health", health);
+        tag.putBoolean("BoxFloorAligned", boxFloorAligned);
+        tag.putBoolean("ModelTransformAligned", modelTransformAligned);
+        ownerId().ifPresent(owner -> tag.putUUID("OwnerId", owner));
         if (hasAmmoPallet()) {
             tag.putBoolean("HasAmmoPallet", true);
             tag.putFloat("AmmoPalletX", entityData.get(AMMO_PALLET_X));
@@ -120,6 +146,97 @@ public class RallyEntity extends Entity implements GeoEntity {
     }
 
     public int squadId() { return entityData.get(SQUAD_ID); }
+
+    /** Вызывается для всех новых точек до добавления сущности в мир. */
+    public void markBoxFloorAligned() {
+        boxFloorAligned = true;
+        modelTransformAligned = true;
+    }
+
+    /** Одноразово опускает точки, созданные до привязки к нижней грани ящика. */
+    private void migrateLegacyStrapAlignment() {
+        BlockPos currentSupport = BlockPos.containing(getX(), getY() - 0.01D, getZ());
+        if (level().getBlockState(currentSupport).isFaceSturdy(level(), currentSupport, Direction.UP)) {
+            // Уже поставлено новой версией: origin совпадает с нижней гранью ящика.
+            boxFloorAligned = true;
+            return;
+        }
+        BlockPos legacySupport = BlockPos.containing(getX(), getY() - LEGACY_STRAP_FLOOR_LIFT - 0.01D, getZ());
+        if (!level().getBlockState(legacySupport).isFaceSturdy(level(), legacySupport, Direction.UP)) {
+            // Это не стандартная старая постановка (например, блок снесли) — не
+            // передвигаем сущность наугад и завершаем миграцию.
+            boxFloorAligned = true;
+            return;
+        }
+        boxFloorAligned = true;
+        Vec3 corrected = position().add(0.0D, -LEGACY_STRAP_FLOOR_LIFT, 0.0D);
+        setPos(corrected.x, corrected.y, corrected.z);
+        anchor = corrected;
+        if (hasAmmoPallet()) {
+            setAmmoPalletOffset(ammoPalletOffset().add(0.0D, LEGACY_STRAP_FLOOR_LIFT, 0.0D));
+        }
+        MinecraftServer server = level().getServer();
+        if (server == null) return;
+        ru.liko.pjmbasemod.common.rally.Rally saved = RallySavedData.get(server).byId(getUUID());
+        if (saved == null) return;
+        ru.liko.pjmbasemod.common.rally.Rally migrated = new ru.liko.pjmbasemod.common.rally.Rally(
+                saved.id(), saved.teamId(), saved.squadId(), saved.dimension(), corrected,
+                saved.ownerId(), saved.relocateUntilTick());
+        migrated.setRelocationCooldownApplied(saved.relocationCooldownApplied());
+        migrated.setReadyAtTick(saved.readyAtTick());
+        RallySavedData.get(server).put(migrated);
+    }
+
+    /**
+     * После появления общего сдвига OBB должны занимать ту же точку, что и Geo-модель.
+     * Старую сущность поднимаем на величину сдвига origin, чтобы основной ящик не
+     * провалился в землю; поддон оставляем на прежнем полу.
+     */
+    private void migrateModelTransformAlignment() {
+        double visualFloor = getY() + RallyHitboxes.RALLY_RENDER_OFFSET_Y;
+        BlockPos visualSupport = BlockPos.containing(getX(), visualFloor - 0.01D, getZ());
+        if (level().getBlockState(visualSupport).isFaceSturdy(level(), visualSupport, Direction.UP)) {
+            modelTransformAligned = true;
+            return;
+        }
+        BlockPos oldSupport = BlockPos.containing(getX(), getY() - 0.01D, getZ());
+        if (!level().getBlockState(oldSupport).isFaceSturdy(level(), oldSupport, Direction.UP)) {
+            modelTransformAligned = true;
+            return;
+        }
+        modelTransformAligned = true;
+        Vec3 corrected = position().add(0.0D, -RallyHitboxes.RALLY_RENDER_OFFSET_Y, 0.0D);
+        setPos(corrected.x, corrected.y, corrected.z);
+        anchor = corrected;
+        if (hasAmmoPallet()) {
+            setAmmoPalletOffset(ammoPalletOffset().add(0.0D, RallyHitboxes.RALLY_RENDER_OFFSET_Y, 0.0D));
+        }
+        updateSavedPosition(corrected);
+    }
+
+    private void updateSavedPosition(Vec3 corrected) {
+        MinecraftServer server = level().getServer();
+        if (server == null) return;
+        ru.liko.pjmbasemod.common.rally.Rally saved = RallySavedData.get(server).byId(getUUID());
+        if (saved == null) return;
+        ru.liko.pjmbasemod.common.rally.Rally migrated = new ru.liko.pjmbasemod.common.rally.Rally(
+                saved.id(), saved.teamId(), saved.squadId(), saved.dimension(), corrected,
+                saved.ownerId(), saved.relocateUntilTick());
+        migrated.setRelocationCooldownApplied(saved.relocationCooldownApplied());
+        migrated.setReadyAtTick(saved.readyAtTick());
+        RallySavedData.get(server).put(migrated);
+    }
+
+    /** Владелец синхронизирован только для корректного клиентского списка действий. */
+    public void setOwnerId(@Nullable UUID ownerId) {
+        entityData.set(OWNER_ID, Optional.ofNullable(ownerId));
+    }
+
+    public Optional<UUID> ownerId() { return entityData.get(OWNER_ID); }
+
+    public boolean isOwner(UUID playerId) {
+        return ownerId().map(playerId::equals).orElse(false);
+    }
 
     /** Сервер подбирает ближайшую свободную площадку, клиент лишь рисует модель по этому смещению. */
     public void setAmmoPalletOffset(@Nullable Vec3 offset) {

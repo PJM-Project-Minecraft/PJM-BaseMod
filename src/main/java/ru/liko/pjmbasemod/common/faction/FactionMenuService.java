@@ -133,6 +133,11 @@ public final class FactionMenuService {
             openSelection(player);
             return;
         }
+        if (createSquad && role != CombatRole.SQUAD_LEADER) {
+            player.displayClientMessage(Component.translatable("gui.pjmbasemod.role.squad_leader_required"), true);
+            openSelection(player);
+            return;
+        }
 
         if (!RolePermissions.hasRoleAccess(player, role)) {
             player.displayClientMessage(Component.translatable("gui.pjmbasemod.role.not_unlocked",
@@ -162,8 +167,17 @@ public final class FactionMenuService {
         server.getScoreboard().addPlayerToTeam(player.getScoreboardName(), server.getScoreboard().getPlayerTeam(team));
         ru.liko.pjmbasemod.common.squad.SquadManager.onTeamChanged(player);
 
+        // Роль командира требует уже созданное отделение. На первом выборе это
+        // единственная разрешённая транзакция: создаём отделение, затем выдаём роль.
+        boolean createdSquad = createSquad;
+        if (createdSquad && !ru.liko.pjmbasemod.common.squad.SquadManager.createForFactionSelection(player)) {
+            openSelection(player);
+            return;
+        }
+
         RoleService.AssignmentResult roleResult = RoleService.assignRole(null, player, role, false);
         if (!roleResult.success()) {
+            if (createdSquad) ru.liko.pjmbasemod.common.squad.SquadManager.disband(player);
             player.displayClientMessage(roleResult.message(), true);
             openSelection(player);
             return;
@@ -178,9 +192,7 @@ public final class FactionMenuService {
 
         // Отряд — последним шагом: SquadManager сам перепроверит фракцию, лимиты и замок,
         // а свои отказы объявит игроку. Пропущенный шаг = ничего не делаем.
-        if (createSquad) {
-            ru.liko.pjmbasemod.common.squad.SquadManager.create(player);
-        } else if (squadId >= 0) {
+        if (!createdSquad && squadId >= 0) {
             ru.liko.pjmbasemod.common.squad.SquadManager.join(player, squadId);
         }
 

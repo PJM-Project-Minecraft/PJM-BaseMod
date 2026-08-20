@@ -131,6 +131,13 @@ public final class RallySavedData extends SavedData {
         setCooldown(playerId, untilTick, false);
     }
 
+    /** Админское снятие обоих независимых КД постановки для игрока. */
+    public boolean clearPlacementCooldown(UUID playerId) {
+        if (placementCooldowns.remove(playerId) == null) return false;
+        setDirty();
+        return true;
+    }
+
     private void setCooldown(UUID playerId, long untilTick, boolean destroyed) {
         PlacementCooldown previous = placementCooldowns.get(playerId);
         long destroyedUntil = previous == null ? 0L : previous.destroyedUntilTick;

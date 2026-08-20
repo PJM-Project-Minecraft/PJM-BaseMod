@@ -27,9 +27,11 @@ import ru.liko.pjmbasemod.common.network.packet.ContextInteractPacket;
 import ru.liko.pjmbasemod.common.entity.AmmoBagEntity;
 import ru.liko.pjmbasemod.common.entity.NotebookEntity;
 import ru.liko.pjmbasemod.common.entity.RallyEntity;
+import ru.liko.pjmbasemod.common.entity.RallyHitboxes;
 import ru.liko.pjmbasemod.common.compat.SbwVehicleClassifier;
 import ru.liko.pjmbasemod.common.init.PjmItems;
 import ru.liko.pjmbasemod.common.teams.Teams;
+import ru.liko.pjmapi.api.hitbox.HitboxRole;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -160,7 +162,7 @@ public final class InteractionAnchorOverlay {
         Target target = resolve(minecraft);
         if (target == null || minecraft.options.hideGui || minecraft.screen != null) return;
 
-        ScreenPoint anchor = project(target.entity(), graphics.guiWidth(), graphics.guiHeight());
+        ScreenPoint anchor = project(target.anchor(), graphics.guiWidth(), graphics.guiHeight());
         if (anchor == null) return;
 
         int selectedIndex = selectedIndex(target);
@@ -198,19 +200,16 @@ public final class InteractionAnchorOverlay {
         }
     }
 
-    /** Переводит центр сущности из мира в GUI-координаты теми же матрицами, которыми был нарисован мир. */
-    private static ScreenPoint project(Entity entity, int guiWidth, int guiHeight) {
+    /** Переводит точный мировой якорь действия в GUI-координаты текущего кадра. */
+    private static ScreenPoint project(Vec3 anchor, int guiWidth, int guiHeight) {
         Matrix4f projection = viewProjection;
         Vec3 camera = cameraPosition;
         if (projection == null || camera == null) return null;
 
-        double x = Mth.lerp(partialTick, entity.xo, entity.getX());
-        double y = Mth.lerp(partialTick, entity.yo, entity.getY()) + entity.getBbHeight() * 0.5;
-        double z = Mth.lerp(partialTick, entity.zo, entity.getZ());
         Vector4f clip = new Vector4f(
-                (float) (x - camera.x),
-                (float) (y - camera.y),
-                (float) (z - camera.z),
+                (float) (anchor.x - camera.x),
+                (float) (anchor.y - camera.y),
+                (float) (anchor.z - camera.z),
                 1.0F);
         projection.transform(clip);
         if (clip.w <= 1.0E-4F) return null;
@@ -275,6 +274,7 @@ public final class InteractionAnchorOverlay {
         }
         Entity entity = hit.getEntity();
         List<Action> actions;
+        Vec3 anchor = entity.position().add(0.0D, entity.getBbHeight() * 0.5D, 0.0D);
         if (entity instanceof AmmoBagEntity bag) {
             String playerTeam = player.getTeam() == null ? null : Teams.normalize(player.getTeam().getName());
             boolean ally = AmmoBagRules.sameTeam(playerTeam, bag.teamId());
@@ -290,26 +290,34 @@ public final class InteractionAnchorOverlay {
             actions = List.of(new Action(Component.translatable("interaction.pjmbasemod.notebook.open"),
                     true, false));
         } else if (entity instanceof RallyEntity rally) {
-            actions = new ArrayList<>(2);
-            // Determine if the player is looking at the ammo pallet (if present).
-            // The pallet is an offset from the rally origin — check if the crosshair
-            // hit point is closer to the pallet than to the rally origin.
+            // Определяем не по расстоянию до двух центров, а по точному кубу модели,
+            // пересечённому лучом. Иначе поддон у края ралли ошибочно считался ралли.
             boolean lookingAtPallet = false;
             if (rally.hasAmmoPallet()) {
-                Vec3 palletCenter = rally.position().add(rally.ammoPalletOffset());
-                if (minecraft.hitResult instanceof net.minecraft.world.phys.EntityHitResult ehr) {
-                    Vec3 hitPos = ehr.getLocation();
-                    lookingAtPallet = hitPos.distanceToSqr(palletCenter) < hitPos.distanceToSqr(rally.position());
-                }
+                Vec3 eye = player.getEyePosition();
+                Vec3 direction = hit.getLocation().subtract(eye).normalize();
+                // Vanilla EntityHitResult заканчивается на входе broad-phase AABB, то есть
+                // ещё до реального OBB. Продлеваем тот же луч до полной дальности взгляда.
+                Vec3 rayEnd = eye.add(direction.scale(Math.max(6.0D, eye.distanceTo(hit.getLocation()) + 3.0D)));
+                lookingAtPallet = RallyHitboxes.frame(rally)
+                        .raycast(eye, rayEnd, HitboxRole.DAMAGE)
+                        .map(exactHit -> exactHit.part().id().getPath().startsWith("ammo_pallet/"))
+                        .orElse(false);
             }
-            // Restock ammo — only when looking at the pallet
-            if (rally.hasAmmoPallet()) {
-                actions.add(new Action(Component.translatable("interaction.pjmbasemod.ammo_bag.refill",
-                        "∞", "∞"), lookingAtPallet, false));
+            // Это две разные поверхности одной сущности: поддон обслуживает БК,
+            // основная модель — только снятие ралли его владельцем. Не выводим
+            // неактивную вторую строку, иначе создаётся впечатление общего действия.
+            if (lookingAtPallet) {
+                actions = List.of(new Action(Component.translatable("interaction.pjmbasemod.ammo_bag.refill",
+                        "∞", "∞"), true, false));
+                anchor = RallyHitboxes.ammoPalletBounds(
+                        rally.position().add(rally.ammoPalletOffset()), rally.getYRot()).getCenter();
+            } else if (rally.isOwner(player.getUUID())) {
+                actions = List.of(new Action(Component.translatable("interaction.pjmbasemod.rally.remove"),
+                        true, true));
+            } else {
+                return null;
             }
-            // Owner can remove the rally
-            actions.add(new Action(Component.translatable("interaction.pjmbasemod.rally.remove"),
-                    !lookingAtPallet, true));
         } else if ((player.getMainHandItem().is(PjmItems.NOTEBOOK.get())
                 || player.getMainHandItem().is(PjmItems.NOTEBOOK_AIR.get()))
                 && SbwVehicleClassifier.isVehicleEntity(entity)) {
@@ -318,7 +326,7 @@ public final class InteractionAnchorOverlay {
         } else {
             return null;
         }
-        return new Target(entity, List.copyOf(actions));
+        return new Target(entity, anchor, List.copyOf(actions));
     }
 
     private static int selectedIndex(Target target) {
@@ -360,5 +368,5 @@ public final class InteractionAnchorOverlay {
 
     private record Action(Component label, boolean active, boolean secondary) {}
     private record ScreenPoint(int x, int y) {}
-    private record Target(Entity entity, List<Action> actions) {}
+    private record Target(Entity entity, Vec3 anchor, List<Action> actions) {}
 }

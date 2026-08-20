@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import ru.liko.pjmbasemod.common.entity.RallyEntity;
+import ru.liko.pjmbasemod.common.entity.RallyHitboxes;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 
 public class RallyRenderer extends GeoEntityRenderer<RallyEntity> {
@@ -24,6 +25,7 @@ public class RallyRenderer extends GeoEntityRenderer<RallyEntity> {
                        PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
         poseStack.pushPose();
         float yaw = Mth.lerp(partialTick, entity.yRotO, entity.getYRot());
+        poseStack.translate(0.0D, RallyHitboxes.RALLY_RENDER_OFFSET_Y, 0.0D);
         poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
         super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
         poseStack.popPose();

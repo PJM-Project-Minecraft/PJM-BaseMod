@@ -4,10 +4,13 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import ru.liko.pjmapi.api.hitbox.HitboxFrame;
@@ -31,6 +34,12 @@ import java.util.List;
  */
 public final class RallyHitboxes {
 
+    /**
+     * Смещение Geo-модели относительно entity-origin. Это единственный источник
+     * правды для рендера, OBB, попаданий и коллизии ралли.
+     */
+    public static final double RALLY_RENDER_OFFSET_Y = -0.097949D;
+
     private static final String GENERATED_RESOURCE = "/data/pjmbasemod/hitboxes/rally_obbs.json";
     private static final EnumSet<HitboxRole> PHYSICAL = EnumSet.of(
             HitboxRole.DAMAGE, HitboxRole.SOLID, HitboxRole.OCCLUSION);
@@ -48,7 +57,7 @@ public final class RallyHitboxes {
     /** One authoritative model-cube frame for bullets, movement and F3+B. */
     public static HitboxFrame frame(RallyEntity rally) {
         List<HitboxPart> parts = new ArrayList<>(RALLY_CUBES.length + PALLET_CUBES.length);
-        append(parts, "rally/", RALLY_CUBES, rally.position(), rally.getYRot());
+        append(parts, "rally/", RALLY_CUBES, rallyModelOrigin(rally.position()), rally.getYRot());
         if (rally.hasAmmoPallet()) {
             append(parts, "ammo_pallet/", PALLET_CUBES, rally.position().add(rally.ammoPalletOffset()), rally.getYRot());
         }
@@ -57,7 +66,7 @@ public final class RallyHitboxes {
 
     /** Conservative envelope is used only as a broad phase around the exact cubes. */
     public static AABB modelBounds(Vec3 origin, float yaw) {
-        return bounds(RALLY_CUBES, origin, yaw);
+        return bounds(RALLY_CUBES, rallyModelOrigin(origin), yaw);
     }
 
     public static AABB ammoPalletBounds(Vec3 origin, float yaw) {
@@ -66,7 +75,7 @@ public final class RallyHitboxes {
 
     /** Exact SAT test against every generated rally cube. */
     public static boolean intersectsModel(AABB bounds, Vec3 origin, float yaw) {
-        return intersects(RALLY_CUBES, Obb.fromAabb(bounds), origin, yaw);
+        return intersects(RALLY_CUBES, Obb.fromAabb(bounds), rallyModelOrigin(origin), yaw);
     }
 
     /** Exact SAT test against every generated pallet cube. */
@@ -76,8 +85,11 @@ public final class RallyHitboxes {
 
     /** Exact cube-to-cube SAT test, used when placing the pallet beside the rally. */
     public static boolean rallyIntersectsAmmoPallet(Vec3 rallyOrigin, Vec3 palletOrigin, float yaw) {
+        // Почти все кандидаты поддона находятся далеко от ралли. Не запускаем 28×139
+        // SAT-проверок, если их envelope уже не пересекаются.
+        if (!modelBounds(rallyOrigin, yaw).intersects(ammoPalletBounds(palletOrigin, yaw))) return false;
         for (ModelCube rallyCube : RALLY_CUBES) {
-            Obb rallyBox = rallyCube.obb(rallyOrigin, yaw);
+            Obb rallyBox = rallyCube.obb(rallyModelOrigin(rallyOrigin), yaw);
             for (ModelCube palletCube : PALLET_CUBES) {
                 if (rallyBox.intersects(palletCube.obb(palletOrigin, yaw))) return true;
             }
@@ -87,20 +99,84 @@ public final class RallyHitboxes {
 
     /** Tests the world against every model cube instead of one oversized pallet AABB. */
     public static boolean ammoPalletFits(Level level, Vec3 origin, float yaw) {
-        for (ModelCube cube : PALLET_CUBES) {
-            if (!level.noCollision(cube.obb(origin, yaw).bounds())) return false;
-        }
-        return true;
+        return fitsWorld(level, PALLET_CUBES, origin, yaw);
+    }
+
+    /** Точная проверка мира для ралли: OBB сравниваются с реальными shape блоков. */
+    public static boolean rallyFits(Level level, Vec3 origin, float yaw) {
+        Vec3 modelOrigin = rallyModelOrigin(origin);
+        // Нижняя грань основного ящика — игровая опора. Декоративная наклонная
+        // лямка ниже неё не должна поднимать всю модель.
+        return fitsWorld(level, RALLY_CUBES, modelOrigin, yaw, modelOrigin.y);
     }
 
     @Nullable
     public static Vec3 raycast(RallyEntity rally, Vec3 from, Vec3 to) {
-        return frame(rally).raycast(from, to, HitboxRole.DAMAGE).map(hit -> hit.hit().point()).orElse(null);
+        // Трасса пули математически нулевая, а кубы Geo-модели разделены тонкими
+        // декоративными зазорами. Четверть пикселя делает попадание стабильным,
+        // не превращая все OBB в один большой AABB.
+        Vec3 hit = frame(rally).raycast(from, to, HitboxRole.DAMAGE, 0.03125D)
+                .map(result -> result.hit().point())
+                .orElse(null);
+        if (hit != null) return hit;
+
+        // Последняя защита для визуально сплошного корпуса: если экспорт модели
+        // оставил щель между соседними кубами, пуля всё равно не пролетает через
+        // видимый объект. Обычные попадания по-прежнему используют OBB выше.
+        return modelBounds(rally.position(), rally.getYRot()).inflate(0.015625D)
+                .clip(from, to).orElse(null);
     }
 
     private static boolean intersects(ModelCube[] cubes, Obb tested, Vec3 origin, float yaw) {
         for (ModelCube cube : cubes) if (cube.obb(origin, yaw).intersects(tested)) return true;
         return false;
+    }
+
+    /** Origin кубов ралли после того же вертикального сдвига, что и в Geo-рендере. */
+    private static Vec3 rallyModelOrigin(Vec3 entityOrigin) {
+        return entityOrigin.add(0.0D, RALLY_RENDER_OFFSET_Y, 0.0D);
+    }
+
+    /**
+     * {@link Level#noCollision(AABB)} работает с envelope повёрнутого куба и поэтому
+     * отклоняет свободные позиции около пола или угла блока. Здесь каждый OBB сравнивается
+     * только с настоящими AABB из collision shape; касание поверхности не считается клиппингом.
+     */
+    private static boolean fitsWorld(Level level, ModelCube[] cubes, Vec3 origin, float yaw) {
+        return fitsWorld(level, cubes, origin, yaw, bounds(cubes, origin, yaw).minY);
+    }
+
+    private static boolean fitsWorld(Level level, ModelCube[] cubes, Vec3 origin, float yaw,
+                                     double supportFloor) {
+        // Нижняя точка рассчитывается той же OBB-геометрией, что и сами кубы. Без
+        // отдельного допуска округление после поворота могло превратить касание
+        // плоского пола в пересечение и запретить установку на свободной площадке.
+        for (ModelCube cube : cubes) {
+            Obb modelBox = cube.obb(origin, yaw);
+            AABB bounds = modelBox.bounds();
+            BlockPos min = BlockPos.containing(bounds.minX, bounds.minY, bounds.minZ);
+            BlockPos max = BlockPos.containing(bounds.maxX, bounds.maxY, bounds.maxZ);
+            for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
+                BlockState state = level.getBlockState(pos);
+                if (state.isAir()) continue;
+                VoxelShape shape = state.getCollisionShape(level, pos);
+                if (shape.isEmpty()) continue;
+                for (AABB shapeBox : shape.toAabbs()) {
+                    AABB worldShapeBox = shapeBox.move(pos);
+                    // Блок, заканчивающийся на нижней грани модели, — это опора, а
+                    // не препятствие. Допуск 2 мм покрывает только арифметическую
+                    // погрешность; блок, в который модель реально входит, не пройдёт.
+                    if (worldShapeBox.maxY <= supportFloor + 2.0E-3D) continue;
+                    // Точечное касание пола или соседней модели разрешено, реальное
+                    // проникновение от 0.1 мм и больше — нет.
+                    if (modelBox.contact(Obb.fromAabb(worldShapeBox)).map(Obb.Contact::depth)
+                            .orElse(0.0D) > 1.0E-4D) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     private static void append(List<HitboxPart> parts, String path, ModelCube[] cubes, Vec3 origin, float yaw) {

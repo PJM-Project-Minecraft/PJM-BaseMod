@@ -100,29 +100,43 @@ public final class SquadManager {
     // ===== действия =====
 
     public static void create(ServerPlayer player) {
-        if (!ensureEnabled(player)) return;
+        createInternal(player, false);
+    }
+
+    /** Первый выбор фракции создаёт отделение до выдачи его создателю роли командира. */
+    public static boolean createForFactionSelection(ServerPlayer player) {
+        return createInternal(player, true);
+    }
+
+    private static boolean createInternal(ServerPlayer player, boolean selectingSquadLeader) {
+        if (!ensureEnabled(player)) return false;
+        if (!selectingSquadLeader && RoleService.currentRole(player) != CombatRole.SQUAD_LEADER) {
+            player.displayClientMessage(Component.translatable("gui.pjmbasemod.role.squad_leader_required"), true);
+            return false;
+        }
         String team = Teams.resolvePlayerTeamId(player);
         if (team == null) {
             error(player, "no_team");
-            return;
+            return false;
         }
         SquadSavedData data = SquadSavedData.get(player.getServer());
         if (data.squadOf(player.getUUID()) != null) {
             error(player, "already_in_squad");
-            return;
+            return false;
         }
         if (data.squadsOf(team).size() >= Config.getSquadMaxPerTeam()) {
             error(player, "limit_reached");
-            return;
+            return false;
         }
         String callsign = data.freeCallsign(team);
         if (callsign == null) {
             error(player, "limit_reached");
-            return;
+            return false;
         }
         Squad squad = data.create(team, callsign, player.getUUID(), true);
         info(player, "created", squad.displayName());
         syncTeam(player.getServer(), team);
+        return true;
     }
 
     public static void join(ServerPlayer player, int squadId) {

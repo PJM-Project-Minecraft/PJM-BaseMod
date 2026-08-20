@@ -1019,11 +1019,8 @@ public final class GarageManager {
             return;
         }
 
-        playGarageSound(player, SoundEvents.GRINDSTONE_USE, 0.75F, 0.85F);
-        // Распил безвозвратен и бьёт по общему пулу — объявляем фракции и пишем в лог, а не молча.
-        notifyGarageAudience(player.server, garageKey(player), player.getUUID(),
-                Component.translatable("gui.pjmbasemod.garage.recycled_notice", displayName,
-                        player.getGameProfile().getName()));
+        // Распил выполняется без звука и без игровой рассылки. Аудит остаётся только
+        // в серверном журнале, чтобы действие можно было проверить администрации.
         ru.liko.pjmbasemod.common.logging.PjmActionLogger.instance().logSubsystem(
                 ru.liko.pjmbasemod.common.logging.LogCategory.GARAGE,
                 player.getGameProfile().getName() + " распилил " + displayName);
