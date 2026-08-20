@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.EntityHitResult;
@@ -48,18 +49,20 @@ public final class InteractionAnchorOverlay {
 
     private static final InputConstants.Key INTERACTION_KEY =
             InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F);
+    private static final ResourceLocation INTERACTION_KEYCAP = ResourceLocation.fromNamespaceAndPath(
+            Pjmbasemod.MODID, "textures/gui/interaction_keycap.png");
     private static final int MARKER_HEIGHT = 16;
     private static final int TEXT_PADDING_LEFT = 4;
     private static final int TEXT_PADDING_RIGHT = 5;
     private static final int TEXT_ACTIVE = 0xFFF3F1EA;
     private static final int TEXT_DISABLED = 0xFF92938D;
     private static final int OPTION_TEXT = 0xC0B7B8B2;
-    private static final int KEY_ACTIVE = 0xFFE2A13E;
     private static final int KEY_DISABLED = 0xFF77766E;
     private static final int KEY_BORDER = 0xFF6E4718;
     private static final int KEY_TEXT = 0xFF241E16;
     private static final int KEY_SHADOW = 0x72000000;
-    private static final int KEY_GLYPH_Y_OFFSET = 1;
+    private static final float KEY_GLYPH_X_OFFSET = 0.0F;
+    private static final float KEY_GLYPH_Y_OFFSET = 1.5F;
     private static final int SCROLL_ARROW = 0xE0D7A24C;
     private static final int ACTION_ROW_STEP = 15;
     private static final long SCROLL_ANIMATION_MS = 160L;
@@ -169,7 +172,7 @@ public final class InteractionAnchorOverlay {
         Action action = target.actions().get(selectedIndex);
         String key = INTERACTION_KEY.getDisplayName().getString().toUpperCase(Locale.ROOT);
         String label = action.label().getString().toUpperCase(Locale.ROOT);
-        int keyWidth = Math.max(MARKER_HEIGHT, minecraft.font.width(key) + 8);
+        int keyWidth = MARKER_HEIGHT;
         int widestPanel = TEXT_PADDING_LEFT + minecraft.font.width(label) + TEXT_PADDING_RIGHT;
         for (Action candidate : target.actions()) {
             String candidateLabel = candidate.label().getString().toUpperCase(Locale.ROOT);
@@ -225,16 +228,25 @@ public final class InteractionAnchorOverlay {
     private static void drawKeyBadge(GuiGraphics graphics, int x, int y, String key,
                                      int width, boolean active) {
         Minecraft minecraft = Minecraft.getInstance();
-        // Радиус в два GUI-пикселя без текстуры: три прямоугольника дают
-        // тот самый мягкий скруглённый таб, наложенный поверх тёмной плашки.
-        graphics.fill(x + 1, y + 2, x + width + 1, y + MARKER_HEIGHT, KEY_SHADOW);
-        fillRoundedBadge(graphics, x, y, width, MARKER_HEIGHT, KEY_BORDER);
-        fillRoundedBadge(graphics, x + 1, y + 1, width - 2, MARKER_HEIGHT - 2,
-                active ? KEY_ACTIVE : KEY_DISABLED);
+        if (active) {
+            // Нативная 16x16-текстура: блик сверху/слева, тёмные фаски справа/снизу
+            // и тень уже сведены в один пиксельный ассет без растяжения.
+            graphics.blit(INTERACTION_KEYCAP, x, y, 0, 0,
+                    MARKER_HEIGHT, MARKER_HEIGHT, MARKER_HEIGHT, MARKER_HEIGHT);
+        } else {
+            graphics.fill(x + 1, y + 2, x + width + 1, y + MARKER_HEIGHT, KEY_SHADOW);
+            fillRoundedBadge(graphics, x, y, width, MARKER_HEIGHT, KEY_BORDER);
+            fillRoundedBadge(graphics, x + 1, y + 1, width - 2, MARKER_HEIGHT - 2, KEY_DISABLED);
+        }
+        // По X ванильная F оптически центрируется без поправки: +0.5 видимо сдвигает её вправо.
+        // По Y нужен дробный translate между слишком высокой и слишком низкой целой строкой.
+        graphics.pose().pushPose();
+        graphics.pose().translate(KEY_GLYPH_X_OFFSET, KEY_GLYPH_Y_OFFSET, 0.0F);
         graphics.drawString(minecraft.font, key,
                 x + (width - minecraft.font.width(key)) / 2,
-                y + (MARKER_HEIGHT - minecraft.font.lineHeight) / 2 + KEY_GLYPH_Y_OFFSET,
+                y + (MARKER_HEIGHT - minecraft.font.lineHeight) / 2,
                 KEY_TEXT, false);
+        graphics.pose().popPose();
     }
 
     private static void drawAnimatedActions(GuiGraphics graphics, Target target, int selectedIndex,
