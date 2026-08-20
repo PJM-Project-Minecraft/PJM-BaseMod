@@ -57,4 +57,38 @@ class MatchLifecycleRulesTest {
         assertFalse(MatchLifecycleRules.canContestCapture(true, false, false));
         assertFalse(MatchLifecycleRules.canContestCapture(true, true, true));
     }
+
+    @Test
+    void eliminatedFighterBecomesSpectatorOnlyDuringBattle() {
+        assertTrue(MatchLifecycleRules.shouldEnterEliminationSpectator(
+                MatchPhase.BATTLE, true, false, false, false));
+        assertFalse(MatchLifecycleRules.shouldEnterEliminationSpectator(
+                MatchPhase.STAGING, true, false, false, false));
+        assertFalse(MatchLifecycleRules.shouldEnterEliminationSpectator(
+                MatchPhase.BATTLE, false, false, false, false));
+    }
+
+    @Test
+    void creativeAndExistingSpectatorsAreNotTakenUnderMatchControl() {
+        assertFalse(MatchLifecycleRules.shouldEnterEliminationSpectator(
+                MatchPhase.BATTLE, true, true, false, false));
+        assertFalse(MatchLifecycleRules.shouldEnterEliminationSpectator(
+                MatchPhase.BATTLE, true, false, true, false));
+        assertFalse(MatchLifecycleRules.shouldEnterEliminationSpectator(
+                MatchPhase.BATTLE, true, false, false, true));
+    }
+
+    @Test
+    void managedSpectatorStaysThroughResultsAndReturnsForNextRound() {
+        assertFalse(MatchLifecycleRules.shouldRestoreEliminationSpectator(
+                true, MatchPhase.RESULTS, true, true));
+        assertTrue(MatchLifecycleRules.shouldRestoreEliminationSpectator(
+                true, MatchPhase.LOBBY, false, true));
+        assertTrue(MatchLifecycleRules.shouldRestoreEliminationSpectator(
+                true, MatchPhase.STAGING, false, true));
+        assertTrue(MatchLifecycleRules.shouldRestoreEliminationSpectator(
+                false, MatchPhase.BATTLE, true, true));
+        assertFalse(MatchLifecycleRules.shouldRestoreEliminationSpectator(
+                true, MatchPhase.LOBBY, false, false));
+    }
 }

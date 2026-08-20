@@ -787,6 +787,7 @@
   "gui.pjmbasemod.match.switch_locked": "§cЗміна фракції закрита до кінця раунду",
   "gui.pjmbasemod.match.staging_locked": "Підготовка: вихід з бази закрито",
   "gui.pjmbasemod.match.faction_eliminated": "Фракція %s вибула з раунду",
+  "gui.pjmbasemod.match.eliminated_spectator": "Ваша фракція вибула — ви спостерігаєте за боєм",
   "gui.pjmbasemod.match.results.title": "Підсумки раунду",
   "gui.pjmbasemod.match.results.progress": "Ваш прогрес",
   "gui.pjmbasemod.match.results.top": "Найкращі гравці",

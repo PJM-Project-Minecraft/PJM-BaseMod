@@ -65,7 +65,7 @@ public final class LobbyService {
     }
 
     /**
-     * Безусловный телепорт в лобби: выбывшая фракция, конец раунда. В отличие от
+     * Безусловный телепорт в лобби: конец раунда и другие служебные переходы. В отличие от
      * {@link #onPlayerTick}, не смотрит на то, выбрана ли фракция.
      */
     public static void sendToLobby(ServerPlayer player) {

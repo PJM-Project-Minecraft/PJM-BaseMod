@@ -35,6 +35,27 @@ public final class MatchLifecycleRules {
         return !matchEnabled || teamPlaying && !teamEliminated;
     }
 
+    /** Выбывший боец становится наблюдателем только во время самого боя. */
+    public static boolean shouldEnterEliminationSpectator(MatchPhase phase, boolean teamEliminated,
+                                                           boolean creative, boolean spectator,
+                                                           boolean alreadyManaged) {
+        return phase == MatchPhase.BATTLE && teamEliminated
+                && !creative && !spectator && !alreadyManaged;
+    }
+
+    /**
+     * Служебный spectator живёт до следующего раунда. В RESULTS его сохраняем, чтобы игрок
+     * не вернулся на поле до окончания итогов; прямой админский старт нового раунда начинается
+     * со STAGING, поэтому это такая же граница восстановления, как LOBBY.
+     */
+    public static boolean shouldRestoreEliminationSpectator(boolean matchEnabled, MatchPhase phase,
+                                                             boolean teamEliminated,
+                                                             boolean managed) {
+        if (!managed) return false;
+        return !matchEnabled || phase == MatchPhase.LOBBY || phase == MatchPhase.STAGING
+                || (phase == MatchPhase.BATTLE && !teamEliminated);
+    }
+
     /** Следующая страница итогов; {@code -1} означает, что экран пора закрыть. */
     public static int nextResultsPage(int currentPage, int pageCount) {
         int pages = Math.max(1, pageCount);

@@ -787,6 +787,7 @@
   "gui.pjmbasemod.match.switch_locked": "§c本回合内无法更换阵营",
   "gui.pjmbasemod.match.staging_locked": "准备阶段：禁止离开基地",
   "gui.pjmbasemod.match.faction_eliminated": "%s 阵营已被淘汰",
+  "gui.pjmbasemod.match.eliminated_spectator": "你的阵营已被淘汰——你现在正在观战",
   "gui.pjmbasemod.match.results.title": "回合结算",
   "gui.pjmbasemod.match.results.progress": "你的进度",
   "gui.pjmbasemod.match.results.top": "最佳玩家",

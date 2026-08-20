@@ -61,9 +61,14 @@ public final class MatchManager {
     private MatchManager() {}
 
     public static void onServerTick(MinecraftServer server) {
-        if (server == null || !Config.isMatchEnabled()) return;
+        if (server == null) return;
+        if (!Config.isMatchEnabled()) {
+            MatchSpectatorService.clearPending();
+            return;
+        }
 
         MatchSavedData data = MatchSavedData.get(server);
+        MatchSpectatorService.onServerTick(server, data);
         long now = System.currentTimeMillis();
         absorbDowntime(server, data, now);
 
@@ -562,6 +567,8 @@ public final class MatchManager {
         // при выборе стороны: в лобби выбравший ждёт старта на платформе (см. holdsInLobby).
         for (ServerPlayer player : ensureAlivePlayers(server, false)) {
             String playerTeam = Teams.resolvePlayerTeamId(player);
+            MatchSpectatorService.reconcile(player, true, data.phase(),
+                    playerTeam != null && data.isEliminated(playerTeam));
             if (playerTeam != null && Teams.isCombatTeam(playerTeam)
                     && !data.isEliminated(playerTeam) && isTeamPlaying(server, playerTeam)) {
                 ru.liko.pjmbasemod.common.faction.FactionJoinActions.run(player, playerTeam);
@@ -1271,11 +1278,13 @@ public final class MatchManager {
      * {@code match.winnerXpBonus} ни за что, а его прежняя фракция теряла бы бойца безнаказанно.
      *
      * <p>Первый выбор в раунде разрешён всегда — иначе вошедший посреди боя не смог бы играть
-     * вовсе. OP и админ в creative/spectator гейт не видят: им сторону меняют по делу.</p>
+     * вовсе. OP и админ в creative/обычном spectator гейт не видят: им сторону меняют по делу.
+     * Но spectator, выданный матчем после выбывания, не является админским обходом.</p>
      */
     public static boolean canJoinTeam(ServerPlayer player, String targetTeamId) {
         if (player == null || player.getServer() == null || !Config.isMatchEnabled()) return true;
-        if (player.hasPermissions(2) || player.isCreative() || player.isSpectator()) return true;
+        if (player.hasPermissions(2) || player.isCreative()
+                || (player.isSpectator() && !MatchSpectatorService.isManaged(player))) return true;
         // После дедлайна, но до отправки RESULTS, смена стороны всё ещё должна быть закрыта:
         // награды финала читают scoreboard этого же server tick.
         if (phase(player.getServer()) != MatchPhase.BATTLE) return true;
@@ -1299,23 +1308,37 @@ public final class MatchManager {
     }
 
     /**
-     * Гейт выбывшей фракции: её игрок не должен оказаться на поле боя. Одного телепорта из
-     * {@link #eliminateTeam} мало — путь назад открывает ровно та смерть, которая фракцию и
-     * добила: {@code sendToLobby} отрабатывает по ещё не респавнувшемуся трупу, а экран
-     * развёртывания возвращает игрока ванильным {@code respawn()} на точку возрождения.
-     * Проверка здесь закрывает и его, и любой другой путь обратно (телепорт админа,
-     * чужие механики) — они все проходят через тик игрока.
+     * Гейт выбывшей фракции: в BATTLE её боец становится наблюдателем, а на границе нового
+     * раунда получает прежний игровой режим. Проверка тика закрывает поздний вход, респавн,
+     * рестарт и ручную смену режима после первоначального перевода.
      *
-     * <p>Телепортом не спамит: после первого возврата гасится проверкой измерения. Работает
-     * в STAGING и BATTLE, при выключенных матчах молчит, админа в creative/spectator не трогает.</p>
+     * <p>В STAGING выбывшая сторона ещё остаётся в лобби: до сигнала к бою spectator дал бы
+     * бесплатную разведку. Creative и обычного админского spectator матч под управление не
+     * забирает.</p>
      */
     public static void onPlayerTick(ServerPlayer player) {
-        if (player == null || player.getServer() == null || !Config.isMatchEnabled()) return;
-        if (player.isSpectator() || player.isCreative()) return;
-        if (player.isDeadOrDying() || player.isRemoved()) return;
+        if (player == null || player.getServer() == null || player.isRemoved()) return;
 
         MinecraftServer server = player.getServer();
+        boolean matchEnabled = Config.isMatchEnabled();
+        if (!matchEnabled) {
+            MatchSpectatorService.reconcile(player, false, MatchPhase.LOBBY, false);
+            return;
+        }
+
         MatchSavedData data = MatchSavedData.get(server);
+        String team = Teams.resolvePlayerTeamId(player);
+        boolean eliminated = team != null && data.isEliminated(team);
+
+        // Для выбывшего позднего входа отложенный base-spawn больше не нужен: spectator сам
+        // отправит его на базу перед включением режима наблюдателя.
+        if (data.phase() == MatchPhase.BATTLE && eliminated) {
+            pendingBaseSpawnsAfterLogin.remove(player.getUUID());
+        }
+        if (MatchSpectatorService.reconcile(player, true, data.phase(), eliminated)) return;
+
+        if (player.isSpectator() || player.isCreative()) return;
+        if (player.isDeadOrDying()) return;
 
         if (pendingBaseSpawnsAfterLogin.contains(player.getUUID())
                 && spawnLateJoinerAtBase(server, data, player)) {
@@ -1326,10 +1349,7 @@ public final class MatchManager {
             returnFromLobby(server, data, player);
             return;
         }
-        if (data.phase() != MatchPhase.BATTLE && data.phase() != MatchPhase.STAGING) return;
-
-        String team = Teams.resolvePlayerTeamId(player);
-        if (team == null || !data.isEliminated(team)) return;
+        if (data.phase() != MatchPhase.STAGING || !eliminated) return;
 
         ru.liko.pjmbasemod.common.dimension.LobbyService.sendToLobby(player);
         player.displayClientMessage(Component.translatable(
@@ -1370,8 +1390,9 @@ public final class MatchManager {
     }
 
     /**
-     * Фракция выбыла: её точки в нейтраль, игроки в лобби. Со scoreboard-команды их не
-     * снимаем — иначе выбывание обходилось бы переходом в живую фракцию.
+     * Фракция выбыла: её точки в нейтраль, игроки становятся наблюдателями. Со
+     * scoreboard-команды их не снимаем — иначе выбывание обходилось бы переходом в живую
+     * фракцию.
      *
      * <p>Победителя здесь не решаем: если в этом же тике независимо выбывает и другая
      * фракция (другой сток — см. {@code spendTickets}), финал должен учитывать обе, а не
@@ -1396,11 +1417,7 @@ public final class MatchManager {
             CapturePointManager.broadcastMapSync(server, points, "match_elimination");
         }
 
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (teamId.equals(Teams.resolvePlayerTeamId(player))) {
-                ru.liko.pjmbasemod.common.dimension.LobbyService.sendToLobby(player);
-            }
-        }
+        MatchSpectatorService.enterTeam(server, data, teamId);
 
         broadcast(server, "Фракция " + Teams.displayName(server, teamId) + " выбыла: " + cause + ".");
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,

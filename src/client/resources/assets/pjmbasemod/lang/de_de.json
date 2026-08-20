@@ -787,6 +787,7 @@
   "gui.pjmbasemod.match.switch_locked": "§cFraktionswechsel ist bis Rundenende gesperrt",
   "gui.pjmbasemod.match.staging_locked": "Vorbereitung: Verlassen der Basis gesperrt",
   "gui.pjmbasemod.match.faction_eliminated": "Fraktion %s ist aus der Runde ausgeschieden",
+  "gui.pjmbasemod.match.eliminated_spectator": "Deine Fraktion ist ausgeschieden — du beobachtest nun den Kampf",
   "gui.pjmbasemod.match.results.title": "Rundenergebnis",
   "gui.pjmbasemod.match.results.progress": "Dein Fortschritt",
   "gui.pjmbasemod.match.results.top": "Beste Spieler",
