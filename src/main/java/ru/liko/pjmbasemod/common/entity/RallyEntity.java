@@ -18,12 +18,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import ru.liko.pjmbasemod.common.rally.RallyManager;
 import ru.liko.pjmbasemod.common.rally.RallySavedData;
-import software.bernie.geckolib.animatable.GeoEntity;
-import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
-import software.bernie.geckolib.animation.AnimatableManager;
-import software.bernie.geckolib.animation.AnimationController;
-import software.bernie.geckolib.animation.RawAnimation;
-import software.bernie.geckolib.util.GeckoLibUtil;
 
 import javax.annotation.Nullable;
 import java.util.Optional;
@@ -35,13 +29,10 @@ import java.util.UUID;
  * без единого поля — запись находит сущность через {@code ServerLevel.getEntity(UUID)}.
  * Живёт и умирает вместе с серверной записью точки сбора.
  */
-public class RallyEntity extends Entity implements GeoEntity {
-
-    private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("animation.rally_point.static");
+public class RallyEntity extends Entity {
     /** Высота, на которую старые точки были подняты низкой деталью рюкзака. */
     private static final double LEGACY_STRAP_FLOOR_LIFT = 0.097949D;
 
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private static final EntityDataAccessor<Integer> SQUAD_ID =
             SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Optional<UUID>> OWNER_ID =
@@ -322,13 +313,4 @@ public class RallyEntity extends Entity implements GeoEntity {
         return false;
     }
 
-    @Override
-    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "idle", 0, state -> state.setAndContinue(IDLE)));
-    }
-
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return cache;
-    }
 }

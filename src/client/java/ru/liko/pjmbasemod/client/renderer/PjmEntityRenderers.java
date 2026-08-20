@@ -24,6 +24,6 @@ public final class PjmEntityRenderers {
         event.registerEntityRenderer(PjmEntities.STRATEGIC_MISSILE.get(), StrategicMissileRenderer::new);
         event.registerEntityRenderer(PjmEntities.RALLY.get(), RallyRenderer::new);
         event.registerEntityRenderer(PjmEntities.AMMO_BAG.get(), AmmoBagRenderer::new);
-        event.registerBlockEntityRenderer(PjmBlockEntities.REMKA.get(), context -> new RemkaBlockRenderer());
+        event.registerBlockEntityRenderer(PjmBlockEntities.REMKA.get(), RemkaBlockRenderer::new);
     }
 }

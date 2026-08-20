@@ -79,21 +79,6 @@ repositories {
         url = 'https://repo.bluecolored.de/releases'
     }
     maven {
-        name = 'GeckoLib'
-        url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
-        content {
-            includeGroupByRegex("software\\.bernie.*")
-            includeGroup("com.eliotlash.mclib")
-        }
-    }
-    maven {
-        name = 'ModMaven'
-        url = 'https://modmaven.dev'
-        content {
-            includeGroup("software.bernie.geckolib")
-        }
-    }
-    maven {
         name = 'Modrinth'
         url = 'https://api.modrinth.com/maven'
         content { includeGroup 'maven.modrinth' }
@@ -132,10 +117,7 @@ dependencies {
     // берёт только локальный compile jar, чтобы строгий ASM 9.7 не конфликтовал
     // с ASM 9.8, нужным актуальной исходной сборке SBM.
     compileOnly files(file("${projectDir}/../sbm/build/libs/simplebedrockmodel-2.5.1-neoforge-mc1.21.1.jar"))
-
-    // GeckoLib (required) — common+client side
-    implementation "com.eliotlash.mclib:mclib:20"
-    implementation "software.bernie.geckolib:geckolib-neoforge-1.21.1:${geckolib_version}"
+    compileOnly "com.maydaymemory:mae:1.1.4"
 
     // Simple Voice Chat (optional) — compile-only API
     compileOnly "maven.modrinth:simple-voice-chat:${voicechat_version}"

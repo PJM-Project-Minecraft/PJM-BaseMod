@@ -12,10 +12,6 @@ import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.common.compat.SbwRepairCompat;
 import ru.liko.pjmbasemod.common.init.PjmBlockEntities;
 import ru.liko.pjmbasemod.common.init.PjmSounds;
-import software.bernie.geckolib.animatable.GeoBlockEntity;
-import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
-import software.bernie.geckolib.animation.AnimatableManager;
-import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.List;
 
@@ -29,9 +25,7 @@ import java.util.List;
  * <p>Саморегенерацию техники в SuperbWarfare при этом положено отключить
  * ({@code vehicle.repair.repair_cooldown = -1}) — иначе Ремка теряет смысл.</p>
  */
-public class RemkaBlockEntity extends BlockEntity implements GeoBlockEntity {
-
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+public class RemkaBlockEntity extends BlockEntity {
 
     /**
      * Установлен ли SuperbWarfare. Проверяется здесь, а не в {@link SbwRepairCompat}: любое
@@ -73,13 +67,4 @@ public class RemkaBlockEntity extends BlockEntity implements GeoBlockEntity {
         return healed;
     }
 
-    @Override
-    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        // Модель статичная — анимаций нет.
-    }
-
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return cache;
-    }
 }

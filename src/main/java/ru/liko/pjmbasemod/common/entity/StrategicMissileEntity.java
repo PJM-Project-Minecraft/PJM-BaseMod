@@ -35,17 +35,13 @@ import ru.liko.pjmbasemod.common.network.packet.MissileImpactPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileTrackPacket;
 import ru.liko.pjmbasemod.common.network.packet.NotificationPacket;
 import ru.liko.pjmbasemod.common.teams.Teams;
-import software.bernie.geckolib.animatable.GeoEntity;
-import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
-import software.bernie.geckolib.animation.AnimatableManager;
-import software.bernie.geckolib.util.GeckoLibUtil;
 
 import javax.annotation.Nullable;
 import java.util.Comparator;
 import java.util.UUID;
 
-/** Одна физическая GeckoLib-сущность для всех JSON-профилей стратегических ракет. */
-public final class StrategicMissileEntity extends Entity implements GeoEntity {
+/** Одна физическая сущность для всех JSON-профилей стратегических ракет. */
+public final class StrategicMissileEntity extends Entity {
 
     private static final EntityDataAccessor<String> MISSILE_ID = SynchedEntityData.defineId(
             StrategicMissileEntity.class, EntityDataSerializers.STRING);
@@ -61,8 +57,6 @@ public final class StrategicMissileEntity extends Entity implements GeoEntity {
     private static final int TICKET_LINGER_TICKS = 100;
     private static final TicketType<UUID> FLIGHT_TICKET = TicketType.create(
             "pjmbasemod_strategic_missile", Comparator.<UUID>naturalOrder(), TICKET_LINGER_TICKS);
-
-    private final AnimatableInstanceCache animationCache = GeckoLibUtil.createInstanceCache(this);
 
     private boolean configured;
     private String teamId = "";
@@ -537,13 +531,4 @@ public final class StrategicMissileEntity extends Entity implements GeoEntity {
         tag.putBoolean("EnemyAlertSent", enemyAlertSent);
     }
 
-    @Override
-    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        // Полёт задаётся трансформацией сущности; обязательной анимации у модели нет.
-    }
-
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return animationCache;
-    }
 }

@@ -46,13 +46,6 @@ ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.${mod_id}]]
-modId = "geckolib"
-type = "required"
-versionRange = "[4.7,)"
-ordering = "AFTER"
-side = "BOTH"
-
-[[dependencies.${mod_id}]]
 modId = "voicechat"
 type = "optional"
 # Версия SVC идёт с префиксом версии MC, напр. "1.21.1-2.6.18".

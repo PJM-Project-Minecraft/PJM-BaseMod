@@ -7,25 +7,15 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import ru.liko.pjmbasemod.common.garage.GarageType;
-import software.bernie.geckolib.animatable.GeoEntity;
-import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
-import software.bernie.geckolib.animation.AnimatableManager;
-import software.bernie.geckolib.animation.AnimationController;
-import software.bernie.geckolib.animation.RawAnimation;
-import software.bernie.geckolib.util.GeckoLibUtil;
 
 import javax.annotation.Nullable;
 import java.util.UUID;
 
 /**
  * Размещаемый терминал-«ноутбук». Контекстное действие по F открывает GUI гаража игрока.
- * Сущность неподвижна, рендерится через GeckoLib.
+ * Сущность неподвижна, рендерится через SBM.
  */
-public class NotebookEntity extends Entity implements GeoEntity {
-
-    private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("animation.notebook.idle");
-
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+public class NotebookEntity extends Entity {
 
     @Nullable
     private UUID ownerId;
@@ -127,13 +117,4 @@ public class NotebookEntity extends Entity implements GeoEntity {
         return false;
     }
 
-    @Override
-    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "idle", 0, state -> state.setAndContinue(IDLE)));
-    }
-
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return cache;
-    }
 }

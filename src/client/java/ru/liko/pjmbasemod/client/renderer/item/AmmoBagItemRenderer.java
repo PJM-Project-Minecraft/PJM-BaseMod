@@ -1,10 +1,14 @@
 package ru.liko.pjmbasemod.client.renderer.item;
 
-import ru.liko.pjmbasemod.common.item.AmmoBagItem;
-import software.bernie.geckolib.renderer.GeoItemRenderer;
+import net.minecraft.resources.ResourceLocation;
+import ru.liko.pjmbasemod.Pjmbasemod;
 
-public final class AmmoBagItemRenderer extends GeoItemRenderer<AmmoBagItem> {
+public final class AmmoBagItemRenderer extends StaticBedrockItemRenderer {
     public AmmoBagItemRenderer() {
-        super(new AmmoBagItemModel());
+        super(id("geo/entity/ammo_bag.geo.json"), id("textures/entity/ammo_bag.png"));
+    }
+
+    private static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, path);
     }
 }
