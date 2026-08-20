@@ -128,6 +128,11 @@ dependencies {
     // Общий движок точных OBB. Он остаётся отдельным обязательным модом и не вшивается в BaseMod.
     compileOnly files(file("${projectDir}/../PJM-API/build/libs/pjmapi-0.1.0.jar"))
 
+    // SBM уже вложен в PJM-API для игрового рантайма. На старом NeoForge BaseMod
+    // берёт только локальный compile jar, чтобы строгий ASM 9.7 не конфликтовал
+    // с ASM 9.8, нужным актуальной исходной сборке SBM.
+    compileOnly files(file("${projectDir}/../sbm/build/libs/simplebedrockmodel-2.5.1-neoforge-mc1.21.1.jar"))
+
     // GeckoLib (required) — common+client side
     implementation "com.eliotlash.mclib:mclib:20"
     implementation "software.bernie.geckolib:geckolib-neoforge-1.21.1:${geckolib_version}"
