@@ -31,6 +31,7 @@ import ru.liko.pjmbasemod.client.radio.ClientAdminRadioState;
 import ru.liko.pjmbasemod.client.gui.screen.FieldGuideScreen;
 import ru.liko.pjmbasemod.client.role.ClientRoleState;
 import ru.liko.pjmbasemod.client.squad.ClientSquadState;
+import ru.liko.pjmbasemod.client.rally.ClientRallyMenuState;
 import ru.liko.pjmbasemod.common.chat.ChatMode;
 import ru.liko.pjmbasemod.common.compat.SbwVehicleClassifier;
 import ru.liko.pjmbasemod.common.compat.SbwVehicleSeats;
@@ -302,6 +303,10 @@ public class RadialMenuScreen extends Screen {
         lastHoveredIndex = -1;
         hoveredProgress = 0f;
         actions = new ArrayList<>();
+
+        // The server owns placement cooldowns.  One small reply is enough: the client counts it
+        // down locally while this menu stays open.
+        PjmNetworking.sendToServer(ru.liko.pjmbasemod.common.network.packet.RequestRallyMenuStatusPacket.INSTANCE);
 
         actions.add(new RadialAction(
                 Component.translatable("gui.pjmbasemod.radial.rally.place"),
@@ -886,16 +891,14 @@ public class RadialMenuScreen extends Screen {
             graphics.pose().popPose();
 
             Component label = action.label();
-            int textWidth = font.width(label);
             int baseTextColor = action.enabled() ? (isHovered ? 0xFFFFFF : 0xAAAAAA) : 0x666666;
             if (isActive(action) && action.enabled()) {
                 baseTextColor = action.color() & 0x00FFFFFF;
             }
             int textColor = baseTextColor | (alphaI << 24);
             int textYOffset = action.icon().isEmpty() && action.textureIcon() == null ? -4 : 4;
-
-            graphics.drawString(font, label, itemX - textWidth / 2, itemY + textYOffset,
-                    textColor, true);
+            drawActionLabel(graphics, label, itemX, itemY + textYOffset, textColor,
+                    page == Page.RALLY && i == 0);
         }
 
         drawCircle(graphics, centerX, centerY, INNER_RADIUS - 5, 0x111111 | ((int) (alpha * 220) << 24));
@@ -907,6 +910,25 @@ public class RadialMenuScreen extends Screen {
                 0xCCCCCC | (alphaI << 24), false);
 
         graphics.pose().popPose();
+    }
+
+    /** Two short lines keep the rally action within its radial wedge; a third line is its live cooldown. */
+    private void drawActionLabel(GuiGraphics graphics, Component label, int centerX, int y, int color,
+                                 boolean rallyPlacementAction) {
+        String[] lines = rallyPlacementAction ? label.getString().split("\\s+", 2) : new String[]{label.getString()};
+        int firstY = y - (lines.length - 1) * 4;
+        for (int line = 0; line < lines.length; line++) {
+            String text = lines[line];
+            graphics.drawString(font, text, centerX - font.width(text) / 2, firstY + line * 9, color, true);
+        }
+        if (rallyPlacementAction) {
+            String timer = ClientRallyMenuState.timerText();
+            if (!timer.isEmpty()) {
+                int timerColor = (color & 0x00FFFFFF) | 0xD0000000;
+                graphics.drawString(font, timer, centerX - font.width(timer) / 2, firstY + lines.length * 9 + 2,
+                        timerColor, true);
+            }
+        }
     }
 
     private int activeColor(RadialAction action) {

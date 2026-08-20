@@ -34,7 +34,11 @@ public final class ContextInteractionManager {
             return;
         }
         if (entity instanceof RallyEntity rally) {
-            RallyManager.handleInteract(player, rally.getUUID());
+            if (secondaryAction) {
+                RallyManager.handleRemove(player);
+            } else if (rally.hasAmmoPallet()) {
+                RallyManager.handleInteract(player, rally.getUUID());
+            }
             return;
         }
 

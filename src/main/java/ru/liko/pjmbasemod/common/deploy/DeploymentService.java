@@ -255,7 +255,7 @@ public final class DeploymentService {
         }
         ServerLevel level = RallyManager.levelOf(server, rally);
         if (level == null) return false;
-        player.teleportTo(level, rally.pos().getX() + 0.5, rally.pos().getY(), rally.pos().getZ() + 0.5,
+        player.teleportTo(level, rally.position().x, rally.position().y, rally.position().z,
                 player.getYRot(), player.getXRot());
         // Списываем только после успешного телепорта.
         RallyManager.consumeSpawn(server, rally);

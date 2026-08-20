@@ -836,5 +836,6 @@
   "message.pjmbasemod.ammo_bag.replenished": "Боеприпасы пополнены: +%s. Осталось зарядов: %s.",
   "message.pjmbasemod.ammo_bag.owner_only": "Забрать сумку может только установивший её игрок.",
   "message.pjmbasemod.ammo_bag.picked_up": "Сумка с оставшимися зарядами возвращена.",
-  "message.pjmbasemod.rally.ammo_bag_required": "Боеприпасы теперь пополняются из Ammo Bag."
+  "message.pjmbasemod.rally.ammo_bag_required": "Боеприпасы теперь пополняются из Ammo Bag.",
+  "interaction.pjmbasemod.rally.remove": "Убрать точку сбора"
 }

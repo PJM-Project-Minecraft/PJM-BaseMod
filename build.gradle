@@ -125,6 +125,9 @@ def buildSuperbWarfareReferenceJar = tasks.register('buildSuperbWarfareReference
 def superbWarfareReference = files(superbWarfareReferenceJar).builtBy(buildSuperbWarfareReferenceJar)
 
 dependencies {
+    // Общий движок точных OBB. Он остаётся отдельным обязательным модом и не вшивается в BaseMod.
+    compileOnly files(file("${projectDir}/../PJM-API/build/libs/pjmapi-0.1.0.jar"))
+
     // GeckoLib (required) — common+client side
     implementation "com.eliotlash.mclib:mclib:20"
     implementation "software.bernie.geckolib:geckolib-neoforge-1.21.1:${geckolib_version}"

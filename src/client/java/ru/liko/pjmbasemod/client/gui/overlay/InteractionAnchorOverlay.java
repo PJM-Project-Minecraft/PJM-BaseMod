@@ -289,9 +289,27 @@ public final class InteractionAnchorOverlay {
         } else if (entity instanceof NotebookEntity) {
             actions = List.of(new Action(Component.translatable("interaction.pjmbasemod.notebook.open"),
                     true, false));
-        } else if (entity instanceof RallyEntity) {
-            // У актуальной точки сбора нет ручного действия: спавны бесконечны.
-            return null;
+        } else if (entity instanceof RallyEntity rally) {
+            actions = new ArrayList<>(2);
+            // Determine if the player is looking at the ammo pallet (if present).
+            // The pallet is an offset from the rally origin — check if the crosshair
+            // hit point is closer to the pallet than to the rally origin.
+            boolean lookingAtPallet = false;
+            if (rally.hasAmmoPallet()) {
+                Vec3 palletCenter = rally.position().add(rally.ammoPalletOffset());
+                if (minecraft.hitResult instanceof net.minecraft.world.phys.EntityHitResult ehr) {
+                    Vec3 hitPos = ehr.getLocation();
+                    lookingAtPallet = hitPos.distanceToSqr(palletCenter) < hitPos.distanceToSqr(rally.position());
+                }
+            }
+            // Restock ammo — only when looking at the pallet
+            if (rally.hasAmmoPallet()) {
+                actions.add(new Action(Component.translatable("interaction.pjmbasemod.ammo_bag.refill",
+                        "∞", "∞"), lookingAtPallet, false));
+            }
+            // Owner can remove the rally
+            actions.add(new Action(Component.translatable("interaction.pjmbasemod.rally.remove"),
+                    !lookingAtPallet, true));
         } else if ((player.getMainHandItem().is(PjmItems.NOTEBOOK.get())
                 || player.getMainHandItem().is(PjmItems.NOTEBOOK_AIR.get()))
                 && SbwVehicleClassifier.isVehicleEntity(entity)) {

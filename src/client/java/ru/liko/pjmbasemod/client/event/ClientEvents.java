@@ -117,6 +117,7 @@ public final class ClientEvents {
         ru.liko.pjmbasemod.client.missile.ClientMissileState.reset();
         ru.liko.pjmbasemod.client.missile.MissileSoundController.reset();
         ru.liko.pjmbasemod.client.missile.DistantMissileRenderer.reset();
+        ru.liko.pjmbasemod.client.rally.RallyPlacementHintRenderer.reset();
         ru.liko.pjmbasemod.client.stamina.ClientStaminaState.reset();
         ru.liko.pjmbasemod.client.gui.overlay.StaminaHudOverlay.reset();
         ru.liko.pjmbasemod.client.kit.ClientKitState.reset();

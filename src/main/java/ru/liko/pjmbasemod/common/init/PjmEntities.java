@@ -37,7 +37,8 @@ public final class PjmEntities {
                     // Служебная коробка намеренно мала: реальное попадание проверяется
                     // по составным OBB кубов модели в EntityUtilRallyHitboxMixin.
                     .sized(0.25F, 0.25F)
-                    .clientTrackingRange(16)
+                    // Раллийный радиошум слышен дальше обычной служебной сущности.
+                    .clientTrackingRange(56)
                     .updateInterval(20)
                     .build("rally"));
 

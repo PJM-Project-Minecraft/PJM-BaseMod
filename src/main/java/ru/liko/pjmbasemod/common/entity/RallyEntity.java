@@ -38,6 +38,14 @@ public class RallyEntity extends Entity implements GeoEntity {
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private static final EntityDataAccessor<Integer> SQUAD_ID =
             SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> HAS_AMMO_PALLET =
+            SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Float> AMMO_PALLET_X =
+            SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> AMMO_PALLET_Y =
+            SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> AMMO_PALLET_Z =
+            SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.FLOAT);
 
     /** Якорь: сущность возвращается сюда, если её сдвинули взрывом или крючком. */
     @Nullable
@@ -54,6 +62,10 @@ public class RallyEntity extends Entity implements GeoEntity {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(SQUAD_ID, -1);
+        builder.define(HAS_AMMO_PALLET, false);
+        builder.define(AMMO_PALLET_X, 0.0F);
+        builder.define(AMMO_PALLET_Y, 0.0F);
+        builder.define(AMMO_PALLET_Z, 0.0F);
     }
 
     @Override
@@ -89,15 +101,42 @@ public class RallyEntity extends Entity implements GeoEntity {
             this.yRotO = yaw;
         }
         health = tag.contains("Health") ? Math.max(0.0F, tag.getFloat("Health")) : 45.0F;
+        if (tag.getBoolean("HasAmmoPallet")) {
+            setAmmoPalletOffset(new Vec3(tag.getFloat("AmmoPalletX"),
+                    tag.getFloat("AmmoPalletY"), tag.getFloat("AmmoPalletZ")));
+        }
     }
 
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
         tag.putFloat("FacingYaw", this.getYRot());
         tag.putFloat("Health", health);
+        if (hasAmmoPallet()) {
+            tag.putBoolean("HasAmmoPallet", true);
+            tag.putFloat("AmmoPalletX", entityData.get(AMMO_PALLET_X));
+            tag.putFloat("AmmoPalletY", entityData.get(AMMO_PALLET_Y));
+            tag.putFloat("AmmoPalletZ", entityData.get(AMMO_PALLET_Z));
+        }
     }
 
     public int squadId() { return entityData.get(SQUAD_ID); }
+
+    /** Сервер подбирает ближайшую свободную площадку, клиент лишь рисует модель по этому смещению. */
+    public void setAmmoPalletOffset(@Nullable Vec3 offset) {
+        boolean hasPallet = offset != null;
+        entityData.set(HAS_AMMO_PALLET, hasPallet);
+        if (!hasPallet) return;
+        entityData.set(AMMO_PALLET_X, (float) offset.x);
+        entityData.set(AMMO_PALLET_Y, (float) offset.y);
+        entityData.set(AMMO_PALLET_Z, (float) offset.z);
+    }
+
+    public boolean hasAmmoPallet() { return entityData.get(HAS_AMMO_PALLET); }
+
+    public Vec3 ammoPalletOffset() {
+        return new Vec3(entityData.get(AMMO_PALLET_X), entityData.get(AMMO_PALLET_Y),
+                entityData.get(AMMO_PALLET_Z));
+    }
 
     /** Ралли не является ящиком с боеприпасами: ПКМ не расходует и не продлевает его. */
     @Override
@@ -135,6 +174,22 @@ public class RallyEntity extends Entity implements GeoEntity {
         return getBoundingBox().inflate(1.0);
     }
 
+    /**
+     * Override the collision bounding box to use the full model bounds instead of the
+     * tiny 0.25×0.25 entity size. This makes the rally solid to walk into — the vanilla
+     * entity collision system uses this AABB to push players away.
+     */
+    @Override
+    protected AABB makeBoundingBox() {
+        return RallyHitboxes.modelBounds(position(), getYRot());
+    }
+
+    /**
+     * Keep the vanilla tiny AABB — the real collision is handled by OBB hitboxes
+     * registered through PJM-API (clipMovement). A large AABB here would block
+     * placement checks and push players away from the rally even when the model
+     * itself has gaps.
+     */
     @Override
     public boolean canBeCollidedWith() {
         return false;

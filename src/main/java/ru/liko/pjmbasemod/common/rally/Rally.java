@@ -2,6 +2,7 @@ package ru.liko.pjmbasemod.common.rally;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.phys.Vec3;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
 import javax.annotation.Nullable;
@@ -24,6 +25,8 @@ public final class Rally {
     private final int squadId;
     private final String dimension;
     private final BlockPos pos;
+    /** Точная нижняя центральная точка модели; {@link #pos} остаётся для карты и совместимости. */
+    private final Vec3 position;
     /** Игрок, который развернул точку. Только ему начисляются персональные КД постановки. */
     @Nullable
     private final UUID ownerId;
@@ -35,13 +38,14 @@ public final class Rally {
     /** Игровой тик, начиная с которого точка снова доступна. */
     private long readyAtTick;
 
-    public Rally(UUID id, String teamId, int squadId, String dimension, BlockPos pos,
+    public Rally(UUID id, String teamId, int squadId, String dimension, Vec3 position,
                  @Nullable UUID ownerId, long relocateUntilTick) {
         this.id = id;
         this.teamId = Teams.normalize(teamId);
         this.squadId = squadId;
         this.dimension = dimension;
-        this.pos = pos;
+        this.position = position;
+        this.pos = BlockPos.containing(position);
         this.ownerId = ownerId;
         this.relocateUntilTick = relocateUntilTick;
     }
@@ -51,6 +55,7 @@ public final class Rally {
     public int squadId() { return squadId; }
     public String dimension() { return dimension; }
     public BlockPos pos() { return pos; }
+    public Vec3 position() { return position; }
     @Nullable public UUID ownerId() { return ownerId; }
     public long relocateUntilTick() { return relocateUntilTick; }
     public boolean relocationCooldownApplied() { return relocationCooldownApplied; }
@@ -68,6 +73,9 @@ public final class Rally {
         tag.putInt("X", pos.getX());
         tag.putInt("Y", pos.getY());
         tag.putInt("Z", pos.getZ());
+        tag.putDouble("PosX", position.x);
+        tag.putDouble("PosY", position.y);
+        tag.putDouble("PosZ", position.z);
         if (ownerId != null) tag.putUUID("Owner", ownerId);
         tag.putLong("RelocateUntil", relocateUntilTick);
         tag.putBoolean("RelocationCooldownApplied", relocationCooldownApplied);
@@ -82,8 +90,11 @@ public final class Rally {
         String dim = tag.getString("Dim");
         if (team.isBlank() || dim.isBlank()) return null;
         UUID owner = tag.hasUUID("Owner") ? tag.getUUID("Owner") : null;
-        Rally rally = new Rally(tag.getUUID("Id"), team, tag.getInt("Squad"), dim,
-                new BlockPos(tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z")), owner,
+        BlockPos legacyPos = new BlockPos(tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z"));
+        Vec3 position = tag.contains("PosX")
+                ? new Vec3(tag.getDouble("PosX"), tag.getDouble("PosY"), tag.getDouble("PosZ"))
+                : Vec3.atBottomCenterOf(legacyPos);
+        Rally rally = new Rally(tag.getUUID("Id"), team, tag.getInt("Squad"), dim, position, owner,
                 tag.contains("RelocateUntil") ? tag.getLong("RelocateUntil") : 0L);
         rally.setRelocationCooldownApplied(tag.getBoolean("RelocationCooldownApplied"));
         rally.setReadyAtTick(tag.getLong("ReadyAt"));

@@ -836,5 +836,6 @@
   "message.pjmbasemod.ammo_bag.replenished": "Ammunition replenished: +%s. Supplies remaining: %s.",
   "message.pjmbasemod.ammo_bag.owner_only": "Only the player who deployed this bag can pick it up.",
   "message.pjmbasemod.ammo_bag.picked_up": "The bag and its remaining supplies were returned.",
-  "message.pjmbasemod.rally.ammo_bag_required": "Ammunition is now replenished from an Ammo Bag."
+  "message.pjmbasemod.rally.ammo_bag_required": "Ammunition is now replenished from an Ammo Bag.",
+  "interaction.pjmbasemod.rally.remove": "Remove Rally Point"
 }

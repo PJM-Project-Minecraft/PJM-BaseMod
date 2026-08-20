@@ -35,6 +35,7 @@ import ru.liko.pjmbasemod.common.network.packet.MissileCatalogSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileImpactPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileTrackPacket;
 import ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket;
+import ru.liko.pjmbasemod.common.network.packet.RallyMenuStatusPacket;
 
 public interface ClientPacketProxy {
 
@@ -119,4 +120,10 @@ public interface ClientPacketProxy {
 
     /** Точки развёртывания своей команды для карты мира. */
     default void deploymentMarkerSync(ru.liko.pjmbasemod.common.network.packet.DeploymentMarkerSyncPacket payload) {}
+
+    /** Краткая наземная отметка подходящего места для установки точки сбора. */
+    default void rallyPlacementHint(ru.liko.pjmbasemod.common.network.packet.RallyPlacementHintPacket payload) {}
+
+    /** Остаток КД постановки для подписи в радиальном меню. */
+    default void rallyMenuStatus(RallyMenuStatusPacket payload) {}
 }

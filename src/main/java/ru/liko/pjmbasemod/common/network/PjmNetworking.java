@@ -15,6 +15,9 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 116 — RallyMenuStatusPacket: КД постановки в радиальном меню.
+    // 115 — RallyPlacementHintPacket несёт точную координату, а не центр блока.
+    // 114 — RallyPlacementHintPacket: клиентский наземный круг подходящего места для ралли.
     // 113 — ContextInteractPacket: единое серверно проверяемое взаимодействие по F.
     // 112 — направление перелаза зависит от движения, поворот камеры остаётся клиентским.
     // 111 — точка хвата за ближайшую верхнюю грань и камера на визуальной голове.
@@ -65,7 +68,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "113";
+    public static final String VERSION = "116";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -113,6 +116,7 @@ public final class PjmNetworking {
         r.playToServer(KitAdminActionPacket.TYPE, KitAdminActionPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitAdminService.handle((ServerPlayer) ctx.player(), p)));
         r.playToServer(KitSelectRolePacket.TYPE, KitSelectRolePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitManager.handlePreviewRole((ServerPlayer) ctx.player(), p.roleId())));
         r.playToServer(PlaceRallyPacket.TYPE, PlaceRallyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handlePlace((ServerPlayer) ctx.player())));
+        r.playToServer(RequestRallyMenuStatusPacket.TYPE, RequestRallyMenuStatusPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handleMenuStatus((ServerPlayer) ctx.player())));
         r.playToServer(RemoveRallyPacket.TYPE, RemoveRallyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handleRemove((ServerPlayer) ctx.player())));
         r.playToServer(ContextInteractPacket.TYPE, ContextInteractPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.interaction.ContextInteractionManager.handle((ServerPlayer) ctx.player(), p.entityId(), p.secondaryAction())));
         r.playToServer(MatchVotePacket.TYPE, MatchVotePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.match.MatchManager.vote((ServerPlayer) ctx.player(), p.scenarioId())));
@@ -172,8 +176,10 @@ public final class PjmNetworking {
         r.playToClient(DeploymentOptionsPacket.TYPE, DeploymentOptionsPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentOptions(p)));
         r.playToClient(DeploymentRejectedPacket.TYPE, DeploymentRejectedPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentRejected(p)));
         r.playToClient(DeploymentMarkerSyncPacket.TYPE, DeploymentMarkerSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentMarkerSync(p)));
+        r.playToClient(RallyPlacementHintPacket.TYPE, RallyPlacementHintPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.rallyPlacementHint(p)));
+        r.playToClient(RallyMenuStatusPacket.TYPE, RallyMenuStatusPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.rallyMenuStatus(p)));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 85);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 88);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

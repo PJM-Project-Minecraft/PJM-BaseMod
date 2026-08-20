@@ -8,6 +8,7 @@
     "LevelMapRestoreMixin",
     "MobRagdollPartBlockCollisionMixin",
     "RagdollPartBlockCollisionMixin",
+    "SableRagdollBulletMixin",
     "ProjectileUtilRallyHitboxMixin",
     "ServerPlayerMixin",
     "SlotMixin",
