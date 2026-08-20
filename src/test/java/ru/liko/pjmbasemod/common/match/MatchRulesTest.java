@@ -123,6 +123,14 @@ class MatchRulesTest {
                 map("t1", 100, "t2", 100)));
     }
 
+    @Test
+    void timeoutNeverReturnsAnEliminatedTeamFromHistoricalTiebreakers() {
+        assertEquals("t1", MatchRules.timeoutWinner(
+                map("t1", 2, "t2", 2),
+                map("t1", 5000, "t2", 4000, "eliminated", 9000),
+                map("t1", 100, "t2", 200, "eliminated", 0)));
+    }
+
     // ------------------------------------------------------- буквы точек
 
     @Test

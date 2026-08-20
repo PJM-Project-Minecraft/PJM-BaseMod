@@ -78,6 +78,13 @@ public final class MatchManager {
         // увидит списания внешних стоков этого тика, но не увидит ещё не отработавший
         // дренаж (или наоборот), и исход опять зависел бы от того, какой сток «внутренний»,
         // а какой «внешний». Любой новый внутренний сток — сюда же, до checkLastSurvivor.
+        // Дедлайн имеет приоритет над любым стоком текущего тика. Раньше applyDrain мог
+        // списать последний тикет уже после 0:00 и завершить раунд по выбыванию вместо
+        // тайм-аута. Проверяем границу каждый тик, а не ждём секундного автомата фаз.
+        if (data.phase() == MatchPhase.BATTLE
+                && !MatchLifecycleRules.battleOpen(data.phase(), data.phaseEndsAtMs(), now)) {
+            tickBattle(server, data, now);
+        }
         if (data.phase() == MatchPhase.BATTLE) {
             applyDrain(server, data, now);
             checkLastSurvivor(server, data);
@@ -310,7 +317,10 @@ public final class MatchManager {
         if (now < data.phaseEndsAtMs()) return;
         data.setPhase(MatchPhase.BATTLE, now + battleMinutes(server, data) * 60_000L);
         data.markDrain(now);
+        eliminateTeamsWithoutTickets(server, data);
         markNonParticipants(server, data);
+        checkLastSurvivor(server, data);
+        if (data.phase() != MatchPhase.BATTLE) return;
         CapturePointManager.setEnabled(server, true);
         broadcast(server, "Бой начался.");
         PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE, "матч: фаза BATTLE");
@@ -349,6 +359,16 @@ public final class MatchManager {
                     + " в этом раунде не участвует: нет игроков.");
             PjmActionLogger.instance().logSubsystem(LogCategory.CAPTURE,
                     "матч: фракция " + team.id() + " не участвует в раунде (нет игроков)");
+        }
+    }
+
+    /** Купившая всё в STAGING сторона не должна жить с нулевым пулом до следующей смерти. */
+    private static void eliminateTeamsWithoutTickets(MinecraftServer server, MatchSavedData data) {
+        for (Config.ConfiguredTeam team : Teams.all()) {
+            if (MatchTicketRules.eliminateOnBattleStart(
+                    data.tickets(team.id()), data.isEliminated(team.id()))) {
+                eliminateTeam(server, data, team.id(), "тикеты кончились в подготовке");
+            }
         }
     }
 
@@ -502,6 +522,9 @@ public final class MatchManager {
     public static void startRound(MinecraftServer server, String reason) {
         MatchSavedData data = MatchSavedData.get(server);
         long now = System.currentTimeMillis();
+        // Grace-период относится только к текущему раунду. Иначе пустовавшая под конец
+        // прошлого боя сторона наследовала старый timestamp и выбывала сразу после STAGING.
+        emptySinceMs.clear();
 
         Scenario scenario = ensureScenario(server, data);
         if (data.startingOwners().isEmpty()) captureStartingOwners(server, data);
@@ -539,12 +562,13 @@ public final class MatchManager {
         // при выборе стороны: в лобби выбравший ждёт старта на платформе (см. holdsInLobby).
         for (ServerPlayer player : ensureAlivePlayers(server, false)) {
             String playerTeam = Teams.resolvePlayerTeamId(player);
-            if (playerTeam != null && Teams.isCombatTeam(playerTeam)) {
+            if (playerTeam != null && Teams.isCombatTeam(playerTeam)
+                    && !data.isEliminated(playerTeam) && isTeamPlaying(server, playerTeam)) {
                 ru.liko.pjmbasemod.common.faction.FactionJoinActions.run(player, playerTeam);
+                // Старые joinCommands могут содержать /tp. Безопасная точка зоны должна быть
+                // последним авторитетным перемещением, иначе команда снова загоняет игрока в блоки.
+                ru.liko.pjmbasemod.common.basezone.BaseZoneManager.teleportToOwnBase(server, player);
             }
-            // Старые joinCommands могут содержать /tp. Безопасная точка зоны должна быть
-            // последним авторитетным перемещением, иначе команда снова загоняет игрока в блоки.
-            ru.liko.pjmbasemod.common.basezone.BaseZoneManager.teleportToOwnBase(server, player);
         }
         broadcast(server, "Подготовка к бою: " + Config.getMatchStagingSeconds() + " сек."
                 + (scenario == null ? "" : " Сценарий: " + scenario.displayName() + "."));
@@ -1252,7 +1276,9 @@ public final class MatchManager {
     public static boolean canJoinTeam(ServerPlayer player, String targetTeamId) {
         if (player == null || player.getServer() == null || !Config.isMatchEnabled()) return true;
         if (player.hasPermissions(2) || player.isCreative() || player.isSpectator()) return true;
-        if (!isBattle(player.getServer())) return true;
+        // После дедлайна, но до отправки RESULTS, смена стороны всё ещё должна быть закрыта:
+        // награды финала читают scoreboard этого же server tick.
+        if (phase(player.getServer()) != MatchPhase.BATTLE) return true;
         String current = Teams.resolvePlayerTeamId(player);
         if (current == null || !Teams.isCombatTeam(current)) return true;
         return current.equals(targetTeamId);
@@ -1263,6 +1289,15 @@ public final class MatchManager {
         return MatchSavedData.get(server).isEliminated(teamId);
     }
 
+    /** Может ли фракция влиять на прогресс точки в текущем матче. */
+    public static boolean canContestCapture(MinecraftServer server, String teamId) {
+        if (server == null || teamId == null || !Teams.isCombatTeam(teamId)) return false;
+        boolean enabled = Config.isMatchEnabled();
+        return MatchLifecycleRules.canContestCapture(enabled,
+                !enabled || isTeamPlaying(server, teamId),
+                enabled && MatchSavedData.get(server).isEliminated(teamId));
+    }
+
     /**
      * Гейт выбывшей фракции: её игрок не должен оказаться на поле боя. Одного телепорта из
      * {@link #eliminateTeam} мало — путь назад открывает ровно та смерть, которая фракцию и
@@ -1271,8 +1306,8 @@ public final class MatchManager {
      * Проверка здесь закрывает и его, и любой другой путь обратно (телепорт админа,
      * чужие механики) — они все проходят через тик игрока.
      *
-     * <p>Телепортом не спамит: после первого возврата гасится проверкой измерения. Вне фазы
-     * боя и при выключенных матчах молчит, админа в creative/spectator не трогает.</p>
+     * <p>Телепортом не спамит: после первого возврата гасится проверкой измерения. Работает
+     * в STAGING и BATTLE, при выключенных матчах молчит, админа в creative/spectator не трогает.</p>
      */
     public static void onPlayerTick(ServerPlayer player) {
         if (player == null || player.getServer() == null || !Config.isMatchEnabled()) return;
@@ -1291,7 +1326,7 @@ public final class MatchManager {
             returnFromLobby(server, data, player);
             return;
         }
-        if (data.phase() != MatchPhase.BATTLE) return;
+        if (data.phase() != MatchPhase.BATTLE && data.phase() != MatchPhase.STAGING) return;
 
         String team = Teams.resolvePlayerTeamId(player);
         if (team == null || !data.isEliminated(team)) return;
@@ -1475,7 +1510,10 @@ public final class MatchManager {
     }
 
     public static boolean isBattle(MinecraftServer server) {
-        return Config.isMatchEnabled() && phase(server) == MatchPhase.BATTLE;
+        if (server == null || !Config.isMatchEnabled()) return false;
+        MatchSavedData data = MatchSavedData.get(server);
+        return MatchLifecycleRules.battleOpen(
+                data.phase(), data.phaseEndsAtMs(), System.currentTimeMillis());
     }
 
     /**

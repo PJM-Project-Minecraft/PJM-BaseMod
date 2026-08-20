@@ -44,6 +44,10 @@ public final class CapturePointManager {
     public static void onServerTick(MinecraftServer server) {
         if (server == null) return;
         if (!Config.isCapturePointsEnabled()) return;
+        // Фаза ещё может числиться BATTLE до секундной синхронизации, но после дедлайна
+        // прогресс уже не меняется: исход должен фиксироваться ровно на 0:00.
+        if (Config.isMatchEnabled()
+                && !ru.liko.pjmbasemod.common.match.MatchManager.isBattle(server)) return;
         int interval = Math.max(1, Config.getCapturePointTickIntervalTicks());
         tickCounter++;
         if (tickCounter % interval != 0) return;
@@ -172,6 +176,7 @@ public final class CapturePointManager {
             if (!entry.dimension.equals(player.serverLevel().dimension().location().toString())) continue;
             String teamId = Teams.resolvePlayerTeamId(player);
             if (teamId == null || teamId.isBlank()) continue;
+            if (!ru.liko.pjmbasemod.common.match.MatchManager.canContestCapture(server, teamId)) continue;
             Vec3 pos = player.position();
             if (CapturePoint.contains(entry.vertices, (int) Math.floor(pos.x), (int) Math.floor(pos.z))) {
                 counts.merge(teamId, 1, Integer::sum);

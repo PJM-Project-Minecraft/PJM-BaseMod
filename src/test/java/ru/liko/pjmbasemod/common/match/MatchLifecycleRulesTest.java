@@ -42,4 +42,19 @@ class MatchLifecycleRulesTest {
     void advancingLastResultsPageClosesScreenEvenWhenVotingIsShown() {
         assertEquals(-1, MatchLifecycleRules.nextResultsPage(3, 4));
     }
+
+    @Test
+    void battleActionsStopExactlyAtTheDeadline() {
+        assertTrue(MatchLifecycleRules.battleOpen(MatchPhase.BATTLE, 10_000L, 9_999L));
+        assertFalse(MatchLifecycleRules.battleOpen(MatchPhase.BATTLE, 10_000L, 10_000L));
+        assertFalse(MatchLifecycleRules.battleOpen(MatchPhase.STAGING, 10_000L, 9_999L));
+    }
+
+    @Test
+    void onlyPlayingAndAliveFactionCanContestCaptureDuringMatch() {
+        assertTrue(MatchLifecycleRules.canContestCapture(false, true, false));
+        assertTrue(MatchLifecycleRules.canContestCapture(true, true, false));
+        assertFalse(MatchLifecycleRules.canContestCapture(true, false, false));
+        assertFalse(MatchLifecycleRules.canContestCapture(true, true, true));
+    }
 }

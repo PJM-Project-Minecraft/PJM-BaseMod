@@ -24,6 +24,17 @@ public final class MatchLifecycleRules {
         return phase == MatchPhase.STAGING || phase == MatchPhase.BATTLE;
     }
 
+    /** Боевые события принимаются только до дедлайна, а не до следующей секундной проверки. */
+    public static boolean battleOpen(MatchPhase phase, long phaseEndsAtMs, long nowMs) {
+        return phase == MatchPhase.BATTLE && nowMs < phaseEndsAtMs;
+    }
+
+    /** В матче точку оспаривает только участвующая и ещё не выбывшая фракция. */
+    public static boolean canContestCapture(boolean matchEnabled, boolean teamPlaying,
+                                            boolean teamEliminated) {
+        return !matchEnabled || teamPlaying && !teamEliminated;
+    }
+
     /** Следующая страница итогов; {@code -1} означает, что экран пора закрыть. */
     public static int nextResultsPage(int currentPage, int pageCount) {
         int pages = Math.max(1, pageCount);

@@ -32,4 +32,9 @@ public final class MatchTicketRules {
         long next = (long) current + amount;
         return new Change(true, next > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) next, false);
     }
+
+    /** Ноль в STAGING допустим для расчётов гаража, но на входе в BATTLE уже означает выбывание. */
+    public static boolean eliminateOnBattleStart(int balance, boolean eliminated) {
+        return !eliminated && balance <= 0;
+    }
 }

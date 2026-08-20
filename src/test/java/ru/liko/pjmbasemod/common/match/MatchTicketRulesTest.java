@@ -32,4 +32,11 @@ class MatchTicketRulesTest {
         assertFalse(MatchTicketRules.spend(MatchPhase.LOBBY, 100, 1, false).changed());
         assertFalse(MatchTicketRules.refund(MatchPhase.RESULTS, 10, 5, false).changed());
     }
+
+    @Test
+    void нулевойБалансВыбываетТочноНаВходеВБой() {
+        assertTrue(MatchTicketRules.eliminateOnBattleStart(0, false));
+        assertFalse(MatchTicketRules.eliminateOnBattleStart(1, false));
+        assertFalse(MatchTicketRules.eliminateOnBattleStart(0, true));
+    }
 }

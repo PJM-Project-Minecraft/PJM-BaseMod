@@ -198,8 +198,25 @@ public final class MatchRules {
                                        Map<String, Integer> ticketsByTeam) {
         String byPoints = strictLeader(pointsByTeam);
         if (byPoints != null) return byPoints;
-        String byHeld = strictLeader(heldSecondsByTeam);
-        return byHeld != null ? byHeld : strictLeader(ticketsByTeam);
+        // pointsByTeam строится только для невыбывших фракций. Исторические точко-секунды
+        // при выбывании намеренно не стираются (они нужны итоговой статистике), поэтому оба
+        // тайбрейка обязаны использовать тот же живой состав. Иначе уже выбывшая сторона с
+        // большим временем владения могла внезапно стать победителем на таймауте.
+        Map<String, Integer> aliveHeld = restrictToTeams(heldSecondsByTeam, pointsByTeam.keySet());
+        String byHeld = strictLeader(aliveHeld);
+        return byHeld != null
+                ? byHeld
+                : strictLeader(restrictToTeams(ticketsByTeam, pointsByTeam.keySet()));
+    }
+
+    private static Map<String, Integer> restrictToTeams(Map<String, Integer> values,
+                                                        Collection<String> teamIds) {
+        Map<String, Integer> result = new LinkedHashMap<>();
+        for (String teamId : teamIds) {
+            Integer value = values.get(teamId);
+            if (value != null) result.put(teamId, value);
+        }
+        return result;
     }
 
     /**
