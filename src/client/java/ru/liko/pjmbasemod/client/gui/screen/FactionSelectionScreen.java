@@ -129,6 +129,7 @@ public class FactionSelectionScreen extends PjmBaseScreen {
         // Отряды выключили на сервере, пока экран открыт — шаг исчезает вместе с выбором.
         if (squadStep && !squadStepAvailable()) resetSquadStep();
         if (!canCreateSquad() && selectedSquad == SQUAD_CREATE) selectedSquad = SQUAD_NONE;
+        if (canCreateSquad() && selectedSquad >= 0) selectedSquad = SQUAD_NONE;
         clampScroll();
     }
 
@@ -257,7 +258,9 @@ public class FactionSelectionScreen extends PjmBaseScreen {
     }
 
     private int squadRowCount() {
-        return squads().size() + (canCreateSquad() ? 1 : 0);
+        // Командир создаёт собственный отряд; выбрать уже существующий и стать
+        // вторым командиром в нём нельзя.
+        return canCreateSquad() ? 1 : squads().size();
     }
 
     private void drawSquads(GuiGraphics graphics, int left, int top, int mouseX, int mouseY) {
@@ -266,8 +269,8 @@ public class FactionSelectionScreen extends PjmBaseScreen {
         graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.selection.squads"),
                 x, top + HEADER_HEIGHT + 8, COLOR_LABEL, false);
 
-        // Создание доступно лишь командиру отделения; остальные роли видят только
-        // реальные отделения, к которым можно присоединиться.
+        // Командир видит только создание собственного отделения. Остальные роли
+        // видят только реальные отделения, к которым можно присоединиться.
         List<SquadSyncPacket.Entry> squads = squads();
         int rows = squadsVisible(top);
         int y = rolesTop(top);
@@ -281,7 +284,7 @@ public class FactionSelectionScreen extends PjmBaseScreen {
             y += SQUAD_ROW_HEIGHT;
         }
 
-        if (squads.isEmpty()) {
+        if (!canCreate && squads.isEmpty()) {
             graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.selection.squads_empty"),
                     x, rolesTop(top) + (canCreate ? SQUAD_ROW_HEIGHT : 0) + 6, COLOR_TEXT_MUTED, false);
         }
@@ -586,6 +589,7 @@ public class FactionSelectionScreen extends PjmBaseScreen {
                     } else if (role.available() || current) {
                         selectedRole = role.id();
                         if (!canCreateSquad() && selectedSquad == SQUAD_CREATE) selectedSquad = SQUAD_NONE;
+                        if (canCreateSquad() && selectedSquad >= 0) selectedSquad = SQUAD_NONE;
                         PjmUiSounds.playClick();
                     }
                     return true;

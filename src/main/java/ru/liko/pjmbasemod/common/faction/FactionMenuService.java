@@ -138,6 +138,14 @@ public final class FactionMenuService {
             openSelection(player);
             return;
         }
+        // В одном отряде один лидер. Выбранный командиром игрок может только
+        // создать свой отряд, но не присоединиться к уже существующему через
+        // поддельный клиентский пакет.
+        if (!createSquad && role == CombatRole.SQUAD_LEADER && squadId >= 0) {
+            player.displayClientMessage(Component.translatable("gui.pjmbasemod.role.squad_leader_required"), true);
+            openSelection(player);
+            return;
+        }
 
         if (!RolePermissions.hasRoleAccess(player, role)) {
             player.displayClientMessage(Component.translatable("gui.pjmbasemod.role.not_unlocked",
