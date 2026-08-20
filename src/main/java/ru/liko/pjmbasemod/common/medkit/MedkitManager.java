@@ -5,7 +5,6 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
-import net.minecraft.world.InteractionHand;
 import ru.liko.pjmbasemod.common.compat.TraumaCompat;
 import ru.liko.pjmbasemod.common.init.PjmItems;
 import ru.liko.pjmbasemod.common.role.RoleService;
@@ -51,9 +50,6 @@ public final class MedkitManager {
         ALLY_TREATMENTS.put(medic.getUUID(), new AllyTreatment(patient.getUUID(), now, nextPulse));
 
         if (started) medic.awardStat(Stats.ITEM_USED.get(PjmItems.MEDKIT.get()));
-        if (!medic.isUsingItem() || medic.getUsedItemHand() != InteractionHand.MAIN_HAND) {
-            medic.startUsingItem(InteractionHand.MAIN_HAND);
-        }
     }
 
     /** Вызывается каждый серверный тик игрока; лечит только пока клиент подтверждает удержание. */
@@ -79,6 +75,7 @@ public final class MedkitManager {
             stop(medic);
             return;
         }
+        medic.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
         ALLY_TREATMENTS.put(medic.getUUID(), treatment.withNextPulse(
                 now + MedkitRules.HEAL_PULSE_TICKS));
         if (patient.getHealth() + 1.0e-4F >= patient.getMaxHealth()) stop(medic);
@@ -162,8 +159,7 @@ public final class MedkitManager {
     }
 
     private static void stop(ServerPlayer medic) {
-        if (medic == null || ALLY_TREATMENTS.remove(medic.getUUID()) == null) return;
-        if (medic.isUsingItem() && medic.getUseItem().is(PjmItems.MEDKIT.get())) medic.stopUsingItem();
+        if (medic != null) ALLY_TREATMENTS.remove(medic.getUUID());
     }
 
     private static void notifyDenial(ServerPlayer medic, Denial denial) {

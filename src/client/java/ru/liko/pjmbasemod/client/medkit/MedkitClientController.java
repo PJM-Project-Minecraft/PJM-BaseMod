@@ -2,7 +2,6 @@ package ru.liko.pjmbasemod.client.medkit;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.EntityHitResult;
 import net.neoforged.neoforge.client.event.InputEvent;
@@ -17,7 +16,6 @@ public final class MedkitClientController {
 
     private static int activeTargetId = -1;
     private static int lastKeepaliveTick = -KEEPALIVE_INTERVAL_TICKS;
-    private static boolean allyUseAnimation;
 
     private MedkitClientController() {}
 
@@ -38,13 +36,7 @@ public final class MedkitClientController {
         }
 
         if (activeTargetId < 0) {
-            stopAnimation(medic);
             return;
-        }
-
-        if (!allyUseAnimation) {
-            medic.startUsingItem(InteractionHand.MAIN_HAND);
-            allyUseAnimation = true;
         }
         if (medic.tickCount - lastKeepaliveTick >= KEEPALIVE_INTERVAL_TICKS) {
             PjmNetworking.sendToServer(new MedkitUsePacket(activeTargetId, true));
@@ -66,10 +58,8 @@ public final class MedkitClientController {
         if (notifyServer && activeTargetId >= 0 && minecraft.getConnection() != null) {
             PjmNetworking.sendToServer(new MedkitUsePacket(activeTargetId, false));
         }
-        if (minecraft.player != null) stopAnimation(minecraft.player);
         activeTargetId = -1;
         lastKeepaliveTick = -KEEPALIVE_INTERVAL_TICKS;
-        allyUseAnimation = false;
     }
 
     private static int resolveTarget(Minecraft minecraft, LocalPlayer medic) {
@@ -88,12 +78,4 @@ public final class MedkitClientController {
         return patient.getId();
     }
 
-    private static void stopAnimation(LocalPlayer medic) {
-        if (!allyUseAnimation) return;
-        if (medic.isUsingItem() && medic.getUsedItemHand() == InteractionHand.MAIN_HAND
-                && medic.getUseItem().is(PjmItems.MEDKIT.get())) {
-            medic.stopUsingItem();
-        }
-        allyUseAnimation = false;
-    }
 }
