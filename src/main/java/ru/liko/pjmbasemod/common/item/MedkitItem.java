@@ -15,18 +15,13 @@ import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
 import ru.liko.pjmbasemod.common.medkit.MedkitManager;
 import ru.liko.pjmbasemod.common.medkit.MedkitRules;
-import software.bernie.geckolib.animatable.GeoItem;
-import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
-import software.bernie.geckolib.animation.AnimatableManager;
-import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.List;
 
 /** Не расходуемая аптечка медика: ЛКМ лечит союзника, ПКМ — самого медика. */
-public final class MedkitItem extends Item implements GeoItem {
+public final class MedkitItem extends Item {
 
     private static final int USE_DURATION = 72_000;
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
     public MedkitItem(Properties properties) {
         super(properties.stacksTo(1));
@@ -77,13 +72,4 @@ public final class MedkitItem extends Item implements GeoItem {
                 .withStyle(ChatFormatting.DARK_AQUA));
     }
 
-    @Override
-    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        // Статичная модель.
-    }
-
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return cache;
-    }
 }

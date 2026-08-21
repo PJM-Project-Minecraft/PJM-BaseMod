@@ -83,6 +83,9 @@ public final class VaultClient {
      * rather than on empty space in front of the camera.
      */
     private static Direction traversalDirection(Minecraft mc) {
+        // S — обычный отход от препятствия. Начинать оттуда анимацию означало бы
+        // перелезать спиной; боковое движение (A/D) по-прежнему разрешено.
+        if (isMovingBackward(mc)) return null;
         Direction inputDirection = movementDirection(mc);
         if (inputDirection != null && canRequest(mc.player, inputDirection)) return inputDirection;
         if (mc.player == null || !mc.player.horizontalCollision) return null;
@@ -103,6 +106,10 @@ public final class VaultClient {
             }
         }
         return closest;
+    }
+
+    private static boolean isMovingBackward(Minecraft mc) {
+        return mc.options.keyDown.isDown() && !mc.options.keyUp.isDown();
     }
 
     public static void startAnimation(VaultAnimationPacket packet) {

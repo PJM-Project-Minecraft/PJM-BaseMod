@@ -20,17 +20,13 @@ import ru.liko.pjmbasemod.common.ammobag.AmmoBag;
 import ru.liko.pjmbasemod.common.ammobag.AmmoBagManager;
 import ru.liko.pjmbasemod.common.ammobag.AmmoBagRules;
 import ru.liko.pjmbasemod.common.ammobag.AmmoBagSavedData;
-import software.bernie.geckolib.animatable.GeoEntity;
-import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
-import software.bernie.geckolib.animation.AnimatableManager;
-import software.bernie.geckolib.util.GeckoLibUtil;
 
 import javax.annotation.Nullable;
 import java.util.Optional;
 import java.util.UUID;
 
 /** Бросаемая, а после приземления неподвижная сумка с синхронизированным HUD-состоянием. */
-public final class AmmoBagEntity extends Entity implements GeoEntity {
+public final class AmmoBagEntity extends Entity {
 
     private static final double THROW_SPEED = 0.9D;
     private static final double GRAVITY = 0.05D;
@@ -46,7 +42,6 @@ public final class AmmoBagEntity extends Entity implements GeoEntity {
     private static final EntityDataAccessor<Boolean> FLYING =
             SynchedEntityData.defineId(AmmoBagEntity.class, EntityDataSerializers.BOOLEAN);
 
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private int hitPoints = AmmoBagRules.HIT_POINTS;
 
     public AmmoBagEntity(EntityType<?> type, Level level) {
@@ -193,13 +188,4 @@ public final class AmmoBagEntity extends Entity implements GeoEntity {
         return getBoundingBox().inflate(0.35D);
     }
 
-    @Override
-    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        // Статичная модель.
-    }
-
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return cache;
-    }
 }

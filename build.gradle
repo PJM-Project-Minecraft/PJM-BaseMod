@@ -79,21 +79,6 @@ repositories {
         url = 'https://repo.bluecolored.de/releases'
     }
     maven {
-        name = 'GeckoLib'
-        url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
-        content {
-            includeGroupByRegex("software\\.bernie.*")
-            includeGroup("com.eliotlash.mclib")
-        }
-    }
-    maven {
-        name = 'ModMaven'
-        url = 'https://modmaven.dev'
-        content {
-            includeGroup("software.bernie.geckolib")
-        }
-    }
-    maven {
         name = 'Modrinth'
         url = 'https://api.modrinth.com/maven'
         content { includeGroup 'maven.modrinth' }
@@ -106,7 +91,10 @@ repositories {
 }
 
 def taczReferenceJar = file("${projectDir}/libs/tacz-neoforge-1.21.1-1.1.7-hotfix-r1.jar")
-def superbWarfareProjectDir = file("${projectDir}/../SuperbWarfare-fork-PJM")
+def superbWarfareProjectDir = file("${projectDir}/../sbw")
+if (!superbWarfareProjectDir.isDirectory()) {
+    superbWarfareProjectDir = file("${projectDir}/../SuperbWarfare-fork-PJM")
+}
 def superbWarfareProperties = new Properties()
 new File(superbWarfareProjectDir, 'gradle.properties').withInputStream {
     superbWarfareProperties.load(it)
@@ -114,13 +102,17 @@ new File(superbWarfareProjectDir, 'gradle.properties').withInputStream {
 def superbWarfareVersion = superbWarfareProperties.getProperty('mod_version')
 def superbWarfareMinecraftVersion = superbWarfareProperties.getProperty('minecraft_version')
 def superbWarfareReferenceJar = file("${superbWarfareProjectDir}/build/libs/superbwarfare-${superbWarfareVersion}-mc${superbWarfareMinecraftVersion}.jar")
+def superbWarfareGradleWrapper = new File(superbWarfareProjectDir, 'gradlew.bat')
+if (!superbWarfareGradleWrapper.isFile()) {
+    superbWarfareGradleWrapper = new File(superbWarfareProjectDir, 'gradlew')
+}
 
 // Используем собственный wrapper SBW: старый Gradle BaseMod искажает кириллические пути,
 // когда пытается собрать SBW как included build. Вложенная сборка инкрементальна, поэтому
 // reference JAR остаётся актуальным и не требует предварительной ручной сборки.
 def buildSuperbWarfareReferenceJar = tasks.register('buildSuperbWarfareReferenceJar', Exec) {
     workingDir superbWarfareProjectDir
-    commandLine new File(superbWarfareProjectDir, 'gradlew'), 'jar', '--console=plain'
+    commandLine superbWarfareGradleWrapper, 'jar', '--console=plain'
 }
 def superbWarfareReference = files(superbWarfareReferenceJar).builtBy(buildSuperbWarfareReferenceJar)
 
@@ -131,11 +123,8 @@ dependencies {
     // SBM уже вложен в PJM-API для игрового рантайма. На старом NeoForge BaseMod
     // берёт только локальный compile jar, чтобы строгий ASM 9.7 не конфликтовал
     // с ASM 9.8, нужным актуальной исходной сборке SBM.
-    compileOnly files(file("${projectDir}/../SBM/build/libs/simplebedrockmodel-2.5.1-neoforge-mc1.21.1.jar"))
-
-    // GeckoLib (required) — common+client side
-    implementation "com.eliotlash.mclib:mclib:20"
-    implementation "software.bernie.geckolib:geckolib-neoforge-1.21.1:${geckolib_version}"
+    compileOnly files(file("${projectDir}/../sbm/build/libs/simplebedrockmodel-2.5.1-neoforge-mc1.21.1.jar"))
+    compileOnly "com.maydaymemory:mae:1.1.4"
 
     // Simple Voice Chat (optional) — compile-only API
     compileOnly "maven.modrinth:simple-voice-chat:${voicechat_version}"

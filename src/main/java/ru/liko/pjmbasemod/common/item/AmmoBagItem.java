@@ -14,17 +14,11 @@ import net.minecraft.world.level.Level;
 import ru.liko.pjmbasemod.common.ammobag.AmmoBagManager;
 import ru.liko.pjmbasemod.common.ammobag.AmmoBagRules;
 import ru.liko.pjmbasemod.common.init.PjmItems;
-import software.bernie.geckolib.animatable.GeoItem;
-import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
-import software.bernie.geckolib.animation.AnimatableManager;
-import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.List;
 
 /** Переносимая сумка, которую боец бросает по направлению взгляда. */
-public final class AmmoBagItem extends Item implements GeoItem {
-
-    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+public final class AmmoBagItem extends Item {
 
     public AmmoBagItem(Properties properties) {
         super(properties.durability(AmmoBagRules.MAX_USES));
@@ -63,13 +57,4 @@ public final class AmmoBagItem extends Item implements GeoItem {
                 AmmoBagRules.MAX_USES).withStyle(ChatFormatting.DARK_AQUA));
     }
 
-    @Override
-    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        // Статичная модель.
-    }
-
-    @Override
-    public AnimatableInstanceCache getAnimatableInstanceCache() {
-        return cache;
-    }
 }
