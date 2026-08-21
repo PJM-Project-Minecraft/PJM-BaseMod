@@ -2,6 +2,7 @@ package ru.liko.pjmbasemod.client.parkour;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.lang.reflect.Method;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -15,7 +16,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import ru.liko.pjmbasemod.client.compat.TaczTraversalAnimationCompat;
+import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.client.stamina.ClientStaminaState;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.VaultAnimationPacket;
@@ -50,7 +51,7 @@ public final class VaultClient {
         // This press belongs to the vault, not to a normal jump underneath the fence.
         mc.options.keyJump.setDown(false);
         mc.options.keyJump.consumeClick();
-        int holsterTicks = TaczTraversalAnimationCompat.holster(mc.player);
+        int holsterTicks = TaczTraversalBridge.holster(mc.player);
         if (holsterTicks > 0) {
             pendingTraversal = new PendingTraversal(mc.level.getGameTime(), direction, holsterTicks);
             return;
@@ -127,7 +128,7 @@ public final class VaultClient {
                 new Animation(mc.level.getGameTime() + duration, duration, movementType, side,
                         handReach, handTrail, Math.max(0.0F, packet.lift()), packet.travelYaw(),
                         start, end, grip));
-        TaczTraversalAnimationCompat.holster(packet.entityId());
+        TaczTraversalBridge.holster(packet.entityId());
         if (mc.player != null && packet.entityId() == mc.player.getId()) {
             awaitingTraversalUntil = Long.MIN_VALUE;
             localLook = new Look(mc.player.getYRot(), mc.player.getXRot());
@@ -176,11 +177,11 @@ public final class VaultClient {
         }
         if (awaitingTraversalUntil != Long.MIN_VALUE && gameTime >= awaitingTraversalUntil) {
             awaitingTraversalUntil = Long.MIN_VALUE;
-            TaczTraversalAnimationCompat.draw(player);
+            TaczTraversalBridge.draw(player);
         }
         ANIMATIONS.entrySet().removeIf(entry -> {
             if (entry.getKey() == player.getId() || gameTime < entry.getValue().endTick()) return false;
-            TaczTraversalAnimationCompat.draw(entry.getKey());
+            TaczTraversalBridge.draw(entry.getKey());
             return true;
         });
         Animation animation = ANIMATIONS.get(player.getId());
@@ -193,7 +194,7 @@ public final class VaultClient {
             ANIMATIONS.remove(player.getId());
             localLook = null;
             localLookAnchorYaw = 0.0F;
-            TaczTraversalAnimationCompat.draw(player);
+            TaczTraversalBridge.draw(player);
             return;
         }
 
@@ -566,6 +567,68 @@ public final class VaultClient {
         if (progress < 0.58F) return (lift + 0.05F) * phase(progress, 0.12F, 0.58F);
         if (progress < 0.78F) return lift + 0.05F;
         return lift + 0.05F * (1.0F - phase(progress, 0.78F, 0.92F));
+    }
+
+    /**
+     * Optional TaCZ bridge kept inside the always-loaded vault class.
+     *
+     * The additional compat class was correctly packaged but could still be
+     * rejected by NeoForge's module class loader on the first keyboard event.
+     * Reflection keeps the animation optional without a direct class link that
+     * can abort the traversal input path.
+     */
+    private static final class TaczTraversalBridge {
+        private static final String CLASS_NAME = "com.tacz.guns.client.event.TraversalWeaponAnimation";
+        private static final Bridge BRIDGE = load();
+        private static boolean invocationFailed;
+
+        private TaczTraversalBridge() {}
+
+        static int holster(LocalPlayer player) {
+            Object result = invoke(BRIDGE == null ? null : BRIDGE.holsterPlayer(), player);
+            return result instanceof Integer ticks ? Math.max(0, ticks) : 0;
+        }
+
+        static void holster(int entityId) {
+            invoke(BRIDGE == null ? null : BRIDGE.holsterEntity(), entityId);
+        }
+
+        static void draw(LocalPlayer player) {
+            invoke(BRIDGE == null ? null : BRIDGE.drawPlayer(), player);
+        }
+
+        static void draw(int entityId) {
+            invoke(BRIDGE == null ? null : BRIDGE.drawEntity(), entityId);
+        }
+
+        private static Bridge load() {
+            try {
+                Class<?> type = Class.forName(CLASS_NAME);
+                return new Bridge(
+                        type.getMethod("holster", LocalPlayer.class),
+                        type.getMethod("holster", int.class),
+                        type.getMethod("draw", LocalPlayer.class),
+                        type.getMethod("draw", int.class));
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+                Pjmbasemod.LOGGER.warn(
+                        "TaCZ не содержит PJM-анимацию перелаза: убирание оружия отключено, сам перелаз продолжит работать.");
+                return null;
+            }
+        }
+
+        private static Object invoke(Method method, Object argument) {
+            if (method == null || invocationFailed) return null;
+            try {
+                return method.invoke(null, argument);
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+                invocationFailed = true;
+                Pjmbasemod.LOGGER.warn(
+                        "PJM-анимация перелаза TaCZ несовместима: отключаю её до перезапуска клиента.", error);
+                return null;
+            }
+        }
+
+        private record Bridge(Method holsterPlayer, Method holsterEntity, Method drawPlayer, Method drawEntity) {}
     }
 
     private record Animation(long endTick, int durationTicks, int movementType, int swingSide,
