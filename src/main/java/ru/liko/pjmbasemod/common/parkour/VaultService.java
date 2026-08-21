@@ -38,6 +38,10 @@ public final class VaultService {
 
         Direction direction = horizontalDirection(direction2d);
         if (direction == null) return;
+        // Сторона препятствия может быть перпендикулярна взгляду при боковом
+        // движении, но не должна находиться за спиной: иначе клиент мог запустить
+        // залаз/перелаз клавишей S или подделанным пакетом.
+        if (isBehindPlayer(player, direction)) return;
         ServerLevel level = player.serverLevel();
         Vec3 start = player.position();
         BlockPos barrier = barrierAhead(player, direction);
@@ -96,6 +100,16 @@ public final class VaultService {
     private static boolean canMove(ServerPlayer player) {
         return player.onGround() && !player.isPassenger() && !player.isSpectator()
                 && !player.isSwimming() && !player.isFallFlying() && !player.isSleeping();
+    }
+
+    private static boolean isBehindPlayer(ServerPlayer player, Direction direction) {
+        Vec3 look = player.getLookAngle();
+        double horizontalLength = Math.sqrt(look.x * look.x + look.z * look.z);
+        if (horizontalLength < 1.0E-4D) return true;
+        double dot = (look.x * direction.getStepX() + look.z * direction.getStepZ()) / horizontalLength;
+        // 0 — строго боком. Небольшой допуск оставляет нормальным подход к грани
+        // по диагонали, но блокирует направление, реально находящееся сзади.
+        return dot < -0.15D;
     }
 
     /** Used by optional weapon integrations to reject actions during traversal. */
