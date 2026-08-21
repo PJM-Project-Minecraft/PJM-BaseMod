@@ -305,10 +305,14 @@ public final class VaultService {
             horizontal = 1.0D;
             height = lift + 0.05D * (1.0D - smooth((progress - 0.78D) / 0.14D));
         }
-        return new Vec3(
-                start.x + (end.x - start.x) * horizontal,
-                start.y + height,
-                start.z + (end.z - start.z) * horizontal);
+        // A one-block opening is wide enough for the player box, but only when its
+        // lateral coordinate is centred before the body rises.  Moving sideways only
+        // after reaching the lip made a valid hatch/shaft fail the collision preflight.
+        double alignment = smooth(Math.min(1.0D, progress / 0.12D));
+        boolean travelsAlongX = Math.abs(end.x - start.x) >= Math.abs(end.z - start.z);
+        double x = start.x + (end.x - start.x) * (travelsAlongX ? horizontal : alignment);
+        double z = start.z + (end.z - start.z) * (travelsAlongX ? alignment : horizontal);
+        return new Vec3(x, start.y + height, z);
     }
 
     private static double smooth(double value) {

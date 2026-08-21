@@ -162,8 +162,11 @@ public class RadialMenuScreen extends Screen {
                     p -> ru.liko.pjmbasemod.client.gui.screen.SquadScreen.open()));
         }
 
-        // Точку сбора ставит только лидер отряда — рядовому пункт не показываем вовсе.
-        if (ClientSquadState.enabled() && ClientSquadState.amLeader()) {
+        // Полевые объекты ставит только действующий командир отделения. Владелец
+        // отряда в другой роли не получает даже пункта меню; сервер повторяет
+        // проверку, поэтому её нельзя обойти поддельным клиентским пакетом.
+        if (ClientSquadState.enabled() && ClientSquadState.amLeader()
+                && ClientRoleState.currentRoleEnum() == CombatRole.SQUAD_LEADER) {
             actions.add(new RadialAction(
                     Component.translatable("gui.pjmbasemod.radial.rally"),
                     0xFF7FC8D8,
@@ -318,6 +321,16 @@ public class RadialMenuScreen extends Screen {
                 true,
                 p -> PjmNetworking.sendToServer(
                         ru.liko.pjmbasemod.common.network.packet.PlaceRallyPacket.INSTANCE)));
+        actions.add(new RadialAction(
+                Component.translatable("gui.pjmbasemod.radial.rally.place_ammo_pallet"),
+                0xFFC99A45,
+                new ItemStack(Items.BARREL),
+                null,
+                null,
+                null,
+                true,
+                p -> PjmNetworking.sendToServer(
+                        ru.liko.pjmbasemod.common.network.packet.PlaceAmmoPalletPacket.INSTANCE)));
         actions.add(new RadialAction(
                 Component.translatable("gui.pjmbasemod.radial.back"),
                 0xFFAAAAAA,
@@ -898,7 +911,7 @@ public class RadialMenuScreen extends Screen {
             int textColor = baseTextColor | (alphaI << 24);
             int textYOffset = action.icon().isEmpty() && action.textureIcon() == null ? -4 : 4;
             drawActionLabel(graphics, label, itemX, itemY + textYOffset, textColor,
-                    page == Page.RALLY && i == 0);
+                    page == Page.RALLY && i <= 1, page == Page.RALLY && i == 0);
         }
 
         drawCircle(graphics, centerX, centerY, INNER_RADIUS - 5, 0x111111 | ((int) (alpha * 220) << 24));
@@ -914,8 +927,8 @@ public class RadialMenuScreen extends Screen {
 
     /** Two short lines keep the rally action within its radial wedge; a third line is its live cooldown. */
     private void drawActionLabel(GuiGraphics graphics, Component label, int centerX, int y, int color,
-                                 boolean rallyPlacementAction) {
-        String[] lines = rallyPlacementAction ? label.getString().split("\\s+", 2) : new String[]{label.getString()};
+                                 boolean placementAction, boolean rallyPlacementAction) {
+        String[] lines = placementAction ? label.getString().split("\\s+", 2) : new String[]{label.getString()};
         int firstY = y - (lines.length - 1) * 4;
         for (int line = 0; line < lines.length; line++) {
             String text = lines[line];

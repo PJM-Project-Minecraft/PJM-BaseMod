@@ -1,7 +1,6 @@
 package ru.liko.pjmbasemod.client.compat;
 
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
 import top.theillusivec4.curios.api.CuriosApi;
@@ -119,22 +118,8 @@ public final class CuriosPreviewCompat {
                 restore(saved);
                 throw e;
             }
-            invalidateWarbornPreview(player);
             if (saved.isEmpty()) return NOOP;
-            return () -> {
-                restore(saved);
-                invalidateWarbornPreview(player);
-            };
-        }
-
-        /** Warborn caches Curios for five ticks; its optional hook makes a one-frame kit swap visible. */
-        private static void invalidateWarbornPreview(LivingEntity player) {
-            try {
-                Class<?> layer = Class.forName("ru.liko.warbornrenewed.client.renderer.WarbornCuriosArmorLayer");
-                layer.getMethod("invalidatePreview", LivingEntity.class).invoke(null, player);
-            } catch (ReflectiveOperationException | LinkageError ignored) {
-                // Warborn is optional, and older builds simply do not have this cache hook.
-            }
+            return () -> restore(saved);
         }
 
         private static void restore(List<Saved> saved) {

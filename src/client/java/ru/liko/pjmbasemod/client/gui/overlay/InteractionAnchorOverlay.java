@@ -302,6 +302,12 @@ public final class InteractionAnchorOverlay {
             actions = List.of(new Action(Component.translatable("interaction.pjmbasemod.notebook.open"),
                     true, false));
         } else if (entity instanceof RallyEntity rally) {
+            if (rally.isStandaloneAmmoPallet()) {
+                actions = List.of(new Action(Component.translatable("interaction.pjmbasemod.ammo_bag.refill",
+                        "∞", "∞"), true, false));
+                anchor = RallyHitboxes.ammoPalletBounds(rally.position(), rally.getYRot()).getCenter();
+                return new Target(entity, anchor, List.copyOf(actions));
+            }
             // Определяем не по расстоянию до двух центров, а по точному кубу модели,
             // пересечённому лучом. Иначе поддон у края ралли ошибочно считался ралли.
             boolean lookingAtPallet = false;

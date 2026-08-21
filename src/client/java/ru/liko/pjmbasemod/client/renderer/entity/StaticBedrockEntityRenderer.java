@@ -33,7 +33,7 @@ abstract class StaticBedrockEntityRenderer<T extends Entity> extends EntityRende
     @Override
     public void render(T entity, float entityYaw, float partialTick, PoseStack poseStack,
             MultiBufferSource buffers, int packedLight) {
-        BedrockModel bedrock = BedrockModelCache.get(this.model.apply(entity));
+        BedrockModel bedrock = shouldRenderModel(entity) ? BedrockModelCache.get(this.model.apply(entity)) : null;
         if (bedrock != null) {
             poseStack.pushPose();
             applyTransform(entity, partialTick, poseStack);
@@ -47,5 +47,10 @@ abstract class StaticBedrockEntityRenderer<T extends Entity> extends EntityRende
     }
 
     protected void applyTransform(T entity, float partialTick, PoseStack poseStack) {
+    }
+
+    /** Subclasses may render an alternate model while retaining the normal entity renderer tail. */
+    protected boolean shouldRenderModel(T entity) {
+        return true;
     }
 }

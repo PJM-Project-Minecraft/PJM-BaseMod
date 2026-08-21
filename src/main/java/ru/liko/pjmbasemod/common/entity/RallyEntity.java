@@ -39,6 +39,9 @@ public class RallyEntity extends Entity {
             SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.OPTIONAL_UUID);
     private static final EntityDataAccessor<Boolean> HAS_AMMO_PALLET =
             SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.BOOLEAN);
+    /** Same compact entity type, but rendered and collided as a standalone ammo pallet. */
+    private static final EntityDataAccessor<Boolean> STANDALONE_AMMO_PALLET =
+            SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Float> AMMO_PALLET_X =
             SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> AMMO_PALLET_Y =
@@ -67,6 +70,7 @@ public class RallyEntity extends Entity {
         builder.define(SQUAD_ID, -1);
         builder.define(OWNER_ID, Optional.empty());
         builder.define(HAS_AMMO_PALLET, false);
+        builder.define(STANDALONE_AMMO_PALLET, false);
         builder.define(AMMO_PALLET_X, 0.0F);
         builder.define(AMMO_PALLET_Y, 0.0F);
         builder.define(AMMO_PALLET_Z, 0.0F);
@@ -74,21 +78,21 @@ public class RallyEntity extends Entity {
 
     @Override
     public void tick() {
-        if (!level().isClientSide() && !boxFloorAligned) {
+        if (!level().isClientSide() && !isStandaloneAmmoPallet() && !boxFloorAligned) {
             migrateLegacyStrapAlignment();
         }
-        if (!level().isClientSide() && !modelTransformAligned) {
+        if (!level().isClientSide() && !isStandaloneAmmoPallet() && !modelTransformAligned) {
             migrateModelTransformAlignment();
         }
         // Осиротевшая сущность убирает себя сама: запись могли снести, пока чанк был выгружен,
         // а сущность выгруженного чанка не существует в памяти и снаружи её не достать.
         // Раз в секунду, а не каждый тик: это страховка, а не горячий путь.
-        if (!level().isClientSide() && tickCount % 20 == 0 && level().getServer() != null
+        if (!level().isClientSide() && !isStandaloneAmmoPallet() && tickCount % 20 == 0 && level().getServer() != null
                 && RallySavedData.get(level().getServer()).byId(getUUID()) == null) {
             discard();
             return;
         }
-        if (!level().isClientSide() && tickCount % 20 == 0 && level().getServer() != null) {
+        if (!level().isClientSide() && !isStandaloneAmmoPallet() && tickCount % 20 == 0 && level().getServer() != null) {
             ru.liko.pjmbasemod.common.rally.Rally rally =
                     RallySavedData.get(level().getServer()).byId(getUUID());
             if (rally != null) {
@@ -115,6 +119,7 @@ public class RallyEntity extends Entity {
         health = tag.contains("Health") ? Math.max(0.0F, tag.getFloat("Health")) : 45.0F;
         boxFloorAligned = tag.getBoolean("BoxFloorAligned");
         modelTransformAligned = tag.getBoolean("ModelTransformAligned");
+        entityData.set(STANDALONE_AMMO_PALLET, tag.getBoolean("StandaloneAmmoPallet"));
         if (tag.getBoolean("HasAmmoPallet")) {
             setAmmoPalletOffset(new Vec3(tag.getFloat("AmmoPalletX"),
                     tag.getFloat("AmmoPalletY"), tag.getFloat("AmmoPalletZ")));
@@ -127,6 +132,7 @@ public class RallyEntity extends Entity {
         tag.putFloat("Health", health);
         tag.putBoolean("BoxFloorAligned", boxFloorAligned);
         tag.putBoolean("ModelTransformAligned", modelTransformAligned);
+        if (isStandaloneAmmoPallet()) tag.putBoolean("StandaloneAmmoPallet", true);
         ownerId().ifPresent(owner -> tag.putUUID("OwnerId", owner));
         if (hasAmmoPallet()) {
             tag.putBoolean("HasAmmoPallet", true);
@@ -227,6 +233,17 @@ public class RallyEntity extends Entity {
 
     public boolean isOwner(UUID playerId) {
         return ownerId().map(playerId::equals).orElse(false);
+    }
+
+    /** Marks this persisted entity as a free-standing ammo pallet rather than a rally point. */
+    public void markStandaloneAmmoPallet() {
+        entityData.set(STANDALONE_AMMO_PALLET, true);
+        boxFloorAligned = true;
+        modelTransformAligned = true;
+    }
+
+    public boolean isStandaloneAmmoPallet() {
+        return entityData.get(STANDALONE_AMMO_PALLET);
     }
 
     /** Сервер подбирает ближайшую свободную площадку, клиент лишь рисует модель по этому смещению. */

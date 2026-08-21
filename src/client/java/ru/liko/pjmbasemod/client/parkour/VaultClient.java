@@ -535,10 +535,12 @@ public final class VaultClient {
             horizontal = 1.0D;
             height = lift + 0.05D * (1.0D - smooth((progress - 0.78D) / 0.14D));
         }
-        return new Vec3(
-                start.x + (end.x - start.x) * horizontal,
-                start.y + height,
-                start.z + (end.z - start.z) * horizontal);
+        // Keep the local preview on the exact same hatch-safe path validated by the server.
+        double alignment = smooth(Math.min(1.0D, progress / 0.12D));
+        boolean travelsAlongX = Math.abs(end.x - start.x) >= Math.abs(end.z - start.z);
+        double x = start.x + (end.x - start.x) * (travelsAlongX ? horizontal : alignment);
+        double z = start.z + (end.z - start.z) * (travelsAlongX ? alignment : horizontal);
+        return new Vec3(x, start.y + height, z);
     }
 
     private static double smooth(double value) {

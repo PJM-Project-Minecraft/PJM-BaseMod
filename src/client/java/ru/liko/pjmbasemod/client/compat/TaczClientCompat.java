@@ -1,7 +1,5 @@
 package ru.liko.pjmbasemod.client.compat;
 
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
@@ -12,7 +10,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import org.joml.Matrix4fStack;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
 
@@ -119,19 +116,16 @@ public final class TaczClientCompat {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) return false;
 
-        // TaCZ's renderer emits a few independent render passes (gun body, magazine and
-        // attachments).  GuiGraphics owns a GUI batch, while those passes are consumed by
-        // Minecraft's item buffer. Rendering through graphics.pose()/bufferSource mixed the
-        // two coordinate systems: only the last attachment pass was visible in the kit menu.
-        // Mirror TaCZ's own GunsmithTableScreen viewport instead.
-        graphics.flush();
-        Matrix4fStack modelView = RenderSystem.getModelViewStack();
-        modelView.pushMatrix();
+        // SBM receives and retains the caller's buffer for the entire gun/attachment pass.
+        // Rendering into Minecraft's global item buffer here bypasses GuiGraphics.flush(),
+        // so the kit screen would show the text and slot icon but no actual weapon model.
+        PoseStack pose = graphics.pose();
+        pose.pushPose();
         try {
             // Скиссор ставит вызывающий: здесь мы не знаем раскладки экрана, а при повороте
             // ствол всё равно может выйти за рамку.
             float scale = previewScale(stack, width, height);
-            modelView.translate(centerX, centerY, PREVIEW_Z);
+            pose.translate(centerX, centerY, PREVIEW_Z);
 
             // Сжатие глубины стоит ЗДЕСЬ, до поворотов, и потому применяется к вершине ПОСЛЕ
             // них: PoseStack копит матрицу слева направо (M = T·D·R·S), а к вершине она
@@ -148,28 +142,23 @@ public final class TaczClientCompat {
             //
             // Тот же множитель в scale() ниже сплющивал бы модель в её собственных координатах,
             // и поворот выносил бы это сжатие на экран — модель выглядела бы приплюснутой.
-            modelView.scale(1f, 1f, Math.min(1f, PREVIEW_DEPTH_SPAN / scale));
+            pose.scale(1f, 1f, Math.min(1f, PREVIEW_DEPTH_SPAN / scale));
 
-            modelView.mul(Axis.XP.rotationDegrees(pitch).get(new org.joml.Matrix4f()));
-            modelView.mul(Axis.YP.rotationDegrees(yaw).get(new org.joml.Matrix4f()));
+            pose.mulPose(Axis.XP.rotationDegrees(pitch));
+            pose.mulPose(Axis.YP.rotationDegrees(yaw));
             // В GUI Y растёт вниз, а в item-renderer вверх — отсюда минус. Множитель
             // равномерный: форму модели искажать нельзя, глубину уже ужало D выше.
-            modelView.scale(scale, -scale, scale);
-            RenderSystem.applyModelViewMatrix();
+            pose.scale(scale, -scale, scale);
             // Контекст FIXED нужен для настоящей 3D-модели, но TACZ считает любой не-GUI
             // контекст мировым и выбирает LOD по сдвигу матрицы. Штатная GUI-отметка
             // принудительно оставляет полную модель ствола и обвесов в предпросмотре.
-            PoseStack itemPose = new PoseStack();
-            Lighting.setupForFlatItems();
             Holder.markHighDetailGuiRender();
             minecraft.getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED,
                     LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
-                    itemPose, minecraft.renderBuffers().bufferSource(), minecraft.level, 0);
-            minecraft.renderBuffers().bufferSource().endBatch();
+                    pose, graphics.bufferSource(), minecraft.level, 0);
+            graphics.flush();
         } finally {
-            Lighting.setupFor3DItems();
-            modelView.popMatrix();
-            RenderSystem.applyModelViewMatrix();
+            pose.popPose();
         }
         return true;
     }

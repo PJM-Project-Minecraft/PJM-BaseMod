@@ -57,6 +57,10 @@ public final class RallyHitboxes {
     /** One authoritative model-cube frame for bullets, movement and F3+B. */
     public static HitboxFrame frame(RallyEntity rally) {
         List<HitboxPart> parts = new ArrayList<>(RALLY_CUBES.length + PALLET_CUBES.length);
+        if (rally.isStandaloneAmmoPallet()) {
+            append(parts, "ammo_pallet/", PALLET_CUBES, rally.position(), rally.getYRot());
+            return new HitboxFrame(parts);
+        }
         append(parts, "rally/", RALLY_CUBES, rallyModelOrigin(rally.position()), rally.getYRot());
         if (rally.hasAmmoPallet()) {
             append(parts, "ammo_pallet/", PALLET_CUBES, rally.position().add(rally.ammoPalletOffset()), rally.getYRot());
@@ -123,7 +127,10 @@ public final class RallyHitboxes {
         // Последняя защита для визуально сплошного корпуса: если экспорт модели
         // оставил щель между соседними кубами, пуля всё равно не пролетает через
         // видимый объект. Обычные попадания по-прежнему используют OBB выше.
-        return modelBounds(rally.position(), rally.getYRot()).inflate(0.015625D)
+        AABB bounds = rally.isStandaloneAmmoPallet()
+                ? ammoPalletBounds(rally.position(), rally.getYRot())
+                : modelBounds(rally.position(), rally.getYRot());
+        return bounds.inflate(0.015625D)
                 .clip(from, to).orElse(null);
     }
 

@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.ShareToLanScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.achievement.StatsScreen;
 import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
@@ -80,6 +81,12 @@ public class TacticalPauseMenuScreen extends Screen {
         addItem(Component.translatable("menu.pjm.pause.stats"),
                 b -> this.minecraft.setScreen(new StatsScreen(this, this.minecraft.player.getStats())),
                 MenuItem.Kind.NORMAL);
+        // Temporary test path: the tactical pause screen replaces vanilla's menu, so it
+        // must expose the same integrated-server sharing screen explicitly.
+        if (this.minecraft.isLocalServer()) {
+            addItem(Component.translatable("menu.pjm.pause.open_to_lan"),
+                    b -> this.minecraft.setScreen(new ShareToLanScreen(this)), MenuItem.Kind.NORMAL);
+        }
         addItem(Component.translatable("menu.pjm.character"), b -> {}, MenuItem.Kind.NORMAL);
         addItem(Component.translatable("menu.pjm.pause.report"),
                 b -> PjmNetworking.sendToServer(RequestMyReportPacket.INSTANCE), MenuItem.Kind.NORMAL);

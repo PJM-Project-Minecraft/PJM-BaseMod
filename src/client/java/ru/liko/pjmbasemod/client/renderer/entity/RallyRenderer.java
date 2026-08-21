@@ -28,6 +28,11 @@ public class RallyRenderer extends StaticBedrockEntityRenderer<RallyEntity> {
     }
 
     @Override
+    protected boolean shouldRenderModel(RallyEntity entity) {
+        return !entity.isStandaloneAmmoPallet();
+    }
+
+    @Override
     protected void applyTransform(RallyEntity entity, float partialTick, PoseStack poseStack) {
         poseStack.translate(0.0D, RallyHitboxes.RALLY_RENDER_OFFSET_Y, 0.0D);
         poseStack.mulPose(Axis.YP.rotationDegrees(-Mth.lerp(partialTick, entity.yRotO, entity.getYRot())));
@@ -36,12 +41,21 @@ public class RallyRenderer extends StaticBedrockEntityRenderer<RallyEntity> {
     @Override
     public void render(RallyEntity entity, float entityYaw, float partialTick, PoseStack poseStack,
             MultiBufferSource buffers, int packedLight) {
+        if (entity.isStandaloneAmmoPallet()) {
+            renderAmmoPallet(entity, partialTick, poseStack, buffers, packedLight, Vec3.ZERO);
+            super.render(entity, entityYaw, partialTick, poseStack, buffers, packedLight);
+            return;
+        }
         super.render(entity, entityYaw, partialTick, poseStack, buffers, packedLight);
         if (!entity.hasAmmoPallet()) return;
 
+        renderAmmoPallet(entity, partialTick, poseStack, buffers, packedLight, entity.ammoPalletOffset());
+    }
+
+    private static void renderAmmoPallet(RallyEntity entity, float partialTick, PoseStack poseStack,
+            MultiBufferSource buffers, int packedLight, Vec3 offset) {
         BedrockModel pallet = BedrockModelCache.get(PALLET_MODEL);
         if (pallet == null) return;
-        Vec3 offset = entity.ammoPalletOffset();
         float yaw = Mth.lerp(partialTick, entity.yRotO, entity.getYRot());
         poseStack.pushPose();
         poseStack.translate(offset.x, offset.y, offset.z);
