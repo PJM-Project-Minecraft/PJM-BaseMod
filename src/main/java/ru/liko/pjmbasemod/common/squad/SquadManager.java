@@ -123,21 +123,17 @@ public final class SquadManager {
 
     // ===== действия =====
 
-    public static void create(ServerPlayer player) {
-        createInternal(player, false);
+    public static boolean create(ServerPlayer player) {
+        return createInternal(player);
     }
 
-    /** Первый выбор фракции создаёт отделение до выдачи его создателю роли командира. */
-    public static boolean createForFactionSelection(ServerPlayer player) {
-        return createInternal(player, true);
-    }
-
-    private static boolean createInternal(ServerPlayer player, boolean selectingSquadLeader) {
+    /**
+     * Создаёт отряд и атомарно назначает создателю роль командира отделения.
+     * Предварительно иметь эту роль нельзя требовать: сама роль валидна только для уже
+     * существующего лидера отряда, иначе получался неразрешимый цикл.
+     */
+    private static boolean createInternal(ServerPlayer player) {
         if (!ensureEnabled(player)) return false;
-        if (!selectingSquadLeader && RoleService.currentRole(player) != CombatRole.SQUAD_LEADER) {
-            player.displayClientMessage(Component.translatable("gui.pjmbasemod.role.squad_leader_required"), true);
-            return false;
-        }
         String team = Teams.resolvePlayerTeamId(player);
         if (team == null) {
             error(player, "no_team");
@@ -158,6 +154,14 @@ public final class SquadManager {
             return false;
         }
         Squad squad = data.create(team, callsign, player.getUUID(), true);
+        RoleService.AssignmentResult roleResult = RoleService.assignRole(
+                null, player, CombatRole.SQUAD_LEADER, false);
+        if (!roleResult.success()) {
+            data.remove(squad);
+            player.displayClientMessage(roleResult.message(), true);
+            syncTeam(player.getServer(), team);
+            return false;
+        }
         info(player, "created", squad.displayName());
         syncTeam(player.getServer(), team);
         return true;

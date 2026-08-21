@@ -33,7 +33,7 @@ public final class LobbyService {
     public static void onPlayerTick(ServerPlayer player) {
         if (player == null || player.getServer() == null) return;
         if (!FactionMenuService.needsFirstJoinSelection(player)) return;
-        if (player.level().dimension() == PjmDimensions.LOBBY) return;
+        if (player.level().dimension().equals(PjmDimensions.LOBBY)) return;
         if (player.isDeadOrDying() || player.isRemoved()) return;
 
         ServerLevel lobby = player.getServer().getLevel(PjmDimensions.LOBBY);
@@ -51,7 +51,7 @@ public final class LobbyService {
      */
     public static void returnToOverworld(ServerPlayer player) {
         if (player == null || player.getServer() == null) return;
-        if (player.level().dimension() != PjmDimensions.LOBBY) return;
+        if (!player.level().dimension().equals(PjmDimensions.LOBBY)) return;
 
         MinecraftServer server = player.getServer();
         ServerLevel overworld = server.overworld();

@@ -150,6 +150,12 @@ public final class ClientEvents {
         if (mc.options.hideGui && !mc.player.hasPermissions(2)) {
             mc.options.hideGui = false;
         }
+        // Состояние диспетчера переживает смену мира/сервера: если OP включил F3+B раньше,
+        // на сервере без прав хитбоксы должны погаснуть сразу, а не после следующего нажатия.
+        if (!mc.player.hasPermissions(2)
+                && mc.getEntityRenderDispatcher().shouldRenderHitBoxes()) {
+            mc.getEntityRenderDispatcher().setRenderHitBoxes(false);
+        }
 
         // Руководство по серверу открываем только когда игрок реально в мире (не поверх
         // экрана выбора фракции, который FactionMenuService держит открытым до выбора).

@@ -11,28 +11,30 @@ public final class TeamBalanceRules {
 
     public record Decision(boolean allowed, String suggestedTeamId) {}
 
+    /**
+     * В автобалансе участвуют только публичные живые фракции текущего сценария.
+     * Закрытые фракции комплектуются приглашениями и не должны создавать ложный минимум.
+     */
+    public static boolean includeTeam(boolean inviteOnly, boolean playing, boolean eliminated) {
+        return !inviteOnly && playing && !eliminated;
+    }
+
+    /**
+     * Модель выбора стороны как в Reforger: игрок сам выбирает фракцию, но увеличить уже
+     * более многочисленную публичную сторону нельзя. При равенстве доступны все стороны;
+     * после выбора разница между минимумом и выбранной стороной остаётся не больше одного.
+     */
     public static Decision check(Map<String, Integer> playingCounts, List<String> configuredOrder,
-                                 String targetTeamId, int minPlayers, int maxSharePercent) {
+                                 String targetTeamId) {
         if (targetTeamId == null || targetTeamId.isBlank() || playingCounts == null
                 || playingCounts.isEmpty()) return new Decision(false, targetTeamId);
         String target = targetTeamId.toLowerCase(Locale.ROOT);
         if (!playingCounts.containsKey(target)) return new Decision(false, targetTeamId);
 
         int minCount = playingCounts.values().stream().mapToInt(value -> Math.max(0, value)).min().orElse(0);
-        int totalExcludingPlayer = playingCounts.values().stream()
-                .mapToInt(value -> Math.max(0, value)).sum();
         String suggested = smallestTeam(playingCounts, configuredOrder, minCount, targetTeamId);
-        if (totalExcludingPlayer + 1 < Math.max(1, minPlayers)) {
-            return new Decision(true, targetTeamId);
-        }
-
         int targetCount = Math.max(0, playingCounts.getOrDefault(target, 0));
-        if (targetCount <= minCount) return new Decision(true, targetTeamId);
-
-        int newCount = targetCount + 1;
-        int newTotal = Math.max(1, totalExcludingPlayer + 1);
-        boolean withinShare = (long) newCount * 100L <= (long) maxSharePercent * newTotal;
-        return new Decision(withinShare, suggested);
+        return new Decision(targetCount <= minCount, suggested);
     }
 
     private static String smallestTeam(Map<String, Integer> counts, List<String> order,

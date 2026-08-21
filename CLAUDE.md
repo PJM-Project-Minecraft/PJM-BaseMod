@@ -96,7 +96,9 @@ server. В `src/main/resources` также остаются `data/**`, metadata 
 
 ### faction
 `FactionSelectionSavedData`, `FactionSelectionSnapshot` — выбор фракции (scoreboard-команда).
-`FactionMenuService` — управляет открытием GUI выбора фракции.
+`FactionMenuService` — управляет GUI выбора фракции и отряда; роль на этом экране не выбирается,
+после вступления сервер назначает `CombatRole.DEFAULT`. `TeamBalanceService` разрешает выбирать только одну из наименее
+численных публичных сторон; `teams.inviteOnly` в расчёт не входят.
 `FactionCommanderService`, `FactionCommanderSavedData`, `CommanderElection`, `CommanderVote` —
 **выборный** командир фракции (модель Squad): заявиться вправе только лидер отряда; единственный
 лидер онлайн получает пост сразу, иначе первая заявка открывает окно `commander.voteSeconds`, в
@@ -393,7 +395,10 @@ classpath BaseMod'а не лежит) — борта опознаются по i
 Раз в секунду из `PjmServerEvents.onServerTick` каждой команде уходит свой `MapTrackSyncPacket`;
 чужой команде пакет не отправляется вовсе. Клиент: `ClientMapTrackState` (интерполяция между
 снимками) → `MapOverlays.drawTeammates`/`drawVehicles`. Свой отряд — акцентный цвет + ник,
-остальная фракция — цвет команды, ник на зуме `scale >= 2.0`.
+остальная фракция — цвет команды, ник на зуме `scale >= 2.0`. Командир фракции отображается
+золотой звездой, лидер отряда — общей с `KitScreen` пиктограммой `special_force.png` из
+`CombatRoleIcons`; статус приходит в `Mate.marker`,
+а собственный маркер использует те же правила через клиентские commander/squad-снимки.
 
 ### radiospawn
 `RadioSpawnManager` — спавн на радейках (как Radio Backpack в Arma Reforger): живой сокомандник

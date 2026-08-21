@@ -315,6 +315,13 @@ class KitConfigTest {
     }
 
     @Test
+    void acceptsFullLuckPermsNodeAndMigratesPreviouslyMangledValue() {
+        assertEquals("drone", KitPermission.normalize("pjmbasemod.kit.perm.drone"));
+        assertEquals("drone", KitPermission.normalize("pjmbasemodkitpermdrone"));
+        assertEquals("kit.perm.drone", KitPermission.permissionPath("pjmbasemod.kit.perm.drone"));
+    }
+
+    @Test
     void collectsPermissionsForWeaponsGearAttachmentsAndAmmoOptions() {
         KitConfig config = KitConfig.fromJson("""
                 { "kits": { "assault": {

@@ -66,6 +66,12 @@ public final class CuriosCompat {
         return CuriosHolder.holds(player, slotId, sample);
     }
 
+    /** Есть ли хотя бы один предмет в ячейках указанного Curios-слота. */
+    public static boolean occupied(ServerPlayer player, String slotId) {
+        if (!isLoaded() || player == null || slotId == null || slotId.isBlank()) return false;
+        return CuriosHolder.occupied(player, slotId);
+    }
+
     /**
      * Опустошает ячейки слота, кроме тех, чьё содержимое проходит по {@code keep}.
      * Без мода и без такого слота — ничего не делает.
@@ -110,6 +116,18 @@ public final class CuriosCompat {
                 IDynamicStackHandler stacks = inv.getStacksHandler(real).orElseThrow().getStacks();
                 for (int i = 0; i < stacks.getSlots(); i++) {
                     if (stacks.getStackInSlot(i).is(sample.getItem())) return true;
+                }
+                return false;
+            }).orElse(false);
+        }
+
+        static boolean occupied(ServerPlayer player, String slotId) {
+            return CuriosApi.getCuriosInventory(player).map(inv -> {
+                String real = realSlot(inv, slotId);
+                if (real == null) return false;
+                IDynamicStackHandler stacks = inv.getStacksHandler(real).orElseThrow().getStacks();
+                for (int i = 0; i < stacks.getSlots(); i++) {
+                    if (!stacks.getStackInSlot(i).isEmpty()) return true;
                 }
                 return false;
             }).orElse(false);

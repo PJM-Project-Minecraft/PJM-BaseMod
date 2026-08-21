@@ -21,6 +21,7 @@ import ru.liko.pjmbasemod.client.stamina.ClientStaminaState;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.VaultAnimationPacket;
 import ru.liko.pjmbasemod.common.network.packet.VaultRequestPacket;
+import ru.liko.pjmbasemod.common.parkour.VaultTiming;
 
 /** Client input gate and visual state for the server-confirmed vault. */
 public final class VaultClient {
@@ -117,6 +118,8 @@ public final class VaultClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         int duration = Math.max(1, packet.durationTicks());
+        int remaining = VaultTiming.remainingTicks(
+                packet.startGameTime(), mc.level.getGameTime(), duration);
         int side = packet.swingSide() < 0 ? -1 : 1;
         float handReach = Mth.clamp(packet.handReach(), 0.0F, 1.0F);
         float handTrail = Mth.clamp(packet.handTrail(), 0.0F, 1.0F);
@@ -124,9 +127,8 @@ public final class VaultClient {
         Vec3 start = new Vec3(packet.startX(), packet.startY(), packet.startZ());
         Vec3 end = new Vec3(packet.endX(), packet.endY(), packet.endZ());
         Vec3 grip = new Vec3(packet.gripX(), packet.gripY(), packet.gripZ());
-        long elapsed = Mth.clamp(mc.level.getGameTime() - packet.startGameTime(), 0L, (long) duration);
         ANIMATIONS.put(packet.entityId(),
-                new Animation(mc.level.getGameTime() + duration - elapsed, duration, movementType, side,
+                new Animation(mc.level.getGameTime() + remaining, duration, movementType, side,
                         handReach, handTrail, Math.max(0.0F, packet.lift()), packet.travelYaw(),
                         start, end, grip));
         TaczTraversalBridge.holster(packet.entityId());

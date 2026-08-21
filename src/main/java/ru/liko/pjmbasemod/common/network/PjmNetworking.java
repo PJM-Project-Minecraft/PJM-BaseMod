@@ -2,6 +2,7 @@ package ru.liko.pjmbasemod.common.network;
 
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
@@ -23,6 +24,11 @@ public final class PjmNetworking {
     // 112 — направление перелаза зависит от движения, поворот камеры остаётся клиентским.
     // 111 — точка хвата за ближайшую верхнюю грань и камера на визуальной голове.
 
+    // 121 — объединены PlaceAmmoPalletPacket из Forgejo и локальные изменения протокола 118-120.
+    // 120 — MapTrackSyncPacket помечает командира фракции и лидеров отрядов для карты.
+    // 119 — VaultAnimationPacket несёт startGameTime для коррекции dedicated-server latency.
+    // 118 — выбор фракции без роли: SubmitFactionSelectionPacket сокращён, а TeamEntry теперь
+    //       несёт онлайн и блокировку Reforger-балансом вместо списка ролей.
     // 110 — залаз на уступ 1.5-2 блока + точная траектория плавной камеры от первого лица.
     // 109 — опорная рука удерживает точку ограды при переносе корпуса вперёд.
     // 108 — перелаз: дальность опорной руки синхронизируется по геометрии ограды.
@@ -69,7 +75,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "118";
+    public static final String VERSION = "121";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -191,6 +197,12 @@ public final class PjmNetworking {
 
     public static void sendToPlayer(ServerPlayer player, CustomPacketPayload payload) {
         PacketDistributor.sendToPlayer(player, payload);
+    }
+
+    /** Только клиентам, которые трекают сущность, и самому игроку-владельцу. */
+    public static void sendToTrackingAndSelf(Entity entity, CustomPacketPayload payload) {
+        if (entity == null) return;
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(entity, payload);
     }
 
     public static void sendToAll(net.minecraft.server.MinecraftServer server, CustomPacketPayload payload) {

@@ -27,6 +27,7 @@ import ru.liko.pjmbasemod.client.compat.TaczClientCompat;
 import ru.liko.pjmbasemod.client.compat.WarbornArmorCompat;
 import ru.liko.pjmbasemod.client.compat.WarbornExplosivesCompat;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
+import ru.liko.pjmbasemod.client.role.CombatRoleIcons;
 import ru.liko.pjmbasemod.client.gui.PjmUiSounds;
 import ru.liko.pjmbasemod.client.kit.ClientKitState;
 import ru.liko.pjmbasemod.client.kit.ClientWeaponBuilds;
@@ -178,21 +179,6 @@ public final class KitScreen extends Screen {
      */
     private static final float ROTATE_PER_PIXEL = 1f;
 
-    /**
-     * Единый пользовательский набор пиктограмм текущих боевых ролей — по одной на каждое
-     * значение {@link CombatRole}. Роль без записи молча остаётся без иконки
-     * ({@link #drawRoleIcon} вернёт {@code false}), поэтому при добавлении роли в enum
-     * запись обязана появиться и здесь.
-     */
-    private static final Map<CombatRole, RoleIcon> ROLE_ICONS = Map.ofEntries(
-            Map.entry(CombatRole.SQUAD_LEADER, roleIcon("special_force", 16)),
-            Map.entry(CombatRole.ASSAULT, roleIcon("assault", 16)),
-            Map.entry(CombatRole.RECON, roleIcon("sniper", 16)),
-            Map.entry(CombatRole.SUPPORT, roleIcon("machine_gunner_icon", 16)),
-            Map.entry(CombatRole.MEDIC, roleIcon("medic", 16)),
-            Map.entry(CombatRole.PILOT, roleIcon("pilot_icon", 16)),
-            Map.entry(CombatRole.CREW, roleIcon("crew_icon", 16)),
-            Map.entry(CombatRole.ENGINEER, roleIcon("electronic_warfare_icon", 16)));
     /** Порядок в нижней полосе: инженер стоит сразу после медика. */
     private static final List<CombatRole> ROLE_SELECTOR_ORDER = List.of(
             CombatRole.SQUAD_LEADER,
@@ -254,8 +240,6 @@ public final class KitScreen extends Screen {
     private record Card(CardKind kind, String slot) {}
 
     /** Размер исходника нужен blit: одна пользовательская иконка имеет сетку 15×15. */
-    private record RoleIcon(ResourceLocation texture, int sourceSize) {}
-
     /**
      * Что показывается по центру вместо куклы: предмет, две подписи под ним и ключ показанного
      * ({@code gunId} у ствола, {@code itemId} у снаряжения). Ключ нужен ровно затем, чтобы
@@ -1445,11 +1429,6 @@ public final class KitScreen extends Screen {
         return I18n.exists(key) ? I18n.get(key) : slot;
     }
 
-    private static RoleIcon roleIcon(String file, int sourceSize) {
-        return new RoleIcon(ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID,
-                "textures/icon/" + file + ".png"), sourceSize);
-    }
-
     /**
      * Рисует пиктограмму строго в её нативном размере, центрируя внутри отведённой области.
      * При GUI scale 2 исходные 16 px уже занимают 32 физических пикселя; дополнительное
@@ -1457,14 +1436,7 @@ public final class KitScreen extends Screen {
      */
     private boolean drawRoleIcon(GuiGraphics g, @Nullable CombatRole role,
                                  int x, int y, int boxSize) {
-        RoleIcon icon = role == null ? null : ROLE_ICONS.get(role);
-        if (icon == null) return false;
-        int drawSize = Math.min(boxSize, icon.sourceSize());
-        int drawX = x + (boxSize - drawSize) / 2;
-        int drawY = y + (boxSize - drawSize) / 2;
-        g.blit(icon.texture(), drawX, drawY, 0, 0, drawSize, drawSize,
-                icon.sourceSize(), icon.sourceSize());
-        return true;
+        return CombatRoleIcons.draw(g, role, x, y, boxSize);
     }
 
     /** Рамочная монограмма для старой роли, которой пользовательской иконки пока нет. */

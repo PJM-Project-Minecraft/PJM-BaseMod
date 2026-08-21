@@ -14,7 +14,6 @@ import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.OpenFactionInvitePacket;
 import ru.liko.pjmbasemod.common.network.packet.OpenFactionSelectionPacket;
 import ru.liko.pjmbasemod.common.role.CombatRole;
-import ru.liko.pjmbasemod.common.role.RoleLimitRegistry;
 import ru.liko.pjmbasemod.common.role.RolePermissions;
 import ru.liko.pjmbasemod.common.role.RoleSavedData;
 import ru.liko.pjmbasemod.common.role.RoleService;
@@ -77,13 +76,13 @@ public final class FactionMenuService {
 
     /**
      * Итог мастера выбора. Отряд зачисляется последним и только после успешного вступления
-     * во фракцию с ролью: любая проверка выше возвращает игрока на экран, и попасть в отряд
+     * во фракцию с ролью по умолчанию: любая проверка выше возвращает игрока на экран, и попасть в отряд
      * фракции, членом которой он так и не стал, он не должен.
      *
      * @param squadId     id отряда или отрицательное значение, если шаг пропущен
-     * @param createSquad игрок выбрал «создать свой отряд»
+     * @param createSquad создать новый отряд и атомарно получить роль его командира
      */
-    public static void handleSelection(ServerPlayer player, String rawTeamId, String rawRoleId,
+    public static void handleSelection(ServerPlayer player, String rawTeamId,
                                        int squadId, boolean createSquad) {
         if (player == null || player.getServer() == null) return;
         MinecraftServer server = player.getServer();
@@ -127,76 +126,28 @@ public final class FactionMenuService {
             return;
         }
 
-        CombatRole role = CombatRole.byIdOrAlias(rawRoleId);
-        if (role == null) {
-            player.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.selection.invalid_role"), true);
-            openSelection(player);
-            return;
-        }
-        if (createSquad && role != CombatRole.SQUAD_LEADER) {
-            player.displayClientMessage(Component.translatable("gui.pjmbasemod.role.squad_leader_required"), true);
-            openSelection(player);
-            return;
-        }
-        // В одном отряде один лидер. Выбранный командиром игрок может только
-        // создать свой отряд, но не присоединиться к уже существующему через
-        // поддельный клиентский пакет.
-        if (!createSquad && role == CombatRole.SQUAD_LEADER && squadId >= 0) {
-            player.displayClientMessage(Component.translatable("gui.pjmbasemod.role.squad_leader_required"), true);
-            openSelection(player);
-            return;
-        }
-
-        if (!RolePermissions.hasRoleAccess(player, role)) {
-            player.displayClientMessage(Component.translatable("gui.pjmbasemod.role.not_unlocked",
-                    Component.translatable(role.translationKey())), true);
-            openSelection(player);
-            return;
-        }
-
-        RoleService.AssignmentResult capResult = RoleService.validateRoleCap(server, player.getUUID(), team, role);
-        if (!capResult.success()) {
-            player.displayClientMessage(capResult.message(), true);
-            openSelection(player);
-            return;
-        }
-
-        // Звание проверяем ДО вступления в команду: assignRole ниже проверит его повторно, но
-        // там отказ уже застал бы игрока в scoreboard-команде и без роли.
-        RoleService.AssignmentResult rankResult = RoleService.validateRank(player, role);
-        if (!rankResult.success()) {
-            player.displayClientMessage(rankResult.message(), true);
-            openSelection(player);
-            return;
-        }
+        // Роль больше не выбирается на экране фракции: сервер оставляет виртуальный
+        // DEFAULT. Он не пишется в RoleSavedData, не занимает лимит и не запускает кулдаун.
+        CombatRole role = FactionSelectionRules.initialRole();
 
         ensureScoreboardTeam(server, team);
         ru.liko.pjmbasemod.common.mapmarker.MapMarkerManager.removeByOwner(server, player.getScoreboardName());
         server.getScoreboard().addPlayerToTeam(player.getScoreboardName(), server.getScoreboard().getPlayerTeam(team));
         ru.liko.pjmbasemod.common.squad.SquadManager.onTeamChanged(player);
+        RoleSavedData.get(server).clearRole(player.getUUID());
 
-        // Роль командира требует уже созданное отделение. На первом выборе это
-        // единственная разрешённая транзакция: создаём отделение, затем выдаём роль.
-        boolean createdSquad = createSquad;
-        if (createdSquad && !ru.liko.pjmbasemod.common.squad.SquadManager.createForFactionSelection(player)) {
-            openSelection(player);
-            return;
-        }
-
-        RoleService.AssignmentResult roleResult = RoleService.assignRole(null, player, role, false);
-        if (!roleResult.success()) {
-            if (createdSquad) ru.liko.pjmbasemod.common.squad.SquadManager.disband(player);
-            player.displayClientMessage(roleResult.message(), true);
-            openSelection(player);
-            return;
-        }
+        boolean createdSquad = createSquad
+                && ru.liko.pjmbasemod.common.squad.SquadManager.create(player);
+        if (!createdSquad) RoleService.sync(player);
+        CombatRole finalRole = createdSquad ? CombatRole.SQUAD_LEADER : role;
 
         FactionInviteSavedData.get(server).consume(team, player.getScoreboardName());
         ru.liko.pjmbasemod.common.logging.PjmActionLogger.instance().logSubsystem(
                 ru.liko.pjmbasemod.common.logging.LogCategory.FACTION,
                 String.format("%s вступил во фракцию %s (роль %s)",
-                        player.getName().getString(), team, role.id()));
-        FactionSelectionSavedData.get(server).markComplete(player.getUUID(), player.getName().getString(), team, role);
+                        player.getName().getString(), team, finalRole.id()));
+        FactionSelectionSavedData.get(server).markComplete(
+                player.getUUID(), player.getName().getString(), team, finalRole);
 
         // Отряд — последним шагом: SquadManager сам перепроверит фракцию, лимиты и замок,
         // а свои отказы объявит игроку. Пропущенный шаг = ничего не делаем.
@@ -207,7 +158,7 @@ public final class FactionMenuService {
         FactionCommanderService.sync(player);
         FactionCommanderService.refreshTabName(player);
         player.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.selection.complete",
-                Teams.displayName(server, team), Component.translatable(role.translationKey())), true);
+                Teams.displayName(server, team), Component.translatable(finalRole.translationKey())), true);
 
         // В фазе LOBBY игрок остаётся на платформе до старта раунда: карта ещё не расставлена,
         // а выпущенный на базу успевал бы занять точки и разобрать технику до начала боя.
@@ -238,7 +189,6 @@ public final class FactionMenuService {
         String currentTeam = Teams.resolvePlayerTeamId(player);
         return new FactionSelectionSnapshot(teamEntries(player),
                 currentTeam == null ? "" : currentTeam,
-                RoleService.currentRoleId(player),
                 required);
     }
 
@@ -470,8 +420,8 @@ public final class FactionMenuService {
             return;
         }
 
-        // Автобаланс проверяем и здесь: иначе приглашениями можно было бы обойти ограничение
-        // на перекос составов. Приглашение при отказе НЕ гасится — примут, когда баланс позволит.
+        // Общий вызов остаётся для единого server-side гейта. Для inviteOnly-цели
+        // TeamBalanceService сознательно отвечает allowed: закрытые фракции в балансе не участвуют.
         TeamBalanceService.Decision balance = TeamBalanceService.check(server, player, team);
         if (!balance.allowed()) {
             player.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.balance.blocked",
@@ -482,8 +432,12 @@ public final class FactionMenuService {
         // Роль хранится вместе с командой и при переходе всё равно слетит (RoleService.cleanupInvalidFor),
         // поэтому переносим её сразу — если лимит новой фракции это позволяет.
         CombatRole role = RoleService.currentRole(player);
-        boolean roleCarried = role != null
+        boolean roleCarried = role != null && role != CombatRole.DEFAULT
+                && role != CombatRole.SQUAD_LEADER
+                && RolePermissions.hasRoleAccess(player, role)
+                && RoleService.validateRank(player, role).success()
                 && RoleService.validateRoleCap(server, player.getUUID(), team, role).success();
+        CombatRole finalRole = roleCarried ? role : FactionSelectionRules.initialRole();
 
         notifyInviter(server, invites.inviteOf(team, name), player.getName().getString(),
                 Teams.displayName(server, team), true);
@@ -499,14 +453,13 @@ public final class FactionMenuService {
 
         if (roleCarried) {
             RoleSavedData.get(server).setRole(player.getUUID(), player.getName().getString(), team, role);
-            FactionSelectionSavedData.get(server)
-                    .markComplete(player.getUUID(), player.getName().getString(), team, role);
         } else {
-            // Роль не переносится — снимаем её и сбрасываем запись выбора: игроку откроется
-            // штатный экран, где он доберёт роль. Фракция уже его, замка на ней нет.
+            // Недоступная в новой фракции явная роль сбрасывается в виртуального
+            // штурмовика. Открывать удалённый экран выбора роли больше незачем.
             RoleSavedData.get(server).clearRole(player.getUUID());
-            FactionSelectionSavedData.get(server).clear(player.getUUID());
         }
+        FactionSelectionSavedData.get(server)
+                .markComplete(player.getUUID(), player.getName().getString(), team, finalRole);
         RoleService.sync(player);
         FactionCommanderService.sync(player);
         FactionCommanderService.refreshTabName(player);
@@ -514,21 +467,12 @@ public final class FactionMenuService {
         ru.liko.pjmbasemod.common.logging.PjmActionLogger.instance().logSubsystem(
                 ru.liko.pjmbasemod.common.logging.LogCategory.FACTION,
                 String.format("%s принял приглашение и перешёл во фракцию %s (роль %s)",
-                        name, team, roleCarried ? role.id() : "не перенесена"));
+                        name, team, finalRole.id()));
 
         player.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.invite.accepted",
                 Teams.displayName(server, team)), false);
 
-        if (roleCarried) {
-            // Переход завершён здесь — запускаем join-команды фракции (teams.joinCommands: телепорт
-            // на базу, выдача комплекта и т.п.).
-            FactionJoinActions.run(player, team);
-        } else {
-            // Роль добирается на экране выбора, и join-команды запустит handleSelection после него.
-            // Вызвать их здесь — значит выполнить дважды (двойной телепорт, двойная выдача).
-            player.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.invite.pick_role"), false);
-            openSelection(player);
-        }
+        FactionJoinActions.run(player, team);
     }
 
     @Nullable
@@ -544,30 +488,17 @@ public final class FactionMenuService {
             // Фракция вне сценария в этом раунде не играет — её не показываем вовсе, иначе
             // игрок выберет сторону, которая на поле боя не появится.
             if (!ru.liko.pjmbasemod.common.match.MatchManager.isTeamPlaying(server, team.id())) continue;
+            TeamBalanceService.Decision balance = TeamBalanceService.check(server, viewer, team.id());
             teams.add(new FactionSelectionSnapshot.TeamEntry(team.id(),
                     Teams.displayName(server, team.id()),
                     Teams.color(server, team.id()),
                     lockedFor(viewer, team.id()),
                     ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team.id()),
-                    roleEntries(server, team.id(), viewer),
+                    !balance.allowed(),
+                    TeamBalanceService.onlineCount(server, team.id()),
                     ru.liko.pjmbasemod.common.squad.SquadManager.entriesFor(server, team.id(), viewer.getUUID())));
         }
         return List.copyOf(teams);
-    }
-
-    private static List<FactionSelectionSnapshot.RoleEntry> roleEntries(MinecraftServer server, String teamId,
-                                                                         @Nullable ServerPlayer accessPlayer) {
-        List<FactionSelectionSnapshot.RoleEntry> roles = new ArrayList<>();
-        for (CombatRole role : CombatRole.values()) {
-            roles.add(new FactionSelectionSnapshot.RoleEntry(role.id(), role.displayName(), role.color(),
-                    RoleLimitRegistry.get().limitFor(teamId, role),
-                    RoleService.roleCount(server, teamId, role),
-                    accessPlayer != null && !RolePermissions.hasRoleAccess(accessPlayer, role),
-                    accessPlayer != null && !RoleService.meetsRoleRank(accessPlayer, role),
-                    ru.liko.pjmbasemod.common.rank.RankService.rankDisplayName(
-                            RoleLimitRegistry.get().minRankFor(role))));
-        }
-        return List.copyOf(roles);
     }
 
     private static void ensureScoreboardTeam(MinecraftServer server, String teamId) {

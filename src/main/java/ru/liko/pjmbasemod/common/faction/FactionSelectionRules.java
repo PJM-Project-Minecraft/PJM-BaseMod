@@ -1,5 +1,7 @@
 package ru.liko.pjmbasemod.common.faction;
 
+import ru.liko.pjmbasemod.common.role.CombatRole;
+
 /** Чистые правила обязательного первого выбора фракции. */
 public final class FactionSelectionRules {
 
@@ -11,5 +13,15 @@ public final class FactionSelectionRules {
      */
     public static boolean needsFirstJoinSelection(boolean hasCombatTeam) {
         return !hasCombatTeam;
+    }
+
+    /** Экран выбора фракции больше не назначает специальные роли. */
+    public static CombatRole initialRole() {
+        return CombatRole.DEFAULT;
+    }
+
+    /** Страховочный выход из lobby для серверов без раундового режима. */
+    public static boolean shouldReturnFromLobby(boolean matchEnabled, boolean hasCombatTeam) {
+        return !matchEnabled && hasCombatTeam;
     }
 }

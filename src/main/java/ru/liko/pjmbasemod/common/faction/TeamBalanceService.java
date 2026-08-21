@@ -11,15 +11,13 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Мягкий автобалансер команд. При выборе фракции блокирует вступление в команду, которая после
- * этого превысит настроенную долю ({@code teams.balancer.maxSharePercent}) от всех боевых игроков
- * онлайн. Вступление в наименьшую (или равную наименьшей) команду разрешается всегда — баланс
- * остаётся достижимым, а на малом онлайне порог не действует ({@code teams.balancer.minPlayers}).
- * Игрок, уже состоящий в целевой команде (например, меняет только роль), не блокируется.
+ * Автобалансер выбора стороны по модели Reforger. Игрок выбирает фракцию сам, но вступить можно
+ * только в одну из наименьших публичных сторон. При равном составе доступны все; уже состоящий
+ * в целевой команде игрок не блокируется.
  *
- * <p>Выбывшие и не участвующие в текущем сценарии фракции в расчёте не участвуют: скрытая
- * сторона с нулевым составом иначе становилась ложной «наименьшей» и блокировала все реально
- * доступные стороны. При выключенных матчах участвуют все настроенные фракции.</p>
+ * <p>Закрытые по приглашениям, выбывшие и не участвующие в текущем сценарии фракции в расчёте
+ * не участвуют: они иначе становились ложными «наименьшими» и блокировали публичные стороны.
+ * При выключенных матчах участвуют все настроенные публичные фракции.</p>
  */
 public final class TeamBalanceService {
 
@@ -28,9 +26,25 @@ public final class TeamBalanceService {
     /** Итог проверки: разрешено ли вступление и подсказка по наименьшей команде. */
     public record Decision(boolean allowed, String suggestedTeamId) {}
 
+    /** Текущий онлайн фракции для экрана выбора в стиле Reforger. */
+    public static int onlineCount(MinecraftServer server, String teamId) {
+        if (server == null || teamId == null || teamId.isBlank()) return 0;
+        int count = 0;
+        for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+            if (teamId.equalsIgnoreCase(Teams.resolvePlayerTeamId(online))) count++;
+        }
+        return count;
+    }
+
     public static Decision check(MinecraftServer server, ServerPlayer player, String targetTeamId) {
         if (!Config.isTeamBalancerEnabled() || server == null
                 || targetTeamId == null || targetTeamId.isBlank()) {
+            return new Decision(true, targetTeamId);
+        }
+
+        // Закрытая фракция комплектуется только по приглашениям/whitelist и не подчиняется
+        // публичному автобалансу ни как цель, ни как часть общей численности.
+        if (Config.isTeamInviteOnly(targetTeamId)) {
             return new Decision(true, targetTeamId);
         }
 
@@ -45,8 +59,9 @@ public final class TeamBalanceService {
         // «наименьшую», ни как слагаемое знаменателя доли.
         Map<String, Integer> counts = new HashMap<>();
         for (Config.ConfiguredTeam team : Teams.all()) {
-            if (!ru.liko.pjmbasemod.common.match.MatchManager.isTeamPlaying(server, team.id())) continue;
-            if (ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team.id())) continue;
+            boolean playing = ru.liko.pjmbasemod.common.match.MatchManager.isTeamPlaying(server, team.id());
+            boolean eliminated = ru.liko.pjmbasemod.common.match.MatchManager.isTeamEliminated(server, team.id());
+            if (!TeamBalanceRules.includeTeam(Config.isTeamInviteOnly(team.id()), playing, eliminated)) continue;
             counts.put(team.id().toLowerCase(Locale.ROOT), 0);
         }
         UUID self = player.getUUID();
@@ -60,8 +75,7 @@ public final class TeamBalanceService {
         }
 
         TeamBalanceRules.Decision decision = TeamBalanceRules.check(counts,
-                Teams.all().stream().map(Config.ConfiguredTeam::id).toList(), targetTeamId,
-                Config.getTeamBalancerMinPlayers(), Config.getTeamBalancerMaxShare());
+                Teams.all().stream().map(Config.ConfiguredTeam::id).toList(), targetTeamId);
         return new Decision(decision.allowed(), decision.suggestedTeamId());
     }
 }

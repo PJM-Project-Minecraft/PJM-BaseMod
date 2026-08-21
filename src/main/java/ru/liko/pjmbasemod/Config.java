@@ -305,9 +305,7 @@ public final class Config {
         return false;
     }
 
-    public static boolean isTeamBalancerEnabled()      { return data().teams.balancer.enabled; }
-    public static int     getTeamBalancerMaxShare()    { return data().teams.balancer.maxSharePercent; }
-    public static int     getTeamBalancerMinPlayers()  { return data().teams.balancer.minPlayers; }
+    public static boolean isTeamBalancerEnabled() { return data().teams.balancer.enabled; }
 
     private static List<ConfiguredTeam> parseTeams(List<? extends String> rawTeams) {
         List<ConfiguredTeam> teams = new ArrayList<>();
@@ -517,10 +515,6 @@ public final class Config {
             }
             teams.whitelist = whitelist;
             if (teams.balancer == null) teams.balancer = new Balancer();
-            // Нижняя граница — чуть выше паритета трёх фракций (33%), иначе балансер
-            // блокировал бы вступление даже при равном распределении игроков.
-            teams.balancer.maxSharePercent = clamp(teams.balancer.maxSharePercent, 34, 100);
-            teams.balancer.minPlayers = clamp(teams.balancer.minPlayers, 0, 256);
             if (commands.startup == null) commands.startup = new ArrayList<>();
 
             hud.itemSwitchDisplayMs = clamp(hud.itemSwitchDisplayMs, 0L, 60_000L);
@@ -562,17 +556,9 @@ public final class Config {
         Balancer balancer = new Balancer();
     }
 
-    /** Автобалансер команд: мягкий блок вступления в перегруженную команду при выборе фракции. */
+    /** Автобалансер: выбор только из наименее численных публичных фракций. */
     static final class Balancer {
         boolean enabled = true;
-        /**
-         * Команда не может превышать этот % от всех боевых игроков онлайн.
-         * При трёх фракциях паритет — 33%, поэтому порог 60 (рассчитанный на две команды)
-         * почти ничего не ограничивал. Правило подстройки: 100 / N + 12.
-         */
-        int maxSharePercent = 45;
-        /** Порог не действует, пока боевых игроков онлайн меньше этого числа (защита от тупика). */
-        int minPlayers = 4;
     }
 
     static final class Garage {

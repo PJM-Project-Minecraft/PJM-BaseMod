@@ -18,21 +18,19 @@ import ru.liko.pjmbasemod.common.role.CombatRole;
 import ru.liko.pjmbasemod.common.squad.Squad;
 
 import javax.annotation.Nullable;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
- * Экран выбора фракции, боевой роли и отряда при первом заходе. Дизайн выдержан в едином стиле
+ * Экран выбора фракции и отряда при первом заходе. Дизайн выдержан в едином стиле
  * с остальными меню мода (Garage / TacticalMainMenu): ванильный блюр-фон, карточки с hover-анимацией
- * и левой акцент-линией, сглаженные иконки, оверлей-замок для недоступных ролей.
+ * и левой акцент-линией, сглаженные иконки и понятные состояния недоступных фракций.
  *
- * <p>Мастер трёхшаговый: фракция (сайдбар, виден всегда) → роль → отряд. Правая половина панели
- * переключается между списком ролей и списком отрядов, сайдбар и хедер остаются на месте — третий
- * шаг это то же окно, а не отдельный экран. При выключенных отрядах
- * ({@code ClientSquadState.enabled() == false}) шага отряда нет вовсе, мастер двухшаговый.</p>
+ * <p>Мастер двухшаговый: фракция (сайдбар, виден всегда) → отряд. Роль здесь не выбирается:
+ * сервер назначает штурмовика по умолчанию, а дальнейшее управление ролями остаётся в штатном
+ * меню ролей. При выключенных отрядах ({@code ClientSquadState.enabled() == false}) остаётся
+ * только подтверждение фракции.</p>
  *
- * <p>Отряды выбранной фракции приходят в самом снимке ({@code TeamEntry.squads}): на третьем шаге
+ * <p>Отряды выбранной фракции приходят в самом снимке ({@code TeamEntry.squads}): на втором шаге
  * игрок в команду ещё не вступил, и {@code ClientSquadState} отрядов этой фракции не знает.</p>
  */
 public class FactionSelectionScreen extends PjmBaseScreen {
@@ -42,10 +40,9 @@ public class FactionSelectionScreen extends PjmBaseScreen {
     private static final int HEADER_HEIGHT = 28;
     private static final int SIDEBAR_WIDTH = 168;
     private static final int TEAM_ROW_HEIGHT = 34;
-    private static final int ROLE_ROW_HEIGHT = 32;
     private static final int SQUAD_ROW_HEIGHT = 26;
     private static final int CONFIRM_HEIGHT = 26;
-    /** Ширина кнопки «Назад» в нижнем ряду третьего шага. */
+    /** Ширина кнопки «Назад» в нижнем ряду шага отряда. */
     private static final int BACK_WIDTH = 76;
 
     /** Отряд не выбран — игрок уйдёт в мир один. */
@@ -63,7 +60,6 @@ public class FactionSelectionScreen extends PjmBaseScreen {
     private static final int COLOR_ROW_HOVER     = PjmGuiUtils.SCREEN_ROW_HOVER;
     private static final int COLOR_ROW_LOCKED    = PjmGuiUtils.SCREEN_ROW_LOCKED;
     private static final int COLOR_SELECT        = PjmGuiUtils.SCREEN_SELECT;
-    private static final int COLOR_ROLE_SELECT   = PjmGuiUtils.SCREEN_SELECT;
     private static final int COLOR_GOLD          = PjmGuiUtils.TEXT_GOLD;
     private static final int COLOR_LABEL         = PjmGuiUtils.TEXT_LABEL;
     private static final int COLOR_TEXT          = PjmGuiUtils.TEXT_PRIMARY;
@@ -73,28 +69,22 @@ public class FactionSelectionScreen extends PjmBaseScreen {
     private static final int COLOR_CONFIRM_HOVER = PjmGuiUtils.BTN_GREEN_HOVER;
     private static final int COLOR_CONFIRM_DISABLED = PjmGuiUtils.BTN_DISABLED;
 
-    private static final ResourceLocation ROLE_ICON = ResourceLocation.fromNamespaceAndPath(
-            Pjmbasemod.MODID, "textures/icon/class.png");
     private static final ResourceLocation LOCK_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             Pjmbasemod.MODID, "textures/icon/lock.png");
 
     private FactionSelectionSnapshot snapshot;
     private int selectedTeam;
-    @Nullable
-    private String selectedRole;
     private float appear;
     private boolean submitted;
-    private int roleScroll;
     private int teamScroll;
 
-    /** Третий шаг открыт: правая половина показывает отряды вместо ролей. */
+    /** Второй шаг открыт: правая половина показывает отряды. */
     private boolean squadStep;
     private int selectedSquad = SQUAD_NONE;
     private int squadScroll;
 
     // Состояния hover-анимаций (lerp к 0/1)
     private float[] teamAnim = new float[0];
-    private final Map<String, Float> roleAnim = new HashMap<>();
     private float confirmAnim;
 
     // Для FPS-независимых hover-анимаций: время предыдущего кадра и текущий шаг сглаживания.
@@ -118,25 +108,17 @@ public class FactionSelectionScreen extends PjmBaseScreen {
 
     public void updateSnapshot(FactionSelectionSnapshot snapshot) {
         String teamId = selectedTeamEntry() == null ? snapshot.currentTeam() : selectedTeamEntry().id();
-        String roleId = selectedRole;
         this.snapshot = snapshot;
         selectTeam(teamId);
-        if (roleId != null && roleEntry(roleId) != null) {
-            selectedRole = roleId;
-        } else {
-            selectDefaultRole();
-        }
         // Отряды выключили на сервере, пока экран открыт — шаг исчезает вместе с выбором.
         if (squadStep && !squadStepAvailable()) resetSquadStep();
         if (!canCreateSquad() && selectedSquad == SQUAD_CREATE) selectedSquad = SQUAD_NONE;
-        if (canCreateSquad() && selectedSquad >= 0) selectedSquad = SQUAD_NONE;
         clampScroll();
     }
 
     private void initSelection() {
         teamAnim = new float[snapshot.teams().size()];
         selectTeam(snapshot.currentTeam());
-        selectDefaultRole();
     }
 
 
@@ -148,16 +130,12 @@ public class FactionSelectionScreen extends PjmBaseScreen {
         return GUI_WIDTH - SIDEBAR_WIDTH - 28;
     }
 
-    private int rolesTop(int top) {
+    private int contentRowsTop(int top) {
         return top + HEADER_HEIGHT + 26;
     }
 
-    private int rolesBottom(int top) {
+    private int contentRowsBottom(int top) {
         return top + GUI_HEIGHT - CONFIRM_HEIGHT - 18;
-    }
-
-    private int rolesVisible(int top) {
-        return Math.max(1, (rolesBottom(top) - rolesTop(top)) / ROLE_ROW_HEIGHT);
     }
 
     // Скролл сайдбара фракций — иначе при большом числе фракций нижние уходят за панель.
@@ -215,15 +193,26 @@ public class FactionSelectionScreen extends PjmBaseScreen {
         graphics.fill(left, top + HEADER_HEIGHT, left + SIDEBAR_WIDTH, top + GUI_HEIGHT, withAlpha(COLOR_SIDEBAR, alpha));
 
         drawTeams(graphics, left, top, mouseX, mouseY);
-        if (squadStep) {
-            drawSquads(graphics, left, top, mouseX, mouseY);
-        } else {
-            drawRoles(graphics, left, top, mouseX, mouseY);
-        }
+        if (squadStep) drawSquads(graphics, left, top, mouseX, mouseY);
+        else drawFactionOverview(graphics, left, top);
         drawConfirm(graphics, left, top, mouseX, mouseY);
     }
 
-    /** Третий шаг доступен только при включённой подсистеме отрядов. */
+    private void drawFactionOverview(GuiGraphics graphics, int left, int top) {
+        FactionSelectionSnapshot.TeamEntry team = selectedTeamEntry();
+        int x = contentLeft(left);
+        int y = top + HEADER_HEIGHT + 12;
+        graphics.drawString(font, Component.translatable(
+                "gui.pjmbasemod.faction.selection.selected_faction"), x, y, COLOR_LABEL, false);
+        if (team == null) return;
+        graphics.drawString(font, team.displayName(), x, y + 20, 0xFF000000 | team.color(), false);
+        graphics.drawWordWrap(font, Component.translatable(
+                        "gui.pjmbasemod.faction.selection.default_role_hint",
+                        Component.translatable(CombatRole.DEFAULT.translationKey())),
+                x, y + 44, contentWidth(), COLOR_TEXT_DIM);
+    }
+
+    /** Второй шаг доступен только при включённой подсистеме отрядов. */
     private boolean squadStepAvailable() {
         return ClientSquadState.enabled();
     }
@@ -249,18 +238,16 @@ public class FactionSelectionScreen extends PjmBaseScreen {
     }
 
     private int squadsVisible(int top) {
-        return Math.max(1, (rolesBottom(top) - rolesTop(top)) / SQUAD_ROW_HEIGHT);
+        return Math.max(1, (contentRowsBottom(top) - contentRowsTop(top)) / SQUAD_ROW_HEIGHT);
     }
 
-    /** Создать отделение при входе может только игрок с выбранной ролью его командира. */
+    /** Новый игрок может создать отряд: роль командира сервер выдаст атомарно при создании. */
     private boolean canCreateSquad() {
-        return CombatRole.SQUAD_LEADER.id().equals(selectedRole);
+        return true;
     }
 
     private int squadRowCount() {
-        // Командир создаёт собственный отряд; выбрать уже существующий и стать
-        // вторым командиром в нём нельзя.
-        return canCreateSquad() ? 1 : squads().size();
+        return squads().size() + (canCreateSquad() ? 1 : 0);
     }
 
     private void drawSquads(GuiGraphics graphics, int left, int top, int mouseX, int mouseY) {
@@ -269,11 +256,10 @@ public class FactionSelectionScreen extends PjmBaseScreen {
         graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.selection.squads"),
                 x, top + HEADER_HEIGHT + 8, COLOR_LABEL, false);
 
-        // Командир видит только создание собственного отделения. Остальные роли
-        // видят только реальные отделения, к которым можно присоединиться.
+        // Создание доступно без заранее назначенной роли; ниже остаются существующие отряды.
         List<SquadSyncPacket.Entry> squads = squads();
         int rows = squadsVisible(top);
-        int y = rolesTop(top);
+        int y = contentRowsTop(top);
         boolean canCreate = canCreateSquad();
         for (int i = squadScroll; i < squadRowCount() && i < squadScroll + rows; i++) {
             if (canCreate && i == 0) {
@@ -286,10 +272,11 @@ public class FactionSelectionScreen extends PjmBaseScreen {
 
         if (!canCreate && squads.isEmpty()) {
             graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.selection.squads_empty"),
-                    x, rolesTop(top) + (canCreate ? SQUAD_ROW_HEIGHT : 0) + 6, COLOR_TEXT_MUTED, false);
+                    x, contentRowsTop(top) + (canCreate ? SQUAD_ROW_HEIGHT : 0) + 6, COLOR_TEXT_MUTED, false);
         }
 
-        PjmGuiUtils.drawScrollbar(graphics, x + w + 2, rolesTop(top), rolesBottom(top) - rolesTop(top),
+        PjmGuiUtils.drawScrollbar(graphics, x + w + 2, contentRowsTop(top),
+                contentRowsBottom(top) - contentRowsTop(top),
                 squadRowCount(), rows, squadScroll);
     }
 
@@ -372,19 +359,21 @@ public class FactionSelectionScreen extends PjmBaseScreen {
             }
 
             int textX = x + 12 + Math.round(teamAnim[i] * 3.0F);
-            graphics.drawString(font, ellipsize(team.displayName(), rowW - (locked ? 34 : 22)), textX, y + 6,
+            graphics.drawString(font, ellipsize(team.displayName(), rowW - 62), textX, y + 6,
                     locked ? COLOR_TEXT_MUTED : selected ? 0xFFFFFFFF : COLOR_TEXT_DIM, false);
+            String count = Integer.toString(team.playerCount());
+            graphics.drawString(font, count, x + rowW - font.width(count) - 8, y + 6,
+                    locked ? COLOR_TEXT_MUTED : COLOR_LABEL, false);
             if (locked) {
-                drawSmoothIcon(graphics, LOCK_TEXTURE, x + rowW - 16, y + 5, 10, 10, 1.0F);
+                drawSmoothIcon(graphics, LOCK_TEXTURE, x + rowW - 16, y + 17, 10, 10, 1.0F);
                 // Причина недоступности: выбывание важнее замка приглашения — оно временное
                 // и объясняет отказ там, где фракция обычно открыта.
                 graphics.drawString(font, Component.translatable(team.eliminated()
                                 ? "gui.pjmbasemod.faction.selection.eliminated"
-                                : "gui.pjmbasemod.faction.selection.invite_only"),
+                                : team.locked()
+                                ? "gui.pjmbasemod.faction.selection.invite_only"
+                                : "gui.pjmbasemod.faction.selection.balance_unavailable"),
                         textX, y + 17, COLOR_GOLD, false);
-            } else {
-                graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.selection.roles_count",
-                        team.roles().size()), textX, y + 17, COLOR_LABEL, false);
             }
             y += TEAM_ROW_HEIGHT;
         }
@@ -393,77 +382,11 @@ public class FactionSelectionScreen extends PjmBaseScreen {
                 snapshot.teams().size(), teamRows, teamScroll);
     }
 
-    private void drawRoles(GuiGraphics graphics, int left, int top, int mouseX, int mouseY) {
-        FactionSelectionSnapshot.TeamEntry team = selectedTeamEntry();
-        int x = contentLeft(left);
-        int w = contentWidth();
-        int labelY = top + HEADER_HEIGHT + 8;
-        graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.selection.roles"), x, labelY, COLOR_LABEL, false);
-
-        if (team == null || team.roles().isEmpty()) {
-            graphics.drawString(font, Component.translatable("gui.pjmbasemod.faction.selection.no_roles"),
-                    x, rolesTop(top) + 8, COLOR_TEXT_MUTED, false);
-            return;
-        }
-
-        List<FactionSelectionSnapshot.RoleEntry> roles = team.roles();
-        int rows = rolesVisible(top);
-        int y = rolesTop(top);
-        for (int i = roleScroll; i < roles.size() && i < roleScroll + rows; i++) {
-            FactionSelectionSnapshot.RoleEntry role = roles.get(i);
-            boolean selected = role.id().equals(selectedRole);
-            boolean current = team.id().equals(snapshot.currentTeam()) && role.id().equals(snapshot.currentRole());
-            boolean available = role.available() || current;
-            boolean hovered = available && inside(mouseX, mouseY, x, y, w, ROLE_ROW_HEIGHT - 4);
-
-            float anim = roleAnim.getOrDefault(role.id(), 0.0F);
-            anim = lerp(anim, selected || hovered ? 1.0F : 0.0F);
-            roleAnim.put(role.id(), anim);
-
-            int roleColor = 0xFF000000 | role.color();
-            int bg = !available ? COLOR_ROW_LOCKED
-                    : selected ? COLOR_ROLE_SELECT
-                    : lerpColor(COLOR_ROW, COLOR_ROW_HOVER, anim);
-            graphics.fill(x, y, x + w, y + ROLE_ROW_HEIGHT - 4, bg);
-            graphics.fill(x, y, x + 3 + Math.round(anim), y + ROLE_ROW_HEIGHT - 4,
-                    available ? roleColor : withAlpha(roleColor, 120));
-            if (selected) {
-                graphics.renderOutline(x, y, w, ROLE_ROW_HEIGHT - 4, withAlpha(roleColor, 200));
-            }
-
-            // Иконка класса (+ замок для недоступной роли)
-            int iconY = y + (ROLE_ROW_HEIGHT - 4 - 16) / 2;
-            drawSmoothIcon(graphics, ROLE_ICON, x + 8, iconY, 16, 16, available ? 1.0F : 0.4F);
-            if (!available) {
-                graphics.pose().pushPose();
-                graphics.pose().translate(0, 0, 200.0F);
-                drawSmoothIcon(graphics, LOCK_TEXTURE, x + 13, iconY + 5, 10, 10, 1.0F);
-                graphics.pose().popPose();
-            }
-
-            int textX = x + 32 + Math.round(anim * 2.0F);
-            int nameColor = !available ? COLOR_TEXT_MUTED : selected ? 0xFFFFFFFF : COLOR_TEXT;
-            graphics.drawString(font, ellipsize(role.displayName(), w - 130), textX, y + 8, nameColor, false);
-
-            String limit = role.donateLocked()
-                    ? Component.translatable("gui.pjmbasemod.donate.required").getString()
-                    : (role.rankLocked()
-                        ? Component.translatable("gui.pjmbasemod.kit.lock.rank", role.requiredRank()).getString()
-                        : roleLimitText(role));
-            graphics.drawString(font, limit, x + w - font.width(limit) - 8, y + 8,
-                    role.donateLocked() || role.rankLocked() || role.disabled() || role.full()
-                            ? COLOR_GOLD : COLOR_LABEL, false);
-            y += ROLE_ROW_HEIGHT;
-        }
-
-        drawScrollbar(graphics, x + w + 2, rolesTop(top), rolesBottom(top) - rolesTop(top), roles.size(), rows);
-    }
-
     private void drawConfirm(GuiGraphics graphics, int left, int top, int mouseX, int mouseY) {
         int y = confirmY(top);
 
         if (squadStep) {
-            // «Назад» — вернуться к роли; правая кнопка и подтверждает выбор отряда,
+            // «Назад» — вернуться к фракции; правая кнопка и подтверждает выбор отряда,
             // и пропускает шаг: без отряда игрок обязан иметь возможность уйти в мир.
             int backX = contentLeft(left);
             boolean backHovered = !submitted && inside(mouseX, mouseY, backX, y, BACK_WIDTH, CONFIRM_HEIGHT);
@@ -519,10 +442,6 @@ public class FactionSelectionScreen extends PjmBaseScreen {
                 : "gui.pjmbasemod.faction.selection.confirm";
     }
 
-    private void drawScrollbar(GuiGraphics graphics, int x, int y, int height, int total, int visible) {
-        PjmGuiUtils.drawScrollbar(graphics, x, y, height, total, visible, roleScroll);
-    }
-
     @Override
     protected boolean mouseScrolledScaled(int mouseX, int mouseY, double scrollX, double scrollY) {
         if (scrollY != 0) {
@@ -531,8 +450,6 @@ public class FactionSelectionScreen extends PjmBaseScreen {
                 teamScroll -= step; // курсор над сайдбаром фракций
             } else if (squadStep) {
                 squadScroll -= step;
-            } else {
-                roleScroll -= step;
             }
             clampScroll();
             return true;
@@ -558,9 +475,7 @@ public class FactionSelectionScreen extends PjmBaseScreen {
                 if (snapshot.teams().get(i).unavailable()) return true;
                 if (selectedTeam != i) {
                     selectedTeam = i;
-                    selectDefaultRole();
-                    roleScroll = 0;
-                    // Смена фракции обнуляет оба следующих шага: и роли, и отряды у неё свои.
+                    // Смена фракции обнуляет следующий шаг: отряды у каждой стороны свои.
                     resetSquadStep();
                     clampScroll();
                     PjmUiSounds.playClick();
@@ -571,34 +486,7 @@ public class FactionSelectionScreen extends PjmBaseScreen {
 
         if (squadStep) return clickSquadStep(mouseX, mouseY, left, top);
 
-        // Роли
-        FactionSelectionSnapshot.TeamEntry team = selectedTeamEntry();
-        if (team != null && !team.roles().isEmpty()) {
-            int roleX = contentLeft(left);
-            int roleW = contentWidth();
-            int rows = rolesVisible(top);
-            int y = rolesTop(top);
-            List<FactionSelectionSnapshot.RoleEntry> roles = team.roles();
-            for (int i = roleScroll; i < roles.size() && i < roleScroll + rows; i++) {
-                FactionSelectionSnapshot.RoleEntry role = roles.get(i);
-                boolean current = team.id().equals(snapshot.currentTeam()) && role.id().equals(snapshot.currentRole());
-                if (inside((double)mouseX, (double)mouseY, roleX, y, roleW, ROLE_ROW_HEIGHT - 4)) {
-                    if (role.donateLocked() && !current) {
-                        PjmUiSounds.playDenied();
-                        DonateLinks.open(this);
-                    } else if (role.available() || current) {
-                        selectedRole = role.id();
-                        if (!canCreateSquad() && selectedSquad == SQUAD_CREATE) selectedSquad = SQUAD_NONE;
-                        if (canCreateSquad() && selectedSquad >= 0) selectedSquad = SQUAD_NONE;
-                        PjmUiSounds.playClick();
-                    }
-                    return true;
-                }
-                y += ROLE_ROW_HEIGHT;
-            }
-        }
-
-        // Нижний ряд: на шаге роли — «Далее» либо «Подтвердить»
+        // Нижний ряд: «Далее к отряду» либо немедленное подтверждение фракции.
         if (mainButtonEnabled() && inside((double) mouseX, (double) mouseY,
                 mainButtonX(left), confirmY(top), mainButtonWidth(), CONFIRM_HEIGHT)) {
             if (squadStepAvailable()) {
@@ -614,11 +502,11 @@ public class FactionSelectionScreen extends PjmBaseScreen {
         return super.mouseClickedScaled(mouseX, mouseY, button);
     }
 
-    /** Клики третьего шага: список отрядов + нижний ряд «Назад» / «Подтвердить»-«Пропустить». */
+    /** Клики второго шага: список отрядов + нижний ряд «Назад» / «Подтвердить»-«Пропустить». */
     private boolean clickSquadStep(int mouseX, int mouseY, int left, int top) {
         int x = contentLeft(left);
         int w = contentWidth();
-        int y = rolesTop(top);
+        int y = contentRowsTop(top);
         List<SquadSyncPacket.Entry> squads = squads();
         int rows = squadsVisible(top);
         boolean canCreate = canCreateSquad();
@@ -658,17 +546,17 @@ public class FactionSelectionScreen extends PjmBaseScreen {
 
     private void submitSelection() {
         FactionSelectionSnapshot.TeamEntry team = selectedTeamEntry();
-        if (team == null || selectedRole == null) return;
+        if (team == null) return;
         submitted = true;
         PjmUiSounds.playPress();
-        boolean create = selectedSquad == SQUAD_CREATE && canCreateSquad();
         // Пропавший из списка отряд трактуем как пропуск шага, а не как ошибку сервера.
-        int squadId = !create && selectedSquadAlive() ? selectedSquad : SubmitFactionSelectionPacket.NO_SQUAD;
-        PjmNetworking.sendToServer(new SubmitFactionSelectionPacket(team.id(), selectedRole, squadId, create));
+        int squadId = selectedSquadAlive() ? selectedSquad : SubmitFactionSelectionPacket.NO_SQUAD;
+        boolean create = selectedSquad == SQUAD_CREATE;
+        PjmNetworking.sendToServer(new SubmitFactionSelectionPacket(team.id(), squadId, create));
         Minecraft.getInstance().setScreen(null);
     }
 
-    /** Сброс третьего шага: смена фракции делает выбранный отряд бессмысленным. */
+    /** Сброс шага отряда: смена фракции делает выбранный отряд бессмысленным. */
     private void resetSquadStep() {
         squadStep = false;
         selectedSquad = SQUAD_NONE;
@@ -676,11 +564,6 @@ public class FactionSelectionScreen extends PjmBaseScreen {
     }
 
     private void clampScroll() {
-        FactionSelectionSnapshot.TeamEntry team = selectedTeamEntry();
-        int total = team == null ? 0 : team.roles().size();
-        int visible = rolesVisible(guiTop());
-        int max = Math.max(0, total - visible);
-        roleScroll = Mth.clamp(roleScroll, 0, max);
         int teamMax = Math.max(0, snapshot.teams().size() - teamsVisible(guiTop()));
         teamScroll = Mth.clamp(teamScroll, 0, teamMax);
         int squadMax = Math.max(0, squadRowCount() - squadsVisible(guiTop()));
@@ -689,26 +572,13 @@ public class FactionSelectionScreen extends PjmBaseScreen {
 
     private boolean confirmEnabled() {
         FactionSelectionSnapshot.TeamEntry team = selectedTeamEntry();
-        FactionSelectionSnapshot.RoleEntry role = selectedRole == null ? null : roleEntry(selectedRole);
-        if (team == null || role == null || submitted || team.unavailable()) return false;
-        boolean current = team.id().equals(snapshot.currentTeam()) && role.id().equals(snapshot.currentRole());
-        return role.available() || current;
+        return team != null && !submitted && !team.unavailable();
     }
 
     @Nullable
     private FactionSelectionSnapshot.TeamEntry selectedTeamEntry() {
         List<FactionSelectionSnapshot.TeamEntry> teams = snapshot.teams();
         return selectedTeam >= 0 && selectedTeam < teams.size() ? teams.get(selectedTeam) : null;
-    }
-
-    @Nullable
-    private FactionSelectionSnapshot.RoleEntry roleEntry(String roleId) {
-        FactionSelectionSnapshot.TeamEntry team = selectedTeamEntry();
-        if (team == null || roleId == null) return null;
-        for (FactionSelectionSnapshot.RoleEntry role : team.roles()) {
-            if (role.id().equals(roleId)) return role;
-        }
-        return null;
     }
 
     private void selectTeam(String teamId) {
@@ -727,29 +597,6 @@ public class FactionSelectionScreen extends PjmBaseScreen {
             if (!snapshot.teams().get(i).unavailable()) return i;
         }
         return 0;
-    }
-
-    private void selectDefaultRole() {
-        selectedRole = null;
-        FactionSelectionSnapshot.TeamEntry team = selectedTeamEntry();
-        if (team == null) return;
-        if (team.id().equals(snapshot.currentTeam()) && roleEntry(snapshot.currentRole()) != null) {
-            selectedRole = snapshot.currentRole();
-            return;
-        }
-        for (FactionSelectionSnapshot.RoleEntry role : team.roles()) {
-            if (role.available()) {
-                selectedRole = role.id();
-                return;
-            }
-        }
-    }
-
-    private String roleLimitText(FactionSelectionSnapshot.RoleEntry role) {
-        if (role.limit() < 0) {
-            return Component.translatable("gui.pjmbasemod.faction.role_limit_unlimited", role.current()).getString();
-        }
-        return Component.translatable("gui.pjmbasemod.faction.role_limit", role.current(), role.limit()).getString();
     }
 
     private String ellipsize(String text, int maxWidth) {

@@ -8,12 +8,12 @@ import net.minecraft.resources.ResourceLocation;
 import ru.liko.pjmbasemod.Pjmbasemod;
 
 /**
- * C→S: итог мастера выбора — фракция, роль и (необязательно) отряд.
+ * C→S: итог мастера выбора — фракция и (необязательно) отряд.
  *
  * @param squadId     id отряда, в который вступить; {@link #NO_SQUAD} — шаг пропущен
- * @param createSquad игрок выбрал «создать свой отряд» — сервер сам подберёт свободный позывной
+ * @param createSquad создать новый отряд после вступления во фракцию
  */
-public record SubmitFactionSelectionPacket(String teamId, String roleId, int squadId, boolean createSquad)
+public record SubmitFactionSelectionPacket(String teamId, int squadId, boolean createSquad)
         implements CustomPacketPayload {
 
     /** Шаг отряда пропущен — игрок уходит в мир один. */
@@ -25,7 +25,6 @@ public record SubmitFactionSelectionPacket(String teamId, String roleId, int squ
     public static final StreamCodec<RegistryFriendlyByteBuf, SubmitFactionSelectionPacket> STREAM_CODEC =
             StreamCodec.composite(
                     ByteBufCodecs.STRING_UTF8, SubmitFactionSelectionPacket::teamId,
-                    ByteBufCodecs.STRING_UTF8, SubmitFactionSelectionPacket::roleId,
                     ByteBufCodecs.INT, SubmitFactionSelectionPacket::squadId,
                     ByteBufCodecs.BOOL, SubmitFactionSelectionPacket::createSquad,
                     SubmitFactionSelectionPacket::new);

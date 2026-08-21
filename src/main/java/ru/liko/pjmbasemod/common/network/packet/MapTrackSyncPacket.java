@@ -9,6 +9,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import ru.liko.pjmbasemod.Pjmbasemod;
+import ru.liko.pjmbasemod.common.maptrack.MapPlayerMarker;
 
 /**
  * S→C: живые тиммейты и техника своей фракции для полноэкранной карты. Полный список —
@@ -20,8 +21,10 @@ public record MapTrackSyncPacket(List<Mate> mates, List<Vehicle> vehicles) imple
     /**
      * @param yaw направление взгляда — клиент поворачивает иконку.
      * @param squadId id отряда или -1; клиент подсвечивает свой отряд.
+     * @param marker отдельная иконка обычного игрока, лидера отряда или командира фракции.
      */
-    public record Mate(String name, int x, int z, float yaw, String dimension, int squadId) {}
+    public record Mate(String name, int x, int z, float yaw, String dimension, int squadId,
+                       MapPlayerMarker marker) {}
 
     /**
      * @param id   UUID сущности — ключ интерполяции на клиенте.
@@ -53,6 +56,7 @@ public record MapTrackSyncPacket(List<Mate> mates, List<Vehicle> vehicles) imple
             buf.writeFloat(m.yaw);
             buf.writeUtf(m.dimension);
             buf.writeVarInt(m.squadId);
+            buf.writeByte(m.marker.networkId());
         }
         buf.writeVarInt(p.vehicles.size());
         for (Vehicle v : p.vehicles) {
@@ -70,7 +74,8 @@ public record MapTrackSyncPacket(List<Mate> mates, List<Vehicle> vehicles) imple
         List<Mate> mates = new ArrayList<>(mateCount);
         for (int i = 0; i < mateCount; i++) {
             mates.add(new Mate(buf.readUtf(), buf.readVarInt(), buf.readVarInt(),
-                    buf.readFloat(), buf.readUtf(), buf.readVarInt()));
+                    buf.readFloat(), buf.readUtf(), buf.readVarInt(),
+                    MapPlayerMarker.byNetworkId(buf.readUnsignedByte())));
         }
         int vehicleCount = buf.readVarInt();
         List<Vehicle> vehicles = new ArrayList<>(vehicleCount);

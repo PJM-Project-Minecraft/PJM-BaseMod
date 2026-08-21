@@ -22,6 +22,7 @@ import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.mapmarker.ClientMapMarkerState;
 import ru.liko.pjmbasemod.client.maptrack.ClientMapTrackState;
+import ru.liko.pjmbasemod.client.role.CombatRoleIcons;
 import ru.liko.pjmbasemod.client.deploy.ClientDeploymentState;
 import ru.liko.pjmbasemod.client.worldmap.MapSettings;
 import ru.liko.pjmbasemod.client.worldmap.gui.MapRenderer;
@@ -29,9 +30,11 @@ import ru.liko.pjmbasemod.common.basezone.BaseZoneView;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
 import ru.liko.pjmbasemod.common.network.packet.MapMarkerSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.MapTrackSyncPacket;
+import ru.liko.pjmbasemod.common.maptrack.MapPlayerMarker;
 import ru.liko.pjmbasemod.common.deploy.DeploymentKind;
 import ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket;
 import ru.liko.pjmbasemod.common.teams.Teams;
+import ru.liko.pjmbasemod.common.role.CombatRole;
 
 /**
  * Тактические оверлеи поверх карты: зоны баз (AABB команд) и точки захвата (полигоны).
@@ -284,6 +287,7 @@ public final class MapOverlays {
             ResourceLocation.fromNamespaceAndPath("pjmbasemod", "textures/gui/map/player.png");
     private static final int MATE_TW = 196, MATE_TH = 301;
     private static final int SQUAD_RGB = PjmGuiUtils.ACCENT & 0xFFFFFF;
+    private static final int COMMANDER_RGB = 0xF0B43A;
     private static final int MATE_FALLBACK_RGB = 0x7FB2FF;
 
     /**
@@ -306,20 +310,78 @@ public final class MapOverlays {
 
             boolean sameSquad = mySquad >= 0 && m.squadId() == mySquad;
             int rgb = sameSquad ? SQUAD_RGB : teamRgb;
-            int iw = playerIconSize(scale, 9);
-            int ih = playerIconSize(scale, 14);
-            gg.pose().pushPose();
-            gg.pose().translate(sx, sy, 0);
-            gg.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(m.yaw()));
-            gg.setColor(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1f);
-            gg.blit(MATE_ICON, -iw / 2, -ih / 2, iw, ih, 0f, 0f, MATE_TW, MATE_TH, MATE_TW, MATE_TH);
-            gg.setColor(1f, 1f, 1f, 1f);
-            gg.pose().popPose();
+            drawPlayerMarker(gg, sx, sy, scale, m.yaw(), rgb, m.marker(), width, height);
 
-            if (scale >= 0.85D && (sameSquad || scale >= 2.0D)) {
-                drawLabelPill(gg, font, (int) sx, (int) sy + 9, m.name(), rgb);
+            boolean leader = m.marker() != MapPlayerMarker.PLAYER;
+            int labelRgb = m.marker() == MapPlayerMarker.FACTION_COMMANDER ? COMMANDER_RGB : rgb;
+            if (scale >= 0.85D && (leader || sameSquad || scale >= 2.0D)) {
+                drawLabelPill(gg, font, (int) sx, (int) sy + 10, m.name(), labelRgb);
             }
         }
+    }
+
+    /**
+     * Единая отрисовка людей для союзников и локального игрока: командир — золотая звезда,
+     * лидер отряда — та же пиктограмма Squad Leader, что в меню китов, остальные —
+     * направленная иконка игрока.
+     */
+    public static void drawPlayerMarker(GuiGraphics gg, float sx, float sy, double scale, float yaw,
+                                        int rgb, MapPlayerMarker marker, int width, int height) {
+        MapPlayerMarker safeMarker = marker == null ? MapPlayerMarker.PLAYER : marker;
+        switch (safeMarker) {
+            case FACTION_COMMANDER -> drawCommanderStar(gg, sx, sy,
+                    playerIconSize(scale, 17), width, height);
+            case SQUAD_LEADER -> drawSquadLeaderIcon(gg, sx, sy,
+                    playerIconSize(scale, 16));
+            case PLAYER -> drawDirectionalPlayer(gg, sx, sy, scale, yaw, rgb);
+        }
+    }
+
+    private static void drawDirectionalPlayer(GuiGraphics gg, float sx, float sy, double scale,
+                                              float yaw, int rgb) {
+        int iw = playerIconSize(scale, 9);
+        int ih = playerIconSize(scale, 14);
+        gg.pose().pushPose();
+        gg.pose().translate(sx, sy, 0);
+        gg.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(yaw));
+        gg.setColor(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f,
+                (rgb & 0xFF) / 255f, 1f);
+        gg.blit(MATE_ICON, -iw / 2, -ih / 2, iw, ih, 0f, 0f,
+                MATE_TW, MATE_TH, MATE_TW, MATE_TH);
+        gg.setColor(1f, 1f, 1f, 1f);
+        gg.pose().popPose();
+    }
+
+    private static void drawCommanderStar(GuiGraphics gg, float sx, float sy, int size,
+                                          int width, int height) {
+        double outer = size / 2.0;
+        double inner = outer * 0.43;
+        double[] xs = new double[10];
+        double[] ys = new double[10];
+        starPoints(xs, ys, sx, sy, outer + 1.5, inner + 1.0);
+        MapRenderer.fillPolygon(gg, xs, ys, 10, 0xE6101218, width, height);
+        starPoints(xs, ys, sx, sy, outer, inner);
+        MapRenderer.fillPolygon(gg, xs, ys, 10, 0xFFF0B43A, width, height);
+        for (int i = 0; i < 10; i++) {
+            MapRenderer.line(gg, xs[i], ys[i], xs[(i + 1) % 10], ys[(i + 1) % 10],
+                    1.0f, 0xFF7A5410);
+        }
+    }
+
+    private static void starPoints(double[] xs, double[] ys, float sx, float sy,
+                                   double outer, double inner) {
+        for (int i = 0; i < 10; i++) {
+            double angle = -Math.PI / 2.0 + i * Math.PI / 5.0;
+            double radius = (i & 1) == 0 ? outer : inner;
+            xs[i] = sx + Math.cos(angle) * radius;
+            ys[i] = sy + Math.sin(angle) * radius;
+        }
+    }
+
+    private static void drawSquadLeaderIcon(GuiGraphics gg, float sx, float sy, int size) {
+        drawDisc(gg, (int) sx, (int) sy, size / 2.0 + 1.0, 0xC0101218);
+        CombatRoleIcons.draw(gg, CombatRole.SQUAD_LEADER,
+                Math.round(sx - size / 2f), Math.round(sy - size / 2f), size);
     }
 
     /**

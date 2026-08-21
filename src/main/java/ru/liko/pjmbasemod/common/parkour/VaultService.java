@@ -57,8 +57,9 @@ public final class VaultService {
         player.setSprinting(false);
         player.resetFallDistance();
         int swingSide = player.getRandom().nextBoolean() ? 1 : -1;
-        PjmNetworking.sendToAll(player.getServer(),
-                new VaultAnimationPacket(player.getId(), level.getGameTime(), geometry.durationTicks(), geometry.type(),
+        PjmNetworking.sendToTrackingAndSelf(player,
+                new VaultAnimationPacket(player.getId(), level.getGameTime(),
+                        geometry.durationTicks(), geometry.type(),
                         swingSide, geometry.handReach(), geometry.handTrail(), (float) geometry.lift(),
                         yawFor(direction),
                         start.x, start.y, start.z,

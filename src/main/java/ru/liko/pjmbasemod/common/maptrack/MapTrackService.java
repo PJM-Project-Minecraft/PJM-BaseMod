@@ -19,6 +19,7 @@ import ru.liko.pjmbasemod.common.compat.PjmDronesCompat;
 import ru.liko.pjmbasemod.common.compat.SbwVehicleClassifier;
 import ru.liko.pjmbasemod.common.fleet.FleetRecord;
 import ru.liko.pjmbasemod.common.fleet.VehicleFleetSavedData;
+import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
 import ru.liko.pjmbasemod.common.garage.VehicleDefinition;
 import ru.liko.pjmbasemod.common.garage.VehicleRegistry;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
@@ -160,7 +161,10 @@ public final class MapTrackService {
             out.add(new MapTrackSyncPacket.Mate(p.getGameProfile().getName(),
                     p.blockPosition().getX(), p.blockPosition().getZ(), p.getYRot(),
                     p.level().dimension().location().toString(),
-                    squad == null ? -1 : squad.id()));
+                    squad == null ? -1 : squad.id(),
+                    MapPlayerMarker.resolve(
+                            FactionCommanderService.isActiveCommander(p),
+                            squad != null && squad.isLeader(p.getUUID()))));
         }
         return out;
     }

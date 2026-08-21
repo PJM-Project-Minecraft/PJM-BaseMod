@@ -48,8 +48,28 @@ public final class KitManager {
     /** Последнее отправленное HUD-состояние: пакет уходит только при изменении. */
     private static final Map<UUID, Boolean> LAST_MENU_AVAILABILITY = new HashMap<>();
 
-    /** Зачем выдаём: влияет только на сообщение игроку, набор предметов одинаков. */
-    public enum Reason { RESPAWN, MENU }
+    /** Зачем выдаём: управляет сообщением игроку и сохранением Curios при смене роли. */
+    public enum Reason {
+        RESPAWN(false, false),
+        MENU(true, false),
+        ROLE_CHANGE(true, true);
+
+        private final boolean menuAction;
+        private final boolean preserveCurios;
+
+        Reason(boolean menuAction, boolean preserveCurios) {
+            this.menuAction = menuAction;
+            this.preserveCurios = preserveCurios;
+        }
+
+        boolean menuAction() {
+            return menuAction;
+        }
+
+        boolean preserveCurios() {
+            return preserveCurios;
+        }
+    }
 
     /** Id слотов брони в китах → ванильные слоты экипировки. */
     private static final Map<String, EquipmentSlot> ARMOR_SLOTS = Map.of(
@@ -239,7 +259,7 @@ public final class KitManager {
             extras.add(stack);
         }
 
-        placeGear(player, kit, loadout, extras);
+        placeGear(player, kit, loadout, reason, extras);
 
         int dropped = distribute(player, inventory, locked, extras);
         if (dropped > 0) {
@@ -249,10 +269,10 @@ public final class KitManager {
                     role.id(), dropped);
             // При выдаче из меню actionbar в этом же тике займёт «Снаряжение выдано» и затрёт
             // это сообщение — уводим предупреждение в обычный чат, чтобы игрок увидел оба факта.
-            player.displayClientMessage(Component.translatable("gui.pjmbasemod.kit.overflow"), reason != Reason.MENU);
+            player.displayClientMessage(Component.translatable("gui.pjmbasemod.kit.overflow"), !reason.menuAction());
         }
 
-        if (reason == Reason.MENU) {
+        if (reason.menuAction()) {
             player.displayClientMessage(Component.translatable("gui.pjmbasemod.kit.equipped"), true);
         }
     }
@@ -297,21 +317,23 @@ public final class KitManager {
      * Пустой выбор в обычном слоте — законное состояние. Обязательные слоты
      * к этому методу уже приходят с серверным фоллбэком из {@link LoadoutValidator}.
      *
-     * <p>Curios-слоты кита освобождаются перед выдачей, потому что {@code clearInventoryKeepingDeathPool}
+     * <p>Curios-слоты кита освобождаются перед обычной выдачей, потому что {@code clearInventoryKeepingDeathPool}
      * до них не достаёт: {@code Inventory} их не содержит. Без очистки в слоте оставался бы предмет,
      * который кит же надел в прошлый раз, {@code equip} не нашёл бы свободной ячейки, и сменить
      * curio через меню стало бы невозможно — новый экземпляр копился бы в рюкзаке при каждом
      * переодевании. Правило пула {@code deathKeep} сохраняется тем же критерием, что и в инвентаре:
      * уцелевшее по пулу остаётся на месте. Слот, где уже лежит ровно тот предмет, который мы
      * собираемся надеть, не трогается ни очисткой, ни пересборкой — иначе «Экипировать» без
-     * единой правки снаряжения выбрасывало бы содержимое надетого рюкзака.</p>
+     * единой правки снаряжения выбрасывало бы содержимое надетого рюкзака. При смене роли
+     * занятый Curios-слот сохраняется целиком: предмет нового класса не заменяет его и не
+     * дублируется в обычный инвентарь. В пустой слот предмет нового класса надевается штатно.</p>
      *
      * <p>Броню чистить не нужно — её слоты входят в {@code Inventory} и уже очищены; занятый
      * слот брони здесь означает уцелевший предмет пула либо броню из {@code fixed}, и такой
      * слот не перезаписывается: предмет уходит в инвентарь вместе с остальным.</p>
      */
     private static void placeGear(ServerPlayer player, KitDefinition kit, Loadout loadout,
-                                  List<ItemStack> extras) {
+                                  Reason reason, List<ItemStack> extras) {
         // Слоты, которых у игрока нет, снимок скрывает (buildGear) — значит карточки в меню нет
         // и снять выбор нечем. Пропускаем их и здесь, иначе сохранённый выбор для исчезнувшего
         // слота каждый респавн падал бы в инвентарь свободным предметом. Без мода Curios список
@@ -344,7 +366,11 @@ public final class KitManager {
             if (curio) {
                 // Тот же предмет уже надет — не трогаем слот вовсе. Пересборка выбросила бы NBT:
                 // в curio-слоте носят рюкзак, и в нём лежат вещи игрока.
-                if (!stack.isEmpty() && CuriosCompat.holds(player, curioSlot, stack)) continue;
+                boolean selectedAlreadyEquipped = !stack.isEmpty()
+                        && CuriosCompat.holds(player, curioSlot, stack);
+                boolean occupied = CuriosCompat.occupied(player, curioSlot);
+                if (KitCurioPolicy.shouldKeepExisting(
+                        reason.preserveCurios(), selectedAlreadyEquipped, occupied)) continue;
                 CuriosCompat.clear(player, curioSlot, DeathKeepService::isInPool);
             }
             if (stack.isEmpty()) continue;
@@ -878,8 +904,9 @@ public final class KitManager {
                     + " хранится только в памяти", player.getGameProfile().getName(), applied.id());
         }
 
-        issue(player, Reason.MENU);
-        if (target != assigned) {
+        boolean roleChanged = target != assigned;
+        issue(player, roleChanged ? Reason.ROLE_CHANGE : Reason.MENU);
+        if (roleChanged) {
             // assignRoleTo уже показал смену роли в actionbar, но issue() в этом же тике затёр
             // её своим «Снаряжение выдано». Дублируем в чат, чтобы дошли оба факта.
             player.sendSystemMessage(Component.translatable("gui.pjmbasemod.role.assigned_target",

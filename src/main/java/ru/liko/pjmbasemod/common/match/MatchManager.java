@@ -12,6 +12,7 @@ import ru.liko.pjmbasemod.common.basezone.BaseZone;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneSavedData;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePointManager;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePointSavedData;
+import ru.liko.pjmbasemod.common.faction.FactionSelectionRules;
 import ru.liko.pjmbasemod.common.logging.LogCategory;
 import ru.liko.pjmbasemod.common.logging.PjmActionLogger;
 import ru.liko.pjmbasemod.common.network.packet.MatchResultsPacket;
@@ -1323,6 +1324,13 @@ public final class MatchManager {
         boolean matchEnabled = Config.isMatchEnabled();
         if (!matchEnabled) {
             MatchSpectatorService.reconcile(player, false, MatchPhase.LOBBY, false);
+            String currentTeam = Teams.resolvePlayerTeamId(player);
+            boolean hasCombatTeam = currentTeam != null && Teams.isCombatTeam(currentTeam);
+            if (FactionSelectionRules.shouldReturnFromLobby(false, hasCombatTeam)
+                    && player.level().dimension().equals(
+                    ru.liko.pjmbasemod.common.dimension.PjmDimensions.LOBBY)) {
+                ru.liko.pjmbasemod.common.dimension.LobbyService.returnToOverworld(player);
+            }
             return;
         }
 

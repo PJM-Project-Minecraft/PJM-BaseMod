@@ -122,20 +122,6 @@ public class RadialMenuScreen extends Screen {
                 true,
                 (SubmenuAction) p -> openChatSubmenu()));
 
-        // Роли назначает только командир/зам/админ. Рядовому пункт не показываем вовсе —
-        // погашенная кнопка раньше только путала.
-        if (ClientRoleState.canAssignRoles()) {
-            actions.add(new RadialAction(
-                    Component.translatable("gui.pjmbasemod.radial.role"),
-                    0xFF70B7D8,
-                    ItemStack.EMPTY,
-                    CLASS_ICON,
-                    null,
-                    null,
-                    true,
-                    (SubmenuAction) p -> openRoleSubmenu()));
-        }
-
         // Командование — выборы командира фракции. Заявляться, голосовать и снимать вправе
         // только лидеры отрядов, поэтому рядовому пункт не показываем вовсе.
         if (ClientSquadState.enabled() && ClientSquadState.amLeader()) {

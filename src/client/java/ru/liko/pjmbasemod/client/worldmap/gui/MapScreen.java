@@ -5,8 +5,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-import com.mojang.math.Axis;
-
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -14,7 +12,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.scores.Team;
 import org.lwjgl.glfw.GLFW;
@@ -38,6 +35,7 @@ import ru.liko.pjmbasemod.common.deploy.DeploymentKind;
 import ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileCatalogSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileStrikeActionPacket;
+import ru.liko.pjmbasemod.common.maptrack.MapPlayerMarker;
 
 /**
  * Полноэкранная карта в стиле JourneyMap/Xaero. Камера в мировых координатах, drag-пан,
@@ -226,25 +224,16 @@ public final class MapScreen extends Screen {
         contextMenu.render(gg, font, mouseX, mouseY);
     }
 
-    private static final ResourceLocation PLAYER_ICON =
-            ResourceLocation.fromNamespaceAndPath("pjmbasemod", "textures/gui/map/player.png");
-
-    /** Маркер игрока — иконка player.png, повёрнутая остриём по направлению взгляда, бело-голубой тинт. */
+    /** Собственный маркер использует те же командные иконки, что видят союзники. */
     private void drawPlayerArrow(GuiGraphics gg, LocalPlayer player) {
         if (player == null) return;
         float px = (float) MapRenderer.worldToScreenX(player.getX(), cameraX, scale, width);
         float py = (float) MapRenderer.worldToScreenY(player.getZ(), cameraZ, scale, height);
-        // Игрок не должен закрывать карту на дальнем зуме: мягкий предел 55–100%.
-        double multiplier = Mth.clamp(Math.sqrt(Math.max(scale, 0.0625D) / 1.5D), 0.55D, 1.0D);
-        int iw = Math.max(1, (int) Math.round(11 * multiplier));
-        int ih = Math.max(1, (int) Math.round(17 * multiplier));
-        gg.pose().pushPose();
-        gg.pose().translate(px, py, 0);
-        gg.pose().mulPose(Axis.ZP.rotationDegrees(player.getYRot())); // остриё по взгляду
-        gg.setColor(0.80f, 0.92f, 1.0f, 1.0f);
-        gg.blit(PLAYER_ICON, -iw / 2, -ih / 2, iw, ih, 0f, 0f, 196, 301, 196, 301);
-        gg.setColor(1f, 1f, 1f, 1f);
-        gg.pose().popPose();
+        MapPlayerMarker marker = MapPlayerMarker.resolve(
+                ru.liko.pjmbasemod.client.faction.ClientFactionCommanderState.state().active(),
+                ru.liko.pjmbasemod.client.squad.ClientSquadState.amLeader());
+        MapOverlays.drawPlayerMarker(gg, px, py, scale, player.getYRot(), 0xCCE8FF,
+                marker, width, height);
     }
 
     private void drawHud(GuiGraphics gg, int mouseX, int mouseY) {

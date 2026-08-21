@@ -91,6 +91,10 @@ repositories {
 }
 
 def taczReferenceJar = file("${projectDir}/libs/tacz-neoforge-1.21.1-1.1.7-hotfix-r1.jar")
+def simpleBedrockModelProjectDir = file("${projectDir}/../SBM")
+if (!simpleBedrockModelProjectDir.isDirectory()) {
+    simpleBedrockModelProjectDir = file("${projectDir}/../sbm")
+}
 def superbWarfareProjectDir = file("${projectDir}/../sbw")
 if (!superbWarfareProjectDir.isDirectory()) {
     superbWarfareProjectDir = file("${projectDir}/../SuperbWarfare-fork-PJM")
@@ -102,9 +106,13 @@ new File(superbWarfareProjectDir, 'gradle.properties').withInputStream {
 def superbWarfareVersion = superbWarfareProperties.getProperty('mod_version')
 def superbWarfareMinecraftVersion = superbWarfareProperties.getProperty('minecraft_version')
 def superbWarfareReferenceJar = file("${superbWarfareProjectDir}/build/libs/superbwarfare-${superbWarfareVersion}-mc${superbWarfareMinecraftVersion}.jar")
-def superbWarfareGradleWrapper = new File(superbWarfareProjectDir, 'gradlew.bat')
+def superbWarfareGradleWrapperName = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')
+        ? 'gradlew.bat'
+        : 'gradlew'
+def superbWarfareGradleWrapper = new File(superbWarfareProjectDir, superbWarfareGradleWrapperName)
 if (!superbWarfareGradleWrapper.isFile()) {
-    superbWarfareGradleWrapper = new File(superbWarfareProjectDir, 'gradlew')
+    def fallbackWrapperName = superbWarfareGradleWrapperName == 'gradlew' ? 'gradlew.bat' : 'gradlew'
+    superbWarfareGradleWrapper = new File(superbWarfareProjectDir, fallbackWrapperName)
 }
 
 // Используем собственный wrapper SBW: старый Gradle BaseMod искажает кириллические пути,
@@ -123,7 +131,7 @@ dependencies {
     // SBM уже вложен в PJM-API для игрового рантайма. На старом NeoForge BaseMod
     // берёт только локальный compile jar, чтобы строгий ASM 9.7 не конфликтовал
     // с ASM 9.8, нужным актуальной исходной сборке SBM.
-    compileOnly files(file("${projectDir}/../sbm/build/libs/simplebedrockmodel-2.5.1-neoforge-mc1.21.1.jar"))
+    compileOnly files(file("${simpleBedrockModelProjectDir}/build/libs/simplebedrockmodel-2.5.1-neoforge-mc1.21.1.jar"))
     compileOnly "com.maydaymemory:mae:1.1.4"
 
     // Simple Voice Chat (optional) — compile-only API
