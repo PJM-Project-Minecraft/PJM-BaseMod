@@ -20,7 +20,7 @@ public final class PjmNetworking {
     // 116 — RallyMenuStatusPacket: КД постановки в радиальном меню.
     // 115 — RallyPlacementHintPacket несёт точную координату, а не центр блока.
     // 114 — RallyPlacementHintPacket: клиентский наземный круг подходящего места для ралли.
-    // 113 — ContextInteractPacket: единое серверно проверяемое взаимодействие по F.
+    // 122 — контекстный interaction-пейлоад перенесён в PJM-API вместе с общим движком.
     // 112 — направление перелаза зависит от движения, поворот камеры остаётся клиентским.
     // 111 — точка хвата за ближайшую верхнюю грань и камера на визуальной голове.
 
@@ -75,7 +75,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "121";
+    public static final String VERSION = "122";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -126,7 +126,6 @@ public final class PjmNetworking {
         r.playToServer(PlaceAmmoPalletPacket.TYPE, PlaceAmmoPalletPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handlePlaceAmmoPallet((ServerPlayer) ctx.player())));
         r.playToServer(RequestRallyMenuStatusPacket.TYPE, RequestRallyMenuStatusPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handleMenuStatus((ServerPlayer) ctx.player())));
         r.playToServer(RemoveRallyPacket.TYPE, RemoveRallyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handleRemove((ServerPlayer) ctx.player())));
-        r.playToServer(ContextInteractPacket.TYPE, ContextInteractPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.interaction.ContextInteractionManager.handle((ServerPlayer) ctx.player(), p.entityId(), p.secondaryAction())));
         r.playToServer(MedkitUsePacket.TYPE, MedkitUsePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.medkit.MedkitManager.handleAllyUse((ServerPlayer) ctx.player(), p.entityId(), p.active())));
         r.playToServer(MatchVotePacket.TYPE, MatchVotePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.match.MatchManager.vote((ServerPlayer) ctx.player(), p.scenarioId())));
         r.playToServer(VaultRequestPacket.TYPE, VaultRequestPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.parkour.VaultService.tryStart((ServerPlayer) ctx.player(), p.direction2d())));

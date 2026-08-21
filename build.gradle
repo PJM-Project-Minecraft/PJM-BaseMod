@@ -139,8 +139,9 @@ def ragdollReferenceJar = file("${ragdollProjectDir}/build/libs/pjmragdoll-${rag
 def ragdollReference = files(ragdollReferenceJar)
 
 dependencies {
-    // Общий движок точных OBB. Он остаётся отдельным обязательным модом и не вшивается в BaseMod.
-    compileOnly files(file("${projectDir}/../PJM-API/build/libs/pjmapi-0.1.0.jar"))
+    // Общие OBB и контекстные взаимодействия. Библиотека обязательна и не вшивается в BaseMod.
+    compileOnly 'ru.liko.pjmapi:pjmapi'
+    runtimeOnly('ru.liko.pjmapi:pjmapi') { transitive = false }
 
     // SBM уже вложен в PJM-API для игрового рантайма. На старом NeoForge BaseMod
     // берёт только локальный compile jar, чтобы строгий ASM 9.7 не конфликтовал

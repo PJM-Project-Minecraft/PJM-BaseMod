@@ -40,6 +40,13 @@ ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.${mod_id}]]
+modId = "pjmapi"
+type = "required"
+versionRange = "*"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
 modId = "voicechat"
 type = "optional"
 # Версия SVC идёт с префиксом версии MC, напр. "1.21.1-2.6.18".

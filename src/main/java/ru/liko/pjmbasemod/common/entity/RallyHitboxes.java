@@ -42,9 +42,9 @@ public final class RallyHitboxes {
 
     private static final String GENERATED_RESOURCE = "/data/pjmbasemod/hitboxes/rally_obbs.json";
     private static final EnumSet<HitboxRole> PHYSICAL = EnumSet.of(
-            HitboxRole.DAMAGE, HitboxRole.SOLID, HitboxRole.OCCLUSION);
+            HitboxRole.DAMAGE, HitboxRole.SOLID, HitboxRole.INTERACTION, HitboxRole.OCCLUSION);
     private static final EnumSet<HitboxRole> PALLET_PHYSICAL = EnumSet.of(
-            HitboxRole.DAMAGE, HitboxRole.SOLID, HitboxRole.OCCLUSION);
+            HitboxRole.DAMAGE, HitboxRole.SOLID, HitboxRole.INTERACTION, HitboxRole.OCCLUSION);
     private static final ModelCube[] RALLY_CUBES = load("rally");
     private static final ModelCube[] PALLET_CUBES = load("pallet");
 

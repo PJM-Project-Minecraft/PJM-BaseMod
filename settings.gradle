@@ -14,3 +14,9 @@ plugins {
 }
 
 rootProject.name = 'pjmbasemod'
+
+includeBuild('../PJM-API') {
+    dependencySubstitution {
+        substitute module('ru.liko.pjmapi:pjmapi') using project(':')
+    }
+}

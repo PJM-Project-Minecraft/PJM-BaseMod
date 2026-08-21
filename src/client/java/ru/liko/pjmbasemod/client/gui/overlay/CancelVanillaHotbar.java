@@ -44,12 +44,6 @@ public final class CancelVanillaHotbar {
             return;
         }
 
-        // Общий PJM-якорь уже показывает фиксированную F и полный список действий.
-        // Дублирующую строку TaCZ скрываем только над нашими интерактивными entity.
-        if ("tacz".equals(name.getNamespace()) && "tac_interact_key_overlay".equals(name.getPath())
-                && InteractionAnchorOverlay.hasVisibleTarget()) {
-            e.setCanceled(true);
-        }
     }
 
     @SubscribeEvent

@@ -15,8 +15,11 @@ import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.entity.RallyEntity;
 import ru.liko.pjmbasemod.common.entity.RallyHitboxes;
+import ru.liko.pjmbasemod.common.interaction.BaseModInteractionProvider;
 import ru.liko.pjmbasemod.trauma.Trauma;
 import ru.liko.pjmapi.api.hitbox.Hitboxes;
+import ru.liko.pjmapi.api.interaction.Interactions;
+import net.minecraft.world.entity.Entity;
 
 @Mod(Pjmbasemod.MODID)
 public final class Pjmbasemod {
@@ -45,8 +48,12 @@ public final class Pjmbasemod {
     private void onCommonSetup(FMLCommonSetupEvent event) {
         // Одна физическая рамка обслуживает выстрелы, движение игроков и F3+B.
         // Запуск через common setup гарантирует, что она есть и на dedicated server.
-        event.enqueueWork(() -> Hitboxes.registerEntity(RallyEntity.class, 3.0D,
-                (rally, sample) -> RallyHitboxes.frame(rally)));
+        event.enqueueWork(() -> {
+            Hitboxes.registerEntity(RallyEntity.class, 3.0D,
+                    (rally, sample) -> RallyHitboxes.frame(rally));
+            Interactions.register(BaseModInteractionProvider.PROVIDER_ID, Entity.class, 100,
+                    new BaseModInteractionProvider());
+        });
         LOGGER.info("PJM-BaseMod common setup complete.");
     }
 }
