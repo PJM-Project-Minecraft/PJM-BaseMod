@@ -12,10 +12,10 @@ import java.util.Map;
  * и менять {@code minRank}, не ломая сохранённые лоадауты игроков, а сброс звания после
  * вайпа не оставляет игрока с элитной винтовкой.</p>
  *
- * <p>Снаряжение (броня, curios) валидируется теми же правилами доступа, но с другим исходом:
- * недоступная или несуществующая запись даёт пустой слот, а не фоллбэк на первую доступную.
- * Пустой слот — законное состояние («без шлема» осознанный выбор игрока), поэтому навязывать
- * замену неправильно.</p>
+ * <p>Снаряжение (броня, curios) валидируется теми же правилами доступа. Обычный
+ * недоступный или несуществующий выбор даёт пустой слот: «без шлема» — законно.
+ * Исключение — обязательные слоты из {@link KitGearRules}: для них пустой или устаревший
+ * выбор заменяется первой доступной записью пула.</p>
  */
 public final class LoadoutValidator {
 
@@ -114,17 +114,30 @@ public final class LoadoutValidator {
                 && access.permissionOk(weapon.permission());
     }
 
-    /**
-     * Снаряжение по слотам: сохранённый выбор, если запись существует и доступна; иначе
-     * слот просто отсутствует в карте — без фоллбэка на первую доступную запись пула.
-     */
+    /** Снаряжение по слотам; обязательные слоты получают фоллбэк на первую доступную запись. */
     private static Map<String, String> validGear(KitDefinition kit, Map<String, String> chosen, KitAccess access) {
         Map<String, String> result = new LinkedHashMap<>();
-        chosen.forEach((slot, itemId) -> {
+        kit.gear().forEach((slot, pool) -> {
+            String itemId = chosen.get(slot);
             KitGearItem item = kit.gearItem(slot, itemId);
-            if (item != null && availableGear(item, access)) result.put(slot, item.id());
+            if (item != null && availableGear(item, access)) {
+                result.put(slot, item.id());
+                return;
+            }
+            if (!KitGearRules.requiresSelection(slot)) return;
+            KitGearItem fallback = firstAvailableGear(pool, access);
+            if (fallback != null) result.put(slot, fallback.id());
         });
         return Map.copyOf(result);
+    }
+
+    /** Первая доступная запись обязательного слота; {@code null}, если админ не настроил ни одной. */
+    private static KitGearItem firstAvailableGear(List<KitGearItem> pool, KitAccess access) {
+        if (pool == null) return null;
+        for (KitGearItem item : pool) {
+            if (availableGear(item, access)) return item;
+        }
+        return null;
     }
 
     /** Предметы специалиста — единственный пул снаряжения, из которого разрешены несколько отметок. */

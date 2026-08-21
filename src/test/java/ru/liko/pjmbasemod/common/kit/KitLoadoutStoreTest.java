@@ -61,6 +61,26 @@ class KitLoadoutStoreTest {
     }
 
     @Test
+    void supportReadsLegacyMachineGunnerLoadout(@TempDir Path dir) {
+        KitLoadoutStore store = new KitLoadoutStore(dir.resolve("loadouts.json"));
+        store.load();
+        store.put(PLAYER, "Likonchik", "machine_gunner",
+                new Loadout("pkm", "pm", Map.of(), Map.of(), Map.of()));
+
+        assertEquals("pkm", store.get(PLAYER, "support").primaryId());
+    }
+
+    @Test
+    void reconReadsLegacySniperLoadout(@TempDir Path dir) {
+        KitLoadoutStore store = new KitLoadoutStore(dir.resolve("loadouts.json"));
+        store.load();
+        store.put(PLAYER, "Likonchik", "sniper",
+                new Loadout("svd", "pm", Map.of(), Map.of(), Map.of()));
+
+        assertEquals("svd", store.get(PLAYER, "recon").primaryId());
+    }
+
+    @Test
     void corruptFileYieldsEmptyStoreInsteadOfThrowing(@TempDir Path dir) throws Exception {
         Path file = dir.resolve("loadouts.json");
         Files.writeString(file, "{ это не json", StandardCharsets.UTF_8);

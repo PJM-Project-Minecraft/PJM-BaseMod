@@ -19,6 +19,8 @@ import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.RankSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.RankXpPacket;
+import ru.liko.pjmbasemod.common.squad.SquadCohesionRules;
+import ru.liko.pjmbasemod.common.squad.SquadManager;
 
 import java.util.List;
 
@@ -105,6 +107,7 @@ public final class RankService {
         if (!rewardsActive(player) || delta == 0) return;
 
         delta = applyOrderZoneBonus(player, delta, reason);
+        delta = applySquadCohesionBonus(player, delta);
 
         if (Config.isMatchEnabled() && MatchManager.isBattle(player.getServer())) {
             MatchManager.recordScore(player, delta);
@@ -195,6 +198,19 @@ public final class RankService {
         if (order == null || !FactionOrderManager.inOrderZone(player, order)) return delta;
 
         return (int) Math.round(delta * multiplier);
+    }
+
+    /**
+     * Бонус за сплочённость отряда. Применяется в общем гейте наград, поэтому во время
+     * боя увеличивает личный счёт, а вне матча — XP. Штрафы не умножаются.
+     */
+    private static int applySquadCohesionBonus(ServerPlayer player, int delta) {
+        double multiplier = Config.getSquadCohesionRewardMultiplier();
+        if (delta <= 0 || multiplier <= 1.0
+                || !SquadManager.hasNearbyActiveSquadmate(player, Config.getSquadCohesionRadius())) {
+            return delta;
+        }
+        return SquadCohesionRules.applyRewardMultiplier(delta, multiplier);
     }
 
     public static void setXp(ServerPlayer player, int xp, String reason) {

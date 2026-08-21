@@ -1045,6 +1045,8 @@ public class RadialMenuScreen extends Screen {
         return switch (role) {
             case SQUAD_LEADER -> new ItemStack(Items.BELL);
             case ASSAULT -> new ItemStack(Items.IRON_SWORD);
+            case RECON -> new ItemStack(Items.SPYGLASS);
+            case SUPPORT -> new ItemStack(Items.CROSSBOW);
             case MEDIC -> new ItemStack(Items.GOLDEN_APPLE);
             case PILOT -> new ItemStack(Items.ELYTRA);
             case CREW -> new ItemStack(Items.MINECART);

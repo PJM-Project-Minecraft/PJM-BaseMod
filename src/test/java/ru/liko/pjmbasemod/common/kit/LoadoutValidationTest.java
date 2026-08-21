@@ -296,6 +296,43 @@ class LoadoutValidationTest {
     }
 
     @Test
+    void requiredArmbandFallsBackToFirstAvailableChoice() {
+        KitGearItem rankLocked = gear("officer_bandage", "lieutenant");
+        KitGearItem teamLocked = new KitGearItem("blue_bandage", "warbornrenewed:arm_bandage",
+                "", "", List.of("team2"));
+        KitGearItem available = gear("red_bandage", "");
+        KitDefinition definition = kitWithGear(Map.of(KitGearRules.ARMBAND_SLOT,
+                List.of(rankLocked, teamLocked, available)));
+
+        Loadout result = LoadoutValidator.validate(definition, Loadout.empty(),
+                access(Set.of("lieutenant"), Set.of("team2")));
+
+        assertEquals("red_bandage", result.gearId(KitGearRules.ARMBAND_SLOT));
+    }
+
+    @Test
+    void requiredArmbandReplacesRemovedSavedChoice() {
+        KitDefinition definition = kitWithGear(Map.of(KitGearRules.ARMBAND_SLOT,
+                List.of(gear("red_bandage", ""))));
+        Loadout saved = Loadout.empty().withGear(KitGearRules.ARMBAND_SLOT, "deleted_bandage");
+
+        Loadout result = LoadoutValidator.validate(definition, saved, allowAll());
+
+        assertEquals("red_bandage", result.gearId(KitGearRules.ARMBAND_SLOT));
+    }
+
+    @Test
+    void requiredArmbandStaysEmptyOnlyWhenNoChoiceIsAvailable() {
+        KitDefinition definition = kitWithGear(Map.of(KitGearRules.ARMBAND_SLOT,
+                List.of(gear("officer_bandage", "lieutenant"))));
+
+        Loadout result = LoadoutValidator.validate(definition, Loadout.empty(),
+                access(Set.of("lieutenant"), Set.of()));
+
+        assertTrue(result.gearId(KitGearRules.ARMBAND_SLOT).isEmpty());
+    }
+
+    @Test
     void gearChoiceFromUnknownSlotIsDropped() {
         KitDefinition definition = kitWithGear(Map.of("helmet", List.of(gear("m1", ""))));
         Loadout saved = new Loadout("", "", Map.of(), Map.of(), Map.of("boots", "b1"));

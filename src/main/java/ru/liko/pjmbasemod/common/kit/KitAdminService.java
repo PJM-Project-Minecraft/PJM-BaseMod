@@ -109,7 +109,7 @@ public final class KitAdminService {
                                       String roleId, String slot) {
         KitConfig config = KitRegistry.get().config();
         Map<String, KitDefinition> kits = new LinkedHashMap<>(config.kits());
-        KitDefinition kit = kits.getOrDefault(roleId, KitDefinition.empty(roleId));
+        KitDefinition kit = config.kit(roleId);
 
         List<KitWeapon> pool = new ArrayList<>(kit.pool(slot));
         int index = indexOf(weaponIds(pool), packet.weaponId());
@@ -222,7 +222,7 @@ public final class KitAdminService {
 
         KitConfig config = KitRegistry.get().config();
         Map<String, KitDefinition> kits = new LinkedHashMap<>(config.kits());
-        KitDefinition kit = kits.getOrDefault(roleId, KitDefinition.empty(roleId));
+        KitDefinition kit = config.kit(roleId);
         KitFixedEditor.Result result = KitFixedEditor.apply(kit.fixed(), operation,
                 packet.weaponId(), packet.field(), packet.value(), packet.amount(),
                 packet.selectedId(), held);
@@ -243,7 +243,7 @@ public final class KitAdminService {
                                     String roleId, String slot) {
         KitConfig config = KitRegistry.get().config();
         Map<String, KitDefinition> kits = new LinkedHashMap<>(config.kits());
-        KitDefinition kit = kits.getOrDefault(roleId, KitDefinition.empty(roleId));
+        KitDefinition kit = config.kit(roleId);
 
         List<KitGearItem> pool = new ArrayList<>(kit.gearPool(slot));
         int index = indexOf(gearIds(pool), packet.weaponId());

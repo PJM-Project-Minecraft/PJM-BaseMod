@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import ru.liko.pjmbasemod.common.role.CombatRole;
 
 import java.io.Reader;
 import java.io.Writer;
@@ -126,7 +127,14 @@ public final class KitLoadoutStore {
         if (playerId == null || roleId == null || roleId.isBlank()) return Loadout.empty();
         PlayerEntry entry = players.get(playerId);
         if (entry == null) return Loadout.empty();
-        Loadout loadout = entry.roles.get(roleId.trim().toLowerCase(Locale.ROOT));
+        String roleKey = roleId.trim().toLowerCase(Locale.ROOT);
+        Loadout loadout = entry.roles.get(roleKey);
+        if (loadout == null && CombatRole.SUPPORT.id().equals(roleKey)) {
+            loadout = entry.roles.get(CombatRole.SUPPORT_LEGACY_ID);
+        }
+        if (loadout == null && CombatRole.RECON.id().equals(roleKey)) {
+            loadout = entry.roles.get(CombatRole.RECON_LEGACY_ID);
+        }
         return loadout == null ? Loadout.empty() : loadout;
     }
 

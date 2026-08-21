@@ -54,6 +54,30 @@ public final class SquadManager {
     }
 
     /**
+     * Есть ли рядом второй активный участник того же отряда.
+     *
+     * <p>Проверка полностью серверная и выполняется только в момент начисления награды.
+     * Оффлайн-участники, другие измерения, мёртвые, наблюдатели и creative не создают бонус.</p>
+     */
+    public static boolean hasNearbyActiveSquadmate(ServerPlayer player, double radius) {
+        if (player == null || player.getServer() == null || radius <= 0.0
+                || !player.isAlive() || player.isSpectator() || player.isCreative()) return false;
+
+        Squad squad = squadOf(player);
+        if (squad == null || squad.size() < 2) return false;
+
+        double radiusSq = radius * radius;
+        for (UUID memberId : squad.members()) {
+            if (player.getUUID().equals(memberId)) continue;
+            ServerPlayer member = player.getServer().getPlayerList().getPlayer(memberId);
+            if (member == null || member.serverLevel() != player.serverLevel()
+                    || !member.isAlive() || member.isSpectator() || member.isCreative()) continue;
+            if (player.distanceToSqr(member) <= radiusSq) return true;
+        }
+        return false;
+    }
+
+    /**
      * Право вещать в командной сети: командир фракции и лидеры отрядов.
      * При выключенных сквадах остаётся один командир.
      */

@@ -15,9 +15,14 @@ public enum CombatRole {
             "special_forces", "sso", "ссо", "spec_ops", "spetsnaz", "спецназ", "special_force"),
     ASSAULT("assault", "Штурмовик", 0xD84C3E,
             "stormtrooper", "shturmovik", "штурмовик",
-            "machine_gunner", "machinegunner", "mg", "pulemetchik", "пулеметчик", "пулемётчик",
-            "sniper", "снайпер", "anti_tank", "antitank", "anti-tank", "at", "пт", "противотанкист",
+            "anti_tank", "antitank", "anti-tank", "at", "пт", "противотанкист",
             "air_defense_specialist", "air_defense", "air-defense", "aa", "pvo", "пво", "специалист_пво"),
+    RECON("recon", "Разведчик", 0x6FAE6A,
+            "reconnaissance", "scout", "разведка", "разведчик",
+            "sniper", "снайпер", "marksman", "sharpshooter"),
+    SUPPORT("support", "Поддержка", 0xD88B3E,
+            "machine_gunner", "machinegunner", "mg", "pulemetchik", "пулеметчик", "пулемётчик",
+            "supporter", "поддержка", "саппорт"),
     MEDIC("medic", "Медик", 0x4CD86A,
             "медик", "врач", "санитар", "doc", "corpsman"),
     PILOT("pilot", "Пилот", 0x6E9FE9,
@@ -29,6 +34,12 @@ public enum CombatRole {
             "uav_operator", "drone_operator", "uav", "operator_uav", "оператор_бпла", "оператор_дрона", "бпла",
             "ew_specialist", "ew", "reb", "рэб", "specialist_reb", "electronic_warfare",
             "техник", "механик");
+
+    /** Старый id отдельного пулемётчика, который теперь является классом поддержки. */
+    public static final String SUPPORT_LEGACY_ID = "machine_gunner";
+
+    /** Старый id снайперского кита, который теперь принадлежит отдельному Recon. */
+    public static final String RECON_LEGACY_ID = "sniper";
 
     /**
      * Роль по умолчанию: состояния «игрок во фракции без роли» не существует — все, кому

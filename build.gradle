@@ -131,7 +131,7 @@ dependencies {
     // SBM уже вложен в PJM-API для игрового рантайма. На старом NeoForge BaseMod
     // берёт только локальный compile jar, чтобы строгий ASM 9.7 не конфликтовал
     // с ASM 9.8, нужным актуальной исходной сборке SBM.
-    compileOnly files(file("${projectDir}/../sbm/build/libs/simplebedrockmodel-2.5.1-neoforge-mc1.21.1.jar"))
+    compileOnly files(file("${projectDir}/../SBM/build/libs/simplebedrockmodel-2.5.1-neoforge-mc1.21.1.jar"))
 
     // GeckoLib (required) — common+client side
     implementation "com.eliotlash.mclib:mclib:20"

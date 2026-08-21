@@ -14,6 +14,7 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
@@ -32,6 +33,7 @@ import ru.liko.pjmbasemod.client.kit.ClientWeaponBuilds;
 import ru.liko.pjmbasemod.client.rank.ClientRankState;
 import ru.liko.pjmbasemod.client.render.KitDollRenderer;
 import ru.liko.pjmbasemod.common.compat.TaczCompat;
+import ru.liko.pjmbasemod.common.kit.KitGearRules;
 import ru.liko.pjmbasemod.common.kit.KitManager;
 import ru.liko.pjmbasemod.common.kit.KitPreviewEquipment;
 import ru.liko.pjmbasemod.common.kit.KitSnapshot;
@@ -52,15 +54,16 @@ import java.util.Map;
 
 /**
  * Полноэкранный экран снаряжения роли (вёрстка по образцу Battlefield): верхняя полоса
- * с классом, званием и заголовком; слева прокручиваемый рельс слотов (класс, основное,
- * пистолет и по карточке на каждый слот снаряжения из снимка); по центру кукла игрока,
+ * с классом, званием и заголовком; слева прокручиваемый рельс слотов (основное,
+ * пистолет и по карточке на каждый слот снаряжения из снимка); по центру кукла игрока
+ * и постоянная нижняя полоса выбора класса,
  * подменяемая выбранным стволом или предметом; справа две карточки — сводка и статы с
  * обвесами (у снаряжения обвесов нет, там только описание); внизу «Закрыть» и «Экипировать».
  *
  * <p>Состав рельса динамический — его строит {@link #cards()}, и от него зависят и вся
- * геометрия, и хит-тест. Класс, выбранный в списке, — <b>черновик</b>: сервер отвечает
+ * геометрия, и хит-тест. Класс, выбранный в нижней полосе, — <b>черновик</b>: сервер отвечает
  * пулами выбранной роли, но назначает её только по «Экипировать», поэтому расхождение
- * с назначенной ролью помечается на карточке и подсказкой у кнопки.</p>
+ * с назначенной ролью помечается подсказкой у кнопки.</p>
  *
  * <p>Экран намеренно наследует {@link Screen}, а не {@code PjmBaseScreen}: последний
  * центрирует и масштабирует панель фиксированного размера, что противоречит вёрстке от
@@ -92,11 +95,11 @@ public final class KitScreen extends Screen {
     /** Насколько иконка увеличивает ширину строки относительно прежнего отступа текста 6 px. */
     private static final int DROPDOWN_ICON_EXTRA = DROPDOWN_TEXT_WITH_ICON - 6;
     private static final int MAX_ROWS = 10;
-    /** Выбор четырёх ролей — плитками, а не длинным списком строк. */
+    /** Выбор ролей — плитками, а не длинным списком строк. */
     private static final int ROLE_TILE_GAP = 4;
-    private static final int ROLE_TILE_MIN_W = 64;
-    private static final int ROLE_TILE_MAX_W = 116;
-    private static final int ROLE_TILE_H = 42;
+    /** Иконки класса должны читаться как отдельная нижняя панель, а не как ещё один список. */
+    private static final int ROLE_TILE_MIN_SIZE = 30;
+    private static final int ROLE_TILE_MAX_SIZE = 44;
     private static final int ATTACH_ROW_H = 16;
     /** Компактные кнопки обмена сборкой между заголовком «Обвесы» и списком слотов. */
     private static final int BUILD_BUTTON_H = 14;
@@ -184,10 +187,22 @@ public final class KitScreen extends Screen {
     private static final Map<CombatRole, RoleIcon> ROLE_ICONS = Map.ofEntries(
             Map.entry(CombatRole.SQUAD_LEADER, roleIcon("special_force", 16)),
             Map.entry(CombatRole.ASSAULT, roleIcon("assault", 16)),
+            Map.entry(CombatRole.RECON, roleIcon("sniper", 16)),
+            Map.entry(CombatRole.SUPPORT, roleIcon("machine_gunner_icon", 16)),
             Map.entry(CombatRole.MEDIC, roleIcon("medic", 16)),
             Map.entry(CombatRole.PILOT, roleIcon("pilot_icon", 16)),
             Map.entry(CombatRole.CREW, roleIcon("crew_icon", 16)),
             Map.entry(CombatRole.ENGINEER, roleIcon("electronic_warfare_icon", 16)));
+    /** Порядок в нижней полосе: инженер стоит сразу после медика. */
+    private static final List<CombatRole> ROLE_SELECTOR_ORDER = List.of(
+            CombatRole.SQUAD_LEADER,
+            CombatRole.ASSAULT,
+            CombatRole.RECON,
+            CombatRole.SUPPORT,
+            CombatRole.MEDIC,
+            CombatRole.ENGINEER,
+            CombatRole.PILOT,
+            CombatRole.CREW);
     /** Предел наклона: дальше модель уходит «на спину» и перестаёт читаться. */
     private static final float ROTATE_PITCH_LIMIT = 75f;
     /**
@@ -229,7 +244,7 @@ public final class KitScreen extends Screen {
     private static final int SLIDE_DIST = 28;
 
     /** Вид карточки рельса: от него зависят и список, и правая колонка. */
-    private enum CardKind { ROLE, WEAPON, GEAR }
+    private enum CardKind { WEAPON, GEAR }
 
     /**
      * Карточка рельса: вид плюс id слота ({@code "primary"}/{@code "sidearm"} у оружия,
@@ -288,7 +303,11 @@ public final class KitScreen extends Screen {
     }
 
     /** Какая карточка рельса активна. */
-    private int activeCard = 1;
+    private int activeCard;
+    /** Визуальный порядок ролей пересчитывается только при новом серверном снимке. */
+    @Nullable
+    private KitSnapshot roleOrderSnapshot;
+    private List<KitSnapshot.RoleView> roleOrderCache = List.of();
     /** Прокрутка рельса в карточках; читать только через {@link #railScroll()}. */
     private int railScroll;
     /** Прокрутка ТТХ снаряжения на низком GUI scale, где все строки не помещаются сразу. */
@@ -303,7 +322,7 @@ public final class KitScreen extends Screen {
      * зовёт {@code update()} до конструктора экрана.
      */
     private final String assignedRole = ClientKitState.snapshot().roleId();
-    /** Открыт ли список активной карточки (роли для «Класс», стволы для остальных). */
+    /** Открыт ли список активной карточки оружия или снаряжения. */
     private boolean listOpen;
     /** Закрывающийся список ещё рисуется, но уже не перехватывает ввод. */
     private boolean listClosing;
@@ -402,13 +421,12 @@ public final class KitScreen extends Screen {
     }
 
     /**
-     * Состав рельса кадра: класс, два слота оружия, затем слоты снаряжения в порядке,
+     * Состав рельса кадра: два слота оружия, затем слоты снаряжения в порядке,
      * пришедшем от сервера (броня сверху вниз, дальше curios по алфавиту). Единственный
      * источник состава — им питаются и отрисовка, и хит-тест, и вся геометрия рельса.
      */
     private List<Card> cards() {
-        List<Card> list = new ArrayList<>(3 + snapshot().gear().size());
-        list.add(new Card(CardKind.ROLE, "role"));
+        List<Card> list = new ArrayList<>(2 + snapshot().gear().size());
         list.add(new Card(CardKind.WEAPON, "primary"));
         list.add(new Card(CardKind.WEAPON, "sidearm"));
         for (String slot : snapshot().gear().keySet()) {
@@ -439,7 +457,6 @@ public final class KitScreen extends Screen {
 
     /**
      * Слот оружия активной карточки либо {@code null}, когда активна карточка снаряжения.
-     * Карточка класса показывает справа основное оружие — так было и до слотов снаряжения.
      * Этот {@code null} — единственный гейт, отсекающий пути обвесов от снаряжения: без него
      * активный слот снаряжения выдавал бы себя за основной ствол и клик по строке обвеса
      * менял бы обвесы основного, пока открыто снаряжение.
@@ -448,7 +465,6 @@ public final class KitScreen extends Screen {
     private String activeWeaponSlot() {
         Card card = card(activeCard());
         return switch (card.kind()) {
-            case ROLE -> "primary";
             case WEAPON -> card.slot();
             case GEAR -> null;
         };
@@ -457,6 +473,11 @@ public final class KitScreen extends Screen {
     /** Пул снаряжения слота; неизвестный слот — пустой список. */
     private List<KitSnapshot.GearView> gearPool(String slot) {
         return snapshot().gear().getOrDefault(slot, List.of());
+    }
+
+    /** Необязательные слоты имеют нулевую строку «Без предмета»; обязательные начинаются с пула. */
+    private static int gearIndexOffset(String slot) {
+        return KitGearRules.requiresSelection(slot) ? 0 : 1;
     }
 
     /** Запись, выбранная в черновике для слота; null — ничего не выбрано. */
@@ -469,7 +490,7 @@ public final class KitScreen extends Screen {
         return null;
     }
 
-    /** Запись снаряжения, выбранная в черновике для слота; null — пустой выбор (законный). */
+    /** Запись снаряжения из черновика; null возможен только у необязательного слота. */
     @Nullable
     private KitSnapshot.GearView selectedGear(String slot) {
         String id = draft().gearId(slot);
@@ -489,13 +510,12 @@ public final class KitScreen extends Screen {
     }
 
     /**
-     * Виден ли сейчас предмет вместо куклы из-за раскрытого списка: список ролей куклу
-     * не подменяет. Карточка гранаты/предмета специалиста держит предмет и без списка —
+     * Виден ли сейчас предмет вместо куклы из-за раскрытого списка. Карточка гранаты/предмета
+     * специалиста держит предмет и без списка —
      * это решается в {@code render} по самому предпросмотру, а не здесь.
      */
     private boolean showingItem() {
-        return ((listOpen || listClosing) && activeKind() != CardKind.ROLE)
-                || !attachmentPanels.isEmpty();
+        return listOpen || listClosing || !attachmentPanels.isEmpty();
     }
 
     private void closeLists() {
@@ -778,8 +798,11 @@ public final class KitScreen extends Screen {
     /** Область куклы: под неё же рисуется предмет во время кроссфейда. */
     private Rect dollBox() {
         int y = contentY1() + 10;
+        // Между предпросмотром и постоянной полосой классов остаются две
+        // строки: название предмета и его подзаголовок. Панель не должна их закрывать.
+        int bottom = Math.min(contentY2() - 36, roleGridFull().y() - 36);
         return new Rect(centerX1(), y, Math.max(40, centerX2() - centerX1()),
-                Math.max(40, contentY2() - y - 36));
+                Math.max(40, bottom - y));
     }
 
     /** Высота кнопок нижней полосы: не выше самой полосы за вычетом полей. */
@@ -798,11 +821,9 @@ public final class KitScreen extends Screen {
     /** Сколько записей раскрывает карточка; оружейный слот без пула не притворяется кнопкой. */
     private int listSize(Card card) {
         return switch (card.kind()) {
-            case ROLE -> snapshot().roles().size();
             case WEAPON -> snapshot().pool(card.slot()).size();
-            // +1 на «Без предмета»: пустой выбор законен, снять выбранное иначе нечем —
-            // тот же сдвиг индекса на единицу, что и в списке обвесов.
-            case GEAR -> gearPool(card.slot()).size() + 1;
+            // Пустую строку добавляем только там, где сервер разрешает оставить слот пустым.
+            case GEAR -> gearPool(card.slot()).size() + gearIndexOffset(card.slot());
         };
     }
 
@@ -857,12 +878,6 @@ public final class KitScreen extends Screen {
     private int dropdownDesiredWidth(Card card) {
         int content = 0;
         switch (card.kind()) {
-            case ROLE -> {
-                for (KitSnapshot.RoleView role : snapshot().roles()) {
-                    String name = Component.translatable("role.pjmbasemod." + role.roleId()).getString();
-                    content = Math.max(content, rowContentWidth(name, roleRight(role), 16));
-                }
-            }
             case WEAPON -> {
                 for (KitSnapshot.WeaponView view : snapshot().pool(card.slot())) {
                     content = Math.max(content, rowContentWidth(weaponName(view),
@@ -891,7 +906,6 @@ public final class KitScreen extends Screen {
      * и зажим только снизу выпустил бы список на верхнюю полосу.
      */
     private Rect dropdown() {
-        if (activeKind() == CardKind.ROLE) return roleGrid();
         Rect card = slotCard(activeCard());
         int x = card.x2() + 4;
         int available = Math.max(1, centerX2() - x);
@@ -901,40 +915,38 @@ public final class KitScreen extends Screen {
         return new Rect(x, y, w, Math.max(1, Math.round(full * listProgress())));
     }
 
-    /** Число колонок роли: на узком GUI плитки переходят в один столбец, не вылезая за центр. */
+    /**
+     * Полоса классов занимает нижнюю центральную область из референса. На нормальной ширине
+     * все иконки идут одной строкой; на узком GUI переносятся, не залезая на боковые колонки.
+     */
     private int roleGridColumns() {
-        Rect card = slotCard(activeCard());
-        int available = Math.max(1, centerX2() - card.x2() - 4);
-        return available >= ROLE_TILE_MIN_W * 2 + ROLE_TILE_GAP ? 2 : 1;
+        int roles = Math.max(1, roleViews().size());
+        int available = Math.max(1, centerX2() - centerX1());
+        int fit = Math.max(1, (available + ROLE_TILE_GAP)
+                / (ROLE_TILE_MIN_SIZE + ROLE_TILE_GAP));
+        return Math.min(roles, fit);
     }
 
     private int roleTileW() {
-        Rect card = slotCard(activeCard());
-        int available = Math.max(1, centerX2() - card.x2() - 4);
+        int available = Math.max(1, centerX2() - centerX1());
         int columns = roleGridColumns();
-        return Mth.clamp((available - ROLE_TILE_GAP * (columns - 1)) / columns,
-                Math.min(ROLE_TILE_MIN_W, available), ROLE_TILE_MAX_W);
+        int fitted = (available - ROLE_TILE_GAP * (columns - 1)) / columns;
+        return Mth.clamp(fitted, Math.min(ROLE_TILE_MIN_SIZE, available), ROLE_TILE_MAX_SIZE);
     }
 
     private int roleTileH() {
-        return Mth.clamp(cardH(), 30, ROLE_TILE_H);
+        return roleTileW();
     }
 
     /** Полные границы сетки без анимации — единый источник геометрии плиток. */
     private Rect roleGridFull() {
-        Rect card = slotCard(activeCard());
         int columns = roleGridColumns();
-        int rows = Math.max(1, Mth.ceil(snapshot().roles().size() / (float) columns));
+        int rows = Math.max(1, Mth.ceil(roleViews().size() / (float) columns));
         int w = roleTileW() * columns + ROLE_TILE_GAP * (columns - 1);
         int h = roleTileH() * rows + ROLE_TILE_GAP * (rows - 1);
-        int y = Mth.clamp(card.y(), contentY1(), Math.max(contentY1(), contentY2() - h));
-        return new Rect(card.x2() + 4, y, w, h);
-    }
-
-    /** Границы сетки с высотой текущего кадра: ей же ограничиваются рисунок и клики. */
-    private Rect roleGrid() {
-        Rect full = roleGridFull();
-        return new Rect(full.x(), full.y(), full.w(), Math.max(1, Math.round(full.h() * listProgress())));
+        int x = centerX1() + Math.max(0, (centerX2() - centerX1() - w) / 2);
+        int y = Math.max(contentY1(), contentY2() - h - 8);
+        return new Rect(x, y, w, h);
     }
 
     private Rect roleTile(int index) {
@@ -945,13 +957,38 @@ public final class KitScreen extends Screen {
         return new Rect(x, y, roleTileW(), roleTileH());
     }
 
-    /** Индекс плитки роли под курсором; скрытая анимацией часть сетки не кликается. */
+    /** Индекс постоянной плитки роли под курсором. */
     private int hoveredRole(double mx, double my) {
-        if (!listOpen || activeKind() != CardKind.ROLE || !roleGrid().contains(mx, my)) return -1;
-        for (int i = 0; i < snapshot().roles().size(); i++) {
+        if (!roleGridFull().contains(mx, my)) return -1;
+        for (int i = 0; i < roleViews().size(); i++) {
             if (roleTile(i).contains(mx, my)) return i;
         }
         return -1;
+    }
+
+    /**
+     * Серверный снимок хранит канонический набор, а экран задаёт только визуальный порядок.
+     * Неизвестные будущие роли не теряются: после известных они остаются в серверном порядке.
+     */
+    private List<KitSnapshot.RoleView> roleViews() {
+        KitSnapshot current = snapshot();
+        if (current == roleOrderSnapshot) return roleOrderCache;
+        List<KitSnapshot.RoleView> source = current.roles();
+        List<KitSnapshot.RoleView> ordered = new ArrayList<>(source.size());
+        for (CombatRole wanted : ROLE_SELECTOR_ORDER) {
+            for (KitSnapshot.RoleView view : source) {
+                if (CombatRole.byIdOrAlias(view.roleId()) == wanted) {
+                    ordered.add(view);
+                    break;
+                }
+            }
+        }
+        for (KitSnapshot.RoleView view : source) {
+            if (!ordered.contains(view)) ordered.add(view);
+        }
+        roleOrderSnapshot = current;
+        roleOrderCache = List.copyOf(ordered);
+        return roleOrderCache;
     }
 
     private Rect dropdownRow(int index) {
@@ -1278,6 +1315,7 @@ public final class KitScreen extends Screen {
         overlayPose.pushPose();
         overlayPose.translate(0f, 0f, OVERLAY_RENDER_Z);
         if (listOpen || listClosing) drawList(g, mouseX, mouseY);
+        drawRoleSelector(g, mouseX, mouseY);
         float windowZ = 0f;
         for (String attachmentSlot : List.copyOf(attachmentPanels.keySet())) {
             windowZ += OVERLAY_WINDOW_Z_STEP;
@@ -1354,11 +1392,6 @@ public final class KitScreen extends Screen {
             g.fill(r.x(), r.y(), r.x2(), r.y2(), bg);
             if (active) g.fill(r.x(), r.y(), r.x() + 2, r.y2(), PjmGuiUtils.ACCENT);
 
-            // Расхождение черновика роли: полоса у правого края видна при любой ширине
-            // карточки, текстовая пометка ниже — только если для неё есть место.
-            boolean draftRole = card.kind() == CardKind.ROLE && roleChanged();
-            if (draftRole) g.fill(r.x2() - 2, r.y(), r.x2(), r.y2(), PjmGuiUtils.ACCENT);
-
             // Иконка и обе строки центрируются по фактической высоте карточки: при её
             // сжатии литералы +10/+12/+28 вылезли бы за нижний край.
             int icon = cardIconSize();
@@ -1374,18 +1407,8 @@ public final class KitScreen extends Screen {
                         opened || hovered ? PjmGuiUtils.ACCENT : PjmGuiUtils.TEXT_DIM);
             }
 
-            String mark = draftRole
-                    ? Component.translatable("gui.pjmbasemod.kit.role.draft").getString() : "";
-            int markW = mark.isEmpty() ? 0 : font.width(mark) + 6;
-            if (markW > 0 && markW < textW) {
-                g.drawString(font, mark, r.x2() - indicatorW - 6 - font.width(mark), mid - LINE_H - 1,
-                        PjmGuiUtils.ACCENT, false);
-            } else {
-                markW = 0;
-            }
-
             g.drawString(font, PjmGuiUtils.ellipsize(font, cardLabel(card).toUpperCase(Locale.ROOT),
-                    Math.max(0, textW - markW)), textX, mid - LINE_H - 1, PjmGuiUtils.TEXT_LABEL, false);
+                    textW), textX, mid - LINE_H - 1, PjmGuiUtils.TEXT_LABEL, false);
             g.drawString(font, PjmGuiUtils.ellipsize(font, cardValue(card), textW), textX, mid + 1,
                     PjmGuiUtils.TEXT_PRIMARY, false);
         }
@@ -1397,7 +1420,7 @@ public final class KitScreen extends Screen {
         }
     }
 
-    /** Подпись карточки: у оружия и класса — ключ слота, у снаряжения — имя слота. */
+    /** Подпись карточки: у оружия — ключ слота, у снаряжения — имя слота. */
     private String cardLabel(Card card) {
         return card.kind() == CardKind.GEAR
                 ? gearSlotLabel(card.slot())
@@ -1464,6 +1487,8 @@ public final class KitScreen extends Screen {
         String mark = switch (role) {
             case SQUAD_LEADER -> "SL";
             case ASSAULT -> "A";
+            case RECON -> "R";
+            case SUPPORT -> "S";
             case MEDIC -> "+";
             case PILOT -> "P";
             case CREW -> "C";
@@ -1481,13 +1506,8 @@ public final class KitScreen extends Screen {
         }
     }
 
-    /** Иконка карточки: у оружия и снаряжения — сам предмет, у класса — пиктограмма роли. */
+    /** Иконка карточки: сам предмет оружейного или вещевого слота. */
     private void drawCardIcon(GuiGraphics g, Card card, int x, int y, int size) {
-        if (card.kind() == CardKind.ROLE) {
-            CombatRole role = CombatRole.byIdOrAlias(snapshot().roleId());
-            drawRoleEmblem(g, role, x, y, size);
-            return;
-        }
         ItemStack icon = card.kind() == CardKind.GEAR
                 ? gearStack(selectedGear(card.slot()))
                 : weaponStack(selected(card.slot()));
@@ -1502,10 +1522,6 @@ public final class KitScreen extends Screen {
 
     private String cardValue(Card card) {
         String value = switch (card.kind()) {
-            case ROLE -> {
-                CombatRole role = CombatRole.byIdOrAlias(snapshot().roleId());
-                yield role == null ? null : Component.translatable(role.translationKey()).getString();
-            }
             case WEAPON -> {
                 KitSnapshot.WeaponView view = selected(card.slot());
                 yield view == null ? null : weaponName(view);
@@ -1829,12 +1845,14 @@ public final class KitScreen extends Screen {
         Card card = card(activeCard());
         if (card.kind() == CardKind.GEAR) {
             List<KitSnapshot.GearView> pool = gearPool(card.slot());
+            int offset = gearIndexOffset(card.slot());
             int row = hoveredRow(mouseX, mouseY);
             if (row >= 0) {
                 int index = listScroll + row;
-                // Строка 0 — «Без предмета»: показывать нечего, центр остаётся куклой (см. render).
-                if (index == 0) return null;
-                if (index - 1 < pool.size()) return gearPreview(pool.get(index - 1));
+                // Нулевая пустая строка есть только у необязательного слота.
+                if (offset == 1 && index == 0) return null;
+                int item = index - offset;
+                if (item >= 0 && item < pool.size()) return gearPreview(pool.get(item));
             }
             KitSnapshot.GearView chosen = selectedGear(card.slot());
             return chosen == null ? null : gearPreview(chosen);
@@ -1843,7 +1861,6 @@ public final class KitScreen extends Screen {
         String slot = activeWeaponSlot();
         if (slot == null) return null;
         KitSnapshot.WeaponView view = null;
-        // На карточке класса под курсором роль, а не ствол — наведение там не читаем.
         if (card.kind() == CardKind.WEAPON) {
             List<KitSnapshot.WeaponView> pool = snapshot().pool(slot);
             // Во время вращения наведение не читаем: выпадашка лежит внутри области предпросмотра,
@@ -2496,7 +2513,7 @@ public final class KitScreen extends Screen {
 
         // Черновик роли ещё не применён — подсказка слева от кнопки, которая его применит.
         // Рисуется только целиком: обрезок «Класс смен…» между двумя кнопками читается хуже,
-        // чем его отсутствие, а пометка на карточке «Класс» остаётся в любом случае.
+        // чем его отсутствие; выбранная плитка внизу и так показывает текущий черновик.
         if (roleChanged()) {
             String hint = Component.translatable("gui.pjmbasemod.kit.role.pending").getString();
             int right = apply.x() - 8;
@@ -2519,16 +2536,13 @@ public final class KitScreen extends Screen {
         g.enableScissor(d.x(), d.y(), d.x2(), d.y2());
         Card card = card(activeCard());
         switch (card.kind()) {
-            case ROLE -> drawRoleGrid(g, mouseX, mouseY);
             case WEAPON -> drawWeaponRows(g, card.slot(), mouseX, mouseY);
             case GEAR -> drawGearRows(g, card.slot(), mouseX, mouseY);
         }
         g.disableScissor();
 
-        if (card.kind() == CardKind.ROLE) drawRoleTooltip(g, mouseX, mouseY);
-
         int size = listSize();
-        if (card.kind() != CardKind.ROLE && size > listRows()) {
+        if (size > listRows()) {
             PjmGuiUtils.drawScrollbar(g, d.x2() - 4, d.y(), d.h(), size, listRows(), listScroll);
         }
     }
@@ -2612,9 +2626,17 @@ public final class KitScreen extends Screen {
         return created;
     }
 
-    /** Сетка четырёх классов: все варианты видны сразу, без прокрутки и длинного списка. */
+    /** Постоянная нижняя полоса выбора класса. */
+    private void drawRoleSelector(GuiGraphics g, int mouseX, int mouseY) {
+        Rect grid = roleGridFull();
+        g.fill(grid.x(), grid.y(), grid.x2(), grid.y2(), PjmGuiUtils.SCREEN_BG);
+        PjmGuiUtils.drawBorder(g, grid.x(), grid.y(), grid.w(), grid.h(), PjmGuiUtils.SCREEN_BORDER);
+        drawRoleGrid(g, mouseX, mouseY);
+        drawRoleTooltip(g, mouseX, mouseY);
+    }
+
     private void drawRoleGrid(GuiGraphics g, int mouseX, int mouseY) {
-        List<KitSnapshot.RoleView> roles = snapshot().roles();
+        List<KitSnapshot.RoleView> roles = roleViews();
         for (int i = 0; i < roles.size(); i++) {
             KitSnapshot.RoleView role = roles.get(i);
             Rect tile = roleTile(i);
@@ -2625,37 +2647,38 @@ public final class KitScreen extends Screen {
                     : (current ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW);
             g.fill(tile.x() + 1, tile.y() + 1, tile.x2() - 1, tile.y2() - 1,
                     role.locked() ? base : rowColor(ROW_KEY + "role:" + role.roleId(), hovered, base));
-            if (current) g.fill(tile.x(), tile.y(), tile.x() + 2, tile.y2(), PjmGuiUtils.ACCENT);
+            if (current) g.fill(tile.x(), tile.y2() - 2, tile.x2(), tile.y2(), PjmGuiUtils.ACCENT);
 
             CombatRole enumRole = CombatRole.byIdOrAlias(role.roleId());
-            int color = role.locked() ? PjmGuiUtils.TEXT_MUTED
-                    : (enumRole == null ? PjmGuiUtils.TEXT_PRIMARY : 0xFF000000 | enumRole.color());
-            String name = Component.translatable("role.pjmbasemod." + role.roleId()).getString();
-            int iconBox = Math.min(24, Math.max(12, tile.h() - 10));
-            drawRoleEmblem(g, enumRole, tile.x() + 5, tile.y() + (tile.h() - iconBox) / 2, iconBox);
-            int textX = tile.x() + iconBox + 10;
-            int textW = tile.x2() - textX - 4;
-            int textY = tile.y() + Math.max(2, tile.h() / 2 - LINE_H - 1);
-            g.drawString(font, PjmGuiUtils.ellipsize(font, name, textW), textX, textY, color, false);
-            g.drawString(font, PjmGuiUtils.ellipsize(font, roleRight(role), textW), textX,
-                    textY + LINE_H + 2, role.locked() ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_DIM, false);
+            int iconBox = Math.min(24, Math.max(12, tile.h() - LINE_H - 8));
+            drawRoleEmblem(g, enumRole, tile.x() + (tile.w() - iconBox) / 2, tile.y() + 3, iconBox);
+            String occupancy = role.locked() ? "×"
+                    : (role.limit() < 0 ? "∞" : role.taken() + "/" + role.limit());
+            g.drawCenteredString(font, occupancy, tile.x() + tile.w() / 2,
+                    tile.y2() - LINE_H - 3,
+                    role.locked() ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_DIM);
         }
     }
 
-    /** Ненавязчивая карточка описания: курсор читает роль, но не перекрывает саму сетку. */
+    /** Карточка описания поднимается над нижней полосой и не закрывает сами иконки. */
     private void drawRoleTooltip(GuiGraphics g, int mouseX, int mouseY) {
         int index = hoveredRole(mouseX, mouseY);
-        if (index < 0 || index >= snapshot().roles().size()) return;
-        KitSnapshot.RoleView role = snapshot().roles().get(index);
+        List<KitSnapshot.RoleView> roles = roleViews();
+        if (index < 0 || index >= roles.size()) return;
+        KitSnapshot.RoleView role = roles.get(index);
         Rect grid = roleGridFull();
-        int w = Math.min(190, Math.max(96, centerX2() - grid.x2() - 8));
-        int h = 54;
-        int x = grid.x2() + 8;
-        int y = Mth.clamp(grid.y(), contentY1(), Math.max(contentY1(), contentY2() - h));
-        if (x + w > centerX2()) {
-            x = grid.x();
-            y = Mth.clamp(grid.y2() + 6, contentY1(), Math.max(contentY1(), contentY2() - h));
-        }
+        Rect tile = roleTile(index);
+        int available = Math.max(1, centerX2() - centerX1());
+        int w = Math.min(260, available);
+        int textW = Math.max(1, w - 10);
+        Component description = Component.translatable(
+                "gui.pjmbasemod.kit.role.description." + role.roleId());
+        List<FormattedCharSequence> descriptionLines = font.split(description, textW);
+        if (descriptionLines.isEmpty()) descriptionLines = List.of(description.getVisualOrderText());
+        int h = 51 + Math.max(0, descriptionLines.size() - 1) * 10;
+        int x = Mth.clamp(tile.x() + tile.w() / 2 - w / 2,
+                centerX1(), Math.max(centerX1(), centerX2() - w));
+        int y = Math.max(contentY1(), grid.y() - h - 6);
         g.fill(x, y, x + w, y + h, PjmGuiUtils.SCREEN_BG);
         PjmGuiUtils.drawBorder(g, x, y, w, h, PjmGuiUtils.SCREEN_BORDER);
         CombatRole enumRole = CombatRole.byIdOrAlias(role.roleId());
@@ -2664,10 +2687,13 @@ public final class KitScreen extends Screen {
         int color = role.locked() ? PjmGuiUtils.TEXT_MUTED
                 : (enumRole == null ? PjmGuiUtils.TEXT_PRIMARY : 0xFF000000 | enumRole.color());
         g.drawString(font, PjmGuiUtils.ellipsize(font, name, w - 30), x + 25, y + 6, color, false);
-        String description = Component.translatable("gui.pjmbasemod.kit.role.description." + role.roleId()).getString();
-        g.drawString(font, PjmGuiUtils.ellipsize(font, description, w - 10), x + 5, y + 22,
-                PjmGuiUtils.TEXT_DIM, false);
-        g.drawString(font, PjmGuiUtils.ellipsize(font, roleRight(role), w - 10), x + 5, y + 38,
+        int descriptionY = y + 22;
+        for (int i = 0; i < descriptionLines.size(); i++) {
+            g.drawString(font, descriptionLines.get(i), x + 5, descriptionY + i * 10,
+                    PjmGuiUtils.TEXT_DIM, false);
+        }
+        int statusY = descriptionY + descriptionLines.size() * 10 + 6;
+        g.drawString(font, PjmGuiUtils.ellipsize(font, roleRight(role), textW), x + 5, statusY,
                 role.locked() ? PjmGuiUtils.TEXT_MUTED : PjmGuiUtils.TEXT_PRIMARY, false);
     }
 
@@ -2694,21 +2720,18 @@ public final class KitScreen extends Screen {
         }
     }
 
-    /**
-     * Список записей слота снаряжения. Первая строка — «Без предмета»: пустой выбор законен,
-     * и снять выбранное иначе нечем. Сдвиг индекса на единицу — тот же приём, что в списке
-     * обвесов, чтобы источник нумерации был один на оба списка.
-     */
+    /** Список снаряжения; строка «Без предмета» отсутствует у обязательных слотов. */
     private void drawGearRows(GuiGraphics g, String slot, int mouseX, int mouseY) {
         List<KitSnapshot.GearView> pool = gearPool(slot);
         boolean specialist = KitManager.CLASS_ITEM_SLOT.equals(slot);
+        int offset = gearIndexOffset(slot);
         String currentId = draft().gearId(slot);
         for (int i = 0; i < listRows(); i++) {
             int index = listScroll + i;
             if (index >= listSize()) break;
             Rect row = dropdownRow(i);
             boolean hovered = row.contains(mouseX, mouseY);
-            if (index == 0) {
+            if (offset == 1 && index == 0) {
                 g.fill(row.x() + 1, row.y() + 1, row.x2() - 1, row.y2() - 1,
                         rowColor(ROW_KEY + "gear:none", hovered,
                                 (specialist ? draft().specialistItems().isEmpty() : currentId.isEmpty())
@@ -2719,7 +2742,7 @@ public final class KitScreen extends Screen {
                         PjmGuiUtils.TEXT_DIM, "", DROPDOWN_TEXT_WITH_ICON);
                 continue;
             }
-            KitSnapshot.GearView view = pool.get(index - 1);
+            KitSnapshot.GearView view = pool.get(index - offset);
             boolean selected = specialist ? draft().hasSpecialistItem(view.id()) : view.id().equals(currentId);
             int base = view.locked() ? PjmGuiUtils.SCREEN_ROW_LOCKED
                     : (selected ? PjmGuiUtils.SCREEN_SELECT : PjmGuiUtils.SCREEN_ROW);
@@ -2805,6 +2828,9 @@ public final class KitScreen extends Screen {
             if (handleAttachListClick(attachmentSlot, mouseX, mouseY)) return true;
             if (attachDropdown(attachmentSlot).contains(mouseX, mouseY)) return true;
         }
+        int roleIndex = hoveredRole(mouseX, mouseY);
+        if (roleIndex >= 0 && selectRole(roleIndex)) return true;
+        if (roleGridFull().contains(mouseX, mouseY)) return true;
         if (listOpen && handleListClick(mouseX, mouseY)) return true;
         if (listOpen && dropdown().contains(mouseX, mouseY)) return true;
 
@@ -2926,28 +2952,23 @@ public final class KitScreen extends Screen {
 
     private boolean handleListClick(double mouseX, double mouseY) {
         Card card = card(activeCard());
-        if (card.kind() == CardKind.ROLE) {
-            int index = hoveredRole(mouseX, mouseY);
-            return index >= 0 && selectRole(index);
-        }
         int row = hoveredRow(mouseX, mouseY);
         if (row < 0) return false;
         int index = listScroll + row;
         return switch (card.kind()) {
             case WEAPON -> selectWeapon(card.slot(), index);
             case GEAR -> selectGear(card.slot(), index);
-            case ROLE -> false;
         };
     }
 
     /**
-     * Выбор роли: клиент только шлёт пакет предпросмотра и закрывает список. Роль при этом
+     * Выбор роли: клиент только шлёт пакет предпросмотра и закрывает открытые списки. Роль при этом
      * не назначается — сервер отвечает {@code KitSyncPacket} с пулами и лоадаутом выбранной
      * роли, а применяет её по «Экипировать». Состав оружия не перерисовывается оптимистично:
      * пулы приходят с сервера.
      */
     private boolean selectRole(int index) {
-        List<KitSnapshot.RoleView> roles = snapshot().roles();
+        List<KitSnapshot.RoleView> roles = roleViews();
         if (index < 0 || index >= roles.size()) return false;
         KitSnapshot.RoleView role = roles.get(index);
         if (role.locked()) {
@@ -2976,10 +2997,11 @@ public final class KitScreen extends Screen {
         return true;
     }
 
-    /** Выбор снаряжения; строка 0 — «Без предмета», она же снимает выбор (пустой id). */
+    /** Выбор снаряжения; пустая строка есть только у необязательного слота. */
     private boolean selectGear(String slot, int index) {
         boolean specialist = KitManager.CLASS_ITEM_SLOT.equals(slot);
-        if (index == 0) {
+        int offset = gearIndexOffset(slot);
+        if (offset == 1 && index == 0) {
             PjmUiSounds.playClick();
             ClientKitState.setDraft(draft().withGear(slot, null));
             gearStatsScroll = 0;
@@ -2988,7 +3010,7 @@ public final class KitScreen extends Screen {
             return true;
         }
         List<KitSnapshot.GearView> pool = gearPool(slot);
-        int item = index - 1;
+        int item = index - offset;
         if (item < 0 || item >= pool.size()) return false;
         KitSnapshot.GearView view = pool.get(item);
         if (view.locked()) {
@@ -3105,7 +3127,6 @@ public final class KitScreen extends Screen {
             return true;
         }
         if (listOpen && dropdown().contains(mouseX, mouseY)) {
-            if (activeKind() == CardKind.ROLE) return true;
             listScroll = Mth.clamp(listScroll - (int) Math.signum(deltaY),
                     0, Math.max(0, listSize() - MAX_ROWS));
             return true;

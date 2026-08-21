@@ -143,6 +143,8 @@ public final class Config {
     public static int getSquadMaxSize()                  { return data().squad.maxSize; }
     public static int getSquadMaxPerTeam()               { return data().squad.maxSquadsPerTeam; }
     public static int getSquadInviteTtlMinutes()         { return data().squad.inviteTtlMinutes; }
+    public static double getSquadCohesionRadius()        { return data().squad.cohesionRadius; }
+    public static double getSquadCohesionRewardMultiplier() { return data().squad.cohesionRewardMultiplier; }
     public static boolean isAntiGriefEnabled()           { return data().antigrief.enabled; }
     public static boolean isAntiGriefExemptCreative()    { return data().antigrief.exemptCreative; }
     public static int getAntiGriefBypassPermissionLevel(){ return data().antigrief.bypassPermissionLevel; }
@@ -447,6 +449,7 @@ public final class Config {
             squad.maxSquadsPerTeam = clamp(squad.maxSquadsPerTeam, 1,
                     ru.liko.pjmbasemod.common.squad.Squad.CALLSIGNS.length);
             squad.inviteTtlMinutes = clamp(squad.inviteTtlMinutes, 0, 43_200);
+            squad.normalizeCohesion();
             if (antigrief == null) antigrief = new AntiGrief();
             antigrief.bypassPermissionLevel = clamp(antigrief.bypassPermissionLevel, 0, 4);
             if (antigrief.allowedBreakBlocks == null) antigrief.allowedBreakBlocks = new ArrayList<>();
@@ -638,6 +641,15 @@ public final class Config {
         int maxSquadsPerTeam = 8;
         /** Срок жизни приглашения в закрытый сквад, минуты; 0 = бессрочно. */
         int inviteTtlMinutes = 10;
+        /** Радиус присутствия активного соквадника для бонуса к награде; 0 = выключено. */
+        double cohesionRadius = 16.0;
+        /** Множитель положительных очков/XP рядом с активным соквадником; 1.0 = выключено. */
+        double cohesionRewardMultiplier = 1.5;
+
+        void normalizeCohesion() {
+            cohesionRadius = Math.max(0.0, Math.min(512.0, cohesionRadius));
+            cohesionRewardMultiplier = Math.max(1.0, Math.min(10.0, cohesionRewardMultiplier));
+        }
     }
 
     /**

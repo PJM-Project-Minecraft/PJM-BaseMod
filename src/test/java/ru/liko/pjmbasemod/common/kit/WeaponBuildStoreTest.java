@@ -45,6 +45,28 @@ class WeaponBuildStoreTest {
     }
 
     @Test
+    void supportReadsLegacyMachineGunnerBuild(@TempDir Path dir) {
+        WeaponBuildStore store = new WeaponBuildStore(dir.resolve("weapon_builds.json"));
+        store.load();
+        store.put(PLAYER, "Likonchik", "machine_gunner", "tacz:pkm",
+                Map.of("scope", "tacz:elcan"));
+
+        assertEquals("tacz:elcan",
+                store.find(PLAYER, "support", "tacz:pkm").orElseThrow().get("scope"));
+    }
+
+    @Test
+    void reconReadsLegacySniperBuild(@TempDir Path dir) {
+        WeaponBuildStore store = new WeaponBuildStore(dir.resolve("weapon_builds.json"));
+        store.load();
+        store.put(PLAYER, "Likonchik", "sniper", "tacz:svd",
+                Map.of("scope", "tacz:pso1"));
+
+        assertEquals("tacz:pso1",
+                store.find(PLAYER, "recon", "tacz:svd").orElseThrow().get("scope"));
+    }
+
+    @Test
     void roundTripsBuildThroughClientFile(@TempDir Path dir) {
         Path file = dir.resolve("weapon_builds.json");
         WeaponBuildStore store = new WeaponBuildStore(file);

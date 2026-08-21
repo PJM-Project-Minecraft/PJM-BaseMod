@@ -12,7 +12,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -181,9 +180,7 @@ public final class KitRegistry {
 
     /** Кит роли; пустой кит, если роль не настроена. */
     public KitDefinition kit(@Nullable String roleId) {
-        if (roleId == null || roleId.isBlank()) return KitDefinition.empty("");
-        KitDefinition kit = config.kits().get(roleId.trim().toLowerCase(Locale.ROOT));
-        return kit == null ? KitDefinition.empty(roleId) : kit;
+        return config.kit(roleId);
     }
 
     public KitDefinition kit(@Nullable CombatRole role) {

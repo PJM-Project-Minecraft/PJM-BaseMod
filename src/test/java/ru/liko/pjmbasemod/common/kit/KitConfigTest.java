@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class KitConfigTest {
 
     @Test
-    void parsesMinimalKit() {
+    void migratesLegacySniperKitToRecon() {
         String json = """
                 { "schemaVersion": 1,
                   "kits": {
@@ -28,17 +28,60 @@ class KitConfigTest {
                 """;
 
         KitConfig config = KitConfig.fromJson(json).normalized();
-        KitDefinition sniper = config.kits().get("sniper");
+        KitDefinition recon = config.kits().get("recon");
 
-        assertNotNull(sniper);
-        assertEquals("sniper", sniper.roleId());
-        assertEquals(1, sniper.primary().size());
-        assertEquals("svd", sniper.primary().getFirst().id());
-        assertEquals("tacz:svd", sniper.primary().getFirst().gunId());
-        assertEquals(4, sniper.primary().getFirst().magazines());
-        assertEquals("pm", sniper.sidearm().getFirst().id());
-        assertEquals(2, sniper.fixed().getFirst().count());
-        assertFalse(sniper.fixed().getFirst().id().isBlank());
+        assertNotNull(recon);
+        assertEquals("recon", recon.roleId());
+        assertEquals(1, recon.primary().size());
+        assertEquals("svd", recon.primary().getFirst().id());
+        assertEquals("tacz:svd", recon.primary().getFirst().gunId());
+        assertEquals(4, recon.primary().getFirst().magazines());
+        assertEquals("pm", recon.sidearm().getFirst().id());
+        assertEquals(2, recon.fixed().getFirst().count());
+        assertFalse(recon.fixed().getFirst().id().isBlank());
+        assertFalse(config.kits().containsKey("sniper"));
+    }
+
+    @Test
+    void supportReadsLegacyMachineGunnerKitUntilConfigIsMigrated() {
+        KitConfig config = KitConfig.fromJson("""
+                { "kits": { "machine_gunner": {
+                  "primary": [ { "id": "pkm", "gunId": "tacz:pkm" } ]
+                } } }
+                """).normalized();
+
+        KitDefinition support = config.kit("support");
+
+        assertEquals("pkm", support.primary().getFirst().id());
+        assertEquals("tacz:pkm", support.primary().getFirst().gunId());
+        assertTrue(config.kits().containsKey("support"));
+        assertFalse(config.kits().containsKey("machine_gunner"));
+    }
+
+    @Test
+    void explicitSupportKitWinsOverLegacyMachineGunnerSection() {
+        KitConfig config = KitConfig.fromJson("""
+                { "kits": {
+                  "machine_gunner": { "primary": [ { "id": "old", "gunId": "tacz:pkm" } ] },
+                  "support": { "primary": [ { "id": "new", "gunId": "tacz:m249" } ] }
+                } }
+                """).normalized();
+
+        assertEquals("new", config.kit("support").primary().getFirst().id());
+        assertFalse(config.kits().containsKey("machine_gunner"));
+    }
+
+    @Test
+    void explicitReconKitWinsOverLegacySniperSection() {
+        KitConfig config = KitConfig.fromJson("""
+                { "kits": {
+                  "sniper": { "primary": [ { "id": "old", "gunId": "tacz:svd" } ] },
+                  "recon": { "primary": [ { "id": "new", "gunId": "tacz:m200" } ] }
+                } }
+                """).normalized();
+
+        assertEquals("new", config.kit("recon").primary().getFirst().id());
+        assertFalse(config.kits().containsKey("sniper"));
     }
 
     @Test
@@ -112,7 +155,7 @@ class KitConfigTest {
                                  { "id": "tacz:thermal", "minRank": "lieutenant" } ] } } ] } } }
                 """;
 
-        KitWeapon svd = KitConfig.fromJson(json).normalized().kits().get("sniper").primary().getFirst();
+        KitWeapon svd = KitConfig.fromJson(json).normalized().kits().get("recon").primary().getFirst();
 
         List<KitAttachment> scope = svd.attachments().get("scope");
         assertNotNull(scope);

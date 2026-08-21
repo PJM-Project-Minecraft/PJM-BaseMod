@@ -118,7 +118,7 @@ public record Loadout(String primaryId, String sidearmId,
                 : new Loadout(primaryId, sidearmId, replacement, sidearmAttachments, gear, specialistItems, ammo);
     }
 
-    /** Id выбранной записи снаряжения слота; пусто — не выбрано (законное состояние). */
+    /** Id выбранной записи снаряжения слота; пусто — не выбрано, до серверной ревалидации. */
     public String gearId(String slot) {
         String key = slot == null ? "" : slot.trim().toLowerCase(Locale.ROOT);
         if (SPECIALIST_SLOT.equals(key)) return specialistItems.isEmpty() ? "" : specialistItems.getFirst();

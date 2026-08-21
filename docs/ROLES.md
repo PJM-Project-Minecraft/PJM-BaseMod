@@ -27,13 +27,11 @@
   "teams": {
     "team1": {
       "assault": -1,
-      "machine_gunner": 3,
-      "sniper": 2,
+      "recon": 2,
+      "support": 3,
       "medic": 2,
-      "uav_operator": 2,
-      "ew_specialist": 2,
-      "anti_tank": 3,
-      "air_defense_specialist": 2,
+      "squad_leader": 4,
+      "engineer": 3,
       "pilot": 2,
       "crew": 4
     }
@@ -57,7 +55,7 @@
 
 ```json
 {
-  "ranks": { "sniper": "sergeant", "engineer": "corporal", "assault": "" }
+  "ranks": { "support": "corporal", "engineer": "corporal", "assault": "" }
 }
 ```
 
@@ -80,32 +78,22 @@
 | Id | Название |
 |----|----------|
 | `assault` | Штурмовик |
-| `machine_gunner` | Пулеметчик |
-| `sniper` | Снайпер |
+| `recon` | Разведчик |
+| `support` | Поддержка |
 | `medic` | Медик |
-| `uav_operator` | Оператор БПЛА |
-| `ew_specialist` | Специалист РЭБ |
-| `special_forces` | ССО |
-| `anti_tank` | Противотанковый |
-| `air_defense_specialist` | Специалист ПВО |
+| `squad_leader` | Командир отделения |
+| `engineer` | Инженер |
 | `pilot` | Пилот |
 | `crew` | Экипаж |
 
+Старый id `machine_gunner` является алиасом `support`: он поддерживается в сохранениях,
+`limits.json` и старых конфигурациях китов для бесшовного обновления.
+Старый id `sniper` аналогично является алиасом отдельной роли `recon`.
+
 Роль сохраняется по UUID игрока вместе с текущей фракцией. Если игрок сменил scoreboard-команду или вышел из настроенной фракции, роль автоматически снимается.
 
-«Оператор БПЛА», «Специалист РЭБ» и «ССО» — донатные роли. Для них цель назначения
-(а не командир, который выдаёт роль) должна иметь соответственно:
-
-```text
-pjmbasemod.role.unlock.uav_operator
-pjmbasemod.role.unlock.ew_specialist
-pjmbasemod.role.unlock.special_forces
-```
-
-Без ноды роль в меню кита показывается как доступная за донат, а клик открывает
-`https://shop.likonchik.xyz`. Проверка выполняется и на сервере при назначении.
-Если доступ отозван у уже назначенной роли, она сбрасывается до штурмовика на
-ближайшей серверной проверке. OP имеет доступ по умолчанию.
+У текущих боевых ролей нет role-level донатных пермишенов. Донат-доступ задаётся на
+конкретных предметах и оружии внутри `kits.json` (см. `docs/KITS.md`).
 
 ## Ограничение техники
 

@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import ru.liko.pjmbasemod.common.role.CombatRole;
 
 import java.io.Reader;
 import java.io.Writer;
@@ -143,6 +144,12 @@ public final class WeaponBuildStore {
         PlayerEntry player = players.get(playerId);
         if (player == null) return Optional.empty();
         Map<String, Map<String, String>> weapons = player.classes.get(roleKey);
+        if (weapons == null && CombatRole.SUPPORT.id().equals(roleKey)) {
+            weapons = player.classes.get(CombatRole.SUPPORT_LEGACY_ID);
+        }
+        if (weapons == null && CombatRole.RECON.id().equals(roleKey)) {
+            weapons = player.classes.get(CombatRole.RECON_LEGACY_ID);
+        }
         if (weapons == null || !weapons.containsKey(gunKey)) return Optional.empty();
         return Optional.of(Map.copyOf(weapons.get(gunKey)));
     }
