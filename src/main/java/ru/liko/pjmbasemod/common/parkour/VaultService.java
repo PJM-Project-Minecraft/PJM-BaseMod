@@ -58,7 +58,7 @@ public final class VaultService {
         player.resetFallDistance();
         int swingSide = player.getRandom().nextBoolean() ? 1 : -1;
         PjmNetworking.sendToAll(player.getServer(),
-                new VaultAnimationPacket(player.getId(), geometry.durationTicks(), geometry.type(),
+                new VaultAnimationPacket(player.getId(), level.getGameTime(), geometry.durationTicks(), geometry.type(),
                         swingSide, geometry.handReach(), geometry.handTrail(), (float) geometry.lift(),
                         yawFor(direction),
                         start.x, start.y, start.z,
@@ -212,6 +212,12 @@ public final class VaultService {
             }
             double shapeBottom = y + shape.min(Direction.Axis.Y);
             if (shapeBottom > topY + 0.01D) break;
+            // A door, trapdoor, fence, or other partial block may stand on a valid
+            // 1.5–2 block ledge. It is an obstacle beside the landing spot, not another
+            // level of the wall: the final full-player-box checks decide whether space
+            // remains next to it.
+            if (foundSurface && topY - start.y >= 1.25D
+                    && shapeBottom >= topY - 0.001D && isPartialHorizontalShape(shape)) break;
             foundSurface = true;
             double shapeTop = y + shape.max(Direction.Axis.Y);
             if (shapeTop >= topY - 0.001D) {
@@ -223,18 +229,11 @@ public final class VaultService {
         double lift = topY - start.y;
         if (!foundSurface || topBounds == null || lift < 1.25D || lift > 2.05D) return null;
 
-        double halfWidth = player.getBbWidth() * 0.5D;
-        double margin = 0.03D;
-        double minX = barrier.getX() + halfWidth + margin;
-        double maxX = barrier.getX() + 1.0D - halfWidth - margin;
-        double minZ = barrier.getZ() + halfWidth + margin;
-        double maxZ = barrier.getZ() + 1.0D - halfWidth - margin;
-        double endX = direction.getAxis() == Direction.Axis.X
-                ? barrier.getX() + 0.5D : Mth.clamp(start.x, minX, maxX);
-        double endZ = direction.getAxis() == Direction.Axis.Z
-                ? barrier.getZ() + 0.5D : Mth.clamp(start.z, minZ, maxZ);
-        Vec3 end = new Vec3(endX, topY, endZ);
-        if (!level.noCollision(player, player.getBoundingBox().move(end.subtract(start)))) return null;
+        // Start by trying the centre of the opening rather than preserving the approach
+        // offset. A player can fit between partial side blocks even when the original
+        // shoulder position would touch one of them.
+        Vec3 end = findMantleLanding(level, player, start, barrier, direction, topY, lift);
+        if (end == null) return null;
 
         // Hands contact the top edge of the collision shape on the face nearest the player,
         // not the centre of the block.  The tangent coordinate follows the player's approach.
@@ -253,6 +252,47 @@ public final class VaultService {
         float handReach = Mth.clamp((float) ((contactDistance - 0.28D) / 0.48D), 0.0F, 1.0F);
         return new TraversalGeometry(TYPE_MANTLE, MANTLE_DURATION_TICKS, end,
                 new Vec3(gripX, topY, gripZ), lift, handReach, 1.0F);
+    }
+
+    private static boolean isPartialHorizontalShape(VoxelShape shape) {
+        return shape.min(Direction.Axis.X) > 0.001D || shape.max(Direction.Axis.X) < 0.999D
+                || shape.min(Direction.Axis.Z) > 0.001D || shape.max(Direction.Axis.Z) < 0.999D;
+    }
+
+    private static Vec3 findMantleLanding(ServerLevel level, ServerPlayer player, Vec3 start,
+                                           BlockPos barrier, Direction direction,
+                                           double topY, double lift) {
+        // First prefer the lip itself. If a door, trapdoor, or other partial block occupies
+        // that space, also test the full player box in the cell directly beyond the ledge.
+        double[] forwardOffsets = {0.0D, -0.10D, 0.10D, -0.20D, 0.20D, -0.30D, 0.30D,
+                0.40D, 0.50D, 0.60D, 0.70D, 0.80D, 0.90D};
+        double[] lateralOffsets = {0.0D, -0.10D, 0.10D, -0.20D, 0.20D, -0.30D, 0.30D};
+        for (double forwardOffset : forwardOffsets) {
+            for (double lateralOffset : lateralOffsets) {
+                Vec3 end = direction.getAxis() == Direction.Axis.X
+                        ? new Vec3(barrier.getX() + 0.5D + direction.getStepX() * forwardOffset,
+                                topY, barrier.getZ() + 0.5D + lateralOffset)
+                        : new Vec3(barrier.getX() + 0.5D + lateralOffset,
+                                topY, barrier.getZ() + 0.5D + direction.getStepZ() * forwardOffset);
+                AABB landingBox = player.getBoundingBox().move(end.subtract(start));
+                if (level.noCollision(player, landingBox) && hasLandingSupport(level, player, landingBox)
+                        && isMantlePathClear(level, player, start, end, lift)) return end;
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasLandingSupport(ServerLevel level, ServerPlayer player, AABB landingBox) {
+        return !level.noCollision(player, landingBox.move(0.0D, -0.05D, 0.0D));
+    }
+
+    private static boolean isMantlePathClear(ServerLevel level, ServerPlayer player,
+                                             Vec3 start, Vec3 end, double lift) {
+        for (int step = 1; step <= MANTLE_DURATION_TICKS; step++) {
+            Vec3 point = pointOnMantle(start, end, lift, step / (double) MANTLE_DURATION_TICKS);
+            if (!level.noCollision(player, player.getBoundingBox().move(point.subtract(start)))) return false;
+        }
+        return true;
     }
 
     private static boolean isPathClear(ServerLevel level, ServerPlayer player, Vec3 start,

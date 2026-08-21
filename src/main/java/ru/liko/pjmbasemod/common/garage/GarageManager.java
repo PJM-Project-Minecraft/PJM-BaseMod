@@ -624,6 +624,15 @@ public final class GarageManager {
         }
     }
 
+    /** Repair completion is private: faction members must not receive its chat line or sound. */
+    private static void notifyRepairRequester(MinecraftServer server, UUID requester, Component message) {
+        ServerPlayer player = server.getPlayerList().getPlayer(requester);
+        if (player == null) return;
+        player.sendSystemMessage(message);
+        player.playNotifySound(SoundEvents.ANVIL_USE, SoundSource.MASTER, 0.7F, 1.1F);
+        resync(player);
+    }
+
     /** Раз в секунду достраивает технику с вышедшим таймером сборки и выдаёт починенную из ремонта. */
     public static void onServerTick(MinecraftServer server) {
         if (++assemblyTickCounter < 20) return;
@@ -639,7 +648,7 @@ public final class GarageManager {
                 if (craft.isRepair()) {
                     data.add(entry.getKey(), StoredVehicle.create(craft.defId(), craft.storedName(),
                             craft.repairNbt().copy()));
-                    notifyGarageAudience(server, entry.getKey(), craft.requester(),
+                    notifyRepairRequester(server, craft.requester(),
                             Component.translatable("gui.pjmbasemod.garage.repair_done", craft.storedName()));
                     continue;
                 }

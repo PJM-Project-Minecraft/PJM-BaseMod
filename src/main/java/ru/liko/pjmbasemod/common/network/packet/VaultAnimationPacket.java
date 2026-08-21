@@ -7,7 +7,7 @@ import net.minecraft.resources.ResourceLocation;
 import ru.liko.pjmbasemod.Pjmbasemod;
 
 /** S→C: сервер подтвердил перелаз/залаз и прислал точную визуальную траекторию. */
-public record VaultAnimationPacket(int entityId, int durationTicks, int movementType, int swingSide,
+public record VaultAnimationPacket(int entityId, long startGameTime, int durationTicks, int movementType, int swingSide,
                                    float handReach, float handTrail, float lift, float travelYaw,
                                    double startX, double startY, double startZ,
                                    double endX, double endY, double endZ,
@@ -20,7 +20,7 @@ public record VaultAnimationPacket(int entityId, int durationTicks, int movement
                 @Override
                 public VaultAnimationPacket decode(RegistryFriendlyByteBuf buffer) {
                     return new VaultAnimationPacket(
-                            buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(),
+                            buffer.readVarInt(), buffer.readLong(), buffer.readVarInt(), buffer.readVarInt(),
                             buffer.readVarInt(), buffer.readFloat(), buffer.readFloat(),
                             buffer.readFloat(), buffer.readFloat(), buffer.readDouble(), buffer.readDouble(),
                             buffer.readDouble(), buffer.readDouble(), buffer.readDouble(),
@@ -31,6 +31,7 @@ public record VaultAnimationPacket(int entityId, int durationTicks, int movement
                 @Override
                 public void encode(RegistryFriendlyByteBuf buffer, VaultAnimationPacket packet) {
                     buffer.writeVarInt(packet.entityId());
+                    buffer.writeLong(packet.startGameTime());
                     buffer.writeVarInt(packet.durationTicks());
                     buffer.writeVarInt(packet.movementType());
                     buffer.writeVarInt(packet.swingSide());

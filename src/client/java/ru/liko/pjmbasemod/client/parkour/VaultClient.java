@@ -124,8 +124,9 @@ public final class VaultClient {
         Vec3 start = new Vec3(packet.startX(), packet.startY(), packet.startZ());
         Vec3 end = new Vec3(packet.endX(), packet.endY(), packet.endZ());
         Vec3 grip = new Vec3(packet.gripX(), packet.gripY(), packet.gripZ());
+        long elapsed = Mth.clamp(mc.level.getGameTime() - packet.startGameTime(), 0L, (long) duration);
         ANIMATIONS.put(packet.entityId(),
-                new Animation(mc.level.getGameTime() + duration, duration, movementType, side,
+                new Animation(mc.level.getGameTime() + duration - elapsed, duration, movementType, side,
                         handReach, handTrail, Math.max(0.0F, packet.lift()), packet.travelYaw(),
                         start, end, grip));
         TaczTraversalBridge.holster(packet.entityId());
@@ -460,25 +461,53 @@ public final class VaultClient {
             }
             double shapeBottom = y + shape.min(Direction.Axis.Y);
             if (shapeBottom > topY + 0.01D) break;
+            if (foundSurface && topY - start.y >= 1.25D
+                    && shapeBottom >= topY - 0.001D && isPartialHorizontalShape(shape)) break;
             foundSurface = true;
             topY = Math.max(topY, y + shape.max(Direction.Axis.Y));
         }
 
         double lift = topY - start.y;
         if (!foundSurface || lift < 1.25D || lift > 2.05D) return null;
-        double halfWidth = player.getBbWidth() * 0.5D;
-        double margin = 0.03D;
-        double minX = barrier.getX() + halfWidth + margin;
-        double maxX = barrier.getX() + 1.0D - halfWidth - margin;
-        double minZ = barrier.getZ() + halfWidth + margin;
-        double maxZ = barrier.getZ() + 1.0D - halfWidth - margin;
-        double endX = direction.getAxis() == Direction.Axis.X
-                ? barrier.getX() + 0.5D : Mth.clamp(start.x, minX, maxX);
-        double endZ = direction.getAxis() == Direction.Axis.Z
-                ? barrier.getZ() + 0.5D : Mth.clamp(start.z, minZ, maxZ);
-        Vec3 end = new Vec3(endX, topY, endZ);
-        return player.level().noCollision(player,
-                player.getBoundingBox().move(end.subtract(start))) ? end : null;
+        return findMantleLanding(player, start, barrier, direction, topY, lift);
+    }
+
+    private static boolean isPartialHorizontalShape(VoxelShape shape) {
+        return shape.min(Direction.Axis.X) > 0.001D || shape.max(Direction.Axis.X) < 0.999D
+                || shape.min(Direction.Axis.Z) > 0.001D || shape.max(Direction.Axis.Z) < 0.999D;
+    }
+
+    private static Vec3 findMantleLanding(LocalPlayer player, Vec3 start, BlockPos barrier,
+                                           Direction direction, double topY, double lift) {
+        double[] forwardOffsets = {0.0D, -0.10D, 0.10D, -0.20D, 0.20D, -0.30D, 0.30D,
+                0.40D, 0.50D, 0.60D, 0.70D, 0.80D, 0.90D};
+        double[] lateralOffsets = {0.0D, -0.10D, 0.10D, -0.20D, 0.20D, -0.30D, 0.30D};
+        for (double forwardOffset : forwardOffsets) {
+            for (double lateralOffset : lateralOffsets) {
+                Vec3 end = direction.getAxis() == Direction.Axis.X
+                        ? new Vec3(barrier.getX() + 0.5D + direction.getStepX() * forwardOffset,
+                                topY, barrier.getZ() + 0.5D + lateralOffset)
+                        : new Vec3(barrier.getX() + 0.5D + lateralOffset,
+                                topY, barrier.getZ() + 0.5D + direction.getStepZ() * forwardOffset);
+                AABB landingBox = player.getBoundingBox().move(end.subtract(start));
+                if (player.level().noCollision(player, landingBox) && hasLandingSupport(player, landingBox)
+                        && isMantlePathClear(player, start, end, lift)) return end;
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasLandingSupport(LocalPlayer player, AABB landingBox) {
+        return !player.level().noCollision(player, landingBox.move(0.0D, -0.05D, 0.0D));
+    }
+
+    private static boolean isMantlePathClear(LocalPlayer player, Vec3 start, Vec3 end, double lift) {
+        for (int step = 1; step <= 38; step++) {
+            Vec3 point = pointOnMantle(start, end, lift, step / 38.0D);
+            if (!player.level().noCollision(player,
+                    player.getBoundingBox().move(point.subtract(start)))) return false;
+        }
+        return true;
     }
 
     /** Nearest point whose player box is just beyond the real fence/wall collision shape. */
