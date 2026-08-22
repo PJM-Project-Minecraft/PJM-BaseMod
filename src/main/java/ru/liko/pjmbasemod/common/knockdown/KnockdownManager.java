@@ -98,7 +98,7 @@ public final class KnockdownManager {
                 Config.KNOCKDOWN_INSTANT_OVERKILL_MARGIN.get().floatValue());
         if (KnockdownRules.decideDamage(context) != KnockdownRules.DamageDecision.KNOCKDOWN) return;
 
-        start(player, event);
+        start(player, event.getSource(), event);
     }
 
     @SubscribeEvent
@@ -159,6 +159,13 @@ public final class KnockdownManager {
     /** Запуск из contextual interaction; последующие keepalive приходят отдельным C→S packet. */
     public static void beginContextRevive(ServerPlayer reviver, Entity body) {
         if (body != null) handleRevive(reviver, body.getId(), true);
+    }
+
+    /** OP-диагностика: создаёт реальную сессию, но не зависит от фазы матча и летального урона. */
+    public static boolean debugKnockDown(ServerPlayer player) {
+        if (player == null || !KnockdownRules.canStartDebugKnockdown(
+                player.isAlive(), player.isSpectator(), isDowned(player))) return false;
+        return start(player, player.damageSources().magic(), null);
     }
 
     public static void onServerTick(MinecraftServer server) {
@@ -280,7 +287,8 @@ public final class KnockdownManager {
         }
     }
 
-    private static void start(ServerPlayer player, LivingDamageEvent.Pre event) {
+    private static boolean start(ServerPlayer player, DamageSource source,
+                                 @Nullable LivingDamageEvent.Pre event) {
         KnockdownRecovery.mark(player);
         RagdollEntity body = null;
         try {
@@ -291,11 +299,12 @@ public final class KnockdownManager {
                     now + seconds(Config.KNOCKDOWN_BLEED_OUT_SECONDS.get()));
             SESSIONS.put(player.getUUID(), session);
             ATTRIBUTION.put(player.getUUID(), new DownedAttribution(
-                    responsiblePlayerId(player, event.getSource()), event.getSource(), null, null));
-            event.setNewDamage(0.0F);
+                    responsiblePlayerId(player, source), source, null, null));
+            if (event != null) event.setNewDamage(0.0F);
             player.setHealth(1.0F);
             player.displayClientMessage(Component.translatable("message.pjmbasemod.knockdown.downed"), true);
             syncSelf(player, session, now);
+            return true;
         } catch (RuntimeException failure) {
             if (body != null) body.discard();
             PjmRagdollApi.standUp(player);
@@ -304,6 +313,7 @@ public final class KnockdownManager {
             KnockdownRecovery.clear(player);
             Pjmbasemod.LOGGER.error("Не удалось создать физическое тело нокдауна для {}",
                     player.getGameProfile().getName(), failure);
+            return false;
         }
     }
 

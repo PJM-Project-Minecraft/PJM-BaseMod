@@ -43,6 +43,10 @@ public final class KnockdownRules {
                 || nowTick - lastAcceptedTick >= Math.max(0L, cooldownTicks);
     }
 
+    public static boolean canStartDebugKnockdown(boolean alive, boolean spectator, boolean alreadyDowned) {
+        return alive && !spectator && !alreadyDowned;
+    }
+
     public static boolean canSeeMarker(MarkerContext context) {
         if (context == null || !context.viewerAlive() || !context.sameDimension()
                 || context.distance() > context.maxDistance()) {

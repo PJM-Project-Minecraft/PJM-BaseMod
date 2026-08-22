@@ -78,6 +78,14 @@ class KnockdownRulesTest {
         assertEquals(true, KnockdownRules.acceptRateLimitedEvent(120L, 100L, 20L));
     }
 
+    @Test
+    void debugНокдаунРаботаетВCreativeНоНеДляМёртвогоSpectatorИУжеРаненого() {
+        assertEquals(true, KnockdownRules.canStartDebugKnockdown(true, false, false));
+        assertEquals(false, KnockdownRules.canStartDebugKnockdown(false, false, false));
+        assertEquals(false, KnockdownRules.canStartDebugKnockdown(true, true, false));
+        assertEquals(false, KnockdownRules.canStartDebugKnockdown(true, false, true));
+    }
+
     private static KnockdownRules.DamageContext context(float health, float damage,
                                                           KnockdownRules.LethalCause cause) {
         return new KnockdownRules.DamageContext(true, true, false, false,

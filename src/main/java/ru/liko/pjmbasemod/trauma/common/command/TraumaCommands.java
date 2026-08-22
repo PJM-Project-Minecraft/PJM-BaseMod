@@ -47,7 +47,13 @@ public class TraumaCommands {
                         .then(Commands.literal("hitboxes")
                                 .executes(ctx -> toggleDebug(ctx.getSource())))
                         .then(Commands.literal("ragdoll")
-                                .executes(ctx -> spawnDebugRagdoll(ctx.getSource())));
+                                .executes(ctx -> spawnDebugRagdoll(ctx.getSource())))
+                        .then(Commands.literal("knockdown")
+                                .then(Commands.argument("targets", EntityArgument.players())
+                                        .executes(ctx -> debugKnockDown(ctx.getSource(),
+                                                EntityArgument.getPlayers(ctx, "targets"))))
+                                .executes(ctx -> debugKnockDown(ctx.getSource(),
+                                        java.util.List.of(ctx.getSource().getPlayerOrException()))));
 
                 var hudInfo = Commands.literal("hud-info")
                         .executes(ctx -> printHudInfo(ctx.getSource()));
@@ -90,6 +96,23 @@ public class TraumaCommands {
                 PjmRagdollApi.spawnCorpse(player);
                 source.sendSuccess(() -> Component.literal("§a[Trauma] Тестовый труп создан."), false);
                 return 1;
+        }
+
+        private static int debugKnockDown(CommandSourceStack source,
+                                          java.util.Collection<ServerPlayer> targets) {
+                int started = 0;
+                for (ServerPlayer target : targets) {
+                        if (KnockdownManager.debugKnockDown(target)) started++;
+                }
+                if (started == 0) {
+                        source.sendFailure(Component.literal(
+                                "§c[Trauma] Не удалось запустить нокдаун: цель мертва, spectator или уже ранена."));
+                        return 0;
+                }
+                int result = started;
+                source.sendSuccess(() -> Component.literal(
+                        "§a[Trauma] Нокдаун запущен для игроков: §f" + result), true);
+                return result;
         }
 
         private static int printHudInfo(CommandSourceStack source) {
