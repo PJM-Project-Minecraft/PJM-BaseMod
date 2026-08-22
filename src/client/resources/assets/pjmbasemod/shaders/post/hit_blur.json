@@ -1,25 +1,37 @@
 {
-    "targets": [
-        "swap"
-    ],
-    "passes": [
+  "targets": [
+    "swap"
+  ],
+  "passes": [
+    {
+      "name": "pjmbasemod:hit_blur",
+      "intarget": "minecraft:main",
+      "outtarget": "swap",
+      "uniforms": [
         {
-            "name": "pjmbasemod:hit_blur",
-            "intarget": "minecraft:main",
-            "outtarget": "swap",
-            "uniforms": [
-                {
-                    "name": "Radius",
-                    "values": [
-                        5.0
-                    ]
-                }
-            ]
+          "name": "Direction",
+          "values": [1.0, 0.0]
         },
         {
-            "name": "blit",
-            "intarget": "swap",
-            "outtarget": "minecraft:main"
+          "name": "Radius",
+          "values": [1.65]
         }
-    ]
+      ]
+    },
+    {
+      "name": "pjmbasemod:hit_blur",
+      "intarget": "swap",
+      "outtarget": "minecraft:main",
+      "uniforms": [
+        {
+          "name": "Direction",
+          "values": [0.0, 1.0]
+        },
+        {
+          "name": "Radius",
+          "values": [1.65]
+        }
+      ]
+    }
+  ]
 }

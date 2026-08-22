@@ -86,11 +86,9 @@ public class Config {
         public static final ModConfigSpec.DoubleValue CRITICAL_TRAUMA_DEBUFF;
 
         // Visual & Squad mechanics
-        public static final ModConfigSpec.BooleanValue ENABLE_HIT_BLUR;
-        public static final ModConfigSpec.BooleanValue HIT_BLUR_USES_POST_PROCESS;
-        public static final ModConfigSpec.DoubleValue HIT_BLUR_MULTIPLIER;
-        public static final ModConfigSpec.BooleanValue ENABLE_BLOOD_OVERLAY;
-        public static final ModConfigSpec.BooleanValue LOW_HEALTH_USES_POST_PROCESS;
+        public static final ModConfigSpec.BooleanValue ENABLE_IMMERSIVE_HEALTH_EFFECTS;
+        public static final ModConfigSpec.BooleanValue ENABLE_DAMAGE_BLUR;
+        public static final ModConfigSpec.DoubleValue DAMAGE_EFFECT_INTENSITY;
         public static final ModConfigSpec.DoubleValue SUPPRESSION_STRENGTH;
 
         static {
@@ -120,10 +118,10 @@ public class Config {
                                 .comment("Core bleeding system. Highly recommended for hardcore feel.")
                                 .define("bleedingEnabled", true);
                 TRAUMA_SYSTEM_ENABLED = BUILDER
-                                .comment("Accumulated trauma/shock system (Reforger/Arma style). Causes pain, tunnel vision, unconscious risk.")
+                                .comment("Accumulated trauma/shock system (Reforger/Arma style). Causes pain, gameplay debuffs and unconscious risk.")
                                 .define("traumaSystemEnabled", true);
                 PAIN_SYSTEM_ENABLED = BUILDER
-                                .comment("Separate pain from trauma. Managed by morphine. Adds screen effects.")
+                                .comment("Separate pain from trauma. Managed by morphine and used by medical gameplay.")
                                 .define("painSystemEnabled", true);
                 CARDIAC_ARREST_ENABLED = BUILDER
                                 .comment("If blood critically low AND trauma high, player takes rapid damage (very hardcore).")
@@ -203,37 +201,22 @@ public class Config {
                                 .comment("Trauma level that risks unconsciousness.")
                                 .defineInRange("unconsciousTraumaThreshold", 78.0, 50.0, 95.0);
                 CRITICAL_TRAUMA_DEBUFF = BUILDER
-                                .comment("Trauma level where strong debuffs (blur, slowness, screen shake) kick in.")
+                                .comment("Trauma level where strong server-side gameplay debuffs kick in.")
                                 .defineInRange("criticalTraumaDebuff", 55.0, 30.0, 85.0);
                 BUILDER.pop();
 
                 BUILDER.push("Visuals");
-                ENABLE_HIT_BLUR = BUILDER
-                                .comment("Screen blur on hits and low blood/trauma.")
-                                .define("enableHitBlur", true);
-                HIT_BLUR_USES_POST_PROCESS = BUILDER
-                                .comment("If true, hits use a full-screen post-process blur. WARNING: this attaches/detaches",
-                                                "Minecraft's post-effect framebuffer every hit, which makes the sky / fog visibly",
-                                                "flicker when used together with fog, NVG, shader or Iris/OptiFine-style mods.",
-                                                "If false (recommended for modpacks), hits use a short HUD red-flash overlay instead",
-                                                "— same feedback, no framebuffer churn, full compatibility with foreign post-shaders.")
-                                .define("hitBlurUsesPostProcess", false);
-                HIT_BLUR_MULTIPLIER = BUILDER
-                                .comment("Intensity of hit blur. Higher = more cinematic.")
-                                .defineInRange("hitBlurMultiplier", 1.1, 0.2, 3.0);
-                ENABLE_BLOOD_OVERLAY = BUILDER
-                                .comment("Red vignette when low on blood.")
-                                .define("enableBloodOverlay", true);
-                LOW_HEALTH_USES_POST_PROCESS = BUILDER
-                                .comment("If true, low health / heavy blood loss applies a full-screen post-process",
-                                                "(blur + desaturation). The intensity ramps continuously and the post-chain",
-                                                "is held with hysteresis (slow release ~2 s) so the sky / fog no longer",
-                                                "flicker every time HP, blood or trauma cross a threshold. Still:",
-                                                "Minecraft's GameRenderer can only own one post-effect at a time — when a",
-                                                "foreign mod (NVG, thermal, fog) takes the slot, our effect yields silently.",
-                                                "If false (default), low HP feedback is delivered only via the red vignette",
-                                                "HUD overlay — zero post-shader churn, full compatibility with shader modpacks.")
-                                .define("lowHealthUsesPostProcess", false);
+                ENABLE_IMMERSIVE_HEALTH_EFFECTS = BUILDER
+                                .comment("Battlefield-style damage feedback: directional hit marker, red low-health",
+                                                "vignette, heartbeat pulse and an optional short hit blur.")
+                                .define("enableImmersiveHealthEffects", true);
+                ENABLE_DAMAGE_BLUR = BUILDER
+                                .comment("Short two-pass blur when health drops. Automatically yields to foreign",
+                                                "post-effects such as NVG or thermal vision and never blurs low health continuously.")
+                                .define("enableDamageBlur", true);
+                DAMAGE_EFFECT_INTENSITY = BUILDER
+                                .comment("Strength of Battlefield-style damage feedback. 1.0 is the intended balance.")
+                                .defineInRange("damageEffectIntensity", 1.0, 0.25, 1.5);
                 SUPPRESSION_STRENGTH = BUILDER
                                 .comment("How strong suppression/slowing is when bleeding (Squad inspired). 0.0-1.0.")
                                 .defineInRange("suppressionStrength", 0.65, 0.0, 1.0);
@@ -246,7 +229,7 @@ public class Config {
                 HUD_PRESENTATION = CLIENT_BUILDER
                                 .comment("In-game overlay style (CLIENT-side, applies to your own UI only).",
                                                 "AUTO: minimal HUD only when medicalDifficulty = SQUAD (bleed hint only if bleeding).",
-                                                "MINIMAL: no on-screen UI elements (no HUD bars, no numbers, no vanilla hearts). Detailed status is shown ONLY in the inventory panel. Immersive visual feedback (red vignette, hit flash, post-shaders, heartbeat audio) still works.",
+                                                "MINIMAL: no on-screen UI elements (no HUD bars, no numbers, no vanilla hearts). Detailed status is shown ONLY in the inventory panel. Immersive visual feedback (red vignette, directional damage marker, heartbeat audio) still works.",
                                                 "FULL: always full bars (HP, blood, trauma) when HUD position is enabled.")
                                 .defineEnum("hudPresentation", HudPresentation.AUTO);
                 SHOW_VANILLA_HEALTH = CLIENT_BUILDER

@@ -1,49 +1,23 @@
 #version 150
 
 uniform sampler2D DiffuseSampler;
+uniform vec2 Direction;
+uniform float Radius;
 
 in vec2 texCoord;
 in vec2 oneTexel;
 
-uniform float Radius;
-
 out vec4 fragColor;
 
-void main(){
-    vec4 color = vec4(0.0);
-    float totalWeight = 0.0;
-    
-    // Convert to int for looping
-    int intRadius = int(Radius);
-    
-    if (intRadius <= 0) {
-        fragColor = texture(DiffuseSampler, texCoord);
-        return;
-    }
+void main() {
+    vec4 center = texture(DiffuseSampler, texCoord);
+    vec2 stepOffset = oneTexel * Direction * max(Radius, 0.0);
 
-    // Box blur with simple falloff
-    for(int u = -15; u <= 15; u++) {
-        if (u > intRadius) break;
-        if (u < -intRadius) continue;
-        
-        for(int v = -15; v <= 15; v++) {
-            if (v > intRadius) break;
-            if (v < -intRadius) continue;
-            
-            float dist = sqrt(float(u * u + v * v));
-            if (dist > Radius) continue;
-            
-            float weight = max(0.0, 1.0 - (dist / Radius));
-            
-            vec4 samp = texture(DiffuseSampler, texCoord + vec2(float(u) * oneTexel.x, float(v) * oneTexel.y));
-            color += samp * weight;
-            totalWeight += weight;
-        }
-    }
+    vec3 color = center.rgb * 0.227027;
+    color += texture(DiffuseSampler, texCoord + stepOffset * 1.384615).rgb * 0.316216;
+    color += texture(DiffuseSampler, texCoord - stepOffset * 1.384615).rgb * 0.316216;
+    color += texture(DiffuseSampler, texCoord + stepOffset * 3.230769).rgb * 0.070270;
+    color += texture(DiffuseSampler, texCoord - stepOffset * 3.230769).rgb * 0.070270;
 
-    if (totalWeight > 0.0) {
-        fragColor = vec4((color / totalWeight).rgb, 1.0);
-    } else {
-        fragColor = texture(DiffuseSampler, texCoord);
-    }
+    fragColor = vec4(color, center.a);
 }
