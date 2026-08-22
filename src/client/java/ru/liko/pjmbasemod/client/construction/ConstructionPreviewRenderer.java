@@ -60,9 +60,9 @@ public final class ConstructionPreviewRenderer {
         if (model == null) return;
 
         boolean valid = preview.failure() == PlacementFailure.NONE;
-        float red = valid ? 0.15F : 1.0F;
-        float green = valid ? 1.0F : 0.16F;
-        float blue = valid ? 0.22F : 0.12F;
+        float red = valid ? 0.02F : 1.0F;
+        float green = valid ? 1.0F : 0.03F;
+        float blue = valid ? 0.08F : 0.03F;
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
 
         poseStack.pushPose();
@@ -75,16 +75,16 @@ public final class ConstructionPreviewRenderer {
         model.applyPose(model.getBindPose());
 
         RenderType translucent = RenderType.entityTranslucent(texture);
-        RenderSystem.setShaderColor(red, green, blue, preview.pending() ? 0.25F : 0.42F);
+        RenderSystem.setShaderColor(red, green, blue, preview.pending() ? 0.38F : 0.62F);
         model.renderToBuffer(poseStack, buffers, translucent,
                 BedrockModelRenderTypes.polyMeshCutout(texture), LightTexture.FULL_BRIGHT,
                 OverlayTexture.NO_OVERLAY);
         buffers.endBatch(translucent);
 
-        // Чуть расширенный emissive-проход остаётся видимым как яркий силуэтный край.
-        poseStack.scale(1.018F, 1.018F, 1.018F);
+        // Плотный emissive-проход создаёт яркий цельный край как у Squad-голограммы.
+        poseStack.scale(1.010F, 1.010F, 1.010F);
         RenderType outline = RenderType.entityTranslucentEmissive(texture);
-        RenderSystem.setShaderColor(red, green, blue, preview.pending() ? 0.18F : 0.72F);
+        RenderSystem.setShaderColor(red, green, blue, 0.92F);
         model.renderToBuffer(poseStack, buffers, outline,
                 BedrockModelRenderTypes.polyMeshCutout(texture), LightTexture.FULL_BRIGHT,
                 OverlayTexture.NO_OVERLAY);
