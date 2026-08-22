@@ -243,8 +243,7 @@ public final class RankService {
     }
 
     /**
-     * Начисляет XP медику за подъём сокомандника из нока (мод Trauma, хук —
-     * {@link ru.liko.pjmbasemod.mixin.TraumaReviveMixin}). Награда только за своих:
+     * Начисляет XP медику за подъём сокомандника из нока. Награда только за своих:
      * подъём чужого либо игрока вне фракции не оплачивается.
      */
     public static void handleRevive(ServerPlayer medic, ServerPlayer patient) {

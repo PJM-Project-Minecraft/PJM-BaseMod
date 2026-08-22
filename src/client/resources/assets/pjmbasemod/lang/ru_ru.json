@@ -853,5 +853,21 @@
   "message.pjmbasemod.medkit.downed": "Сначала поднимите бойца бинтом, затем используйте аптечку.",
   "message.pjmbasemod.medkit.full_health": "Лечение не требуется: здоровье уже полное.",
   "message.pjmbasemod.medkit.too_far": "Подойдите ближе и удерживайте аптечку на бойце.",
-  "message.pjmbasemod.medkit.unavailable": "Сейчас использовать аптечку нельзя."
+  "message.pjmbasemod.medkit.unavailable": "Сейчас использовать аптечку нельзя.",
+  "itemGroup.pjmbasemod.trauma": "Травма",
+  "commands.pjmbasemod.trauma.heal.success": "Игрок %s вылечен.",
+  "commands.pjmbasemod.trauma.damage.success": "Игроку %2$s нанесено %1$s магического урона.",
+  "item.pjmbasemod.bandage": "Бинт",
+  "item.pjmbasemod.bandage.desc": "Восстанавливает здоровье, если вы ранены. Удерживайте использование ~3 сек.",
+  "item.pjmbasemod.tourniquet": "Жгут",
+  "item.pjmbasemod.tourniquet.desc": "Восстанавливает меньше здоровья. Удерживайте использование ~2 сек.",
+  "item.pjmbasemod.medical.hint.self": "Удерживайте использование (ПКМ), чтобы вылечиться при неполном HP.",
+  "item.pjmbasemod.medical.hint.other": "ЛКМ по другому игроку: вылечить при неполном HP (удар не наносится).",
+  "message.pjmbasemod.trauma.too_far": "Цель слишком далеко!",
+  "message.pjmbasemod.knockdown.downed": "Вы в ноке — ждите помощи или используйте /trauma giveup.",
+  "message.pjmbasemod.knockdown.bandage_required": "Для поднятия раненого нужен бинт.",
+  "message.pjmbasemod.knockdown.bleed_out": "До смерти: %s с",
+  "message.pjmbasemod.knockdown.revived": "Вас подняли.",
+  "message.pjmbasemod.knockdown.not_downed": "Вы не в ноке.",
+  "message.pjmbasemod.knockdown.gave_up": "Вы сдались."
 }

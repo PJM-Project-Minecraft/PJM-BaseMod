@@ -851,5 +851,21 @@
   "message.pjmbasemod.medkit.downed": "Revive the soldier with a bandage before using the medic bag.",
   "message.pjmbasemod.medkit.full_health": "No treatment needed: health is already full.",
   "message.pjmbasemod.medkit.too_far": "Move closer and keep the medic bag aimed at the soldier.",
-  "message.pjmbasemod.medkit.unavailable": "The medic bag cannot be used right now."
+  "message.pjmbasemod.medkit.unavailable": "The medic bag cannot be used right now.",
+  "itemGroup.pjmbasemod.trauma": "Trauma",
+  "commands.pjmbasemod.trauma.heal.success": "%s was healed.",
+  "commands.pjmbasemod.trauma.damage.success": "Dealt %1$s magic damage to %2$s.",
+  "item.pjmbasemod.bandage": "Bandage",
+  "item.pjmbasemod.bandage.desc": "Restores health when you're hurt. Hold use for ~3s.",
+  "item.pjmbasemod.tourniquet": "Tourniquet",
+  "item.pjmbasemod.tourniquet.desc": "Restores a smaller amount of health. Hold use for ~2s.",
+  "item.pjmbasemod.medical.hint.self": "Hold use (right-click): heal yourself when hurt.",
+  "item.pjmbasemod.medical.hint.other": "Left-click another player: heal them when hurt (no melee hit).",
+  "message.pjmbasemod.trauma.too_far": "Target is too far!",
+  "message.pjmbasemod.knockdown.downed": "You are down — wait for help or use /trauma giveup.",
+  "message.pjmbasemod.knockdown.bandage_required": "A bandage is required to revive a wounded player.",
+  "message.pjmbasemod.knockdown.bleed_out": "Bleeding out: %s s",
+  "message.pjmbasemod.knockdown.revived": "You have been revived.",
+  "message.pjmbasemod.knockdown.not_downed": "You are not down.",
+  "message.pjmbasemod.knockdown.gave_up": "You gave up."
 }

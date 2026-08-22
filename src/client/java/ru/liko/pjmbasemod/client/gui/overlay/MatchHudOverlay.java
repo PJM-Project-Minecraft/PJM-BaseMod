@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.client.gui.overlay;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -9,9 +10,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.LayeredDraw;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import org.joml.Matrix4f;
 import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
 import ru.liko.pjmbasemod.client.gui.PjmOptionalIcons;
@@ -410,13 +413,25 @@ public final class MatchHudOverlay {
      * полного оборота, точками по окружности с шагом 3°.
      */
     private static void drawRing(GuiGraphics g, int cx, int cy, int r, float fraction, int color) {
+        // GuiGraphics.fill() asks the managed GUI buffer to flush after every pixel.
+        // A few capture points consequently issued hundreds of tiny buffer operations per frame.
+        // Keep the same 1px visual ring but append all its quads to one GUI buffer.
+        VertexConsumer vertices = g.bufferSource().getBuffer(RenderType.gui());
+        Matrix4f matrix = g.pose().last().pose();
         int steps = Math.round(Mth.clamp(fraction, 0f, 1f) * 120f);
         for (int i = 0; i < steps; i++) {
             double rad = Math.toRadians(i * 3 - 90);
             int px = cx + (int) Math.round(Math.cos(rad) * r);
             int py = cy + (int) Math.round(Math.sin(rad) * r);
-            g.fill(px, py, px + 1, py + 1, color);
+            addGuiPixel(vertices, matrix, px, py, color);
         }
+    }
+
+    private static void addGuiPixel(VertexConsumer vertices, Matrix4f matrix, int x, int y, int color) {
+        vertices.addVertex(matrix, x, y, 0.0F).setColor(color);
+        vertices.addVertex(matrix, x, y + 1, 0.0F).setColor(color);
+        vertices.addVertex(matrix, x + 1, y + 1, 0.0F).setColor(color);
+        vertices.addVertex(matrix, x + 1, y, 0.0F).setColor(color);
     }
 
     /**

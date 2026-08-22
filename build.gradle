@@ -124,6 +124,20 @@ def buildSuperbWarfareReferenceJar = tasks.register('buildSuperbWarfareReference
 }
 def superbWarfareReference = files(superbWarfareReferenceJar).builtBy(buildSuperbWarfareReferenceJar)
 
+// PJM-Ragdoll stays its own mod (native physics + client renderer). BaseMod
+// compiles against its public gameplay API and ships no ragdoll classes.
+def ragdollProjectDir = file("${projectDir}/../PJM-Ragdoll")
+def ragdollProperties = new Properties()
+new File(ragdollProjectDir, 'gradle.properties').withInputStream {
+    ragdollProperties.load(it)
+}
+def ragdollVersion = ragdollProperties.getProperty('mod_version')
+def ragdollReferenceJar = file("${ragdollProjectDir}/build/libs/pjmragdoll-${ragdollVersion}.jar")
+// The Ragdoll project must be built before BaseMod. Deliberately do not make
+// BaseMod build it: a Java-only reference build would overwrite the release
+// JAR and strip its native physics library.
+def ragdollReference = files(ragdollReferenceJar)
+
 dependencies {
     // Общий движок точных OBB. Он остаётся отдельным обязательным модом и не вшивается в BaseMod.
     compileOnly files(file("${projectDir}/../PJM-API/build/libs/pjmapi-0.1.0.jar"))
@@ -151,6 +165,7 @@ dependencies {
 
     // Superb Warfare API нужен compile-time интеграциям техники, оружия и ракет.
     compileOnly superbWarfareReference
+    compileOnly ragdollReference
     testImplementation platform('org.junit:junit-bom:5.10.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

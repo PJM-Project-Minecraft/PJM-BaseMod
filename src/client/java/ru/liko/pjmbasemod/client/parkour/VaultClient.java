@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -21,6 +22,7 @@ import ru.liko.pjmbasemod.client.stamina.ClientStaminaState;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.VaultAnimationPacket;
 import ru.liko.pjmbasemod.common.network.packet.VaultRequestPacket;
+import ru.liko.pjmbasemod.common.parkour.PlayerAnimationHitboxes;
 import ru.liko.pjmbasemod.common.parkour.VaultTiming;
 
 /** Client input gate and visual state for the server-confirmed vault. */
@@ -131,6 +133,7 @@ public final class VaultClient {
                 new Animation(mc.level.getGameTime() + remaining, duration, movementType, side,
                         handReach, handTrail, Math.max(0.0F, packet.lift()), packet.travelYaw(),
                         start, end, grip));
+        PlayerAnimationHitboxes.beginClientTraversal(packet, mc.level.getGameTime());
         TaczTraversalBridge.holster(packet.entityId());
         if (mc.player != null && packet.entityId() == mc.player.getId()) {
             awaitingTraversalUntil = Long.MIN_VALUE;
@@ -396,6 +399,29 @@ public final class VaultClient {
         return new Vec3(feet.x + rotatedX * rightX + rotatedZ * backX,
                 feet.y + localY + visualRootYOffset(player.getId(), progress),
                 feet.z + rotatedX * rightZ + rotatedZ * backZ);
+    }
+
+    /** Camera transforms bypass vanilla's first-person collision, so clip the animated head manually. */
+    public static Vec3 clipAnimatedCamera(LocalPlayer player, Vec3 vanillaEye, Vec3 animatedHead) {
+        Vec3 movement = animatedHead.subtract(vanillaEye);
+        double length = movement.length();
+        if (length <= 1.0E-5D) return animatedHead;
+        double fraction = 1.0D;
+        for (int x = -1; x <= 1; x += 2) {
+            for (int y = -1; y <= 1; y += 2) {
+                for (int z = -1; z <= 1; z += 2) {
+                    Vec3 offset = new Vec3(x * 0.06D, y * 0.06D, z * 0.06D);
+                    HitResult hit = player.level().clip(new net.minecraft.world.level.ClipContext(
+                            vanillaEye.add(offset), animatedHead.add(offset),
+                            net.minecraft.world.level.ClipContext.Block.VISUAL,
+                            net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+                    if (hit.getType() == HitResult.Type.MISS) continue;
+                    fraction = Math.min(fraction, Math.max(0.0D,
+                            vanillaEye.add(offset).distanceTo(hit.getLocation()) / length - 0.03D / length));
+                }
+            }
+        }
+        return vanillaEye.add(movement.scale(fraction));
     }
 
     private static boolean canRequest(LocalPlayer player, Direction direction) {

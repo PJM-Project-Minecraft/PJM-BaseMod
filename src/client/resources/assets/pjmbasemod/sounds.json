@@ -253,6 +253,16 @@
     ],
     "subtitle": "subtitles.pjmbasemod.missile"
   },
+  "heartbeat_in": {
+    "sounds": [
+      { "name": "pjmbasemod:heartbeatin", "stream": false }
+    ]
+  },
+  "heartbeat_out": {
+    "sounds": [
+      { "name": "pjmbasemod:heartbeatout", "stream": false }
+    ]
+  },
   "missile.flyby": {
     "sounds": [
       "pjmbasemod:missile/woosh_01",

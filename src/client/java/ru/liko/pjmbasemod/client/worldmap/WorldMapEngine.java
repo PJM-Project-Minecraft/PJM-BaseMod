@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -48,6 +49,14 @@ public final class WorldMapEngine {
     }
 
     private final RegionStore store = new RegionStore();
+
+    /**
+     * `regionsInView` runs every frame; creating a record key for each visible region produced
+     * tens of megabytes of short-lived garbage. A primitive coordinate key keeps the canonical
+     * record while avoiding both record and boxed-Long allocations on the render path.
+     */
+    private final Long2ObjectOpenHashMap<RegionKey> regionKeys = new Long2ObjectOpenHashMap<>();
+    private static final int REGION_KEY_CACHE_CAP = 8_192;
 
     /** LRU: eldest выселяется (с сохранением на диск и освобождением текстуры) при переполнении. */
     private final Map<RegionKey, Region> regions =
@@ -118,7 +127,7 @@ public final class WorldMapEngine {
         if (missingOnDisk.size() > 8192) missingOnDisk.clear(); // страховка от бесконечного роста
         for (int rz = rMinZ; rz <= rMaxZ; rz++) {
             for (int rx = rMinX; rx <= rMaxX; rx++) {
-                RegionKey key = new RegionKey(dimKey, rx, rz);
+                RegionKey key = regionKey(rx, rz);
                 Region r = regions.get(key); // прогрев LRU
                 // Исследованное в прошлых сессиях лениво поднимается с диска: после релога
                 // в памяти пусто, а скан прогревает только регионы вокруг игрока.
@@ -134,7 +143,8 @@ public final class WorldMapEngine {
 
     /** Высота поверхности в мировых координатах, или HEIGHT_UNSET. Для затенения на кромках регионов. */
     public int heightAt(int worldX, int worldZ) {
-        Region r = regions.get(RegionKey.ofBlock(dimKey, worldX, worldZ));
+        Region r = regions.get(regionKey(worldX >> MapConstants.REGION_SHIFT,
+                worldZ >> MapConstants.REGION_SHIFT));
         if (r == null) return MapConstants.HEIGHT_UNSET;
         int lx = worldX - r.worldMinX();
         int lz = worldZ - r.worldMinZ();
@@ -148,6 +158,7 @@ public final class WorldMapEngine {
             if (region.gpu != null) region.gpu.free();
         }
         regions.clear();
+        regionKeys.clear();
         missingOnDisk.clear();
         pendingLoad.clear(); // результаты уже заявленных чтений отсеются по dimKey
         dirtyChunks.clear();
@@ -279,7 +290,8 @@ public final class WorldMapEngine {
             dirtyChunks.remove(packedChunk);
             int cx = ChunkPos.getX(packedChunk);
             int cz = ChunkPos.getZ(packedChunk);
-            Region region = regions.get(RegionKey.ofChunk(dimKey, cx, cz));
+            Region region = regions.get(regionKey(cx >> MapConstants.CHUNKS_PER_REGION_SHIFT,
+                    cz >> MapConstants.CHUNKS_PER_REGION_SHIFT));
             if (region == null) continue; // первичный скан ещё не добрался
             int lcx = cx - (region.key.rx() << MapConstants.CHUNKS_PER_REGION_SHIFT);
             int lcz = cz - (region.key.rz() << MapConstants.CHUNKS_PER_REGION_SHIFT);
@@ -295,7 +307,8 @@ public final class WorldMapEngine {
     }
 
     private Region regionForChunk(int chunkX, int chunkZ) {
-        RegionKey key = RegionKey.ofChunk(dimKey, chunkX, chunkZ);
+        RegionKey key = regionKey(chunkX >> MapConstants.CHUNKS_PER_REGION_SHIFT,
+                chunkZ >> MapConstants.CHUNKS_PER_REGION_SHIFT);
         Region r = regions.get(key);
         if (r == null) {
             r = new Region(key);
@@ -314,8 +327,21 @@ public final class WorldMapEngine {
     }
 
     private void markRegionDirty(int rx, int rz) {
-        Region r = regions.get(new RegionKey(dimKey, rx, rz));
+        Region r = regions.get(regionKey(rx, rz));
         if (r != null) r.gpuDirty = true;
+    }
+
+    private RegionKey regionKey(int rx, int rz) {
+        long packed = ((long) rx << 32) | (rz & 0xFFFFFFFFL);
+        RegionKey key = regionKeys.get(packed);
+        if (key != null) return key;
+
+        key = new RegionKey(dimKey, rx, rz);
+        if (regionKeys.size() >= REGION_KEY_CACHE_CAP) {
+            regionKeys.clear();
+        }
+        regionKeys.put(packed, key);
+        return key;
     }
 
     /** Сканирует чанк в регион. Возвращает {@code true}, если данные реально изменились. */

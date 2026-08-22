@@ -5,10 +5,10 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
-import ru.liko.pjmbasemod.common.compat.TraumaCompat;
 import ru.liko.pjmbasemod.common.init.PjmItems;
 import ru.liko.pjmbasemod.common.role.RoleService;
 import ru.liko.pjmbasemod.common.teams.Teams;
+import ru.liko.pjmbasemod.trauma.common.knockdown.KnockdownManager;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -137,7 +137,7 @@ public final class MedkitManager {
         boolean sameTeam = !allyTreatment || MedkitRules.sameTeam(
                 Teams.resolvePlayerTeamId(medic), Teams.resolvePlayerTeamId(patient));
         boolean patientAlive = patient.isAlive() && !patient.isSpectator();
-        boolean patientDowned = TraumaCompat.isDowned(patient);
+        boolean patientDowned = KnockdownManager.isDowned(patient);
         if (!MedkitRules.canTreat(medicRole, sameTeam, patientAlive, patientDowned,
                 patient.getHealth(), patient.getMaxHealth())) {
             if (!medicRole) return Denial.MEDIC_ONLY;
@@ -146,7 +146,7 @@ public final class MedkitManager {
             if (patientDowned) return Denial.DOWNED;
             return Denial.FULL_HEALTH;
         }
-        if (!medic.isAlive() || medic.isSpectator() || TraumaCompat.isDowned(medic)) return Denial.UNAVAILABLE;
+        if (!medic.isAlive() || medic.isSpectator() || KnockdownManager.isDowned(medic)) return Denial.UNAVAILABLE;
         if (!medic.getMainHandItem().is(PjmItems.MEDKIT.get()) && allyTreatment) return Denial.UNAVAILABLE;
         if (allyTreatment) {
             if (medic.level() != patient.level()

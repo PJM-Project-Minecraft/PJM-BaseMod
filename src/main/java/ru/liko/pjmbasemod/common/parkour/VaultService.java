@@ -51,12 +51,13 @@ public final class VaultService {
         if (geometry == null || !isPathClear(level, player, start, geometry)) return;
         if (!StaminaService.trySpend(player, (float) Config.getStaminaVaultCost())) return;
 
+        int swingSide = player.getRandom().nextBoolean() ? 1 : -1;
         ACTIVE.put(player.getUUID(), new Traversal(level, start, geometry.end(), geometry.type(),
-                geometry.durationTicks(), geometry.lift(), direction, 0));
+                geometry.durationTicks(), geometry.lift(), geometry.handReach(), geometry.handTrail(),
+                direction, swingSide, 0));
         player.setShiftKeyDown(false);
         player.setSprinting(false);
         player.resetFallDistance();
-        int swingSide = player.getRandom().nextBoolean() ? 1 : -1;
         PjmNetworking.sendToTrackingAndSelf(player,
                 new VaultAnimationPacket(player.getId(), level.getGameTime(),
                         geometry.durationTicks(), geometry.type(),
@@ -94,7 +95,7 @@ public final class VaultService {
         } else {
             ACTIVE.put(player.getUUID(), new Traversal(traversal.level(), traversal.start(),
                     traversal.end(), traversal.type(), traversal.durationTicks(), traversal.lift(),
-                    traversal.direction(), step));
+                    traversal.handReach(), traversal.handTrail(), traversal.direction(), traversal.swingSide(), step));
         }
     }
 
@@ -116,6 +117,18 @@ public final class VaultService {
     /** Used by optional weapon integrations to reject actions during traversal. */
     public static boolean isTraversing(net.minecraft.world.entity.LivingEntity entity) {
         return entity != null && ACTIVE.containsKey(entity.getUUID());
+    }
+
+    /** Server-side pose data for precise player hitboxes during traversal. */
+    public static TraversalSnapshot snapshot(net.minecraft.world.entity.player.Player player) {
+        if (player == null) return null;
+        Traversal traversal = ACTIVE.get(player.getUUID());
+        if (traversal == null) return null;
+        return new TraversalSnapshot(traversal.type(), traversal.durationTicks(), traversal.step(),
+                (float) traversal.lift(), traversal.handReach(), traversal.handTrail(),
+                yawFor(traversal.direction()), traversal.swingSide(),
+                (float) Math.sqrt(Math.pow(traversal.end().x - traversal.start().x, 2.0D)
+                        + Math.pow(traversal.end().z - traversal.start().z, 2.0D)));
     }
 
     private static BlockPos barrierAhead(ServerPlayer player, Direction direction) {
@@ -361,8 +374,13 @@ public final class VaultService {
         return clamped * clamped * (3.0D - 2.0D * clamped);
     }
 
+    public record TraversalSnapshot(int type, int durationTicks, int step, float lift,
+                                    float handReach, float handTrail, float travelYaw,
+                                    int swingSide, float travelDistance) {}
+
     private record Traversal(ServerLevel level, Vec3 start, Vec3 end, int type,
-                             int durationTicks, double lift, Direction direction, int step) {}
+                             int durationTicks, double lift, float handReach, float handTrail,
+                             Direction direction, int swingSide, int step) {}
     private record TraversalGeometry(int type, int durationTicks, Vec3 end, Vec3 grip, double lift,
                                      float handReach, float handTrail) {}
 }

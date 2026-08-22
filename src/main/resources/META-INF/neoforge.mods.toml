@@ -26,18 +26,12 @@ config = "pjmbasemod.sbw.mixins.json"
 [[mixins]]
 config = "pjmbasemod.tacz.mixins.json"
 
-# Опциональный миксин в Trauma (XP медику за подъём сокомандника из нока). required=false —
-# без Trauma класс-таргет не загружается и миксин просто не применяется.
-[[mixins]]
-config = "pjmbasemod.trauma.mixins.json"
-
 [[dependencies.${mod_id}]]
 modId = "neoforge"
 type = "required"
 versionRange = "${neoforge_version_range}"
 ordering = "NONE"
 side = "BOTH"
-
 [[dependencies.${mod_id}]]
 modId = "minecraft"
 type = "required"
@@ -68,10 +62,9 @@ type = "optional"
 versionRange = "*"
 ordering = "AFTER"
 side = "BOTH"
-
 [[dependencies.${mod_id}]]
-modId = "trauma"
-type = "optional"
-versionRange = "*"
+modId = "pjmragdoll"
+type = "required"
+versionRange = "[0,)"
 ordering = "AFTER"
 side = "BOTH"

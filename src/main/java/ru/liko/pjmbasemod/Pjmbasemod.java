@@ -15,6 +15,7 @@ import ru.liko.pjmbasemod.common.compat.TaczCompat;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.entity.RallyEntity;
 import ru.liko.pjmbasemod.common.entity.RallyHitboxes;
+import ru.liko.pjmbasemod.trauma.Trauma;
 import ru.liko.pjmapi.api.hitbox.Hitboxes;
 
 @Mod(Pjmbasemod.MODID)
@@ -31,6 +32,7 @@ public final class Pjmbasemod {
         PjmBlockEntities.register(modBus);
         PjmEntities.register(modBus);
         PjmItems.register(modBus);
+        Trauma.register(modBus, container);
         modBus.addListener(PjmNetworking::onRegisterPayloads);
         modBus.addListener(this::onCommonSetup);
         TaczCompat.registerTraversalFireGuard();

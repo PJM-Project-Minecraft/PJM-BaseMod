@@ -342,6 +342,7 @@ public final class PjmServerEvents {
         BaseZoneManager.onPlayerTick(player);
         ru.liko.pjmbasemod.common.parkour.VaultService.onPlayerTick(player);
         ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerTick(player);
+        ru.liko.pjmbasemod.common.stamina.RagdollDragStamina.onPlayerTick(player);
         ru.liko.pjmbasemod.common.medkit.MedkitManager.onPlayerTick(player);
         ru.liko.pjmbasemod.common.voice.AdminRadioService.onPlayerTick(player);
         ru.liko.pjmbasemod.common.kit.KitManager.syncMenuAvailability(player);
