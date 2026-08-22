@@ -16,6 +16,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import ru.liko.pjmbasemod.common.construction.ConstructionEntityGeometry;
+import ru.liko.pjmbasemod.common.construction.ConstructionPlacementGeometry;
 import ru.liko.pjmbasemod.common.rally.RallyManager;
 import ru.liko.pjmbasemod.common.rally.RallySavedData;
 
@@ -88,6 +90,17 @@ public class RallyEntity extends Entity {
         builder.define(AMMO_PALLET_X, 0.0F);
         builder.define(AMMO_PALLET_Y, 0.0F);
         builder.define(AMMO_PALLET_Z, 0.0F);
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (STANDALONE_AMMO_PALLET.equals(key)) {
+            // Spawn packet сначала создаёт entity как ралли и только потом
+            // синхронизирует тип поддона. Сразу пересобираем broad-phase AABB
+            // вокруг тех же OBB, которые рисуются и участвуют в interaction.
+            reapplyPosition();
+        }
     }
 
     @Override
@@ -374,14 +387,11 @@ public class RallyEntity extends Entity {
         return getBoundingBox().inflate(1.0);
     }
 
-    /**
-     * Override the collision bounding box to use the full model bounds instead of the
-     * tiny 0.25×0.25 entity size. This makes the rally solid to walk into — the vanilla
-     * entity collision system uses this AABB to push players away.
-     */
+    /** Broad-phase envelope выбирается из той же геометрии, что preview и точные OBB. */
     @Override
     protected AABB makeBoundingBox() {
-        return RallyHitboxes.modelBounds(position(), getYRot());
+        return ConstructionPlacementGeometry.bounds(
+                ConstructionEntityGeometry.kind(isStandaloneAmmoPallet()), position(), getYRot());
     }
 
     /**
