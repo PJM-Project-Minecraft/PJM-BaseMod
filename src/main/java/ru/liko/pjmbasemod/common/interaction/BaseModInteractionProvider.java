@@ -19,9 +19,12 @@ import ru.liko.pjmbasemod.common.entity.RallyHitboxes;
 import ru.liko.pjmbasemod.common.garage.GarageManager;
 import ru.liko.pjmbasemod.common.garage.GarageType;
 import ru.liko.pjmbasemod.common.init.PjmItems;
+import ru.liko.pjmbasemod.common.knockdown.KnockdownManager;
 import ru.liko.pjmbasemod.common.rally.RallyManager;
 import ru.liko.pjmbasemod.common.rally.RallyRules;
 import ru.liko.pjmbasemod.common.teams.Teams;
+import ru.liko.pjmbasemod.trauma.common.item.MedicalItem;
+import ru.liko.pjmragdoll.entity.RagdollEntity;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,10 +41,17 @@ public final class BaseModInteractionProvider implements InteractionProvider<Ent
     private static final ResourceLocation RALLY_SABOTAGE = id("rally/sabotage");
     private static final ResourceLocation RALLY_STABILIZE = id("rally/stabilize");
     private static final ResourceLocation GARAGE_STORE = id("garage/store_vehicle");
+    private static final ResourceLocation KNOCKDOWN_REVIVE = id("knockdown/revive");
 
     @Override
     public List<InteractionAction> actions(InteractionContext<Entity> context) {
         Entity target = context.target();
+        if (target instanceof RagdollEntity) {
+            boolean bandage = context.player().getMainHandItem().getItem() instanceof MedicalItem item
+                    && item.getMedicalType() == MedicalItem.MedicalType.BANDAGE;
+            return List.of(action(KNOCKDOWN_REVIVE, "interaction.pjmbasemod.knockdown.revive",
+                    bandage, center(target), -100));
+        }
         if (target instanceof AmmoBagEntity bag) return ammoBagActions(context, bag);
         if (target instanceof NotebookEntity) {
             return List.of(action(NOTEBOOK_OPEN, "interaction.pjmbasemod.notebook.open",
@@ -58,7 +68,9 @@ public final class BaseModInteractionProvider implements InteractionProvider<Ent
     @Override
     public void execute(ServerInteractionContext<Entity> context, ResourceLocation actionId) {
         Entity target = context.target();
-        if (AMMO_REFILL.equals(actionId) && target instanceof AmmoBagEntity bag) {
+        if (KNOCKDOWN_REVIVE.equals(actionId) && target instanceof RagdollEntity) {
+            KnockdownManager.beginContextRevive(context.player(), target);
+        } else if (AMMO_REFILL.equals(actionId) && target instanceof AmmoBagEntity bag) {
             AmmoBagManager.interact(context.player(), bag.getUUID(), false);
         } else if (AMMO_PICKUP.equals(actionId) && target instanceof AmmoBagEntity bag) {
             AmmoBagManager.interact(context.player(), bag.getUUID(), true);

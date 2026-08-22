@@ -126,4 +126,8 @@ public interface ClientPacketProxy {
 
     /** Остаток КД постановки для подписи в радиальном меню. */
     default void rallyMenuStatus(RallyMenuStatusPacket payload) {}
+
+    default void knockdownSelf(ru.liko.pjmbasemod.common.network.packet.KnockdownSelfPacket payload) {}
+    default void knockdownMarkers(ru.liko.pjmbasemod.common.network.packet.KnockdownMarkerPacket payload) {}
+    default void knockdownReviver(ru.liko.pjmbasemod.common.network.packet.KnockdownReviverPacket payload) {}
 }

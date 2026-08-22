@@ -38,6 +38,11 @@ public final class KnockdownRules {
         return Math.max(0L, Math.round(seconds * TICKS_PER_SECOND));
     }
 
+    public static boolean acceptRateLimitedEvent(long nowTick, Long lastAcceptedTick, long cooldownTicks) {
+        return lastAcceptedTick == null
+                || nowTick - lastAcceptedTick >= Math.max(0L, cooldownTicks);
+    }
+
     public static boolean canSeeMarker(MarkerContext context) {
         if (context == null || !context.viewerAlive() || !context.sameDimension()
                 || context.distance() > context.maxDistance()) {

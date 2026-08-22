@@ -900,6 +900,7 @@ public final class MatchManager {
 
     /** Финал раунда: RESULTS, очистка игроков/ралли/сущностей, перенос в лобби и итоги. */
     static void finishRound(MinecraftServer server, MatchSavedData data, String winner, String reason) {
+        ru.liko.pjmbasemod.common.knockdown.KnockdownManager.closeForResults(server);
         CapturePointManager.setEnabled(server, false);
         data.setPhase(MatchPhase.RESULTS,
                 System.currentTimeMillis() + Config.getMatchResultsSeconds() * 1000L);
@@ -1409,6 +1410,7 @@ public final class MatchManager {
     private static void eliminateTeam(MinecraftServer server, MatchSavedData data, String teamId,
                                       String cause) {
         data.eliminate(teamId);
+        ru.liko.pjmbasemod.common.knockdown.KnockdownManager.closeEliminatedTeam(server, teamId);
 
         CapturePointSavedData points = CapturePointSavedData.get(server);
         boolean changed = false;

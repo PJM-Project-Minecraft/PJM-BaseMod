@@ -10,7 +10,7 @@ import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import ru.liko.pjmbasemod.trauma.Config;
 import ru.liko.pjmbasemod.trauma.Trauma;
 import ru.liko.pjmbasemod.trauma.common.item.MedicalItem;
-import ru.liko.pjmbasemod.trauma.common.knockdown.KnockdownManager;
+import ru.liko.pjmbasemod.common.knockdown.KnockdownManager;
 import ru.liko.pjmragdoll.api.PjmRagdollApi;
 
 @EventBusSubscriber(modid = Trauma.MODID)
@@ -54,17 +54,11 @@ public class AllyHealingEventHandler {
         }
 
         if (KnockdownManager.isDowned(patient)) {
-            // A tourniquet stops bleeding but does not wake an incapacitated player.
-            if (medicalItem.getMedicalType() != MedicalItem.MedicalType.BANDAGE) {
-                event.setCanceled(true);
-                healer.displayClientMessage(Component.translatable(
-                        "message.pjmbasemod.knockdown.bandage_required"), true);
-                return;
-            }
-            if (KnockdownManager.reviveWithItem(healer, patient)) {
-                event.setCanceled(true);
-                consumeAndAnimate(healer, heldItem);
-            }
+            // Нокдаун обслуживает contextual F с серверным прогрессом; удар предметом
+            // не должен ни лечить, ни мгновенно поднимать пассажира Ragdoll.
+            event.setCanceled(true);
+            healer.displayClientMessage(Component.translatable(
+                    "message.pjmbasemod.knockdown.hold_to_revive"), true);
             return;
         }
 

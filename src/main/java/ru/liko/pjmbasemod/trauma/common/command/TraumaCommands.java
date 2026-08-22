@@ -13,7 +13,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import ru.liko.pjmbasemod.trauma.Config;
 import ru.liko.pjmbasemod.trauma.Trauma;
-import ru.liko.pjmbasemod.trauma.common.knockdown.KnockdownManager;
+import ru.liko.pjmbasemod.common.knockdown.KnockdownManager;
 import ru.liko.pjmragdoll.api.PjmRagdollApi;
 
 @EventBusSubscriber(modid = Trauma.MODID)
@@ -57,8 +57,7 @@ public class TraumaCommands {
                                 .executes(ctx -> setHudPreset(ctx.getSource(),
                                         StringArgumentType.getString(ctx, "preset"))));
 
-                // Surrender must stay available to a knocked-down ordinary player;
-                // all diagnostics and admin treatment commands remain OP-only.
+                // Обычный surrender работает удержанием X; команда остаётся только OP-диагностикой.
                 var giveUp = Commands.literal("giveup")
                         .executes(ctx -> giveUp(ctx.getSource()));
 
@@ -69,16 +68,17 @@ public class TraumaCommands {
                                 .then(debugCmd.requires(source -> source.hasPermission(2)))
                                 .then(hudInfo.requires(source -> source.hasPermission(2)))
                                 .then(hudSet.requires(source -> source.hasPermission(2)))
-                                .then(giveUp)
+                                .then(giveUp.requires(source -> source.hasPermission(2)))
                 );
         }
 
         private static int giveUp(CommandSourceStack source) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
                 ServerPlayer player = source.getPlayerOrException();
-                if (!KnockdownManager.giveUp(player)) {
+                if (!KnockdownManager.isDowned(player)) {
                         source.sendFailure(Component.translatable("message.pjmbasemod.knockdown.not_downed"));
                         return 0;
                 }
+                KnockdownManager.forceDeath(player, KnockdownManager.EndReason.GAVE_UP);
                 source.sendSuccess(() -> Component.translatable("message.pjmbasemod.knockdown.gave_up"), false);
                 return 1;
         }

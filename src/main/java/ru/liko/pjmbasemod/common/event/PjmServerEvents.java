@@ -130,6 +130,7 @@ public final class PjmServerEvents {
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         ru.liko.pjmbasemod.common.kit.KitManager.onRespawn(event);
         if (event.getEntity() instanceof ServerPlayer player) {
+            ru.liko.pjmbasemod.common.knockdown.KnockdownManager.onRespawn(player);
             ru.liko.pjmbasemod.common.stamina.StaminaService.onPlayerRespawn(player);
             // После DeploymentService и выдачи кита повторяем handshake TACZ уже для
             // окончательного ServerPlayer/измерения, иначе проверка времени гасит выстрелы.
@@ -141,23 +142,29 @@ public final class PjmServerEvents {
     public static void onLivingDeath(LivingDeathEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer victim)) return;
         if (victim.level().isClientSide()) return;
+        ru.liko.pjmbasemod.common.knockdown.FinalDeathContext finalContext =
+                ru.liko.pjmbasemod.common.knockdown.KnockdownManager.finalDeathContext(victim);
+        DamageSource effectiveSource = finalContext == null ? event.getSource() : finalContext.source();
+        ru.liko.pjmbasemod.common.knockdown.KnockdownManager.onDeath(victim);
         // Итоги уже подведены: bypass-урон (/kill, void, сторонний мод) не должен
         // начислять награды, запускать экран смерти или новый цикл развёртывания.
         // MatchManager возродит такого игрока на ближайшем server tick.
         if (ru.liko.pjmbasemod.common.match.MatchManager.isResults(victim.getServer())) return;
 
-        ServerPlayer killer = resolveKiller(victim, event.getSource());
+        ServerPlayer killer = finalContext != null && finalContext.killerId() != null
+                ? victim.getServer().getPlayerList().getPlayer(finalContext.killerId())
+                : resolveKiller(victim, effectiveSource);
         RankService.handlePlayerKill(killer, victim);
         ru.liko.pjmbasemod.common.match.MatchManager.onPlayerKill(killer, victim);
         if (killer != null) {
-            PjmActionLogger.instance().logKill(killer, victim, killCause(killer, event));
+            PjmActionLogger.instance().logKill(killer, victim, killCause(killer, effectiveSource));
         }
-        sendDeathScreen(victim, event.getSource());
+        sendDeathScreen(victim, effectiveSource);
         // markDeath — до рассылки вариантов: от записанного момента смерти отсчитывается
         // задержка возрождения, и sendOptions уже опирается на неё.
         ru.liko.pjmbasemod.common.deploy.DeploymentService.markDeath(victim);
         ru.liko.pjmbasemod.common.deploy.DeploymentService.sendOptions(victim);
-        ru.liko.pjmbasemod.common.match.MatchManager.onPlayerDeath(victim, event.getSource());
+        ru.liko.pjmbasemod.common.match.MatchManager.onPlayerDeath(victim, effectiveSource);
     }
 
     /**
@@ -234,14 +241,14 @@ public final class PjmServerEvents {
     }
 
     /** Читаемая причина убийства: имя оружия в руке киллера, иначе id типа урона. */
-    private static String killCause(ServerPlayer killer, LivingDeathEvent event) {
+    private static String killCause(ServerPlayer killer, DamageSource source) {
         // Сначала точный резолв по источнику урона (пуля TACZ / снаряд и техника SBW):
         // предмет в руке к моменту смерти может быть уже другим.
-        String resolved = ru.liko.pjmbasemod.common.logging.KillWeaponResolver.resolve(event.getSource());
+        String resolved = ru.liko.pjmbasemod.common.logging.KillWeaponResolver.resolve(source);
         if (resolved != null) return resolved;
         ItemStack weapon = killer.getMainHandItem();
         if (!weapon.isEmpty()) return weapon.getHoverName().getString();
-        return event.getSource().type().msgId();
+        return source.type().msgId();
     }
 
     /** Лог всех команд, выполненных игроками (консоль и командные блоки не пишем). */
@@ -294,6 +301,7 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer sp) {
+            ru.liko.pjmbasemod.common.knockdown.KnockdownManager.onLogout(sp);
             ru.liko.pjmbasemod.common.session.PlayerReconnectService.onLogout(sp);
             PjmActionLogger.instance().logSession(sp, false);
             ServerPacketHandlers.onPlayerLogout(sp);
@@ -329,6 +337,7 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        ru.liko.pjmbasemod.common.knockdown.KnockdownManager.onPlayerTick(player);
         // До lobby/match-гейтов: иначе они успеют заменить ванильную позицию вошедшего игрока.
         ru.liko.pjmbasemod.common.session.PlayerReconnectService.onPlayerTick(player);
         FactionCommanderService.onPlayerTick(player);
@@ -495,6 +504,7 @@ public final class PjmServerEvents {
 
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
+        ru.liko.pjmbasemod.common.knockdown.KnockdownManager.onServerStopping(event.getServer());
         ru.liko.pjmbasemod.common.session.PlayerReconnectService.clear();
         ru.liko.pjmbasemod.common.maprestore.MapRestoreService.resetRuntimeState();
         VoicechatBridge.onServerStop();
@@ -518,6 +528,7 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.maprestore.MapRestoreService.onServerTick(event.getServer());
         CapturePointManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.match.MatchManager.onServerTick(event.getServer());
+        ru.liko.pjmbasemod.common.knockdown.KnockdownManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.basezone.BaseZoneManager.broadcastIfChanged(event.getServer());
         ru.liko.pjmbasemod.common.garage.GarageManager.onServerTick(event.getServer());
         ru.liko.pjmbasemod.common.missile.MissileStrikeManager.onServerTick(event.getServer());

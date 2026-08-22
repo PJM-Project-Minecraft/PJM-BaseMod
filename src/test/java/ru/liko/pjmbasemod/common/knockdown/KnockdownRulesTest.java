@@ -71,6 +71,13 @@ class KnockdownRulesTest {
         assertEquals(0L, KnockdownRules.damagePenaltyTicks(-1.0F, 1.0D, 20));
     }
 
+    @Test
+    void первыйEnvironmentalУронРазрешёнАПовторныйОграниченНаСекунду() {
+        assertEquals(true, KnockdownRules.acceptRateLimitedEvent(100L, null, 20L));
+        assertEquals(false, KnockdownRules.acceptRateLimitedEvent(119L, 100L, 20L));
+        assertEquals(true, KnockdownRules.acceptRateLimitedEvent(120L, 100L, 20L));
+    }
+
     private static KnockdownRules.DamageContext context(float health, float damage,
                                                           KnockdownRules.LethalCause cause) {
         return new KnockdownRules.DamageContext(true, true, false, false,
