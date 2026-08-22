@@ -34,7 +34,7 @@ public final class BaseModInteractionProvider implements InteractionProvider<Ent
     private static final ResourceLocation AMMO_PICKUP = id("ammo_bag/pickup");
     private static final ResourceLocation NOTEBOOK_OPEN = id("notebook/open");
     private static final ResourceLocation RALLY_REFILL = id("rally/refill_ammo");
-    private static final ResourceLocation RALLY_REMOVE = id("rally/remove");
+    private static final ResourceLocation CONSTRUCTION_DISMANTLE = id("construction/dismantle");
     private static final ResourceLocation RALLY_SABOTAGE = id("rally/sabotage");
     private static final ResourceLocation RALLY_STABILIZE = id("rally/stabilize");
     private static final ResourceLocation GARAGE_STORE = id("garage/store_vehicle");
@@ -70,8 +70,8 @@ public final class BaseModInteractionProvider implements InteractionProvider<Ent
             } else {
                 RallyManager.handleInteract(context.player(), rally.getUUID());
             }
-        } else if (RALLY_REMOVE.equals(actionId) && target instanceof RallyEntity rally) {
-            RallyManager.handleRemove(context.player(), rally.getUUID());
+        } else if (CONSTRUCTION_DISMANTLE.equals(actionId) && target instanceof RallyEntity rally) {
+            RallyManager.handleDismantle(context.player(), rally);
         } else if (RALLY_SABOTAGE.equals(actionId) && target instanceof RallyEntity rally) {
             RallyManager.handleSabotageStart(context.player(), rally.getUUID());
         } else if (RALLY_STABILIZE.equals(actionId) && target instanceof RallyEntity rally) {
@@ -118,6 +118,11 @@ public final class BaseModInteractionProvider implements InteractionProvider<Ent
             return List.of(new InteractionAction(RALLY_SABOTAGE,
                     Component.translatable(key, seconds), !rally.sabotageActive(), center(rally), 0));
         }
+        if (rally.isStandaloneAmmoPallet() && !ally) return List.of();
+        if (ally && context.player().isShiftKeyDown()) {
+            return List.of(action(CONSTRUCTION_DISMANTLE,
+                    "interaction.pjmbasemod.construction.dismantle", true, center(rally), 0));
+        }
         if (!rally.isStandaloneAmmoPallet() && ally && rally.sabotageActive()) {
             return List.of(new InteractionAction(RALLY_STABILIZE,
                     Component.translatable("interaction.pjmbasemod.rally.sabotage_stop",
@@ -134,10 +139,6 @@ public final class BaseModInteractionProvider implements InteractionProvider<Ent
             return List.of(new InteractionAction(RALLY_REFILL,
                     Component.translatable("interaction.pjmbasemod.ammo_bag.refill", "∞", "∞"),
                     true, anchor, 0));
-        }
-        if (rally.isOwner(context.player().getUUID())) {
-            return List.of(action(RALLY_REMOVE, "interaction.pjmbasemod.rally.remove",
-                    true, center(rally), 0));
         }
         return List.of();
     }

@@ -863,6 +863,7 @@
   "message.pjmbasemod.ammo_bag.picked_up": "Die Tasche mit den übrigen Vorräten wurde zurückgegeben.",
   "message.pjmbasemod.rally.ammo_bag_required": "Munition wird jetzt aus einer Ammo Bag aufgefüllt.",
   "interaction.pjmbasemod.rally.remove": "Sammelpunkt entfernen",
+  "interaction.pjmbasemod.construction.dismantle": "Demontieren",
   "interaction.pjmbasemod.rally.sabotage": "Sammelpunkt zerstören (%s s)",
   "interaction.pjmbasemod.rally.sabotage_active": "Sammelpunkt-Zerstörung (%s s)",
   "interaction.pjmbasemod.rally.sabotage_stop": "Zerstörung stoppen (%s s)",

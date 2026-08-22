@@ -311,6 +311,50 @@ public final class RallyManager {
         refillAmmo(player, player.serverLevel(), pallet.blockPosition());
     }
 
+    /** Shift + Interaction: автор убирает своё, действующий Squad Leader — объект своего отряда. */
+    public static void handleDismantle(ServerPlayer player, RallyEntity construction) {
+        MinecraftServer server = player == null ? null : player.getServer();
+        if (server == null || construction == null || construction.isRemoved()
+                || construction.level() != player.serverLevel() || !player.isShiftKeyDown()) {
+            return;
+        }
+
+        RallySavedData data = RallySavedData.get(server);
+        Rally parent;
+        UUID ownerId;
+        if (construction.isStandaloneAmmoPallet()) {
+            parent = construction.anchorRallyId().map(data::byId).orElse(null);
+            ownerId = construction.ownerId().orElse(null);
+        } else {
+            parent = data.byId(construction.getUUID());
+            ownerId = parent == null ? null : parent.ownerId();
+        }
+        if (parent == null) {
+            if (construction.isStandaloneAmmoPallet()) construction.discard();
+            return;
+        }
+
+        Squad playerSquad = SquadManager.squadOf(player);
+        int playerSquadId = playerSquad == null ? -1 : playerSquad.id();
+        boolean allowed = ConstructionOwnershipRules.canDismantle(
+                player.getUUID(), isSquadCommander(player), Teams.resolvePlayerTeamId(player),
+                playerSquadId, ownerId, parent.teamId(), parent.squadId());
+        if (!allowed) {
+            deny(player, "Демонтировать постройку может её автор или командир этого отделения.");
+            return;
+        }
+
+        if (construction.isStandaloneAmmoPallet()) {
+            construction.discard();
+            player.displayClientMessage(Component.literal("Постройка демонтирована.")
+                    .withStyle(ChatFormatting.GREEN), true);
+        } else {
+            removeRally(server, data, parent);
+            player.displayClientMessage(Component.literal("Точка сбора демонтирована.")
+                    .withStyle(ChatFormatting.GREEN), true);
+        }
+    }
+
     private static void refillAmmo(ServerPlayer player, ServerLevel level, BlockPos soundPosition) {
         int replenished = KitManager.refillAmmo(player);
         if (replenished <= 0) {

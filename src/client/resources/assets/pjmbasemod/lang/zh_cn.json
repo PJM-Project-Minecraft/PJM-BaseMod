@@ -863,6 +863,7 @@
   "message.pjmbasemod.ammo_bag.picked_up": "弹药包及剩余补给已收回。",
   "message.pjmbasemod.rally.ammo_bag_required": "弹药现在需要通过 Ammo Bag 补充。",
   "interaction.pjmbasemod.rally.remove": "移除集结点",
+  "interaction.pjmbasemod.construction.dismantle": "拆除",
   "interaction.pjmbasemod.rally.sabotage": "摧毁集结点（%s 秒）",
   "interaction.pjmbasemod.rally.sabotage_active": "集结点摧毁中（%s 秒）",
   "interaction.pjmbasemod.rally.sabotage_stop": "停止摧毁（%s 秒）",

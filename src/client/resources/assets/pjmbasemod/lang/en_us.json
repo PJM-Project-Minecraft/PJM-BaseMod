@@ -863,6 +863,7 @@
   "message.pjmbasemod.ammo_bag.picked_up": "The bag and its remaining supplies were returned.",
   "message.pjmbasemod.rally.ammo_bag_required": "Ammunition is now replenished from an Ammo Bag.",
   "interaction.pjmbasemod.rally.remove": "Remove Rally Point",
+  "interaction.pjmbasemod.construction.dismantle": "Dismantle",
   "interaction.pjmbasemod.rally.sabotage": "Destroy Rally Point (%s s)",
   "interaction.pjmbasemod.rally.sabotage_active": "Rally Point destruction (%s s)",
   "interaction.pjmbasemod.rally.sabotage_stop": "Stop Rally Point destruction (%s s)",

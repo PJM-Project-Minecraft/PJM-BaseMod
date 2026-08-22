@@ -864,6 +864,7 @@
   "message.pjmbasemod.ammo_bag.picked_up": "Сумка с оставшимися зарядами возвращена.",
   "message.pjmbasemod.rally.ammo_bag_required": "Боеприпасы теперь пополняются из Ammo Bag.",
   "interaction.pjmbasemod.rally.remove": "Убрать точку сбора",
+  "interaction.pjmbasemod.construction.dismantle": "Демонтировать",
   "interaction.pjmbasemod.rally.sabotage": "Уничтожить точку сбора (%s с.)",
   "interaction.pjmbasemod.rally.sabotage_active": "Уничтожение точки сбора (%s с.)",
   "interaction.pjmbasemod.rally.sabotage_stop": "Остановить уничтожение (%s с.)",
