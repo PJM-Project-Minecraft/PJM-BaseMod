@@ -2,13 +2,13 @@ package ru.liko.pjmbasemod.client.construction;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.client.renderer.BedrockModelRenderTypes;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockModel;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.OutlineBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
@@ -35,6 +35,12 @@ import ru.liko.pjmbasemod.common.network.packet.ConstructionZoneSyncPacket;
 public final class ConstructionPreviewRenderer {
 
     private static final int ZONE_SEGMENTS = 96;
+    /**
+     * Непрозрачная белая текстура не вырезает из голограммы грани,
+     * которые в обычной текстуре модели оставлены прозрачными.
+     */
+    private static final ResourceLocation HOLOGRAM_TEXTURE =
+            ResourceLocation.withDefaultNamespace("textures/misc/white.png");
 
     private ConstructionPreviewRenderer() {}
 
@@ -54,8 +60,6 @@ public final class ConstructionPreviewRenderer {
                                     PlacementController.Preview preview) {
         ResourceLocation modelLocation = preview.kind() == PlacementKind.RALLY
                 ? RallyRenderer.MODEL : RallyRenderer.PALLET_MODEL;
-        ResourceLocation texture = preview.kind() == PlacementKind.RALLY
-                ? RallyRenderer.TEXTURE : RallyRenderer.PALLET_TEXTURE;
         BedrockModel model = BedrockModelCache.get(modelLocation);
         if (model == null) return;
 
@@ -74,22 +78,25 @@ public final class ConstructionPreviewRenderer {
         poseStack.mulPose(Axis.YP.rotationDegrees(-preview.yaw()));
         model.applyPose(model.getBindPose());
 
-        RenderType translucent = RenderType.entityTranslucent(texture);
-        RenderSystem.setShaderColor(red, green, blue, preview.pending() ? 0.38F : 0.62F);
-        model.renderToBuffer(poseStack, buffers, translucent,
-                BedrockModelRenderTypes.polyMeshCutout(texture), LightTexture.FULL_BRIGHT,
-                OverlayTexture.NO_OVERLAY);
+        float alpha = preview.pending() ? 0.34F : 0.58F;
+        RenderType translucent = RenderType.entityTranslucent(HOLOGRAM_TEXTURE, false);
+        RenderType translucentMesh = BedrockModelRenderTypes.polyMeshCutout(HOLOGRAM_TEXTURE);
+        model.renderToBuffer(poseStack, buffers, translucent, translucentMesh,
+                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
+                red, green, blue, alpha, true);
         buffers.endBatch(translucent);
+        buffers.endBatch(translucentMesh);
 
-        // Плотный emissive-проход создаёт яркий цельный край как у Squad-голограммы.
-        poseStack.scale(1.010F, 1.010F, 1.010F);
-        RenderType outline = RenderType.entityTranslucentEmissive(texture);
-        RenderSystem.setShaderColor(red, green, blue, 0.92F);
-        model.renderToBuffer(poseStack, buffers, outline,
-                BedrockModelRenderTypes.polyMeshCutout(texture), LightTexture.FULL_BRIGHT,
-                OverlayTexture.NO_OVERLAY);
-        buffers.endBatch(outline);
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        // Пишем силуэт в outline-target. LevelRenderer сбросит буфер
+        // после block entities и применит штатный экранный outline post-process.
+        OutlineBufferSource outlines = minecraft.renderBuffers().outlineBufferSource();
+        outlines.setColor(Math.round(red * 255.0F), Math.round(green * 255.0F),
+                Math.round(blue * 255.0F), 255);
+        RenderType outline = RenderType.outline(HOLOGRAM_TEXTURE);
+        model.renderToBuffer(poseStack, outlines, outline,
+                BedrockModelRenderTypes.polyMeshCutout(HOLOGRAM_TEXTURE),
+                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, true);
+        minecraft.levelRenderer.requestOutlineEffect();
         poseStack.popPose();
     }
 
