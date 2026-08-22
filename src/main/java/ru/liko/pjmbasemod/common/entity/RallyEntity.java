@@ -24,9 +24,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Визуализация точки сбора. Состояния не держит вовсе: источник истины — запись в
+ * Визуализация точки сбора. Источник истины — запись в
  * {@code RallySavedData}, и её id равен UUID этой сущности, так что связь двусторонняя
- * без единого поля — запись находит сущность через {@code ServerLevel.getEntity(UUID)}.
+ * без дублирующей персистентности. Синхронные поля здесь нужны только клиентскому Interaction Manager.
  * Живёт и умирает вместе с серверной записью точки сбора.
  */
 public class RallyEntity extends Entity {
@@ -35,8 +35,14 @@ public class RallyEntity extends Entity {
 
     private static final EntityDataAccessor<Integer> SQUAD_ID =
             SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<String> TEAM_ID =
+            SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Optional<UUID>> OWNER_ID =
             SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+    private static final EntityDataAccessor<Long> SABOTAGE_ENDS_AT =
+            SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Long> SABOTAGE_REMAINING =
+            SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Boolean> HAS_AMMO_PALLET =
             SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.BOOLEAN);
     /** Same compact entity type, but rendered and collided as a standalone ammo pallet. */
@@ -68,7 +74,11 @@ public class RallyEntity extends Entity {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(SQUAD_ID, -1);
+        builder.define(TEAM_ID, "");
         builder.define(OWNER_ID, Optional.empty());
+        builder.define(SABOTAGE_ENDS_AT, 0L);
+        builder.define(SABOTAGE_REMAINING,
+                ru.liko.pjmbasemod.common.rally.RallySabotageState.DURATION_TICKS);
         builder.define(HAS_AMMO_PALLET, false);
         builder.define(STANDALONE_AMMO_PALLET, false);
         builder.define(AMMO_PALLET_X, 0.0F);
@@ -87,18 +97,17 @@ public class RallyEntity extends Entity {
         // Осиротевшая сущность убирает себя сама: запись могли снести, пока чанк был выгружен,
         // а сущность выгруженного чанка не существует в памяти и снаружи её не достать.
         // Раз в секунду, а не каждый тик: это страховка, а не горячий путь.
-        if (!level().isClientSide() && !isStandaloneAmmoPallet() && tickCount % 20 == 0 && level().getServer() != null
+        if (!level().isClientSide() && !isStandaloneAmmoPallet()
+                && (tickCount == 1 || tickCount % 20 == 0) && level().getServer() != null
                 && RallySavedData.get(level().getServer()).byId(getUUID()) == null) {
             discard();
             return;
         }
-        if (!level().isClientSide() && !isStandaloneAmmoPallet() && tickCount % 20 == 0 && level().getServer() != null) {
+        if (!level().isClientSide() && !isStandaloneAmmoPallet()
+                && (tickCount == 1 || tickCount % 20 == 0) && level().getServer() != null) {
             ru.liko.pjmbasemod.common.rally.Rally rally =
                     RallySavedData.get(level().getServer()).byId(getUUID());
-            if (rally != null) {
-                entityData.set(SQUAD_ID, rally.squadId());
-                setOwnerId(rally.ownerId());
-            }
+            if (rally != null) syncFromRally(rally);
         }
         if (anchor == null) anchor = position();
         this.setDeltaMovement(0, 0, 0);
@@ -144,6 +153,32 @@ public class RallyEntity extends Entity {
 
     public int squadId() { return entityData.get(SQUAD_ID); }
 
+    public String teamId() { return entityData.get(TEAM_ID); }
+
+    public boolean sabotageActive() { return entityData.get(SABOTAGE_ENDS_AT) > 0L; }
+
+    public long sabotageRemainingTicks() {
+        long endsAt = entityData.get(SABOTAGE_ENDS_AT);
+        return endsAt > 0L
+                ? Math.max(0L, endsAt - level().getGameTime())
+                : entityData.get(SABOTAGE_REMAINING);
+    }
+
+    public int sabotageSecondsLeft() {
+        long ticks = sabotageRemainingTicks();
+        return ticks <= 0L ? 0 : (int) Math.ceil(ticks / 20.0D);
+    }
+
+    /** Единая синхронизация клиентского interaction-state из авторитетной записи. */
+    public void syncFromRally(ru.liko.pjmbasemod.common.rally.Rally rally) {
+        if (rally == null) return;
+        entityData.set(SQUAD_ID, rally.squadId());
+        entityData.set(TEAM_ID, rally.teamId());
+        setOwnerId(rally.ownerId());
+        entityData.set(SABOTAGE_ENDS_AT, rally.sabotage().endsAtTick());
+        entityData.set(SABOTAGE_REMAINING, rally.sabotage().remainingTicks());
+    }
+
     /** Вызывается для всех новых точек до добавления сущности в мир. */
     public void markBoxFloorAligned() {
         boxFloorAligned = true;
@@ -181,6 +216,7 @@ public class RallyEntity extends Entity {
                 saved.ownerId(), saved.relocateUntilTick());
         migrated.setRelocationCooldownApplied(saved.relocationCooldownApplied());
         migrated.setReadyAtTick(saved.readyAtTick());
+        migrated.setSabotage(saved.sabotage());
         RallySavedData.get(server).put(migrated);
     }
 
@@ -221,6 +257,7 @@ public class RallyEntity extends Entity {
                 saved.ownerId(), saved.relocateUntilTick());
         migrated.setRelocationCooldownApplied(saved.relocationCooldownApplied());
         migrated.setReadyAtTick(saved.readyAtTick());
+        migrated.setSabotage(saved.sabotage());
         RallySavedData.get(server).put(migrated);
     }
 

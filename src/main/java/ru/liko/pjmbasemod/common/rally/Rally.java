@@ -37,6 +37,8 @@ public final class Rally {
 
     /** Игровой тик, начиная с которого точка снова доступна. */
     private long readyAtTick;
+    /** Подрыв врагом: активный deadline либо сохранённый после остановки остаток. */
+    private RallySabotageState sabotage = RallySabotageState.fresh();
 
     public Rally(UUID id, String teamId, int squadId, String dimension, Vec3 position,
                  @Nullable UUID ownerId, long relocateUntilTick) {
@@ -60,9 +62,13 @@ public final class Rally {
     public long relocateUntilTick() { return relocateUntilTick; }
     public boolean relocationCooldownApplied() { return relocationCooldownApplied; }
     public long readyAtTick() { return readyAtTick; }
+    public RallySabotageState sabotage() { return sabotage; }
 
     public void setRelocationCooldownApplied(boolean value) { this.relocationCooldownApplied = value; }
     public void setReadyAtTick(long value) { this.readyAtTick = value; }
+    public void setSabotage(RallySabotageState value) {
+        this.sabotage = value == null ? RallySabotageState.fresh() : value;
+    }
 
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
@@ -80,6 +86,9 @@ public final class Rally {
         tag.putLong("RelocateUntil", relocateUntilTick);
         tag.putBoolean("RelocationCooldownApplied", relocationCooldownApplied);
         tag.putLong("ReadyAt", readyAtTick);
+        tag.putLong("SabotageRemaining", sabotage.remainingTicks());
+        tag.putLong("SabotageEndsAt", sabotage.endsAtTick());
+        if (sabotage.attackerId() != null) tag.putUUID("SabotageAttacker", sabotage.attackerId());
         return tag;
     }
 
@@ -98,6 +107,10 @@ public final class Rally {
                 tag.contains("RelocateUntil") ? tag.getLong("RelocateUntil") : 0L);
         rally.setRelocationCooldownApplied(tag.getBoolean("RelocationCooldownApplied"));
         rally.setReadyAtTick(tag.getLong("ReadyAt"));
+        long remaining = tag.contains("SabotageRemaining")
+                ? tag.getLong("SabotageRemaining") : RallySabotageState.DURATION_TICKS;
+        UUID attacker = tag.hasUUID("SabotageAttacker") ? tag.getUUID("SabotageAttacker") : null;
+        rally.setSabotage(new RallySabotageState(remaining, tag.getLong("SabotageEndsAt"), attacker));
         return rally;
     }
 }

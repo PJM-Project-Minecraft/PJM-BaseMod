@@ -16,6 +16,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import ru.liko.pjmapi.api.explosion.BlastSpec;
+import ru.liko.pjmapi.api.explosion.Explosions;
+import ru.liko.pjmapi.api.fx.Particles;
+import ru.liko.pjmapi.api.math.Falloff;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.common.entity.RallyEntity;
 import ru.liko.pjmbasemod.common.entity.RallyHitboxes;
@@ -37,8 +41,8 @@ import java.util.UUID;
 
 /**
  * Точки сбора отрядов. Точку ставит только лидер; возрождений у неё бесконечно,
- * но после каждого действует общий 15-секундный КД. Враг в радиусе восьми блоков
- * только блокирует возрождение — саму точку он должен уничтожить оружием или взрывом.
+ * но после каждого действует общий 15-секундный КД. Враг рядом блокирует спавн и
+ * может запустить 30-секундный подрыв; союзник останавливает его, но не сбрасывает остаток.
  */
 public final class RallyManager {
 
@@ -143,9 +147,11 @@ public final class RallyManager {
         entity.yRotO = placement.yaw;
         entity.markBoxFloorAligned();
         entity.setOwnerId(player.getUUID());
-        data.put(new Rally(entity.getUUID(), team, squad.id(),
+        Rally placed = new Rally(entity.getUUID(), team, squad.id(),
                 level.dimension().location().toString(), placement.rallyPosition, player.getUUID(),
-                nowTick + RELOCATE_WINDOW_TICKS));
+                nowTick + RELOCATE_WINDOW_TICKS);
+        data.put(placed);
+        entity.syncFromRally(placed);
         level.addFreshEntity(entity);
         // Старая точка остаётся, пока новая не была записана и добавлена в мир. После
         // успешной новой постановки она удаляется автоматически.
@@ -246,6 +252,55 @@ public final class RallyManager {
         removeRally(server, RallySavedData.get(server), rally);
         player.displayClientMessage(Component.literal("Точка сбора убрана.")
                 .withStyle(ChatFormatting.GREEN), true);
+    }
+
+    /** Враг запускает или возобновляет сохранённый 30-секундный подрыв. */
+    public static void handleSabotageStart(ServerPlayer player, UUID rallyId) {
+        MinecraftServer server = player == null ? null : player.getServer();
+        if (server == null || rallyId == null) return;
+        RallySavedData data = RallySavedData.get(server);
+        Rally rally = data.byId(rallyId);
+        if (rally == null || rally.sabotage().active()) return;
+        String playerTeam = Teams.resolvePlayerTeamId(player);
+        if (!RallyRules.opposingTeams(playerTeam, rally.teamId())) return;
+
+        long nowTick = server.overworld().getGameTime();
+        if (rally.sabotage().remaining(nowTick) <= 0L) {
+            detonateSabotage(server, data, rally);
+            return;
+        }
+        rally.setSabotage(rally.sabotage().start(nowTick, player.getUUID()));
+        data.markDirty();
+        syncLoadedEntity(server, rally);
+        int seconds = secondsLeft(rally.sabotage().endsAtTick(), nowTick);
+        player.displayClientMessage(Component.literal("Уничтожение Rally Point: " + seconds + " с.")
+                .withStyle(ChatFormatting.RED), true);
+        broadcastToTeam(server, rally.teamId(),
+                "Враг начал уничтожение Rally Point. Осталось " + seconds + " с.");
+    }
+
+    /** Любой союзник останавливает подрыв; следующий враг продолжит с того же места. */
+    public static void handleSabotageStop(ServerPlayer player, UUID rallyId) {
+        MinecraftServer server = player == null ? null : player.getServer();
+        if (server == null || rallyId == null) return;
+        RallySavedData data = RallySavedData.get(server);
+        Rally rally = data.byId(rallyId);
+        if (rally == null || !rally.sabotage().active()
+                || !RallyRules.alliedTeams(Teams.resolvePlayerTeamId(player), rally.teamId())) return;
+
+        long nowTick = server.overworld().getGameTime();
+        if (rally.sabotage().expired(nowTick)) {
+            detonateSabotage(server, data, rally);
+            return;
+        }
+        rally.setSabotage(rally.sabotage().pause(nowTick));
+        data.markDirty();
+        syncLoadedEntity(server, rally);
+        int seconds = (int) Math.ceil(rally.sabotage().remainingTicks() / 20.0D);
+        player.displayClientMessage(Component.literal("Уничтожение остановлено. Осталось " + seconds + " с.")
+                .withStyle(ChatFormatting.GREEN), true);
+        broadcastToTeam(server, rally.teamId(),
+                "Уничтожение Rally Point остановлено. Осталось " + seconds + " с.");
     }
 
     /** Пополнение БК из поддона ралли. */
@@ -546,15 +601,43 @@ public final class RallyManager {
         RallySavedData data = RallySavedData.get(server);
         Rally rally = data.byId(rallyId);
         if (rally == null) return;
+        ServerPlayer attacker = source.getEntity() instanceof ServerPlayer player ? player : null;
+        finishDestroyed(server, data, rally, attacker);
+    }
+
+    private static void finishDestroyed(MinecraftServer server, RallySavedData data, Rally rally,
+                                        @Nullable ServerPlayer attacker) {
         if (rally.ownerId() != null) {
             data.startDestroyedCooldown(rally.ownerId(),
                     server.overworld().getGameTime() + DESTROYED_COOLDOWN_TICKS);
         }
-        if (source.getEntity() instanceof ServerPlayer attacker) {
+        if (attacker != null) {
             ru.liko.pjmbasemod.common.rank.RankService.addXp(attacker, DESTROY_RALLY_XP, "rally_destroy");
         }
         removeRally(server, data, rally);
         broadcastToTeam(server, rally.teamId(), "Точка сбора уничтожена противником.");
+    }
+
+    /** Финал таймера: летально до 3 блоков, кубическое затухание до 8, без урона блокам. */
+    private static void detonateSabotage(MinecraftServer server, RallySavedData data, Rally rally) {
+        ServerLevel level = levelOf(server, rally);
+        ServerPlayer attacker = rally.sabotage().attackerId() == null ? null
+                : server.getPlayerList().getPlayer(rally.sabotage().attackerId());
+        if (level != null) {
+            level.getChunkAt(rally.pos());
+            RallyEntity entity = level.getEntity(rally.id()) instanceof RallyEntity loaded ? loaded : null;
+            Vec3 center = rally.position().add(0.0D, 0.75D, 0.0D);
+            Explosions.at(level, center)
+                    .blast(BlastSpec.lethal(3.0D, 8.0D, 18.0F, Falloff.CUBIC))
+                    .source(entity)
+                    .attributedTo(attacker)
+                    .knockback(0.015D)
+                    .vfx(Particles.EXPLOSION_SMALL)
+                    .detonate();
+            level.playSound(null, center.x, center.y, center.z,
+                    SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 1.0F, 1.05F);
+        }
+        finishDestroyed(server, data, rally, attacker);
     }
 
     private static boolean isProjectile(DamageSource source) {
@@ -580,11 +663,22 @@ public final class RallyManager {
         data.remove(rally.id());
     }
 
-    /** Раз в секунду закрывает истёкшие двухминутные окна и запускает их 10-минутные КД. */
+    private static void syncLoadedEntity(MinecraftServer server, Rally rally) {
+        ServerLevel level = levelOf(server, rally);
+        if (level != null && level.getEntity(rally.id()) instanceof RallyEntity entity) {
+            entity.syncFromRally(rally);
+        }
+    }
+
+    /** Подрыв проверяется каждый тик; остальное обслуживание ралли остаётся секундным. */
     public static void onServerTick(MinecraftServer server) {
-        if (server == null || !Config.isRallyEnabled() || ++tickCounter % 20 != 0) return;
+        if (server == null || !Config.isRallyEnabled()) return;
         RallySavedData data = RallySavedData.get(server);
         long nowTick = server.overworld().getGameTime();
+        for (Rally rally : java.util.List.copyOf(data.all())) {
+            if (rally.sabotage().expired(nowTick)) detonateSabotage(server, data, rally);
+        }
+        if (++tickCounter % 20 != 0) return;
         armExpiredRelocationCooldowns(data, nowTick);
         data.prunePlacementCooldowns(nowTick);
         PLACEMENT_HINTS.entrySet().removeIf(entry -> entry.getValue().expiresAtTick <= nowTick);
@@ -615,7 +709,8 @@ public final class RallyManager {
     }
 
     public static boolean available(MinecraftServer server, Rally rally) {
-        return Config.isRallyEnabled() && RallyRules.available(cooldownSeconds(server, rally), enemyNearby(server, rally));
+        return Config.isRallyEnabled() && RallyRules.available(cooldownSeconds(server, rally),
+                enemyNearby(server, rally), rally.sabotage().active());
     }
 
     /** Вызывается после успешного телепорта. Ралли не расходуется, только получает 15-секундный КД. */

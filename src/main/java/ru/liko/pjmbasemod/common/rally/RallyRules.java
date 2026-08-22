@@ -18,7 +18,24 @@ public final class RallyRules {
 
     /** Можно ли возродиться на точке прямо сейчас. Лимита на число возрождений нет. */
     public static boolean available(int cooldownSecondsLeft, boolean enemyNearby) {
-        return cooldownSecondsLeft <= 0 && !enemyNearby;
+        return available(cooldownSecondsLeft, enemyNearby, false);
+    }
+
+    /** Активный вражеский подрыв блокирует ралли сразу, не дожидаясь взрыва. */
+    public static boolean available(int cooldownSecondsLeft, boolean enemyNearby,
+                                    boolean sabotageActive) {
+        return cooldownSecondsLeft <= 0 && !enemyNearby && !sabotageActive;
+    }
+
+    public static boolean alliedTeams(String playerTeam, String rallyTeam) {
+        return playerTeam != null && rallyTeam != null
+                && !playerTeam.isBlank() && playerTeam.equals(rallyTeam);
+    }
+
+    public static boolean opposingTeams(String playerTeam, String rallyTeam) {
+        return playerTeam != null && rallyTeam != null
+                && !playerTeam.isBlank() && !rallyTeam.isBlank()
+                && !playerTeam.equals(rallyTeam);
     }
 
     /** Управлять точкой может только лидер существующего отряда при включённой подсистеме. */

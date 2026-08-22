@@ -20,6 +20,7 @@ import ru.liko.pjmbasemod.common.garage.GarageManager;
 import ru.liko.pjmbasemod.common.garage.GarageType;
 import ru.liko.pjmbasemod.common.init.PjmItems;
 import ru.liko.pjmbasemod.common.rally.RallyManager;
+import ru.liko.pjmbasemod.common.rally.RallyRules;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
 import java.util.ArrayList;
@@ -34,6 +35,8 @@ public final class BaseModInteractionProvider implements InteractionProvider<Ent
     private static final ResourceLocation NOTEBOOK_OPEN = id("notebook/open");
     private static final ResourceLocation RALLY_REFILL = id("rally/refill_ammo");
     private static final ResourceLocation RALLY_REMOVE = id("rally/remove");
+    private static final ResourceLocation RALLY_SABOTAGE = id("rally/sabotage");
+    private static final ResourceLocation RALLY_STABILIZE = id("rally/stabilize");
     private static final ResourceLocation GARAGE_STORE = id("garage/store_vehicle");
 
     @Override
@@ -69,6 +72,10 @@ public final class BaseModInteractionProvider implements InteractionProvider<Ent
             }
         } else if (RALLY_REMOVE.equals(actionId) && target instanceof RallyEntity rally) {
             RallyManager.handleRemove(context.player(), rally.getUUID());
+        } else if (RALLY_SABOTAGE.equals(actionId) && target instanceof RallyEntity rally) {
+            RallyManager.handleSabotageStart(context.player(), rally.getUUID());
+        } else if (RALLY_STABILIZE.equals(actionId) && target instanceof RallyEntity rally) {
+            RallyManager.handleSabotageStop(context.player(), rally.getUUID());
         } else if (GARAGE_STORE.equals(actionId)) {
             GarageType garageType = garageType(context.player().getMainHandItem());
             if (garageType != null && SbwVehicleClassifier.isVehicleEntity(target)) {
@@ -97,6 +104,26 @@ public final class BaseModInteractionProvider implements InteractionProvider<Ent
 
     private static List<InteractionAction> rallyActions(InteractionContext<Entity> context,
                                                          RallyEntity rally) {
+        String playerTeam = context.player().getTeam() == null
+                ? null : Teams.normalize(context.player().getTeam().getName());
+        boolean enemy = RallyRules.opposingTeams(playerTeam, rally.teamId());
+        boolean ally = RallyRules.alliedTeams(playerTeam, rally.teamId());
+
+        // Враг работает с точкой целиком: поддон не даёт ему обойти подрыв.
+        if (!rally.isStandaloneAmmoPallet() && enemy) {
+            int seconds = rally.sabotageSecondsLeft();
+            String key = rally.sabotageActive()
+                    ? "interaction.pjmbasemod.rally.sabotage_active"
+                    : "interaction.pjmbasemod.rally.sabotage";
+            return List.of(new InteractionAction(RALLY_SABOTAGE,
+                    Component.translatable(key, seconds), !rally.sabotageActive(), center(rally), 0));
+        }
+        if (!rally.isStandaloneAmmoPallet() && ally && rally.sabotageActive()) {
+            return List.of(new InteractionAction(RALLY_STABILIZE,
+                    Component.translatable("interaction.pjmbasemod.rally.sabotage_stop",
+                            rally.sabotageSecondsLeft()), true, center(rally), 0));
+        }
+
         boolean palletPart = context.hitPartId() != null
                 && context.hitPartId().getPath().startsWith("ammo_pallet/");
         if (rally.isStandaloneAmmoPallet() || palletPart && rally.hasAmmoPallet()) {

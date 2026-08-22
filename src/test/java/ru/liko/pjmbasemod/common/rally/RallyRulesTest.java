@@ -21,6 +21,27 @@ class RallyRulesTest {
     }
 
     @Test
+    void activeSabotageBlocksSpawnImmediately() {
+        assertFalse(RallyRules.available(0, false, true));
+        assertTrue(RallyRules.available(0, false, false));
+    }
+
+    @Test
+    void onlyOpposingTeamsCanStartSabotage() {
+        assertTrue(RallyRules.opposingTeams("red", "blue"));
+        assertFalse(RallyRules.opposingTeams("red", "red"));
+        assertFalse(RallyRules.opposingTeams("", "blue"));
+        assertFalse(RallyRules.opposingTeams(null, "blue"));
+    }
+
+    @Test
+    void anyMemberOfOwningTeamCanStopSabotage() {
+        assertTrue(RallyRules.alliedTeams("red", "red"));
+        assertFalse(RallyRules.alliedTeams("blue", "red"));
+        assertFalse(RallyRules.alliedTeams(null, "red"));
+    }
+
+    @Test
     void relocationWindowIsOpenOnlyBeforeItsDeadline() {
         assertTrue(RallyRules.canRelocate(2_399L, 2_400L));
         assertFalse(RallyRules.canRelocate(2_400L, 2_400L));
