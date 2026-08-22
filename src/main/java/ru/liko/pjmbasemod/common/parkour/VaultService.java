@@ -8,6 +8,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.WallBlock;
@@ -19,6 +20,11 @@ import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.VaultAnimationPacket;
 import ru.liko.pjmbasemod.common.stamina.StaminaService;
+import ru.liko.pjmapi.api.hitbox.HitboxFrame;
+import ru.liko.pjmapi.api.hitbox.HitboxPart;
+import ru.liko.pjmapi.api.hitbox.HitboxRole;
+import ru.liko.pjmapi.api.hitbox.HitboxSample;
+import ru.liko.pjmapi.api.hitbox.Hitboxes;
 
 /** Server-authoritative fence vault and 1.5-2 block ledge mantle. */
 public final class VaultService {
@@ -48,10 +54,10 @@ public final class VaultService {
         TraversalGeometry geometry = isVaultBarrier(level.getBlockState(barrier).getBlock())
                 ? vaultGeometry(level, player, barrier, direction)
                 : mantleGeometry(level, player, barrier, direction);
-        if (geometry == null || !isPathClear(level, player, start, geometry)) return;
+        int swingSide = player.getRandom().nextBoolean() ? 1 : -1;
+        if (geometry == null || !isPathClear(level, player, start, geometry, direction, swingSide)) return;
         if (!StaminaService.trySpend(player, (float) Config.getStaminaVaultCost())) return;
 
-        int swingSide = player.getRandom().nextBoolean() ? 1 : -1;
         ACTIVE.put(player.getUUID(), new Traversal(level, start, geometry.end(), geometry.type(),
                 geometry.durationTicks(), geometry.lift(), geometry.handReach(), geometry.handTrail(),
                 direction, swingSide, 0));
@@ -83,6 +89,16 @@ public final class VaultService {
         Vec3 point = traversal.type() == TYPE_MANTLE
                 ? pointOnMantle(traversal.start(), traversal.end(), traversal.lift(), progress)
                 : pointOnVault(traversal.start(), traversal.end(), progress);
+        TraversalSnapshot pose = traversalSnapshot(traversal, step);
+        // setPos deliberately bypasses Entity.move/collide so it does not lock
+        // the player's mouse look. Validate the *rendered* six-cube pose here,
+        // otherwise the vanilla upright AABB can clear a vehicle while the
+        // visible body clips straight through its precise OBBs.
+        if (!isAnimatedPoseClear(player.serverLevel(), player,
+                PlayerAnimationHitboxes.traversalFrameAt(player, pose, point))) {
+            cancelTraversal(player, traversal, player.position());
+            return;
+        }
         // Per-tick teleports continuously restart the acknowledgement handshake and make
         // mouse look appear locked. The client follows this validated curve locally, while
         // setPos keeps the server authoritative without sending any rotation correction.
@@ -124,11 +140,7 @@ public final class VaultService {
         if (player == null) return null;
         Traversal traversal = ACTIVE.get(player.getUUID());
         if (traversal == null) return null;
-        return new TraversalSnapshot(traversal.type(), traversal.durationTicks(), traversal.step(),
-                (float) traversal.lift(), traversal.handReach(), traversal.handTrail(),
-                yawFor(traversal.direction()), traversal.swingSide(),
-                (float) Math.sqrt(Math.pow(traversal.end().x - traversal.start().x, 2.0D)
-                        + Math.pow(traversal.end().z - traversal.start().z, 2.0D)));
+        return traversalSnapshot(traversal, traversal.step());
     }
 
     private static BlockPos barrierAhead(ServerPlayer player, Direction direction) {
@@ -310,15 +322,82 @@ public final class VaultService {
     }
 
     private static boolean isPathClear(ServerLevel level, ServerPlayer player, Vec3 start,
-                                       TraversalGeometry geometry) {
+                                       TraversalGeometry geometry, Direction direction, int swingSide) {
         for (int step = 1; step <= geometry.durationTicks(); step++) {
             double progress = step / (double) geometry.durationTicks();
             Vec3 point = geometry.type() == TYPE_MANTLE
                     ? pointOnMantle(start, geometry.end(), geometry.lift(), progress)
                     : pointOnVault(start, geometry.end(), progress);
             if (!level.noCollision(player, player.getBoundingBox().move(point.subtract(start)))) return false;
+            TraversalSnapshot pose = new TraversalSnapshot(geometry.type(), geometry.durationTicks(), step,
+                    (float) geometry.lift(), geometry.handReach(), geometry.handTrail(), yawFor(direction),
+                    swingSide, (float) Math.sqrt(Math.pow(geometry.end().x - start.x, 2.0D)
+                    + Math.pow(geometry.end().z - start.z, 2.0D)));
+            if (!isAnimatedPoseClear(level, player, PlayerAnimationHitboxes.traversalFrameAt(player, pose, point))) {
+                return false;
+            }
         }
         return true;
+    }
+
+    /**
+     * Exact clearance against registered OBB solids. Vanilla's full-height
+     * {@link ServerLevel#noCollision(Entity, AABB)} path check above remains
+     * authoritative for blocks: the animated hands deliberately touch the
+     * fence/ledge, so treating those contact cubes as a block collision would
+     * reject every valid vault before it can start.
+     */
+    private static boolean isAnimatedPoseClear(ServerLevel level, ServerPlayer player, HitboxFrame pose) {
+        AABB bounds = pose.bounds().orElse(null);
+        if (bounds == null) return true;
+        // OBB-backed vehicles/deployables intentionally return no vanilla
+        // collision shape. Check their precise SOLID parts independently.
+        for (Entity candidate : level.getEntities(player, bounds.inflate(0.05D), Hitboxes::isRegistered)) {
+            if (Hitboxes.frame(candidate, HitboxSample.simulation())
+                    .map(frame -> framesOverlapSolids(pose, frame)).orElse(false)) return false;
+        }
+        if (Hitboxes.hasRegisteredBlocks()) {
+            BlockPos min = BlockPos.containing(bounds.minX - 1.0D, bounds.minY - 1.0D, bounds.minZ - 1.0D);
+            BlockPos max = BlockPos.containing(bounds.maxX + 1.0D, bounds.maxY + 1.0D, bounds.maxZ + 1.0D);
+            for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
+                if (Hitboxes.frame(level, pos, HitboxSample.simulation())
+                        .map(frame -> framesOverlapSolids(pose, frame)).orElse(false)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean framesOverlapSolids(HitboxFrame first, HitboxFrame second) {
+        for (HitboxPart moving : first.parts()) {
+            if (!moving.has(HitboxRole.SOLID)) continue;
+            for (HitboxPart obstacle : second.parts()) {
+                if (obstacle.has(HitboxRole.SOLID)
+                        && moving.box().contact(obstacle.box())
+                        .map(contact -> contact.depth() > 0.015D).orElse(false)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static TraversalSnapshot traversalSnapshot(Traversal traversal, int step) {
+        return new TraversalSnapshot(traversal.type(), traversal.durationTicks(), step,
+                (float) traversal.lift(), traversal.handReach(), traversal.handTrail(),
+                yawFor(traversal.direction()), traversal.swingSide(),
+                (float) Math.sqrt(Math.pow(traversal.end().x - traversal.start().x, 2.0D)
+                        + Math.pow(traversal.end().z - traversal.start().z, 2.0D)));
+    }
+
+    /** Ends the client pose immediately if a moving OBB occupies an already-approved path. */
+    private static void cancelTraversal(ServerPlayer player, Traversal traversal, Vec3 safePosition) {
+        ACTIVE.remove(player.getUUID());
+        player.setDeltaMovement(Vec3.ZERO);
+        PjmNetworking.sendToTrackingAndSelf(player,
+                new VaultAnimationPacket(player.getId(), player.serverLevel().getGameTime(), 1,
+                        traversal.type(), traversal.swingSide(), traversal.handReach(), traversal.handTrail(),
+                        (float) traversal.lift(), yawFor(traversal.direction()),
+                        safePosition.x, safePosition.y, safePosition.z,
+                        safePosition.x, safePosition.y, safePosition.z,
+                        safePosition.x, safePosition.y, safePosition.z));
     }
 
     private static Vec3 pointOnVault(Vec3 start, Vec3 end, double progress) {

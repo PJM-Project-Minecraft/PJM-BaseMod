@@ -41,6 +41,8 @@ public final class PlayerAnimationHitboxes {
     private static final Vector3d HEAD_HALF = new Vector3d(0.234375, 0.234375, 0.234375);
     private static final Vector3d TORSO_HALF = new Vector3d(0.234375, 0.3515625, 0.1171875);
     private static final Vector3d LIMB_HALF = new Vector3d(0.1171875, 0.3515625, 0.1171875);
+    /** Three 0.9375-scaled player-model pixels, kept in sync with RagdollGrab. */
+    private static final double LIMB_HAND_GRIP_INSET = 3.0D * 0.9375D / 16.0D;
     private static final Vector3d ARM_DOWN = new Vector3d(0.0, -LIMB_HALF.y, 0.0);
     private static final Vector3d ARM_LEFT_PIVOT = new Vector3d(LEFT_ARM.x, LEFT_ARM.y + LIMB_HALF.y, LEFT_ARM.z);
     private static final Vector3d ARM_RIGHT_PIVOT = new Vector3d(RIGHT_ARM.x, RIGHT_ARM.y + LIMB_HALF.y, RIGHT_ARM.z);
@@ -104,12 +106,25 @@ public final class PlayerAnimationHitboxes {
 
     private static HitboxFrame traversalFrame(Player player, VaultService.TraversalSnapshot state,
                                               HitboxSample sample) {
+        return traversalFrameAt(player, state, sampledPosition(player, sample));
+    }
+
+    /**
+     * Exact six-cube frame at a proposed traversal position.  The server uses
+     * this during path validation, while render/F3+B samples it at the current
+     * interpolated player position.  Both paths therefore share the same
+     * PlayerRenderer + PlayerModel transform hierarchy.
+     */
+    public static HitboxFrame traversalFrameAt(Player player, VaultService.TraversalSnapshot state,
+                                                Vec3 feet) {
         float progress = Mth.clamp(state.step() / (float) Math.max(1, state.durationTicks()), 0.0F, 1.0F);
         float pitch;
         float roll;
         float rootY;
         float bodyYaw;
         float backwards;
+        float headPitch = player.getXRot() * Mth.DEG_TO_RAD;
+        float headYaw = Mth.wrapDegrees(player.getYHeadRot() - state.travelYaw()) * Mth.DEG_TO_RAD;
         LimbPose leftArm;
         LimbPose rightArm;
         LimbPose leftLeg;
@@ -141,6 +156,8 @@ public final class PlayerAnimationHitboxes {
             float firstKnee = pulse(progress, 0.40F, 0.55F, 0.74F, 0.90F);
             float bothKnees = pulse(progress, 0.56F, 0.68F, 0.82F, 0.96F);
             float stand = phase(progress, 0.80F, 0.98F);
+            headPitch += -0.10F * reachIn + 0.20F * pull
+                    + 0.13F * bothKnees - 0.13F * stand;
             LimbPose lead = new LimbPose(-1.48F * firstKnee - 0.55F * bothKnees + 0.12F * stand,
                     state.swingSide() * (0.10F * firstKnee + 0.05F * bothKnees),
                     state.swingSide() * (0.18F * firstKnee + 0.08F * bothKnees));
@@ -155,15 +172,20 @@ public final class PlayerAnimationHitboxes {
                 rightLeg = trail;
             }
         } else {
-            float plant = pulse(progress, 0.0F, 0.18F, 0.52F, 0.72F);
-            float drive = pulse(progress, 0.10F, 0.31F, 0.48F, 0.68F);
+            // Root timing comes from VaultClient.body*Degrees. Limb timing is
+            // deliberately separate: PlayerModelVaultMixin keeps the planted
+            // hand a fraction longer while the torso carries over the rail.
+            float rootPlant = pulse(progress, 0.0F, 0.18F, 0.52F, 0.72F);
+            float rootDrive = pulse(progress, 0.10F, 0.31F, 0.48F, 0.68F);
             float cross = pulse(progress, 0.34F, 0.53F, 0.72F, 0.90F);
             float landing = pulse(progress, 0.72F, 0.82F, 0.90F, 1.0F);
-            pitch = -9.0F * plant - 7.0F * drive - 5.0F * cross + 4.0F * landing;
-            roll = state.swingSide() * (12.0F * plant + 11.0F * drive + 20.0F * cross - 5.0F * landing);
-            bodyYaw = state.swingSide() * (-7.0F * plant - 5.0F * cross + 3.0F * landing);
-            rootY = -1.14F * vaultLift(progress) - 0.04F * drive + 0.05F * landing;
+            pitch = -9.0F * rootPlant - 7.0F * rootDrive - 5.0F * cross + 4.0F * landing;
+            roll = state.swingSide() * (12.0F * rootPlant + 11.0F * rootDrive + 20.0F * cross - 5.0F * landing);
+            bodyYaw = state.swingSide() * (-7.0F * rootPlant - 5.0F * cross + 3.0F * landing);
+            rootY = -1.14F * vaultLift(progress) - 0.04F * rootDrive + 0.05F * landing;
             backwards = 0.0F;
+            float plant = pulse(progress, 0.0F, 0.18F, 0.58F, 0.80F);
+            float drive = pulse(progress, 0.10F, 0.30F, 0.44F, 0.62F);
             float leadClear = pulse(progress, 0.20F, 0.39F, 0.61F, 0.80F);
             float trailBack = pulse(progress, 0.12F, 0.30F, 0.40F, 0.58F);
             float trailClear = pulse(progress, 0.43F, 0.61F, 0.78F, 0.95F);
@@ -195,9 +217,35 @@ public final class PlayerAnimationHitboxes {
                 rightLeg = trail;
             }
         }
-        Vec3 root = rootPosition(sampledPosition(player, sample), state.travelYaw(), rootY, backwards);
-        Quaterniond rotation = rootRotation(state.travelYaw(), bodyYaw, pitch, roll);
-        return articulatedFrame(root, rotation, "traversal", leftArm, rightArm, leftLeg, rightLeg);
+        return exactTraversalFrame(feet, state.travelYaw(), rootY, backwards, bodyYaw, pitch, roll,
+                new LimbPose(headPitch, headYaw, 0.0F), leftArm, rightArm, leftLeg, rightLeg);
+    }
+
+    /** Mirrors PlayerRendererVaultMixin and PlayerModelVaultMixin pixel for pixel. */
+    private static HitboxFrame exactTraversalFrame(Vec3 feet, float travelYaw, float rootY, float backwards,
+                                                   float bodyYaw, float pitch, float roll, LimbPose head,
+                                                   LimbPose leftArm, LimbPose rightArm,
+                                                   LimbPose leftLeg, LimbPose rightLeg) {
+        Matrix4f base = new Matrix4f()
+                // PlayerRenderer first faces the base model by body yaw, then
+                // applies (bodyYaw - travelYaw), leaving this exact travel yaw.
+                .rotateY((180.0F - travelYaw) * Mth.DEG_TO_RAD)
+                .translate(0.0F, rootY, backwards)
+                .rotateY(bodyYaw * Mth.DEG_TO_RAD)
+                .rotateX(pitch * Mth.DEG_TO_RAD)
+                .rotateZ(roll * Mth.DEG_TO_RAD)
+                .scale(-1.0F, -1.0F, 1.0F)
+                .scale(0.9375F)
+                .translate(0.0F, -1.501F, 0.0F)
+                .scale(1.0F / 16.0F);
+        List<HitboxPart> parts = new ArrayList<>(6);
+        appendModelCube(parts, "traversal/head", feet, base, MODEL_HEAD, head);
+        appendModelCube(parts, "traversal/torso", feet, base, MODEL_TORSO, LimbPose.ZERO);
+        appendModelCube(parts, "traversal/left_arm", feet, base, MODEL_LEFT_ARM, leftArm);
+        appendModelCube(parts, "traversal/right_arm", feet, base, MODEL_RIGHT_ARM, rightArm);
+        appendModelCube(parts, "traversal/left_leg", feet, base, MODEL_LEFT_LEG, leftLeg);
+        appendModelCube(parts, "traversal/right_leg", feet, base, MODEL_RIGHT_LEG, rightLeg);
+        return new HitboxFrame(parts);
     }
 
     /** Same root translation and rotations as PlayerRendererDragMixin. */
@@ -208,18 +256,27 @@ public final class PlayerAnimationHitboxes {
         Quaterniond rotation = rootRotation(player.yBodyRot, 0.0F, pitch, 0.0F);
         LimbPose leftArm;
         LimbPose rightArm;
-        Vec3 contact = dragged.pose().bonePos(dragged.draggedBone());
-        float yaw = player.yBodyRot * Mth.DEG_TO_RAD;
-        Vec3 playerLeft = new Vec3(Mth.cos(yaw), 0.0D, Mth.sin(yaw));
+        // Match RagdollDragAnimation: use the live physical handle, not the
+        // nominal player target, and extend each hand OBB to its palm outside
+        // while the limb sits three pixels inside the hand cube.
+        Vec3 contact = dragged.draggedPoint();
         if (limb) {
-            rightArm = dragArmPose(player, contact.add(playerLeft.scale(-0.075D)), true, false, 1.50F, -27.0F);
-            leftArm = dragArmPose(player, contact.add(playerLeft.scale(0.075D)), false, false, 1.50F, -27.0F);
+            rightArm = dragArmPose(player, contact, true, false, 1.50F, -27.0F,
+                    LIMB_HAND_GRIP_INSET);
+            leftArm = dragArmPose(player, contact, false, false, 1.50F, -27.0F,
+                    LIMB_HAND_GRIP_INSET);
         } else {
-            rightArm = dragArmPose(player, contact.add(playerLeft.scale(-0.06D)), true, true, 1.35F, -13.0F);
-            leftArm = dragArmPose(player, contact.add(playerLeft.scale(0.06D)), false, true, 1.35F, -13.0F);
+            rightArm = dragArmPose(player, contact, true, true, 1.35F, -13.0F, 0.0D);
+            leftArm = dragArmPose(player, contact, false, true, 1.35F, -13.0F, 0.0D);
         }
         LimbPose[] walkingLegs = walkingLegPoses(player);
-        return exactDragFrame(player, sample, rootY, pitch, leftArm, rightArm, walkingLegs[0], walkingLegs[1]);
+        // The player renderer leans the root to reach the dragged body, while
+        // RagdollDragAnimation bends both legs back at their hip pivots.  Apply
+        // that same compensation here: these boxes must remain under the
+        // pelvis with flat feet rather than continuing the torso's diagonal.
+        LimbPose[] plantedLegs = compensateDragHipBend(walkingLegs, pitch);
+        return exactDragFrame(player, sample, rootY, pitch, limb, leftArm, rightArm,
+                plantedLegs[0], plantedLegs[1]);
     }
 
     /**
@@ -230,6 +287,7 @@ public final class PlayerAnimationHitboxes {
      * {@code ModelPart.translateAndRotate} and {@code PlayerRenderer}.
      */
     private static HitboxFrame exactDragFrame(Player player, HitboxSample sample, float rootY, float rootPitch,
+                                              boolean limbDrag,
                                               LimbPose leftArm, LimbPose rightArm,
                                               LimbPose leftLeg, LimbPose rightLeg) {
         Matrix4f base = new Matrix4f()
@@ -242,19 +300,41 @@ public final class PlayerAnimationHitboxes {
                 .scale(1.0F / 16.0F);
         Vec3 anchor = sampledPosition(player, sample);
         List<HitboxPart> parts = new ArrayList<>(6);
-        appendModelCube(parts, "drag/head", anchor, base, MODEL_HEAD, new LimbPose(0.0F, 0.0F, 0.0F));
-        appendModelCube(parts, "drag/torso", anchor, base, MODEL_TORSO, new LimbPose(0.0F, 0.0F, 0.0F));
-        appendModelCube(parts, "drag/left_arm", anchor, base, MODEL_LEFT_ARM, leftArm);
-        appendModelCube(parts, "drag/right_arm", anchor, base, MODEL_RIGHT_ARM, rightArm);
-        appendModelCube(parts, "drag/left_leg", anchor, base, MODEL_LEFT_LEG, leftLeg);
-        appendModelCube(parts, "drag/right_leg", anchor, base, MODEL_RIGHT_LEG, rightLeg);
+        boolean crouching = player.isCrouching();
+        // Exact HumanoidModel crouch pivots, in model pixels. Its arms would
+        // normally get +0.4 xRot as well, but RagdollDragAnimation replaces
+        // that angle with the hand IK after vanilla setupAnim has completed.
+        float headCrouchY = crouching ? 4.2F : 0.0F;
+        float torsoCrouchY = crouching ? 3.2F : 0.0F;
+        float armCrouchY = crouching ? 3.2F : 0.0F;
+        float legCrouchY = crouching ? 0.2F : 0.0F;
+        // Vanilla first pushes leg pivots four pixels backwards. The drag pose
+        // then applies its own 1.6px hip compensation, so both are required.
+        float legCrouchZ = crouching ? 5.6F : 0.0F;
+        LimbPose torso = crouching ? new LimbPose(0.5F, 0.0F, 0.0F) : LimbPose.ZERO;
+        appendModelCube(parts, "drag/head", anchor, base, MODEL_HEAD, LimbPose.ZERO, headCrouchY, 0.0F);
+        appendModelCube(parts, "drag/torso", anchor, base, MODEL_TORSO, torso, torsoCrouchY, 0.0F);
+        appendModelCube(parts, "drag/left_arm", anchor, base, MODEL_LEFT_ARM, leftArm, armCrouchY, 0.0F);
+        appendModelCube(parts, "drag/right_arm", anchor, base, MODEL_RIGHT_ARM, rightArm, armCrouchY, 0.0F);
+        appendModelCube(parts, "drag/left_leg", anchor, base, MODEL_LEFT_LEG, leftLeg, legCrouchY, legCrouchZ);
+        appendModelCube(parts, "drag/right_leg", anchor, base, MODEL_RIGHT_LEG, rightLeg, legCrouchY, legCrouchZ);
         return new HitboxFrame(parts);
     }
 
     private static void appendModelCube(List<HitboxPart> parts, String id, Vec3 anchor, Matrix4f base,
                                         ModelCube cube, LimbPose pose) {
+        appendModelCube(parts, id, anchor, base, cube, pose, 0.0F, 0.0F);
+    }
+
+    private static void appendModelCube(List<HitboxPart> parts, String id, Vec3 anchor, Matrix4f base,
+                                        ModelCube cube, LimbPose pose, float pivotZOffset) {
+        appendModelCube(parts, id, anchor, base, cube, pose, 0.0F, pivotZOffset);
+    }
+
+    private static void appendModelCube(List<HitboxPart> parts, String id, Vec3 anchor, Matrix4f base,
+                                        ModelCube cube, LimbPose pose, float pivotYOffset, float pivotZOffset) {
         Matrix4f transform = new Matrix4f(base)
-                .translate(cube.pivotX, cube.pivotY, cube.pivotZ)
+                .translate(cube.pivotX, cube.pivotY + pivotYOffset, cube.pivotZ + pivotZOffset)
                 .rotateZ(pose.z()).rotateY(pose.y()).rotateX(pose.x());
         Vector3f center = transform.transformPosition(cube.center(new Vector3f()));
         Vector3f xAxis = transform.transformDirection(new Vector3f(1.0F, 0.0F, 0.0F));
@@ -270,15 +350,26 @@ public final class PlayerAnimationHitboxes {
 
     /** Mirrors the one-segment arm IK in RagdollDragAnimation for the authoritative OBB rig. */
     private static LimbPose dragArmPose(Player player, Vec3 target, boolean rightHand,
-                                        boolean leadHand, float maxYaw, float rootPitchDegrees) {
+                                        boolean leadHand, float maxYaw, float rootPitchDegrees,
+                                        double gripInset) {
         float yaw = player.yBodyRot * Mth.DEG_TO_RAD;
         Vec3 playerForward = new Vec3(-Mth.sin(yaw), 0.0D, Mth.cos(yaw));
         Vec3 playerLeft = new Vec3(Mth.cos(yaw), 0.0D, Mth.sin(yaw));
         Vec3 toTarget = target.subtract(dragShoulder(player, rightHand, rootPitchDegrees));
-        float localForward = (float) toTarget.dot(playerForward);
+        if (gripInset > 0.0D && toTarget.lengthSqr() > 1.0E-8D) {
+            toTarget = toTarget.normalize().scale(toTarget.length() + gripInset);
+        }
+        float rootPitch = rootPitchDegrees * Mth.DEG_TO_RAD;
+        float worldForward = (float) toTarget.dot(playerForward);
+        // The root lean happens after ModelPart arm rotation. Undo it before
+        // solving the model-space arm, matching RagdollDragAnimation exactly.
+        float localUp = Mth.cos(rootPitch) * (float) toTarget.y
+                - Mth.sin(rootPitch) * worldForward;
+        float localForward = Mth.sin(rootPitch) * (float) toTarget.y
+                + Mth.cos(rootPitch) * worldForward;
         float localLeft = (float) toTarget.dot(playerLeft);
         float horizontal = Mth.sqrt(localForward * localForward + localLeft * localLeft);
-        float downward = Math.max(0.08F, (float) -toTarget.y);
+        float downward = Math.max(0.08F, -localUp);
         float pitch = -(float) Mth.atan2(horizontal, downward);
         return new LimbPose(Mth.clamp(pitch + (leadHand ? -0.08F : 0.04F), -1.16F, -0.28F),
                 Mth.clamp(-(float) Mth.atan2(localLeft, Math.max(0.10F, localForward)), -maxYaw, maxYaw),
@@ -291,6 +382,9 @@ public final class PlayerAnimationHitboxes {
         Vec3 playerForward = new Vec3(-Mth.sin(yaw), 0.0D, Mth.cos(yaw));
         double rootPitch = Math.toRadians(rootPitchDegrees);
         double shoulderY = Math.cos(rootPitch) * 1.38D + (rootPitchDegrees < -20.0F ? -0.08D : -0.035D);
+        if (player.isCrouching()) {
+            shoulderY -= 3.2D / 16.0D;
+        }
         double shoulderForward = -Math.sin(rootPitch) * 1.38D;
         return player.position().add(playerLeft.scale(rightHand ? -0.3125D : 0.3125D))
                 .add(playerForward.scale(shoulderForward)).add(0.0D, shoulderY, 0.0D);
@@ -369,6 +463,18 @@ public final class PlayerAnimationHitboxes {
         return new LimbPose[]{
                 new LimbPose(leftPitch, -0.005F, -0.005F),
                 new LimbPose(rightPitch, 0.005F, 0.005F)
+        };
+    }
+
+    /** Mirrors RagdollDragAnimation.compensateHipBend for the drag OBB rig. */
+    private static LimbPose[] compensateDragHipBend(LimbPose[] walkingLegs, float rootPitchDegrees) {
+        // Keep the OBB legs in the same local rotation as the visible drag
+        // model. PlayerRenderer's root X transform has the opposite sign to
+        // a ModelPart hip rotation.
+        float hipBend = rootPitchDegrees * Mth.DEG_TO_RAD;
+        return new LimbPose[]{
+                new LimbPose(walkingLegs[0].x() + hipBend, walkingLegs[0].y(), walkingLegs[0].z()),
+                new LimbPose(walkingLegs[1].x() + hipBend, walkingLegs[1].y(), walkingLegs[1].z())
         };
     }
 

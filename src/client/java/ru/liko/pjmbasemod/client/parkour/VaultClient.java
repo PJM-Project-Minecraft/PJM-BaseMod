@@ -24,6 +24,9 @@ import ru.liko.pjmbasemod.common.network.packet.VaultAnimationPacket;
 import ru.liko.pjmbasemod.common.network.packet.VaultRequestPacket;
 import ru.liko.pjmbasemod.common.parkour.PlayerAnimationHitboxes;
 import ru.liko.pjmbasemod.common.parkour.VaultTiming;
+import ru.liko.pjmapi.api.hitbox.HitboxRole;
+import ru.liko.pjmapi.api.hitbox.HitboxSample;
+import ru.liko.pjmapi.api.hitbox.Hitboxes;
 
 /** Client input gate and visual state for the server-confirmed vault. */
 public final class VaultClient {
@@ -402,7 +405,8 @@ public final class VaultClient {
     }
 
     /** Camera transforms bypass vanilla's first-person collision, so clip the animated head manually. */
-    public static Vec3 clipAnimatedCamera(LocalPlayer player, Vec3 vanillaEye, Vec3 animatedHead) {
+    public static Vec3 clipAnimatedCamera(LocalPlayer player, Vec3 vanillaEye, Vec3 animatedHead,
+                                          float partialTick) {
         Vec3 movement = animatedHead.subtract(vanillaEye);
         double length = movement.length();
         if (length <= 1.0E-5D) return animatedHead;
@@ -418,6 +422,23 @@ public final class VaultClient {
                     if (hit.getType() == HitResult.Type.MISS) continue;
                     fraction = Math.min(fraction, Math.max(0.0D,
                             vanillaEye.add(offset).distanceTo(hit.getLocation()) / length - 0.03D / length));
+                }
+            }
+        }
+        // A vehicle/deployable's precise SOLID OBB does not participate in
+        // vanilla Camera collision. Trace each corner of the same small camera
+        // volume against the registry, so an animated head stops before every
+        // model OBB instead of entering a wheel, hull, rally prop or corpse.
+        HitboxSample sample = HitboxSample.render(Mth.clamp(partialTick, 0.0F, 1.0F));
+        for (int x = -1; x <= 1; x += 2) {
+            for (int y = -1; y <= 1; y += 2) {
+                for (int z = -1; z <= 1; z += 2) {
+                    Vec3 offset = new Vec3(x * 0.06D, y * 0.06D, z * 0.06D);
+                    var hit = Hitboxes.raycast(player.level(), player, vanillaEye.add(offset), animatedHead.add(offset),
+                            HitboxRole.SOLID, candidate -> !candidate.isSpectator(), sample);
+                    if (hit.isEmpty()) continue;
+                    fraction = Math.min(fraction, Math.max(0.0D,
+                            hit.get().fraction() - 0.035D / length));
                 }
             }
         }

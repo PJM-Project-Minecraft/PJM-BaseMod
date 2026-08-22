@@ -25,7 +25,7 @@ public abstract class CameraTraversalMixin {
 
         Vec3 head = VaultClient.animatedHeadPosition(player, partialTick);
         if (head == null) return;
-        Vec3 safeHead = VaultClient.clipAnimatedCamera(player, ((Camera) (Object) this).getPosition(), head);
+        Vec3 safeHead = VaultClient.clipAnimatedCamera(player, ((Camera) (Object) this).getPosition(), head, partialTick);
         ((CameraTraversalAccessor) this).pjm$setTraversalPosition(
                 safeHead.x, safeHead.y, safeHead.z);
         // Camera.setup normally copies the entity rotation.  Position reconciliation from the
