@@ -16,6 +16,7 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 123 — WarVisualSyncPacket: сервер управляет глобальной военной цветокоррекцией клиентов.
     // 117 — MedkitUsePacket: серверно проверяемое удержание ЛКМ при лечении союзника.
     // 116 — RallyMenuStatusPacket: КД постановки в радиальном меню.
     // 115 — RallyPlacementHintPacket несёт точную координату, а не центр блока.
@@ -75,7 +76,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "122";
+    public static final String VERSION = "123";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -151,6 +152,8 @@ public final class PjmNetworking {
         r.playToClient(PlayerSkinSyncPacket.TYPE, PlayerSkinSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.playerSkinSync(p)));
         r.playToClient(SkinSelectionSyncPacket.TYPE, SkinSelectionSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.skinSelectionSync(p)));
         r.playToClient(HudConfigPacket.TYPE, HudConfigPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.hudConfig(p)));
+        r.playToClient(WarVisualSyncPacket.TYPE, WarVisualSyncPacket.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> CLIENT.warVisualSync(p)));
         r.playToClient(OpenModerationPacket.TYPE, OpenModerationPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openModeration(p)));
         r.playToClient(ModerationSyncPacket.TYPE, ModerationSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.moderationSync(p)));
         r.playToClient(CapturePointMapSyncPacket.TYPE, CapturePointMapSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.capturePointMapSync(p)));
@@ -187,7 +190,7 @@ public final class PjmNetworking {
         r.playToClient(RallyPlacementHintPacket.TYPE, RallyPlacementHintPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.rallyPlacementHint(p)));
         r.playToClient(RallyMenuStatusPacket.TYPE, RallyMenuStatusPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.rallyMenuStatus(p)));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 89);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 90);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

@@ -42,6 +42,7 @@ import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
 import ru.liko.pjmbasemod.client.rank.ClientRankState;
 import ru.liko.pjmbasemod.client.radio.RadioManager;
 import ru.liko.pjmbasemod.client.role.ClientRoleState;
+import ru.liko.pjmbasemod.client.visual.ClientWarVisualState;
 import ru.liko.pjmbasemod.common.network.ClientPacketProxy;
 import ru.liko.pjmbasemod.common.network.packet.FactionCommanderSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.NotificationPacket;
@@ -55,6 +56,7 @@ import ru.liko.pjmbasemod.common.network.packet.RankSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.RankXpPacket;
 import ru.liko.pjmbasemod.common.network.packet.RoleSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.SyncPjmDataPacket;
+import ru.liko.pjmbasemod.common.network.packet.WarVisualSyncPacket;
 import ru.liko.pjmbasemod.common.match.MatchLifecycleRules;
 
 public final class ClientPacketHandlersImpl implements ClientPacketProxy {
@@ -309,6 +311,11 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     @Override
     public void hudConfig(HudConfigPacket payload) {
         ClientHudConfig.update(payload);
+    }
+
+    @Override
+    public void warVisualSync(WarVisualSyncPacket payload) {
+        ClientWarVisualState.update(payload);
     }
 
     @Override

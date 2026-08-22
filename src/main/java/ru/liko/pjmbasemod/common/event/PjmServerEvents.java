@@ -81,6 +81,7 @@ public final class PjmServerEvents {
         ChatMode mode = ServerPacketHandlers.getChatMode(sp);
         PjmNetworking.sendToPlayer(sp, new SyncPjmDataPacket(sp.getUUID(), mode.getKey()));
         ServerPacketHandlers.sendHudConfig(sp);
+        ru.liko.pjmbasemod.common.visual.WarVisualManager.sync(sp);
         RankService.sync(sp);
         CapturePointManager.sendInitialSync(sp);
         ru.liko.pjmbasemod.common.match.MatchManager.sendInitialSync(sp);
