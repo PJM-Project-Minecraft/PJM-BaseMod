@@ -24,10 +24,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Визуализация точки сбора. Источник истины — запись в
- * {@code RallySavedData}, и её id равен UUID этой сущности, так что связь двусторонняя
- * без дублирующей персистентности. Синхронные поля здесь нужны только клиентскому Interaction Manager.
- * Живёт и умирает вместе с серверной записью точки сбора.
+ * Визуализация точки сбора или отдельной дочерней постройки. Для точки источник истины —
+ * {@code RallySavedData}; отдельная постройка хранит UUID родительской записи в NBT.
+ * Синхронные поля дают клиентскому Interaction Manager тот же прогноз прав, который
+ * сервер повторно вычисляет по авторитетному состоянию.
  */
 public class RallyEntity extends Entity {
     /** Высота, на которую старые точки были подняты низкой деталью рюкзака. */
@@ -38,6 +38,9 @@ public class RallyEntity extends Entity {
     private static final EntityDataAccessor<String> TEAM_ID =
             SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Optional<UUID>> OWNER_ID =
+            SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+    /** Конкретное ралли, которому принадлежит отдельная постройка. */
+    private static final EntityDataAccessor<Optional<UUID>> ANCHOR_RALLY_ID =
             SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.OPTIONAL_UUID);
     private static final EntityDataAccessor<Long> SABOTAGE_ENDS_AT =
             SynchedEntityData.defineId(RallyEntity.class, EntityDataSerializers.LONG);
@@ -76,6 +79,7 @@ public class RallyEntity extends Entity {
         builder.define(SQUAD_ID, -1);
         builder.define(TEAM_ID, "");
         builder.define(OWNER_ID, Optional.empty());
+        builder.define(ANCHOR_RALLY_ID, Optional.empty());
         builder.define(SABOTAGE_ENDS_AT, 0L);
         builder.define(SABOTAGE_REMAINING,
                 ru.liko.pjmbasemod.common.rally.RallySabotageState.DURATION_TICKS);
@@ -97,17 +101,20 @@ public class RallyEntity extends Entity {
         // Осиротевшая сущность убирает себя сама: запись могли снести, пока чанк был выгружен,
         // а сущность выгруженного чанка не существует в памяти и снаружи её не достать.
         // Раз в секунду, а не каждый тик: это страховка, а не горячий путь.
-        if (!level().isClientSide() && !isStandaloneAmmoPallet()
-                && (tickCount == 1 || tickCount % 20 == 0) && level().getServer() != null
-                && RallySavedData.get(level().getServer()).byId(getUUID()) == null) {
-            discard();
-            return;
-        }
-        if (!level().isClientSide() && !isStandaloneAmmoPallet()
-                && (tickCount == 1 || tickCount % 20 == 0) && level().getServer() != null) {
-            ru.liko.pjmbasemod.common.rally.Rally rally =
-                    RallySavedData.get(level().getServer()).byId(getUUID());
-            if (rally != null) syncFromRally(rally);
+        if (!level().isClientSide() && (tickCount == 1 || tickCount % 20 == 0)
+                && level().getServer() != null) {
+            if (isStandaloneAmmoPallet()) {
+                RallyManager.maintainStandaloneConstruction(this);
+                if (isRemoved()) return;
+            } else {
+                ru.liko.pjmbasemod.common.rally.Rally rally =
+                        RallySavedData.get(level().getServer()).byId(getUUID());
+                if (rally == null) {
+                    discard();
+                    return;
+                }
+                syncFromRally(rally);
+            }
         }
         if (anchor == null) anchor = position();
         this.setDeltaMovement(0, 0, 0);
@@ -129,6 +136,14 @@ public class RallyEntity extends Entity {
         boxFloorAligned = tag.getBoolean("BoxFloorAligned");
         modelTransformAligned = tag.getBoolean("ModelTransformAligned");
         entityData.set(STANDALONE_AMMO_PALLET, tag.getBoolean("StandaloneAmmoPallet"));
+        entityData.set(ANCHOR_RALLY_ID, tag.hasUUID("AnchorRallyId")
+                ? Optional.of(tag.getUUID("AnchorRallyId")) : Optional.empty());
+        if (tag.contains("ConstructionTeam")) {
+            entityData.set(TEAM_ID, tag.getString("ConstructionTeam"));
+        }
+        if (tag.contains("ConstructionSquad")) {
+            entityData.set(SQUAD_ID, tag.getInt("ConstructionSquad"));
+        }
         if (tag.getBoolean("HasAmmoPallet")) {
             setAmmoPalletOffset(new Vec3(tag.getFloat("AmmoPalletX"),
                     tag.getFloat("AmmoPalletY"), tag.getFloat("AmmoPalletZ")));
@@ -141,7 +156,12 @@ public class RallyEntity extends Entity {
         tag.putFloat("Health", health);
         tag.putBoolean("BoxFloorAligned", boxFloorAligned);
         tag.putBoolean("ModelTransformAligned", modelTransformAligned);
-        if (isStandaloneAmmoPallet()) tag.putBoolean("StandaloneAmmoPallet", true);
+        if (isStandaloneAmmoPallet()) {
+            tag.putBoolean("StandaloneAmmoPallet", true);
+            anchorRallyId().ifPresent(id -> tag.putUUID("AnchorRallyId", id));
+            tag.putString("ConstructionTeam", teamId());
+            tag.putInt("ConstructionSquad", squadId());
+        }
         ownerId().ifPresent(owner -> tag.putUUID("OwnerId", owner));
         if (hasAmmoPallet()) {
             tag.putBoolean("HasAmmoPallet", true);
@@ -270,6 +290,24 @@ public class RallyEntity extends Entity {
 
     public boolean isOwner(UUID playerId) {
         return ownerId().map(playerId::equals).orElse(false);
+    }
+
+    /** Связывает отдельную постройку с авторитетной записью родительского ралли. */
+    public void attachToRally(ru.liko.pjmbasemod.common.rally.Rally rally, @Nullable UUID ownerId) {
+        if (rally == null) return;
+        markStandaloneAmmoPallet();
+        entityData.set(ANCHOR_RALLY_ID, Optional.of(rally.id()));
+        entityData.set(TEAM_ID, rally.teamId());
+        entityData.set(SQUAD_ID, rally.squadId());
+        setOwnerId(ownerId);
+    }
+
+    public Optional<UUID> anchorRallyId() {
+        return entityData.get(ANCHOR_RALLY_ID);
+    }
+
+    public boolean belongsTo(UUID rallyId) {
+        return rallyId != null && anchorRallyId().map(rallyId::equals).orElse(false);
     }
 
     /** Marks this persisted entity as a free-standing ammo pallet rather than a rally point. */

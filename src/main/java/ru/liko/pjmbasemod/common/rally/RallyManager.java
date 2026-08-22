@@ -24,6 +24,7 @@ import ru.liko.pjmapi.api.fx.Particles;
 import ru.liko.pjmapi.api.math.Falloff;
 import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.common.construction.ConstructionCandidate;
+import ru.liko.pjmbasemod.common.construction.ConstructionOwnershipRules;
 import ru.liko.pjmbasemod.common.construction.ConstructionPlacementEvaluator;
 import ru.liko.pjmbasemod.common.construction.ConstructionPlacementGeometry;
 import ru.liko.pjmbasemod.common.construction.ConstructionRules;
@@ -42,6 +43,8 @@ import ru.liko.pjmbasemod.common.squad.SquadManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -134,8 +137,7 @@ public final class RallyManager {
             if (pallet == null) return PlacementFailure.SERVER_REJECTED;
             pallet.moveTo(position.x, position.y, position.z, yaw, 0F);
             pallet.yRotO = yaw;
-            pallet.setOwnerId(player.getUUID());
-            pallet.markStandaloneAmmoPallet();
+            pallet.attachToRally(anchor, player.getUUID());
             if (!level.addFreshEntity(pallet)) return PlacementFailure.SERVER_REJECTED;
             level.playSound(null, position.x, position.y, position.z,
                     PjmSounds.RALLY_PLACE.get(), SoundSource.BLOCKS, 0.8F, 1.1F);
@@ -419,10 +421,71 @@ public final class RallyManager {
     }
 
     private static void removeRally(MinecraftServer server, RallySavedData data, Rally rally) {
+        removeOwnedConstructions(server, rally);
         ServerLevel level = levelOf(server, rally);
         if (level != null && level.getEntity(rally.id()) instanceof RallyEntity entity) entity.discard();
         data.remove(rally.id());
         ConstructionZoneService.broadcast(server);
+    }
+
+    /** Удаляет загруженные дочерние постройки; выгруженные удалятся своим tick-guard при загрузке. */
+    private static void removeOwnedConstructions(MinecraftServer server, Rally rally) {
+        List<RallyEntity> owned = new ArrayList<>();
+        for (ServerLevel level : server.getAllLevels()) {
+            for (Entity candidate : level.getAllEntities()) {
+                if (candidate instanceof RallyEntity construction
+                        && construction.isStandaloneAmmoPallet()
+                        && (construction.belongsTo(rally.id())
+                            || legacyConstructionBelongsTo(construction, level, rally))) {
+                    owned.add(construction);
+                }
+            }
+        }
+        owned.forEach(Entity::discard);
+    }
+
+    private static boolean legacyConstructionBelongsTo(RallyEntity construction,
+                                                        ServerLevel level, Rally rally) {
+        if (construction.anchorRallyId().isPresent()) return false;
+        ConstructionOwnershipRules.AnchorCandidate candidate =
+                new ConstructionOwnershipRules.AnchorCandidate(
+                        rally.id(), rally.ownerId(), rally.dimension(),
+                        rally.position().x, rally.position().z);
+        return ConstructionOwnershipRules.findLegacyAnchor(
+                List.of(candidate), construction.ownerId().orElse(null),
+                level.dimension().location().toString(), construction.getX(), construction.getZ(),
+                Config.getRallyBuildZoneRadius()) != null;
+    }
+
+    /** Секундная проверка родителя отдельной постройки и миграция старых поддонов. */
+    public static void maintainStandaloneConstruction(RallyEntity construction) {
+        if (construction == null || !construction.isStandaloneAmmoPallet()
+                || construction.level().isClientSide() || construction.level().getServer() == null) {
+            return;
+        }
+        MinecraftServer server = construction.level().getServer();
+        RallySavedData data = RallySavedData.get(server);
+        UUID anchorId = construction.anchorRallyId().orElse(null);
+        Rally anchor = anchorId == null ? findLegacyAnchor(data, construction) : data.byId(anchorId);
+        if (anchor == null) {
+            construction.discard();
+            return;
+        }
+        construction.attachToRally(anchor, construction.ownerId().orElse(null));
+    }
+
+    @Nullable
+    private static Rally findLegacyAnchor(RallySavedData data, RallyEntity construction) {
+        List<ConstructionOwnershipRules.AnchorCandidate> candidates = data.all().stream()
+                .map(rally -> new ConstructionOwnershipRules.AnchorCandidate(
+                        rally.id(), rally.ownerId(), rally.dimension(),
+                        rally.position().x, rally.position().z))
+                .toList();
+        ConstructionOwnershipRules.AnchorCandidate selected = ConstructionOwnershipRules.findLegacyAnchor(
+                candidates, construction.ownerId().orElse(null),
+                construction.level().dimension().location().toString(),
+                construction.getX(), construction.getZ(), Config.getRallyBuildZoneRadius());
+        return selected == null ? null : data.byId(selected.id());
     }
 
     private static void syncLoadedEntity(MinecraftServer server, Rally rally) {
