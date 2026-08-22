@@ -6,6 +6,7 @@ import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.sounds.SoundSource;
 import ru.liko.pjmbasemod.common.entity.RallyEntity;
 import ru.liko.pjmbasemod.common.init.PjmSounds;
+import ru.liko.pjmbasemod.common.rally.RallyAudioRules;
 
 /** Зацикленный радиошум, следующий за сущностью точки сбора и умирающий вместе с ней. */
 public final class RallyAmbientSoundInstance extends AbstractTickableSoundInstance {
@@ -20,17 +21,24 @@ public final class RallyAmbientSoundInstance extends AbstractTickableSoundInstan
         this.relative = false;
         // Ручное затухание даёт предсказуемый радиус, а не стандартные 16 блоков.
         this.attenuation = Attenuation.NONE;
-        // SoundEngine отбрасывает звук с нулевой стартовой громкостью ещё до его
-        // первого tick(). Начинаем с обычного уровня, а затем затухание уточняется.
-        this.volume = 0.46F;
+        // Spawn-данные отдельного поддона могут прийти сразу после самой сущности.
+        // Стартуем беззвучно и даём SoundEngine дождаться первого tick(), где уже
+        // проверяется синхронизированный тип сущности.
+        this.volume = 0.0F;
         this.pitch = 1.0F;
         updatePosition();
     }
 
     @Override
+    public boolean canStartSilent() {
+        return true;
+    }
+
+    @Override
     public void tick() {
         Minecraft minecraft = Minecraft.getInstance();
-        if (rally.isRemoved() || minecraft.level == null || rally.level() != minecraft.level) {
+        if (rally.isRemoved() || minecraft.level == null || rally.level() != minecraft.level
+                || !RallyAudioRules.hasAmbientSound(rally.isStandaloneAmmoPallet())) {
             stop();
             return;
         }

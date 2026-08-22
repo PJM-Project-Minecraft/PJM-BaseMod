@@ -43,6 +43,9 @@ public final class PlacementController {
     public static void begin(PlacementKind placementKind) {
         Minecraft minecraft = Minecraft.getInstance();
         if (placementKind == null || minecraft.player == null || minecraft.level == null) return;
+        // Режим размещения управляется непосредственно из мира: после выбора объекта
+        // никакой GUI не должен оставаться поверх preview или задерживать его обновление.
+        minecraft.setScreen(null);
         if (active() && pending) {
             show(Component.translatable("message.pjmbasemod.construction.waiting"));
             return;

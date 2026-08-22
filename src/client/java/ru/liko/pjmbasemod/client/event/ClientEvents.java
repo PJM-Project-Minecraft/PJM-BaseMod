@@ -53,6 +53,8 @@ public final class ClientEvents {
     public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
         if (!event.getLevel().isClientSide()
                 || !(event.getEntity() instanceof ru.liko.pjmbasemod.common.entity.RallyEntity rally)) return;
+        if (!ru.liko.pjmbasemod.common.rally.RallyAudioRules.hasAmbientSound(
+                rally.isStandaloneAmmoPallet())) return;
         Minecraft.getInstance().getSoundManager().play(
                 new ru.liko.pjmbasemod.client.rally.RallyAmbientSoundInstance(rally));
     }
