@@ -18,6 +18,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import org.lwjgl.glfw.GLFW;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.client.chat.ClientChatModeState;
 import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
@@ -113,7 +114,9 @@ public final class ClientEvents {
         ru.liko.pjmbasemod.client.missile.ClientMissileState.reset();
         ru.liko.pjmbasemod.client.missile.MissileSoundController.reset();
         ru.liko.pjmbasemod.client.missile.DistantMissileRenderer.reset();
-        ru.liko.pjmbasemod.client.rally.RallyPlacementHintRenderer.reset();
+        ru.liko.pjmbasemod.client.construction.PlacementController.reset();
+        ru.liko.pjmbasemod.client.construction.ClientConstructionZoneState.reset();
+        ru.liko.pjmbasemod.client.rally.ClientRallyMenuState.reset();
         ru.liko.pjmbasemod.client.stamina.ClientStaminaState.reset();
         ru.liko.pjmbasemod.client.gui.overlay.StaminaHudOverlay.reset();
         ru.liko.pjmbasemod.client.kit.ClientKitState.reset();
@@ -124,6 +127,7 @@ public final class ClientEvents {
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         MedkitClientController.tick(mc);
+        ru.liko.pjmbasemod.client.construction.PlacementController.tick(mc);
         if (mc.player == null) {
             VoiceChatActionBarHud.tick(mc);
             return;
@@ -192,7 +196,37 @@ public final class ClientEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onInteractionKeyMapping(InputEvent.InteractionKeyMappingTriggered event) {
+        if (ru.liko.pjmbasemod.client.construction.PlacementController.active()) {
+            boolean handled = event.isAttack()
+                    ? ru.liko.pjmbasemod.client.construction.PlacementController.confirm()
+                    : event.isUseItem()
+                    && ru.liko.pjmbasemod.client.construction.PlacementController.cancel();
+            if (handled) {
+                event.setSwingHand(false);
+                event.setCanceled(true);
+                return;
+            }
+        }
         MedkitClientController.interceptAttack(event);
+    }
+
+    /** Забирает физический клик ещё до изменения vanilla key mapping и обработчиков TaCZ. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onConstructionMouseButton(InputEvent.MouseButton.Pre event) {
+        if (!ru.liko.pjmbasemod.client.construction.PlacementController.active()
+                || event.getAction() != GLFW.GLFW_PRESS) return;
+        boolean handled = event.getButton() == GLFW.GLFW_MOUSE_BUTTON_LEFT
+                ? ru.liko.pjmbasemod.client.construction.PlacementController.confirm()
+                : event.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT
+                && ru.liko.pjmbasemod.client.construction.PlacementController.cancel();
+        if (handled) event.setCanceled(true);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onMouseScroll(InputEvent.MouseScrollingEvent event) {
+        if (ru.liko.pjmbasemod.client.construction.PlacementController.rotate(event.getScrollDeltaY())) {
+            event.setCanceled(true);
+        }
     }
 
     /** Ванильная текстура барьера — маркер заблокированного слота. */

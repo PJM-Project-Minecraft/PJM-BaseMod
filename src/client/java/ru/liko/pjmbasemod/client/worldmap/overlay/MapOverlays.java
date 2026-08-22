@@ -17,6 +17,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import ru.liko.pjmbasemod.client.basezone.ClientBaseZoneState;
+import ru.liko.pjmbasemod.client.construction.ClientConstructionZoneState;
 import ru.liko.pjmbasemod.client.missile.ClientMissileState;
 import ru.liko.pjmbasemod.client.capturepoint.ClientCapturePointState;
 import ru.liko.pjmbasemod.client.gui.PjmGuiUtils;
@@ -30,6 +31,7 @@ import ru.liko.pjmbasemod.common.basezone.BaseZoneView;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePoint;
 import ru.liko.pjmbasemod.common.network.packet.MapMarkerSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.MapTrackSyncPacket;
+import ru.liko.pjmbasemod.common.network.packet.ConstructionZoneSyncPacket;
 import ru.liko.pjmbasemod.common.maptrack.MapPlayerMarker;
 import ru.liko.pjmbasemod.common.deploy.DeploymentKind;
 import ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket;
@@ -56,10 +58,38 @@ public final class MapOverlays {
     public static void render(GuiGraphics gg, Font font, double camX, double camZ,
                               double scale, int width, int height, String dim, String skipCaptureId) {
         drawBaseZones(gg, font, camX, camZ, scale, width, height, dim);
+        drawConstructionZones(gg, camX, camZ, scale, width, height, dim);
         drawMissileImpacts(gg, camX, camZ, scale, width, height, dim);
         drawMissileTracks(gg, camX, camZ, scale, width, height, dim);
         drawMissileAlerts(gg, font, camX, camZ, scale, width, height, dim);
         drawCapturePoints(gg, font, camX, camZ, scale, width, height, dim, skipCaptureId);
+    }
+
+    /** Круги ралли своей фракции; сервер не присылает клиенту чужие зоны. */
+    private static void drawConstructionZones(GuiGraphics gg, double camX, double camZ,
+                                              double scale, int width, int height, String dim) {
+        for (ConstructionZoneSyncPacket.Entry zone : ClientConstructionZoneState.zones()) {
+            if (!zone.dimension().equals(dim)) continue;
+            double sx = MapRenderer.worldToScreenX(zone.x(), camX, scale, width);
+            double sy = MapRenderer.worldToScreenY(zone.z(), camZ, scale, height);
+            double radius = zone.radius() * scale;
+            if (sx + radius < 0 || sx - radius > width || sy + radius < 0 || sy - radius > height) continue;
+
+            int rgb = zone.color() & 0xFFFFFF;
+            double[] xs = new double[IMPACT_SEGMENTS];
+            double[] ys = new double[IMPACT_SEGMENTS];
+            for (int index = 0; index < IMPACT_SEGMENTS; index++) {
+                double angle = Math.PI * 2.0D * index / IMPACT_SEGMENTS;
+                xs[index] = sx + Math.cos(angle) * radius;
+                ys[index] = sy + Math.sin(angle) * radius;
+            }
+            MapRenderer.fillPolygon(gg, xs, ys, IMPACT_SEGMENTS, 0x26000000 | rgb, width, height);
+            for (int index = 0; index < IMPACT_SEGMENTS; index++) {
+                MapRenderer.line(gg, xs[index], ys[index],
+                        xs[(index + 1) % IMPACT_SEGMENTS], ys[(index + 1) % IMPACT_SEGMENTS],
+                        1.35F, 0xB8000000 | rgb);
+            }
+        }
     }
 
     private static final int TRACK_COLOR = 0xE6A640;

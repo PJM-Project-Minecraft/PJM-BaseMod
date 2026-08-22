@@ -230,13 +230,19 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     }
 
     @Override
-    public void rallyPlacementHint(ru.liko.pjmbasemod.common.network.packet.RallyPlacementHintPacket payload) {
-        ru.liko.pjmbasemod.client.rally.RallyPlacementHintRenderer.show(payload);
+    public void constructionPlacementResult(ru.liko.pjmbasemod.common.network.packet.ConstructionPlacementResultPacket payload) {
+        ru.liko.pjmbasemod.client.construction.PlacementController.acceptResult(payload);
+    }
+
+    @Override
+    public void constructionZoneSync(ru.liko.pjmbasemod.common.network.packet.ConstructionZoneSyncPacket payload) {
+        ru.liko.pjmbasemod.client.construction.ClientConstructionZoneState.update(payload);
     }
 
     @Override
     public void rallyMenuStatus(ru.liko.pjmbasemod.common.network.packet.RallyMenuStatusPacket payload) {
-        ru.liko.pjmbasemod.client.rally.ClientRallyMenuState.update(payload.placementCooldownSeconds());
+        ru.liko.pjmbasemod.client.rally.ClientRallyMenuState.update(
+                payload.placementCooldownSeconds(), payload.buildZoneRadius());
     }
 
     @Override

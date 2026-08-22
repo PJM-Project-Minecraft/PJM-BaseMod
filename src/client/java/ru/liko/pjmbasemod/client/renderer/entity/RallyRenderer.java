@@ -18,10 +18,10 @@ import ru.liko.pjmbasemod.common.entity.RallyHitboxes;
 
 /** Ралли и его поддон БК на SBM; серверные OBB и размещение не меняются. */
 public class RallyRenderer extends StaticBedrockEntityRenderer<RallyEntity> {
-    private static final ResourceLocation MODEL = id("geo/entity/rally_point.geo.json");
-    private static final ResourceLocation TEXTURE = id("textures/entity/rally_point.png");
-    private static final ResourceLocation PALLET_MODEL = id("geo/entity/ammo_pallet.geo.json");
-    private static final ResourceLocation PALLET_TEXTURE = id("textures/entity/ammo_pallet.png");
+    public static final ResourceLocation MODEL = id("geo/entity/rally_point.geo.json");
+    public static final ResourceLocation TEXTURE = id("textures/entity/rally_point.png");
+    public static final ResourceLocation PALLET_MODEL = id("geo/entity/ammo_pallet.geo.json");
+    public static final ResourceLocation PALLET_TEXTURE = id("textures/entity/ammo_pallet.png");
 
     public RallyRenderer(EntityRendererProvider.Context context) {
         super(context, ignored -> MODEL, ignored -> TEXTURE);

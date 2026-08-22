@@ -8,10 +8,20 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Ограничивает отладочное отображение хитбоксов правами оператора. */
 @Mixin(KeyboardHandler.class)
 public abstract class KeyboardHandlerMixin {
+
+    /** Placement-режим забирает Esc/R до ванильного меню и TaCZ reload. */
+    @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
+    private void pjm$constructionKeys(long window, int key, int scanCode, int action,
+                                      int modifiers, CallbackInfo ci) {
+        if (ru.liko.pjmbasemod.client.construction.PlacementController.keyPressed(key, scanCode, action)) {
+            ci.cancel();
+        }
+    }
 
     /** F3+B раскрывает позиции сущностей и потому доступен только операторам сервера. */
     @Inject(method = "handleDebugKeys", at = @At("HEAD"), cancellable = true)

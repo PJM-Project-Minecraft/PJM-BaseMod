@@ -305,8 +305,8 @@ public class RadialMenuScreen extends Screen {
                 null,
                 null,
                 true,
-                p -> PjmNetworking.sendToServer(
-                        ru.liko.pjmbasemod.common.network.packet.PlaceRallyPacket.INSTANCE)));
+                p -> ru.liko.pjmbasemod.client.construction.PlacementController.begin(
+                        ru.liko.pjmbasemod.common.construction.PlacementKind.RALLY)));
         actions.add(new RadialAction(
                 Component.translatable("gui.pjmbasemod.radial.rally.place_ammo_pallet"),
                 0xFFC99A45,
@@ -315,8 +315,8 @@ public class RadialMenuScreen extends Screen {
                 null,
                 null,
                 true,
-                p -> PjmNetworking.sendToServer(
-                        ru.liko.pjmbasemod.common.network.packet.PlaceAmmoPalletPacket.INSTANCE)));
+                p -> ru.liko.pjmbasemod.client.construction.PlacementController.begin(
+                        ru.liko.pjmbasemod.common.construction.PlacementKind.AMMO_PALLET)));
         actions.add(new RadialAction(
                 Component.translatable("gui.pjmbasemod.radial.back"),
                 0xFFAAAAAA,

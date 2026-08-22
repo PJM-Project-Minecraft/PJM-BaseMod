@@ -240,6 +240,7 @@ public final class Config {
     }
 
     public static boolean isRallyEnabled()                 { return data().rally.enabled; }
+    public static int     getRallyBuildZoneRadius()        { return data().rally.buildZoneRadius; }
 
     public static int     getRadioSpawnMaxActive()         { return data().radioSpawn.maxActive; }
     public static int     getRadioSpawnCooldownSeconds()   { return data().radioSpawn.cooldownSeconds; }
@@ -984,8 +985,11 @@ public final class Config {
      */
     static final class Rally {
         boolean enabled = true;
-        /** Правила ралли фиксированы игровым дизайном, здесь остаётся только общий выключатель. */
-        void normalize() {}
+        int buildZoneRadius = 50;
+
+        void normalize() {
+            buildZoneRadius = clamp(buildZoneRadius, 1, 512);
+        }
     }
 
     /**

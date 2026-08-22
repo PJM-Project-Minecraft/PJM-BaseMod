@@ -157,6 +157,7 @@ public final class FactionMenuService {
 
         FactionCommanderService.sync(player);
         FactionCommanderService.refreshTabName(player);
+        ru.liko.pjmbasemod.common.construction.ConstructionZoneService.sendTo(player);
         player.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.selection.complete",
                 Teams.displayName(server, team), Component.translatable(finalRole.translationKey())), true);
 
@@ -289,6 +290,7 @@ public final class FactionMenuService {
             RoleService.sync(targetOnline);
             FactionCommanderService.sync(targetOnline);
             FactionCommanderService.refreshTabName(targetOnline);
+            ru.liko.pjmbasemod.common.construction.ConstructionZoneService.sendTo(targetOnline);
             server.getCommands().sendCommands(targetOnline);
             targetOnline.displayClientMessage(Component.translatable("gui.pjmbasemod.faction.kick.kicked",
                     Teams.displayName(server, team)), false);
@@ -463,6 +465,7 @@ public final class FactionMenuService {
         RoleService.sync(player);
         FactionCommanderService.sync(player);
         FactionCommanderService.refreshTabName(player);
+        ru.liko.pjmbasemod.common.construction.ConstructionZoneService.sendTo(player);
 
         ru.liko.pjmbasemod.common.logging.PjmActionLogger.instance().logSubsystem(
                 ru.liko.pjmbasemod.common.logging.LogCategory.FACTION,
