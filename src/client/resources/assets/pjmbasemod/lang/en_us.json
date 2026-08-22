@@ -568,7 +568,7 @@
   "message.pjmbasemod.commander.error.recall_self": "To step down yourself use resign (/pjm commander resign).",
   "message.pjmbasemod.commander.error.already_voted_out": "Your recall vote is already counted.",
   "gui.pjmbasemod.radial.squad": "Squad",
-  "gui.pjmbasemod.radial.rally": "Rally Point",
+  "gui.pjmbasemod.radial.rally": "Construction",
   "gui.pjmbasemod.radial.rally.place": "Place Rally Point",
   "gui.pjmbasemod.radial.rally.place_ammo_pallet": "Place Ammo Pallet",
   "gui.pjmbasemod.radial.rally.remove": "Remove Rally Point",

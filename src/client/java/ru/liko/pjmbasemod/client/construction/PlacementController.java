@@ -79,7 +79,8 @@ public final class PlacementController {
             return;
         }
         if (minecraft.screen != null) {
-            if (!pending) reset();
+            // Экран только приостанавливает preview. RadialMenuScreen закрывается
+            // с анимацией, поэтому автоотмена здесь гасила только что выбранный ралли.
             return;
         }
 

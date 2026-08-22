@@ -568,7 +568,7 @@
   "message.pjmbasemod.commander.error.recall_self": "想自己卸任请使用辞职（/pjm commander resign）。",
   "message.pjmbasemod.commander.error.already_voted_out": "你的罢免票已计入。",
   "gui.pjmbasemod.radial.squad": "小队",
-  "gui.pjmbasemod.radial.rally": "集结点",
+  "gui.pjmbasemod.radial.rally": "建造",
   "gui.pjmbasemod.radial.rally.place": "设置集结点",
   "gui.pjmbasemod.radial.rally.place_ammo_pallet": "放置弹药托盘",
   "gui.pjmbasemod.radial.rally.remove": "移除集结点",

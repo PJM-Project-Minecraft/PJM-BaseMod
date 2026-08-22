@@ -569,7 +569,7 @@
   "message.pjmbasemod.commander.error.recall_self": "Чтобы уйти самому — сложи полномочия (/pjm commander resign).",
   "message.pjmbasemod.commander.error.already_voted_out": "Твой голос за снятие уже учтён.",
   "gui.pjmbasemod.radial.squad": "Отряд",
-  "gui.pjmbasemod.radial.rally": "Точка сбора",
+  "gui.pjmbasemod.radial.rally": "Строительство",
   "gui.pjmbasemod.radial.rally.place": "Установить точку",
   "gui.pjmbasemod.radial.rally.place_ammo_pallet": "Установить поддон БК",
   "gui.pjmbasemod.radial.rally.remove": "Убрать точку",

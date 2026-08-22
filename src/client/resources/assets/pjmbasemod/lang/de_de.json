@@ -568,7 +568,7 @@
   "message.pjmbasemod.commander.error.recall_self": "Zum Zurücktreten das Amt niederlegen (/pjm commander resign).",
   "message.pjmbasemod.commander.error.already_voted_out": "Deine Abwahlstimme ist bereits gezählt.",
   "gui.pjmbasemod.radial.squad": "Trupp",
-  "gui.pjmbasemod.radial.rally": "Sammelpunkt",
+  "gui.pjmbasemod.radial.rally": "Bau",
   "gui.pjmbasemod.radial.rally.place": "Sammelpunkt setzen",
   "gui.pjmbasemod.radial.rally.place_ammo_pallet": "Munitionspalette aufstellen",
   "gui.pjmbasemod.radial.rally.remove": "Sammelpunkt entfernen",
