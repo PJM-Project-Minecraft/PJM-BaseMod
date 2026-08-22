@@ -1,0 +1,23 @@
+{
+    "targets": [
+        "swap"
+    ],
+    "passes": [
+        {
+            "name": "pjmbasemod:hit_blur",
+            "intarget": "minecraft:main",
+            "outtarget": "swap",
+            "uniforms": [
+                {
+                    "name": "Radius",
+                    "values": [5.0]
+                }
+            ]
+        },
+        {
+            "name": "pjmbasemod:war_grade",
+            "intarget": "swap",
+            "outtarget": "minecraft:main"
+        }
+    ]
+}

@@ -1,0 +1,35 @@
+{
+    "targets": [
+        "swap",
+        "swap2"
+    ],
+    "passes": [
+        {
+            "name": "color_convolve",
+            "intarget": "minecraft:main",
+            "outtarget": "swap",
+            "uniforms": [
+                {
+                    "name": "Saturation",
+                    "values": [0.3]
+                }
+            ]
+        },
+        {
+            "name": "pjmbasemod:blobs2",
+            "intarget": "swap",
+            "outtarget": "swap2",
+            "uniforms": [
+                {
+                    "name": "Radius",
+                    "values": [7.0]
+                }
+            ]
+        },
+        {
+            "name": "pjmbasemod:war_grade",
+            "intarget": "swap2",
+            "outtarget": "minecraft:main"
+        }
+    ]
+}
