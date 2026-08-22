@@ -2,6 +2,8 @@ package ru.liko.pjmbasemod.client.construction;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.client.renderer.BedrockModelRenderTypes;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockModel;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -10,6 +12,7 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.OutlineBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -35,12 +38,14 @@ import ru.liko.pjmbasemod.common.network.packet.ConstructionZoneSyncPacket;
 public final class ConstructionPreviewRenderer {
 
     private static final int ZONE_SEGMENTS = 96;
-    /**
-     * Непрозрачная белая текстура не вырезает из голограммы грани,
-     * которые в обычной текстуре модели оставлены прозрачными.
-     */
-    private static final ResourceLocation HOLOGRAM_TEXTURE =
-            ResourceLocation.withDefaultNamespace("textures/misc/white.png");
+    private static final int VALID_RED = 5;
+    private static final int VALID_GREEN = 255;
+    private static final int VALID_BLUE = 20;
+    private static final int INVALID_RED = 255;
+    private static final int INVALID_GREEN = 8;
+    private static final int INVALID_BLUE = 8;
+    private static ResourceLocation validTexture;
+    private static ResourceLocation invalidTexture;
 
     private ConstructionPreviewRenderer() {}
 
@@ -67,6 +72,7 @@ public final class ConstructionPreviewRenderer {
         float red = valid ? 0.02F : 1.0F;
         float green = valid ? 1.0F : 0.03F;
         float blue = valid ? 0.08F : 0.03F;
+        ResourceLocation hologramTexture = hologramTexture(minecraft, valid);
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
 
         poseStack.pushPose();
@@ -79,25 +85,53 @@ public final class ConstructionPreviewRenderer {
         model.applyPose(model.getBindPose());
 
         float alpha = preview.pending() ? 0.34F : 0.58F;
-        RenderType translucent = RenderType.entityTranslucent(HOLOGRAM_TEXTURE, false);
-        RenderType translucentMesh = BedrockModelRenderTypes.polyMeshCutout(HOLOGRAM_TEXTURE);
-        model.renderToBuffer(poseStack, buffers, translucent, translucentMesh,
-                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
-                red, green, blue, alpha, true);
-        buffers.endBatch(translucent);
-        buffers.endBatch(translucentMesh);
+        RenderType translucent = RenderType.entityTranslucent(hologramTexture, false);
+        RenderType translucentMesh = BedrockModelRenderTypes.polyMeshCutout(hologramTexture);
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
+        try {
+            // Цвет запечён в 1x1-текстуре, а не только в vertex color:
+            // Sodium/Iris batching может перепаковать вершины, но не изменит цвет текселя.
+            model.renderToBuffer(poseStack, buffers, translucent, translucentMesh,
+                    LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, true);
+            buffers.endBatch(translucent);
+            buffers.endBatch(translucentMesh);
+        } finally {
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        }
 
         // Пишем силуэт в outline-target. LevelRenderer сбросит буфер
         // после block entities и применит штатный экранный outline post-process.
         OutlineBufferSource outlines = minecraft.renderBuffers().outlineBufferSource();
         outlines.setColor(Math.round(red * 255.0F), Math.round(green * 255.0F),
                 Math.round(blue * 255.0F), 255);
-        RenderType outline = RenderType.outline(HOLOGRAM_TEXTURE);
+        RenderType outline = RenderType.outline(hologramTexture);
         model.renderToBuffer(poseStack, outlines, outline,
-                BedrockModelRenderTypes.polyMeshCutout(HOLOGRAM_TEXTURE),
+                BedrockModelRenderTypes.polyMeshCutout(hologramTexture),
                 LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, true);
         minecraft.levelRenderer.requestOutlineEffect();
         poseStack.popPose();
+    }
+
+    private static ResourceLocation hologramTexture(Minecraft minecraft, boolean valid) {
+        if (valid) {
+            if (validTexture == null) {
+                validTexture = registerSolidTexture(minecraft, "construction_preview_valid",
+                        VALID_RED, VALID_GREEN, VALID_BLUE);
+            }
+            return validTexture;
+        }
+        if (invalidTexture == null) {
+            invalidTexture = registerSolidTexture(minecraft, "construction_preview_invalid",
+                    INVALID_RED, INVALID_GREEN, INVALID_BLUE);
+        }
+        return invalidTexture;
+    }
+
+    private static ResourceLocation registerSolidTexture(Minecraft minecraft, String name,
+                                                          int red, int green, int blue) {
+        NativeImage image = new NativeImage(1, 1, false);
+        image.setPixelRGBA(0, 0, 0xFF000000 | blue << 16 | green << 8 | red);
+        return minecraft.getTextureManager().register(name, new DynamicTexture(image));
     }
 
     private static void renderZone(Minecraft minecraft, PoseStack poseStack, Vec3 camera,
