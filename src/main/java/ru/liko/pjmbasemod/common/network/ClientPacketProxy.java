@@ -53,6 +53,7 @@ public interface ClientPacketProxy {
     default void rankSync(RankSyncPacket payload) {}
     default void rankXp(RankXpPacket payload) {}
     default void roleSync(RoleSyncPacket payload) {}
+    default String currentRoleId() { return ""; }
     default void factionCommanderSync(FactionCommanderSyncPacket payload) {}
 
     default void openFactionSelection(OpenFactionSelectionPacket payload) {}

@@ -3,6 +3,8 @@ package ru.liko.pjmbasemod.common.knockdown;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static ru.liko.pjmbasemod.common.knockdown.KnockdownRules.DamageDecision.APPLY_DAMAGE;
 import static ru.liko.pjmbasemod.common.knockdown.KnockdownRules.DamageDecision.IGNORE;
 import static ru.liko.pjmbasemod.common.knockdown.KnockdownRules.DamageDecision.INSTANT_DEATH;
@@ -84,6 +86,12 @@ class KnockdownRulesTest {
         assertEquals(false, KnockdownRules.canStartDebugKnockdown(false, false, false));
         assertEquals(false, KnockdownRules.canStartDebugKnockdown(true, true, false));
         assertEquals(false, KnockdownRules.canStartDebugKnockdown(true, false, true));
+    }
+
+    @Test
+    void действиеПоднятияИсчезаетКогдаРегдоллСтановитсяОбычнымТрупом() {
+        assertTrue(KnockdownRules.shouldOfferReviveAction(true));
+        assertFalse(KnockdownRules.shouldOfferReviveAction(false));
     }
 
     private static KnockdownRules.DamageContext context(float health, float damage,

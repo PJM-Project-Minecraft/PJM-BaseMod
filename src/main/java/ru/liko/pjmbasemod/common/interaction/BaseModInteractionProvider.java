@@ -2,7 +2,9 @@ package ru.liko.pjmbasemod.common.interaction;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import ru.liko.pjmapi.api.interaction.InteractionAction;
 import ru.liko.pjmapi.api.interaction.InteractionContext;
@@ -20,10 +22,14 @@ import ru.liko.pjmbasemod.common.garage.GarageManager;
 import ru.liko.pjmbasemod.common.garage.GarageType;
 import ru.liko.pjmbasemod.common.init.PjmItems;
 import ru.liko.pjmbasemod.common.knockdown.KnockdownManager;
+import ru.liko.pjmbasemod.common.knockdown.KnockdownReviveItems;
+import ru.liko.pjmbasemod.common.knockdown.KnockdownRules;
+import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.rally.RallyManager;
 import ru.liko.pjmbasemod.common.rally.RallyRules;
+import ru.liko.pjmbasemod.common.role.CombatRole;
+import ru.liko.pjmbasemod.common.role.RoleService;
 import ru.liko.pjmbasemod.common.teams.Teams;
-import ru.liko.pjmbasemod.trauma.common.item.MedicalItem;
 import ru.liko.pjmragdoll.entity.RagdollEntity;
 
 import java.util.ArrayList;
@@ -46,11 +52,16 @@ public final class BaseModInteractionProvider implements InteractionProvider<Ent
     @Override
     public List<InteractionAction> actions(InteractionContext<Entity> context) {
         Entity target = context.target();
-        if (target instanceof RagdollEntity) {
-            boolean bandage = context.player().getMainHandItem().getItem() instanceof MedicalItem item
-                    && item.getMedicalType() == MedicalItem.MedicalType.BANDAGE;
+        if (target instanceof RagdollEntity ragdoll) {
+            boolean hasLivingPlayerRider = ragdoll.getPassengers().stream()
+                    .anyMatch(passenger -> passenger instanceof Player player && player.isAlive());
+            if (!KnockdownRules.shouldOfferReviveAction(hasLivingPlayerRider)) {
+                return List.of();
+            }
+            boolean canRevive = KnockdownReviveItems.canRevive(
+                    context.player().getMainHandItem(), isMedic(context.player()));
             return List.of(action(KNOCKDOWN_REVIVE, "interaction.pjmbasemod.knockdown.revive",
-                    bandage, center(target), -100));
+                    canRevive, center(target), -100));
         }
         if (target instanceof AmmoBagEntity bag) return ammoBagActions(context, bag);
         if (target instanceof NotebookEntity) {
@@ -156,6 +167,13 @@ public final class BaseModInteractionProvider implements InteractionProvider<Ent
 
     private static boolean holdingNotebook(InteractionContext<Entity> context) {
         return garageType(context.player().getMainHandItem()) != null;
+    }
+
+    private static boolean isMedic(Player player) {
+        if (player instanceof ServerPlayer serverPlayer) {
+            return RoleService.currentRole(serverPlayer) == CombatRole.MEDIC;
+        }
+        return CombatRole.MEDIC.id().equals(PjmNetworking.client().currentRoleId());
     }
 
     private static GarageType garageType(net.minecraft.world.item.ItemStack stack) {

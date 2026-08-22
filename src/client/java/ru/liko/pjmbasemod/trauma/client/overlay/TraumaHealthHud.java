@@ -10,6 +10,8 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import ru.liko.pjmbasemod.client.knockdown.ClientKnockdownState;
+import ru.liko.pjmbasemod.common.hud.TraumaHudVisibility;
 import ru.liko.pjmbasemod.trauma.Config;
 import ru.liko.pjmbasemod.trauma.Trauma;
 
@@ -28,10 +30,12 @@ public final class TraumaHealthHud {
 
     @SubscribeEvent
     public static void hideVanillaHearts(RenderGuiLayerEvent.Pre event) {
-        if (Config.SHOW_VANILLA_HEALTH.get()) {
-            return;
-        }
-        if (VanillaGuiLayers.PLAYER_HEALTH.equals(event.getName())) {
+        boolean downed = ClientKnockdownState.downed();
+        boolean playerHealth = VanillaGuiLayers.PLAYER_HEALTH.equals(event.getName())
+                && !TraumaHudVisibility.showVanillaPlayerHealth(Config.SHOW_VANILLA_HEALTH.get(), downed);
+        boolean ragdollVehicleHealth = VanillaGuiLayers.VEHICLE_HEALTH.equals(event.getName())
+                && TraumaHudVisibility.hideVehicleHealth(downed);
+        if (playerHealth || ragdollVehicleHealth) {
             event.setCanceled(true);
         }
     }
@@ -41,7 +45,8 @@ public final class TraumaHealthHud {
         if (mc.player == null || mc.options.hideGui) {
             return;
         }
-        if (Config.SHOW_VANILLA_HEALTH.get()) {
+        if (!TraumaHudVisibility.showTraumaHealthBar(
+                Config.SHOW_VANILLA_HEALTH.get(), ClientKnockdownState.downed())) {
             return;
         }
 

@@ -168,6 +168,11 @@ public final class ClientPacketHandlersImpl implements ClientPacketProxy {
     }
 
     @Override
+    public String currentRoleId() {
+        return ClientRoleState.currentRole();
+    }
+
+    @Override
     public void factionCommanderSync(FactionCommanderSyncPacket payload) {
         var localPlayer = Minecraft.getInstance().player;
         if (localPlayer != null && payload.playerId().equals(localPlayer.getUUID())) {

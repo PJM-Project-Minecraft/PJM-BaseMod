@@ -9,7 +9,6 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -29,7 +28,6 @@ import ru.liko.pjmbasemod.common.squad.Squad;
 import ru.liko.pjmbasemod.common.squad.SquadManager;
 import ru.liko.pjmbasemod.common.teams.Teams;
 import ru.liko.pjmbasemod.trauma.Config;
-import ru.liko.pjmbasemod.trauma.common.item.MedicalItem;
 import ru.liko.pjmragdoll.api.PjmRagdollApi;
 import ru.liko.pjmragdoll.api.event.RagdollDamageEvent;
 import ru.liko.pjmragdoll.entity.RagdollEntity;
@@ -355,17 +353,16 @@ public final class KnockdownManager {
                 || !body.getUUID().equals(session.bodyId()) || patient.getVehicle() != body) return false;
         String team = Teams.resolvePlayerTeamId(reviver);
         if (team == null || !team.equals(Teams.resolvePlayerTeamId(patient))) return false;
-        ItemStack held = reviver.getMainHandItem();
-        if (!(held.getItem() instanceof MedicalItem medical)
-                || medical.getMedicalType() != MedicalItem.MedicalType.BANDAGE) return false;
+        boolean medic = RoleService.currentRole(reviver) == CombatRole.MEDIC;
+        if (!KnockdownReviveItems.canRevive(reviver.getMainHandItem(), medic)) return false;
         double range = Config.KNOCKDOWN_INTERACTION_RANGE.get();
         return reviver.distanceToSqr(body) <= range * range && reviver.hasLineOfSight(body);
     }
 
     private static void completeRevive(ServerPlayer reviver, ServerPlayer patient,
                                        DownedSession session, long now) {
-        ItemStack bandage = reviver.getMainHandItem();
-        if (!reviver.isCreative()) bandage.shrink(1);
+        KnockdownReviveItems.consumeAfterRevive(
+                reviver.getMainHandItem(), reviver.isCreative());
         RevivePair pair = new RevivePair(reviver.getUUID(), patient.getUUID());
         if (REVIVE_REWARDS.getOrDefault(pair, 0L) <= now) {
             RankService.handleRevive(reviver, patient);

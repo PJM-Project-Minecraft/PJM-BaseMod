@@ -47,6 +47,21 @@ public final class KnockdownRules {
         return alive && !spectator && !alreadyDowned;
     }
 
+    public static boolean shouldOfferReviveAction(boolean hasLivingPlayerRider) {
+        return hasLivingPlayerRider;
+    }
+
+    public static boolean canReviveWith(ReviveItem item, boolean medic) {
+        if (item == null) return false;
+        return item == ReviveItem.BANDAGE || item == ReviveItem.MEDKIT && medic;
+    }
+
+    public static int remainingReviveItemCount(ReviveItem item, int count, boolean creative) {
+        int safeCount = Math.max(0, count);
+        if (creative || item != ReviveItem.BANDAGE) return safeCount;
+        return Math.max(0, safeCount - 1);
+    }
+
     public static boolean canSeeMarker(MarkerContext context) {
         if (context == null || !context.viewerAlive() || !context.sameDimension()
                 || context.distance() > context.maxDistance()) {
@@ -92,6 +107,13 @@ public final class KnockdownRules {
         COMMAND_KILL,
         VEHICLE_DESTRUCTION,
         EXPLOSION
+    }
+
+    public enum ReviveItem {
+        NONE,
+        BANDAGE,
+        TOURNIQUET,
+        MEDKIT
     }
 
     public record DamageContext(boolean enabled, boolean eligiblePhase,
