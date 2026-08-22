@@ -37,6 +37,8 @@ public final class ClientOverlays {
         e.registerAbove(VanillaGuiLayers.HOTBAR, id("faction_order_hud"), FactionOrderHudOverlay.OVERLAY);
         e.registerAbove(VanillaGuiLayers.HOTBAR, id("match_hud"), MatchHudOverlay.OVERLAY);
         e.registerAbove(VanillaGuiLayers.HOTBAR, id("notifications"),     NotificationOverlay.OVERLAY);
+        e.registerAbove(VanillaGuiLayers.HOTBAR, id("knockdown_hud"),
+                ru.liko.pjmbasemod.client.knockdown.KnockdownHudOverlay.LAYER);
         e.registerAbove(VanillaGuiLayers.HOTBAR, id("beta_watermark"),    BetaWatermarkOverlay.OVERLAY);
         e.registerAbove(VanillaGuiLayers.TAB_LIST, id("tactical_tab"), TacticalTabOverlay.LAYER);
     }

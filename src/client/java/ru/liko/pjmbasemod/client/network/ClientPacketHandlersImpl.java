@@ -60,6 +60,21 @@ import ru.liko.pjmbasemod.common.match.MatchLifecycleRules;
 public final class ClientPacketHandlersImpl implements ClientPacketProxy {
 
     @Override
+    public void knockdownSelf(ru.liko.pjmbasemod.common.network.packet.KnockdownSelfPacket payload) {
+        ru.liko.pjmbasemod.client.knockdown.ClientKnockdownState.replaceSelf(payload);
+    }
+
+    @Override
+    public void knockdownMarkers(ru.liko.pjmbasemod.common.network.packet.KnockdownMarkerPacket payload) {
+        ru.liko.pjmbasemod.client.knockdown.ClientKnockdownState.replaceMarkers(payload);
+    }
+
+    @Override
+    public void knockdownReviver(ru.liko.pjmbasemod.common.network.packet.KnockdownReviverPacket payload) {
+        ru.liko.pjmbasemod.client.knockdown.ClientKnockdownState.replaceReviver(payload);
+    }
+
+    @Override
     public void syncPlayerData(SyncPjmDataPacket payload) {
         var localPlayer = Minecraft.getInstance().player;
         if (localPlayer != null && payload.playerId().equals(localPlayer.getUUID())) {

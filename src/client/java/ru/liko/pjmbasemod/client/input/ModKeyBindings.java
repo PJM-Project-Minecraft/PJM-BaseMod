@@ -41,6 +41,12 @@ public final class ModKeyBindings {
     public static final KeyMapping OPEN_FIELD_GUIDE = new KeyMapping(
             "key.pjmbasemod.field_guide", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F4, CATEGORY);
 
+    public static final KeyMapping CALL_MEDIC = new KeyMapping(
+            "key.pjmbasemod.call_medic", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, CATEGORY);
+
+    public static final KeyMapping SURRENDER = new KeyMapping(
+            "key.pjmbasemod.surrender", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X, CATEGORY);
+
     private ModKeyBindings() {}
 
     @SubscribeEvent
@@ -53,5 +59,7 @@ public final class ModKeyBindings {
         event.register(OPEN_WORLD_MAP);
         event.register(OPEN_KIT);
         event.register(OPEN_FIELD_GUIDE);
+        event.register(CALL_MEDIC);
+        event.register(SURRENDER);
     }
 }

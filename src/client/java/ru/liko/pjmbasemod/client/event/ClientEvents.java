@@ -99,6 +99,8 @@ public final class ClientEvents {
         ClientCapturePointState.reset();
         ClientFactionCommanderState.reset();
         ClientRoleState.reset();
+        ru.liko.pjmbasemod.client.knockdown.ClientKnockdownState.reset();
+        ru.liko.pjmbasemod.client.knockdown.KnockdownInputController.reset();
         ru.liko.pjmbasemod.client.squad.ClientSquadState.reset();
         RadioManager.get().reset();
         ru.liko.pjmbasemod.client.radio.ClientAdminRadioState.reset();
@@ -124,6 +126,7 @@ public final class ClientEvents {
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         MedkitClientController.tick(mc);
+        ru.liko.pjmbasemod.client.knockdown.KnockdownInputController.tick(mc);
         if (mc.player == null) {
             VoiceChatActionBarHud.tick(mc);
             return;

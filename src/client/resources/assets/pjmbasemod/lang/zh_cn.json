@@ -854,5 +854,22 @@
   "message.pjmbasemod.medkit.downed": "请先用绷带救起士兵，再使用医疗包。",
   "message.pjmbasemod.medkit.full_health": "无需治疗：生命值已满。",
   "message.pjmbasemod.medkit.too_far": "请靠近并持续对准士兵使用医疗包。",
-  "message.pjmbasemod.medkit.unavailable": "现在无法使用医疗包。"
+  "message.pjmbasemod.medkit.unavailable": "现在无法使用医疗包。",
+  "message.pjmbasemod.knockdown.downed": "你已负伤，请等待救援。",
+  "message.pjmbasemod.knockdown.bandage_required": "救起伤员需要绷带。",
+  "message.pjmbasemod.knockdown.bleed_out": "距离死亡：%s 秒",
+  "message.pjmbasemod.knockdown.revived": "你已被救起。",
+  "message.pjmbasemod.knockdown.not_downed": "你没有倒地。",
+  "message.pjmbasemod.knockdown.gave_up": "你已放弃救治。",
+  "message.pjmbasemod.knockdown.medic_called": "你已呼叫医疗兵。",
+  "message.pjmbasemod.knockdown.hold_to_revive": "按住互动键救起伤员。",
+  "interaction.pjmbasemod.knockdown.revive": "救起伤员",
+  "key.pjmbasemod.call_medic": "呼叫医疗兵",
+  "key.pjmbasemod.surrender": "放弃救治",
+  "hud.pjmbasemod.knockdown.downed": "你已负伤",
+  "hud.pjmbasemod.knockdown.reviving_by": "%s 正在救治你",
+  "hud.pjmbasemod.knockdown.surrender_locked": "%s 秒后可放弃救治",
+  "hud.pjmbasemod.knockdown.actions": "%s — 呼叫医疗兵   %s — 按住放弃救治",
+  "hud.pjmbasemod.knockdown.revive": "正在救治",
+  "marker.pjmbasemod.knockdown": "%s • %s 米 • %s 秒"
 }
