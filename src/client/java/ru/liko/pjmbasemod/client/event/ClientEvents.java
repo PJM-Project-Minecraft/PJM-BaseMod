@@ -119,6 +119,7 @@ public final class ClientEvents {
         ru.liko.pjmbasemod.client.kit.ClientKitState.reset();
         ru.liko.pjmbasemod.client.match.ClientMatchState.reset();
         ru.liko.pjmbasemod.client.visual.ClientWarVisualState.reset();
+        ru.liko.pjmbasemod.trauma.client.render.ShaderHandler.reset();
     }
 
     @SubscribeEvent

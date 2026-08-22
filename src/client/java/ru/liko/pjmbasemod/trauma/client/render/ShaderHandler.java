@@ -27,6 +27,9 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import ru.liko.pjmbasemod.Pjmbasemod;
+import ru.liko.pjmbasemod.client.visual.ClientWarVisualState;
+import ru.liko.pjmbasemod.common.visual.WarVisualEffectRules;
 import ru.liko.pjmbasemod.trauma.Config;
 import ru.liko.pjmbasemod.trauma.Trauma;
 import ru.liko.pjmbasemod.trauma.client.overlay.ModOverlays;
@@ -40,10 +43,14 @@ public class ShaderHandler {
             "shaders/post/low_health.json");
     private static final ResourceLocation SHADER_BLUR = ResourceLocation.fromNamespaceAndPath(Trauma.MODID,
             "shaders/post/hit_blur.json");
+    private static final ResourceLocation SHADER_WAR_GRADE = shader("war_grade");
+    private static final ResourceLocation SHADER_WAR_BLUR = shader("war_hit_blur");
+    private static final ResourceLocation SHADER_WAR_LOW_HEALTH = shader("war_low_health");
 
     private static boolean shaderActive = false;
     private static boolean renderedThisFrame = false;
     private static Field passesField = null;
+    private static ResourceLocation failedEffect = null;
 
     // Client-side smooth blur
     private static float displayedBlurIntensity = 0f;
@@ -73,7 +80,26 @@ public class ShaderHandler {
     private static boolean isOurEffect(PostChain chain) {
         if (chain == null) return false;
         String name = chain.getName();
-        return name.equals(SHADER_LOW_HEALTH.toString()) || name.equals(SHADER_BLUR.toString());
+        return name.equals(SHADER_LOW_HEALTH.toString())
+                || name.equals(SHADER_BLUR.toString())
+                || name.equals(SHADER_WAR_GRADE.toString())
+                || name.equals(SHADER_WAR_BLUR.toString())
+                || name.equals(SHADER_WAR_LOW_HEALTH.toString());
+    }
+
+    private static ResourceLocation shader(String name) {
+        return ResourceLocation.fromNamespaceAndPath(Pjmbasemod.MODID, "shaders/post/" + name + ".json");
+    }
+
+    private static ResourceLocation resource(WarVisualEffectRules.Mode mode) {
+        return switch (mode) {
+            case NONE -> null;
+            case HIT_BLUR -> SHADER_BLUR;
+            case LOW_HEALTH -> SHADER_LOW_HEALTH;
+            case WAR_GRADE -> SHADER_WAR_GRADE;
+            case WAR_HIT_BLUR -> SHADER_WAR_BLUR;
+            case WAR_LOW_HEALTH -> SHADER_WAR_LOW_HEALTH;
+        };
     }
 
     /**
@@ -91,7 +117,23 @@ public class ShaderHandler {
         }
         boolean effectMismatch = currentEffect == null || !currentEffect.getName().equals(targetShader.toString());
         if (!shaderActive || effectMismatch) {
-            mc.gameRenderer.loadEffect(targetShader);
+            if (targetShader.equals(failedEffect)) {
+                return false;
+            }
+            try {
+                mc.gameRenderer.loadEffect(targetShader);
+            } catch (RuntimeException exception) {
+                failedEffect = targetShader;
+                Pjmbasemod.LOGGER.error("Не удалось загрузить post-шейдер {}", targetShader, exception);
+                return false;
+            }
+            currentEffect = mc.gameRenderer.currentEffect();
+            if (currentEffect == null || !currentEffect.getName().equals(targetShader.toString())) {
+                failedEffect = targetShader;
+                Pjmbasemod.LOGGER.error("Post-шейдер {} не был загружен", targetShader);
+                return false;
+            }
+            failedEffect = null;
         }
         return true;
     }
@@ -205,12 +247,9 @@ public class ShaderHandler {
         boolean needsLowHealthEffect = displayedLowHealthIntensity > LOW_HEALTH_ON_THRESHOLD
                 || (shaderActive && displayedLowHealthIntensity > LOW_HEALTH_OFF_THRESHOLD);
 
-        ResourceLocation targetShader = null;
-        if (needsBlurEffect) {
-            targetShader = SHADER_BLUR;
-        } else if (needsLowHealthEffect) {
-            targetShader = SHADER_LOW_HEALTH;
-        }
+        WarVisualEffectRules.Mode mode = WarVisualEffectRules.select(
+                ClientWarVisualState.enabled(), needsBlurEffect, needsLowHealthEffect);
+        ResourceLocation targetShader = resource(mode);
 
         if (targetShader != null) {
             // Don't override post-effects owned by other mods (e.g. NVG / thermal vision).
@@ -244,7 +283,8 @@ public class ShaderHandler {
         // === Blur (hit effect) dynamic Radius control ===
         if (needsBlurEffect) {
             PostChain chain = mc.gameRenderer.currentEffect();
-            if (chain != null && chain.getName().equals(SHADER_BLUR.toString())) {
+            if (chain != null && (chain.getName().equals(SHADER_BLUR.toString())
+                    || chain.getName().equals(SHADER_WAR_BLUR.toString()))) {
                 // Map displayedBlurIntensity (0..1) -> Radius (1..12)
                 float blurRadius = 1.0f + displayedBlurIntensity * 11.0f;
 
@@ -264,7 +304,8 @@ public class ShaderHandler {
 
             // Dynamically control uniforms
             PostChain chain = mc.gameRenderer.currentEffect();
-            if (chain != null && chain.getName().equals(SHADER_LOW_HEALTH.toString())) {
+            if (chain != null && (chain.getName().equals(SHADER_LOW_HEALTH.toString())
+                    || chain.getName().equals(SHADER_WAR_LOW_HEALTH.toString()))) {
                 float baseRadius = clamp01(displayedLowHealthIntensity) * 5.5f;
 
                 long timeSinceHeartbeat = System.currentTimeMillis() - ModOverlays.lastHeartbeatTime;
@@ -299,6 +340,27 @@ public class ShaderHandler {
 
         renderedThisFrame = false;
         hitFlashRenderedThisFrame = false;
+    }
+
+    /** Сбрасывает presentation-state при выходе с сервера, не затрагивая чужой post-эффект. */
+    public static void reset() {
+        shutdownOwnEffect(Minecraft.getInstance());
+        renderedThisFrame = false;
+        hitFlashRenderedThisFrame = false;
+        displayedBlurIntensity = 0f;
+        targetBlurIntensity = 0f;
+        lastPlayerHealth = -1f;
+        hitScreenFlash = 0f;
+        displayedLowHealthIntensity = 0f;
+        targetLowHealthIntensity = 0f;
+        failedEffect = null;
+    }
+
+    /** После F3+T разрешает повторную загрузку цепочки и обновляет отражённое поле проходов. */
+    public static void onResourceReload() {
+        shaderActive = false;
+        failedEffect = null;
+        passesField = null;
     }
 
     // ==========================================
