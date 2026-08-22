@@ -127,6 +127,10 @@ def superbWarfareReference = files(superbWarfareReferenceJar).builtBy(buildSuper
 // PJM-Ragdoll stays its own mod (native physics + client renderer). BaseMod
 // compiles against its public gameplay API and ships no ragdoll classes.
 def ragdollProjectDir = file("${projectDir}/../PJM-Ragdoll")
+if (!ragdollProjectDir.isDirectory()) {
+    // Старый локальный checkout исторически был создан с двойной "o" в имени.
+    ragdollProjectDir = file("${projectDir}/../PJM-Ragdooll")
+}
 def ragdollProperties = new Properties()
 new File(ragdollProjectDir, 'gradle.properties').withInputStream {
     ragdollProperties.load(it)
