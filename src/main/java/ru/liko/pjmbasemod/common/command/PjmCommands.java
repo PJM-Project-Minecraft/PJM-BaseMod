@@ -58,6 +58,7 @@ import ru.liko.pjmbasemod.common.role.RolePermissions;
 import ru.liko.pjmbasemod.common.role.RoleSavedData;
 import ru.liko.pjmbasemod.common.role.RoleService;
 import ru.liko.pjmbasemod.common.rally.RallySavedData;
+import ru.liko.pjmbasemod.common.visual.WarVisualManager;
 
 import javax.annotation.Nullable;
 import java.util.Collection;
@@ -97,6 +98,7 @@ public final class PjmCommands {
                 .then(skinCommand())
                 .then(capturePointCommand())
                 .then(matchCommand())
+                .then(shaderCommand())
                 .then(mapRestoreCommand())
                 .then(inventoryCommand())
                 .then(entityCommand())
@@ -124,6 +126,40 @@ public final class PjmCommands {
                         .then(Commands.argument("players", EntityArgument.players())
                                 .executes(ctx -> resetRallyCooldowns(ctx.getSource(),
                                         EntityArgument.getPlayers(ctx, "players")))));
+    }
+
+    // ---------------------------------------------------------------- военная цветокоррекция (глобально, только OP)
+
+    private static LiteralArgumentBuilder<CommandSourceStack> shaderCommand() {
+        return Commands.literal("shader")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("on")
+                        .executes(ctx -> setWarShader(ctx.getSource(), true)))
+                .then(Commands.literal("off")
+                        .executes(ctx -> setWarShader(ctx.getSource(), false)))
+                .then(Commands.literal("status")
+                        .executes(ctx -> warShaderStatus(ctx.getSource())));
+    }
+
+    private static int setWarShader(CommandSourceStack source, boolean enabled) {
+        boolean changed = WarVisualManager.setEnabled(source.getServer(), enabled);
+        String stateKey = enabled
+                ? "command.pjmbasemod.shader.state.enabled"
+                : "command.pjmbasemod.shader.state.disabled";
+        source.sendSuccess(() -> Component.translatable(
+                changed ? "command.pjmbasemod.shader.changed" : "command.pjmbasemod.shader.unchanged",
+                Component.translatable(stateKey)), changed);
+        return 1;
+    }
+
+    private static int warShaderStatus(CommandSourceStack source) {
+        boolean enabled = WarVisualManager.enabled(source.getServer());
+        String stateKey = enabled
+                ? "command.pjmbasemod.shader.state.enabled"
+                : "command.pjmbasemod.shader.state.disabled";
+        source.sendSuccess(() -> Component.translatable(
+                "command.pjmbasemod.shader.status", Component.translatable(stateKey)), false);
+        return 1;
     }
 
     private static int resetRallyCooldowns(CommandSourceStack source, Collection<ServerPlayer> players) {

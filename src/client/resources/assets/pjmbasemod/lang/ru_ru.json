@@ -872,5 +872,10 @@
   "message.pjmbasemod.knockdown.bleed_out": "До смерти: %s с",
   "message.pjmbasemod.knockdown.revived": "Вас подняли.",
   "message.pjmbasemod.knockdown.not_downed": "Вы не в ноке.",
-  "message.pjmbasemod.knockdown.gave_up": "Вы сдались."
+  "message.pjmbasemod.knockdown.gave_up": "Вы сдались.",
+  "command.pjmbasemod.shader.changed": "Военный post-шейдер теперь %s для всех игроков.",
+  "command.pjmbasemod.shader.unchanged": "Военный post-шейдер уже %s.",
+  "command.pjmbasemod.shader.status": "Военный post-шейдер: %s.",
+  "command.pjmbasemod.shader.state.enabled": "включён",
+  "command.pjmbasemod.shader.state.disabled": "выключен"
 }

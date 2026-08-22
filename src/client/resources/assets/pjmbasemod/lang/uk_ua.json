@@ -854,5 +854,10 @@
   "message.pjmbasemod.medkit.downed": "Спочатку підніміть бійця бинтом, потім використайте аптечку.",
   "message.pjmbasemod.medkit.full_health": "Лікування не потрібне: здоров'я вже повне.",
   "message.pjmbasemod.medkit.too_far": "Підійдіть ближче й утримуйте аптечку на бійцеві.",
-  "message.pjmbasemod.medkit.unavailable": "Зараз використати аптечку не можна."
+  "message.pjmbasemod.medkit.unavailable": "Зараз використати аптечку не можна.",
+  "command.pjmbasemod.shader.changed": "Військовий post-шейдер тепер %s для всіх гравців.",
+  "command.pjmbasemod.shader.unchanged": "Військовий post-шейдер уже %s.",
+  "command.pjmbasemod.shader.status": "Військовий post-шейдер: %s.",
+  "command.pjmbasemod.shader.state.enabled": "увімкнений",
+  "command.pjmbasemod.shader.state.disabled": "вимкнений"
 }

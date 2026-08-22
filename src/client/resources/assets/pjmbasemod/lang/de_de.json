@@ -854,5 +854,10 @@
   "message.pjmbasemod.medkit.downed": "Belebe den Soldaten zuerst mit einem Verband wieder.",
   "message.pjmbasemod.medkit.full_health": "Keine Behandlung nötig: Gesundheit ist bereits voll.",
   "message.pjmbasemod.medkit.too_far": "Geh näher heran und halte die Sanitätstasche auf den Soldaten.",
-  "message.pjmbasemod.medkit.unavailable": "Die Sanitätstasche kann gerade nicht benutzt werden."
+  "message.pjmbasemod.medkit.unavailable": "Die Sanitätstasche kann gerade nicht benutzt werden.",
+  "command.pjmbasemod.shader.changed": "Der Kriegs-Post-Shader ist jetzt für alle Spieler %s.",
+  "command.pjmbasemod.shader.unchanged": "Der Kriegs-Post-Shader ist bereits %s.",
+  "command.pjmbasemod.shader.status": "Kriegs-Post-Shader: %s.",
+  "command.pjmbasemod.shader.state.enabled": "aktiviert",
+  "command.pjmbasemod.shader.state.disabled": "deaktiviert"
 }
