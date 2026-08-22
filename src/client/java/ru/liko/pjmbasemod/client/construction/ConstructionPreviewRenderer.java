@@ -1,6 +1,5 @@
 package ru.liko.pjmbasemod.client.construction;
 
-import com.github.mcmodderanchor.simplebedrockmodel.v1.client.renderer.BedrockModelRenderTypes;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockModel;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -10,7 +9,6 @@ import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.OutlineBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -33,7 +31,7 @@ import ru.liko.pjmbasemod.common.construction.PlacementKind;
 import ru.liko.pjmbasemod.common.entity.RallyHitboxes;
 import ru.liko.pjmbasemod.common.network.packet.ConstructionZoneSyncPacket;
 
-/** Двухпроходный призрак модели и контур активной строительной зоны. */
+/** Полупрозрачный призрак модели и контур активной строительной зоны. */
 @EventBusSubscriber(modid = Pjmbasemod.MODID, value = Dist.CLIENT)
 public final class ConstructionPreviewRenderer {
 
@@ -44,8 +42,12 @@ public final class ConstructionPreviewRenderer {
     private static final int INVALID_RED = 255;
     private static final int INVALID_GREEN = 8;
     private static final int INVALID_BLUE = 8;
+    private static final int BODY_ALPHA = 112;
+    private static final int PENDING_ALPHA = 72;
     private static ResourceLocation validTexture;
     private static ResourceLocation invalidTexture;
+    private static ResourceLocation validPendingTexture;
+    private static ResourceLocation invalidPendingTexture;
 
     private ConstructionPreviewRenderer() {}
 
@@ -69,10 +71,7 @@ public final class ConstructionPreviewRenderer {
         if (model == null) return;
 
         boolean valid = preview.failure() == PlacementFailure.NONE;
-        float red = valid ? 0.02F : 1.0F;
-        float green = valid ? 1.0F : 0.03F;
-        float blue = valid ? 0.08F : 0.03F;
-        ResourceLocation hologramTexture = hologramTexture(minecraft, valid);
+        ResourceLocation hologramTexture = hologramTexture(minecraft, valid, preview.pending());
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
 
         poseStack.pushPose();
@@ -84,53 +83,56 @@ public final class ConstructionPreviewRenderer {
         poseStack.mulPose(Axis.YP.rotationDegrees(-preview.yaw()));
         model.applyPose(model.getBindPose());
 
-        float alpha = preview.pending() ? 0.34F : 0.58F;
         RenderType translucent = RenderType.entityTranslucent(hologramTexture, false);
-        RenderType translucentMesh = BedrockModelRenderTypes.polyMeshCutout(hologramTexture);
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         try {
             // Цвет запечён в 1x1-текстуре, а не только в vertex color:
             // Sodium/Iris batching может перепаковать вершины, но не изменит цвет текселя.
-            model.renderToBuffer(poseStack, buffers, translucent, translucentMesh,
-                    LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, true);
+            // Один translucent-проход для кубов и poly-mesh: alpha не теряется
+            // в cutout-проходе SBM и применяется ко всей модели.
+            model.renderToBuffer(poseStack, buffers, translucent, translucent,
+                    LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, false);
             buffers.endBatch(translucent);
-            buffers.endBatch(translucentMesh);
         } finally {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         }
 
-        // Пишем силуэт в outline-target. LevelRenderer сбросит буфер
-        // после block entities и применит штатный экранный outline post-process.
-        OutlineBufferSource outlines = minecraft.renderBuffers().outlineBufferSource();
-        outlines.setColor(Math.round(red * 255.0F), Math.round(green * 255.0F),
-                Math.round(blue * 255.0F), 255);
-        RenderType outline = RenderType.outline(hologramTexture);
-        model.renderToBuffer(poseStack, outlines, outline,
-                BedrockModelRenderTypes.polyMeshCutout(hologramTexture),
-                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, true);
-        minecraft.levelRenderer.requestOutlineEffect();
         poseStack.popPose();
     }
 
-    private static ResourceLocation hologramTexture(Minecraft minecraft, boolean valid) {
+    private static ResourceLocation hologramTexture(Minecraft minecraft, boolean valid, boolean pending) {
         if (valid) {
+            if (pending) {
+                if (validPendingTexture == null) {
+                    validPendingTexture = registerSolidTexture(minecraft, "construction_preview_valid_pending",
+                            VALID_RED, VALID_GREEN, VALID_BLUE, PENDING_ALPHA);
+                }
+                return validPendingTexture;
+            }
             if (validTexture == null) {
                 validTexture = registerSolidTexture(minecraft, "construction_preview_valid",
-                        VALID_RED, VALID_GREEN, VALID_BLUE);
+                        VALID_RED, VALID_GREEN, VALID_BLUE, BODY_ALPHA);
             }
             return validTexture;
         }
+        if (pending) {
+            if (invalidPendingTexture == null) {
+                invalidPendingTexture = registerSolidTexture(minecraft, "construction_preview_invalid_pending",
+                        INVALID_RED, INVALID_GREEN, INVALID_BLUE, PENDING_ALPHA);
+            }
+            return invalidPendingTexture;
+        }
         if (invalidTexture == null) {
             invalidTexture = registerSolidTexture(minecraft, "construction_preview_invalid",
-                    INVALID_RED, INVALID_GREEN, INVALID_BLUE);
+                    INVALID_RED, INVALID_GREEN, INVALID_BLUE, BODY_ALPHA);
         }
         return invalidTexture;
     }
 
     private static ResourceLocation registerSolidTexture(Minecraft minecraft, String name,
-                                                          int red, int green, int blue) {
+                                                          int red, int green, int blue, int alpha) {
         NativeImage image = new NativeImage(1, 1, false);
-        image.setPixelRGBA(0, 0, 0xFF000000 | blue << 16 | green << 8 | red);
+        image.setPixelRGBA(0, 0, alpha << 24 | blue << 16 | green << 8 | red);
         return minecraft.getTextureManager().register(name, new DynamicTexture(image));
     }
 
