@@ -19,6 +19,8 @@ import ru.liko.pjmbasemod.common.interaction.BaseModInteractionProvider;
 import ru.liko.pjmbasemod.trauma.Trauma;
 import ru.liko.pjmapi.api.hitbox.Hitboxes;
 import ru.liko.pjmapi.api.interaction.Interactions;
+import ru.liko.pjmapi.api.animation.PlayerAnimationPoses;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 
 @Mod(Pjmbasemod.MODID)
@@ -49,6 +51,8 @@ public final class Pjmbasemod {
         // Одна физическая рамка обслуживает выстрелы, движение игроков и F3+B.
         // Запуск через common setup гарантирует, что она есть и на dedicated server.
         event.enqueueWork(() -> {
+            PlayerAnimationPoses.register(ResourceLocation.fromNamespaceAndPath(MODID, "traversal"), 100,
+                    ru.liko.pjmbasemod.common.parkour.PlayerAnimationHitboxes::pose);
             Hitboxes.registerEntity(RallyEntity.class, 3.0D,
                     (rally, sample) -> RallyHitboxes.frame(rally));
             Interactions.register(BaseModInteractionProvider.PROVIDER_ID, Entity.class, 100,

@@ -23,7 +23,9 @@ import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.VaultAnimationPacket;
 import ru.liko.pjmbasemod.common.network.packet.VaultRequestPacket;
 import ru.liko.pjmbasemod.common.parkour.PlayerAnimationHitboxes;
+import ru.liko.pjmbasemod.common.parkour.VaultService;
 import ru.liko.pjmbasemod.common.parkour.VaultTiming;
+import ru.liko.pjmapi.api.animation.HumanoidPose;
 import ru.liko.pjmapi.api.hitbox.HitboxRole;
 import ru.liko.pjmapi.api.hitbox.HitboxSample;
 import ru.liko.pjmapi.api.hitbox.Hitboxes;
@@ -282,6 +284,18 @@ public final class VaultClient {
     public static float animationTravelYaw(int entityId) {
         Animation animation = ANIMATIONS.get(entityId);
         return animation == null ? 0.0F : animation.travelYaw();
+    }
+
+    /** The sole render pose for a traversal; OBBs and the camera use the same rig. */
+    public static HumanoidPose animationPose(net.minecraft.world.entity.player.Player player, float partialTick) {
+        Animation animation = ANIMATIONS.get(player.getId());
+        float progress = animationProgress(player.getId(), partialTick);
+        if (animation == null || progress < 0.0F) return null;
+        return PlayerAnimationHitboxes.traversalPose(player,
+                new VaultService.TraversalSnapshot(animation.movementType(), animation.durationTicks(),
+                        Math.round(progress * animation.durationTicks()), animation.lift(), animation.handReach(),
+                        animation.handTrail(), animation.travelYaw(), animation.swingSide(),
+                        (float) animation.start().distanceTo(animation.end())), progress);
     }
 
     /** Arm pitch at first contact, derived from the actual ledge height and face distance. */

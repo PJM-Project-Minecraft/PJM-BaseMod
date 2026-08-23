@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
@@ -19,6 +20,8 @@ import ru.liko.pjmapi.api.hitbox.HitboxPart;
 import ru.liko.pjmapi.api.hitbox.HitboxRole;
 import ru.liko.pjmapi.api.hitbox.HitboxSample;
 import ru.liko.pjmapi.api.hitbox.Obb;
+import ru.liko.pjmapi.api.animation.HumanoidPose;
+import ru.liko.pjmapi.api.animation.PlayerAnimationPoses;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.network.packet.VaultAnimationPacket;
 import ru.liko.pjmragdoll.api.BonePart;
@@ -70,14 +73,20 @@ public final class PlayerAnimationHitboxes {
      * translation, so the visual OBB does not trail a walking drag animation by one client tick.
      */
     public static HitboxFrame frame(Player player, HitboxSample sample) {
+        return PlayerAnimationPoses.frame(player, sample);
+    }
+
+    /**
+     * BaseMod's contribution to the shared player-pose registry.
+     * Ragdoll registers its hauling source independently, so this class no
+     * longer has to reproduce another mod's arm IK and camera math.
+     */
+    public static Optional<HumanoidPose> pose(Player player, HitboxSample sample) {
         VaultService.TraversalSnapshot traversal = VaultService.snapshot(player);
         if (traversal == null && player.level().isClientSide()) {
-            traversal = clientSnapshot(player);
+            return clientPose(player, sample);
         }
-        if (traversal != null) return traversalFrame(player, traversal, sample);
-        RagdollEntity dragged = draggedBody(player);
-        if (dragged == null) return HitboxFrame.EMPTY;
-        return dragFrame(player, dragged, dragged.draggedBone() != BonePart.HEAD, sample);
+        return traversal == null ? Optional.empty() : Optional.of(traversalPose(player, traversal));
     }
 
     /** Called from the client packet handler so F3+B uses the exact visible traversal pose. */
@@ -107,7 +116,7 @@ public final class PlayerAnimationHitboxes {
 
     private static HitboxFrame traversalFrame(Player player, VaultService.TraversalSnapshot state,
                                               HitboxSample sample) {
-        return traversalFrameAt(player, state, sampledPosition(player, sample));
+        return traversalPose(player, state).frame(sampledPosition(player, sample));
     }
 
     /**
@@ -118,7 +127,33 @@ public final class PlayerAnimationHitboxes {
      */
     public static HitboxFrame traversalFrameAt(Player player, VaultService.TraversalSnapshot state,
                                                 Vec3 feet) {
-        float progress = Mth.clamp(state.step() / (float) Math.max(1, state.durationTicks()), 0.0F, 1.0F);
+        return traversalPose(player, state).frame(feet);
+    }
+
+    /** Client packets carry start time, so interpolate the same pose without client-only state. */
+    private static Optional<HumanoidPose> clientPose(Player player, HitboxSample sample) {
+        ClientTraversal state = CLIENT_TRAVERSALS.get(player.getId());
+        if (state == null) return Optional.empty();
+        float partial = sample.kind() == HitboxSample.Kind.RENDER ? sample.partialTick() : 0.0F;
+        float elapsed = Math.max(0.0F, player.level().getGameTime() - state.startGameTime() + partial);
+        if (elapsed >= state.durationTicks()) {
+            CLIENT_TRAVERSALS.remove(player.getId());
+            return Optional.empty();
+        }
+        VaultService.TraversalSnapshot snapshot = new VaultService.TraversalSnapshot(state.type(),
+                state.durationTicks(), Math.min(state.durationTicks() - 1, (int) elapsed), state.lift(),
+                state.handReach(), state.handTrail(), state.travelYaw(), state.swingSide(), state.travelDistance());
+        return Optional.of(traversalPose(player, snapshot, elapsed / state.durationTicks()));
+    }
+
+    /** Exact shared rig used by the renderer, camera and precise hitboxes. */
+    public static HumanoidPose traversalPose(Player player, VaultService.TraversalSnapshot state) {
+        return traversalPose(player, state, state.step() / (float) Math.max(1, state.durationTicks()));
+    }
+
+    /** Render-time counterpart that accepts an interpolated progress. */
+    public static HumanoidPose traversalPose(Player player, VaultService.TraversalSnapshot state, float progress) {
+        progress = Mth.clamp(progress, 0.0F, 1.0F);
         float pitch;
         float roll;
         float rootY;
@@ -218,35 +253,22 @@ public final class PlayerAnimationHitboxes {
                 rightLeg = trail;
             }
         }
-        return exactTraversalFrame(feet, state.travelYaw(), rootY, backwards, bodyYaw, pitch, roll,
+        return exactTraversalPose(state.travelYaw(), rootY, backwards, bodyYaw, pitch, roll,
                 new LimbPose(headPitch, headYaw, 0.0F), leftArm, rightArm, leftLeg, rightLeg);
     }
 
     /** Mirrors PlayerRendererVaultMixin and PlayerModelVaultMixin pixel for pixel. */
-    private static HitboxFrame exactTraversalFrame(Vec3 feet, float travelYaw, float rootY, float backwards,
-                                                   float bodyYaw, float pitch, float roll, LimbPose head,
-                                                   LimbPose leftArm, LimbPose rightArm,
-                                                   LimbPose leftLeg, LimbPose rightLeg) {
-        Matrix4f base = new Matrix4f()
-                // PlayerRenderer first faces the base model by body yaw, then
-                // applies (bodyYaw - travelYaw), leaving this exact travel yaw.
-                .rotateY((180.0F - travelYaw) * Mth.DEG_TO_RAD)
-                .translate(0.0F, rootY, backwards)
-                .rotateY(bodyYaw * Mth.DEG_TO_RAD)
-                .rotateX(pitch * Mth.DEG_TO_RAD)
-                .rotateZ(roll * Mth.DEG_TO_RAD)
-                .scale(-1.0F, -1.0F, 1.0F)
-                .scale(0.9375F)
-                .translate(0.0F, -1.501F, 0.0F)
-                .scale(1.0F / 16.0F);
-        List<HitboxPart> parts = new ArrayList<>(6);
-        appendModelCube(parts, "traversal/head", feet, base, MODEL_HEAD, head);
-        appendModelCube(parts, "traversal/torso", feet, base, MODEL_TORSO, LimbPose.ZERO);
-        appendModelCube(parts, "traversal/left_arm", feet, base, MODEL_LEFT_ARM, leftArm);
-        appendModelCube(parts, "traversal/right_arm", feet, base, MODEL_RIGHT_ARM, rightArm);
-        appendModelCube(parts, "traversal/left_leg", feet, base, MODEL_LEFT_LEG, leftLeg);
-        appendModelCube(parts, "traversal/right_leg", feet, base, MODEL_RIGHT_LEG, rightLeg);
-        return new HitboxFrame(parts);
+    private static HumanoidPose exactTraversalPose(float travelYaw, float rootY, float backwards,
+                                                    float bodyYaw, float pitch, float roll, LimbPose head,
+                                                    LimbPose leftArm, LimbPose rightArm,
+                                                    LimbPose leftLeg, LimbPose rightLeg) {
+        return new HumanoidPose(BASE.withSuffix("traversal"), travelYaw, rootY, backwards, bodyYaw, pitch, roll,
+                limb(head), HumanoidPose.Limb.ZERO, limb(leftArm), limb(rightArm), limb(leftLeg), limb(rightLeg),
+                HumanoidPose.Crouch.STANDING);
+    }
+
+    private static HumanoidPose.Limb limb(LimbPose pose) {
+        return new HumanoidPose.Limb(pose.x(), pose.y(), pose.z());
     }
 
     /** Same root translation and rotations as PlayerRendererDragMixin. */
