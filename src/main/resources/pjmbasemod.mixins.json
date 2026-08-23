@@ -10,6 +10,7 @@
     "RagdollPartBlockCollisionMixin",
     "SableRagdollBulletMixin",
     "ProjectileUtilRallyHitboxMixin",
+    "PlayerListAllowlistMixin",
     "ServerPlayerMixin",
     "SlotMixin",
     "TallGrassBlockMixin"

@@ -103,6 +103,7 @@ public final class PjmCommands {
                 .then(inventoryCommand())
                 .then(entityCommand())
                 .then(ModerationCommands.build())
+                .then(PlayerAllowlistCommands.build())
                 .then(reportsCommand())
                 .then(WipeCommands.build())
                 .then(configCommand())

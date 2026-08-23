@@ -908,5 +908,13 @@
   "command.pjmbasemod.shader.unchanged": "The war post-shader is already %s.",
   "command.pjmbasemod.shader.status": "War post-shader: %s.",
   "command.pjmbasemod.shader.state.enabled": "enabled",
-  "command.pjmbasemod.shader.state.disabled": "disabled"
+  "command.pjmbasemod.shader.state.disabled": "disabled",
+  "disconnect.pjmbasemod.allowlist.required": "Это сессионный сервер. Анонсы игр публикуются в Telegram-канале Project Minecraft:",
+  "gui.pjmbasemod.allowlist.telegram": "Open Project Minecraft Telegram",
+  "command.pjmbasemod.allowlist.add.success": "Added %s to the session allowlist.",
+  "command.pjmbasemod.allowlist.add.failed": "All specified players are already on the allowlist.",
+  "command.pjmbasemod.allowlist.remove.success": "Removed %s from the session allowlist.",
+  "command.pjmbasemod.allowlist.remove.failed": "None of the specified players are on the allowlist.",
+  "command.pjmbasemod.allowlist.list": "Session allowlist (%s): %s",
+  "command.pjmbasemod.allowlist.list.empty": "The session allowlist is empty."
 }

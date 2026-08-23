@@ -898,5 +898,13 @@
   "command.pjmbasemod.shader.unchanged": "Der Kriegs-Post-Shader ist bereits %s.",
   "command.pjmbasemod.shader.status": "Kriegs-Post-Shader: %s.",
   "command.pjmbasemod.shader.state.enabled": "aktiviert",
-  "command.pjmbasemod.shader.state.disabled": "deaktiviert"
+  "command.pjmbasemod.shader.state.disabled": "deaktiviert",
+  "disconnect.pjmbasemod.allowlist.required": "Это сессионный сервер. Анонсы игр публикуются в Telegram-канале Project Minecraft:",
+  "gui.pjmbasemod.allowlist.telegram": "Project-Minecraft-Telegram öffnen",
+  "command.pjmbasemod.allowlist.add.success": "%s wurde zur Sitzungs-Allowlist hinzugefügt.",
+  "command.pjmbasemod.allowlist.add.failed": "Alle angegebenen Spieler stehen bereits auf der Allowlist.",
+  "command.pjmbasemod.allowlist.remove.success": "%s wurde von der Sitzungs-Allowlist entfernt.",
+  "command.pjmbasemod.allowlist.remove.failed": "Keiner der angegebenen Spieler steht auf der Allowlist.",
+  "command.pjmbasemod.allowlist.list": "Sitzungs-Allowlist (%s): %s",
+  "command.pjmbasemod.allowlist.list.empty": "Die Sitzungs-Allowlist ist leer."
 }

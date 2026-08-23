@@ -4,6 +4,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
@@ -12,6 +13,8 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.client.gui.widget.PjmUiButton;
+import ru.liko.pjmbasemod.common.allowlist.PlayerAllowlistMessages;
+import ru.liko.pjmbasemod.common.allowlist.PlayerAllowlistRejection;
 import ru.liko.pjmbasemod.common.menu.PjmConnectionScreen;
 
 import java.util.ArrayList;
@@ -52,7 +55,8 @@ public final class ConnectionScreens {
     @SubscribeEvent
     public static void onInit(ScreenEvent.Init.Post event) {
         Screen screen = event.getScreen();
-        if (dressed(screen) == null) return;
+        PjmConnectionScreen connection = dressed(screen);
+        if (connection == null) return;
 
         if (screen != tipsResetFor) {
             tipsResetFor = screen;
@@ -71,6 +75,19 @@ public final class ConnectionScreens {
 
         for (Button vanilla : vanillaButtons) {
             event.removeListener(vanilla);
+        }
+
+        if (PlayerAllowlistMessages.isRejection(connection.pjm$detail())) {
+            event.addListener(new PjmUiButton(
+                    0, 0, BUTTON_WIDTH, BUTTON_HEIGHT,
+                    Component.translatableWithFallback(
+                            PlayerAllowlistRejection.TELEGRAM_BUTTON_KEY,
+                            "Открыть Telegram Project Minecraft"),
+                    pressed -> ConfirmLinkScreen.confirmLinkNow(
+                            screen, PlayerAllowlistRejection.TELEGRAM_URL)));
+        }
+
+        for (Button vanilla : vanillaButtons) {
             event.addListener(new PjmUiButton(
                     vanilla.getX(), vanilla.getY(), BUTTON_WIDTH, BUTTON_HEIGHT,
                     vanilla.getMessage(), pressed -> vanilla.onPress()));

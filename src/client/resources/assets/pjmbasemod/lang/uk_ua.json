@@ -898,5 +898,13 @@
   "command.pjmbasemod.shader.unchanged": "Військовий post-шейдер уже %s.",
   "command.pjmbasemod.shader.status": "Військовий post-шейдер: %s.",
   "command.pjmbasemod.shader.state.enabled": "увімкнений",
-  "command.pjmbasemod.shader.state.disabled": "вимкнений"
+  "command.pjmbasemod.shader.state.disabled": "вимкнений",
+  "disconnect.pjmbasemod.allowlist.required": "Это сессионный сервер. Анонсы игр публикуются в Telegram-канале Project Minecraft:",
+  "gui.pjmbasemod.allowlist.telegram": "Відкрити Telegram Project Minecraft",
+  "command.pjmbasemod.allowlist.add.success": "Гравця %s додано до сесійного allowlist.",
+  "command.pjmbasemod.allowlist.add.failed": "Усі вказані гравці вже в allowlist.",
+  "command.pjmbasemod.allowlist.remove.success": "Гравця %s видалено із сесійного allowlist.",
+  "command.pjmbasemod.allowlist.remove.failed": "Жодного з указаних гравців немає в allowlist.",
+  "command.pjmbasemod.allowlist.list": "Сесійний allowlist (%s): %s",
+  "command.pjmbasemod.allowlist.list.empty": "Сесійний allowlist порожній."
 }

@@ -898,5 +898,13 @@
   "command.pjmbasemod.shader.unchanged": "战争后处理着色器已经%s。",
   "command.pjmbasemod.shader.status": "战争后处理着色器：%s。",
   "command.pjmbasemod.shader.state.enabled": "启用",
-  "command.pjmbasemod.shader.state.disabled": "禁用"
+  "command.pjmbasemod.shader.state.disabled": "禁用",
+  "disconnect.pjmbasemod.allowlist.required": "Это сессионный сервер. Анонсы игр публикуются в Telegram-канале Project Minecraft:",
+  "gui.pjmbasemod.allowlist.telegram": "打开 Project Minecraft Telegram",
+  "command.pjmbasemod.allowlist.add.success": "已将 %s 加入会话允许列表。",
+  "command.pjmbasemod.allowlist.add.failed": "所有指定玩家已在允许列表中。",
+  "command.pjmbasemod.allowlist.remove.success": "已将 %s 移出会话允许列表。",
+  "command.pjmbasemod.allowlist.remove.failed": "指定玩家均不在允许列表中。",
+  "command.pjmbasemod.allowlist.list": "会话允许列表（%s）：%s",
+  "command.pjmbasemod.allowlist.list.empty": "会话允许列表为空。"
 }
