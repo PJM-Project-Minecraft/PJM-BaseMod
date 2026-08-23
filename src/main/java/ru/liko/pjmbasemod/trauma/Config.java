@@ -77,8 +77,19 @@ public class Config {
         // Knockdown: gameplay state is owned by BaseMod, PJM-Ragdoll only renders it.
         public static final ModConfigSpec.BooleanValue KNOCKDOWN_ENABLED;
         public static final ModConfigSpec.IntValue KNOCKDOWN_BLEED_OUT_SECONDS;
-        public static final ModConfigSpec.DoubleValue KNOCKDOWN_REVIVE_HEALTH;
-        public static final ModConfigSpec.IntValue KNOCKDOWN_DAMAGE_PENALTY_SECONDS;
+        public static final ModConfigSpec.IntValue KNOCKDOWN_MEDIC_CALL_COOLDOWN_SECONDS;
+        public static final ModConfigSpec.IntValue KNOCKDOWN_GIVE_UP_DELAY_SECONDS;
+        public static final ModConfigSpec.IntValue KNOCKDOWN_GIVE_UP_HOLD_SECONDS;
+        public static final ModConfigSpec.IntValue KNOCKDOWN_ALLY_REVIVE_SECONDS;
+        public static final ModConfigSpec.IntValue KNOCKDOWN_MEDIC_REVIVE_SECONDS;
+        public static final ModConfigSpec.DoubleValue KNOCKDOWN_REVIVE_HEALTH_PERCENT;
+        public static final ModConfigSpec.DoubleValue KNOCKDOWN_MARKER_RANGE;
+        public static final ModConfigSpec.DoubleValue KNOCKDOWN_INTERACTION_RANGE;
+        public static final ModConfigSpec.DoubleValue KNOCKDOWN_INSTANT_EXPLOSION_RADIUS;
+        public static final ModConfigSpec.DoubleValue KNOCKDOWN_INSTANT_OVERKILL_MARGIN;
+        public static final ModConfigSpec.DoubleValue KNOCKDOWN_DAMAGE_SECONDS_PER_POINT;
+        public static final ModConfigSpec.IntValue KNOCKDOWN_DAMAGE_MAX_PENALTY_SECONDS;
+        public static final ModConfigSpec.IntValue KNOCKDOWN_REVIVE_REWARD_COOLDOWN_SECONDS;
 
         // Hardcore thresholds
         public static final ModConfigSpec.DoubleValue CARDIAC_ARREST_BLOOD_THRESHOLD;
@@ -185,13 +196,33 @@ public class Config {
                                 .define("enabled", true);
                 KNOCKDOWN_BLEED_OUT_SECONDS = BUILDER
                                 .comment("Seconds a knocked-down player has before bleeding out.")
-                                .defineInRange("bleedOutSeconds", 60, 5, 600);
-                KNOCKDOWN_REVIVE_HEALTH = BUILDER
-                                .comment("Vanilla health restored when a teammate revives a knocked-down player.")
-                                .defineInRange("reviveHealth", 6.0, 1.0, 40.0);
-                KNOCKDOWN_DAMAGE_PENALTY_SECONDS = BUILDER
-                                .comment("Seconds removed from the bleed-out timer for each hit on a knocked-down player or their ragdoll.")
-                                .defineInRange("damagePenaltySeconds", 10, 0, 60);
+                                .defineInRange("bleedOutSeconds", 90, 5, 600);
+                KNOCKDOWN_MEDIC_CALL_COOLDOWN_SECONDS = BUILDER
+                                .defineInRange("medicCallCooldownSeconds", 10, 0, 120);
+                KNOCKDOWN_GIVE_UP_DELAY_SECONDS = BUILDER
+                                .defineInRange("giveUpDelaySeconds", 15, 0, 300);
+                KNOCKDOWN_GIVE_UP_HOLD_SECONDS = BUILDER
+                                .defineInRange("giveUpHoldSeconds", 3, 1, 30);
+                KNOCKDOWN_ALLY_REVIVE_SECONDS = BUILDER
+                                .defineInRange("allyReviveSeconds", 10, 1, 120);
+                KNOCKDOWN_MEDIC_REVIVE_SECONDS = BUILDER
+                                .defineInRange("medicReviveSeconds", 6, 1, 120);
+                KNOCKDOWN_REVIVE_HEALTH_PERCENT = BUILDER
+                                .defineInRange("reviveHealthPercent", 0.20, 0.05, 1.0);
+                KNOCKDOWN_MARKER_RANGE = BUILDER
+                                .defineInRange("markerRange", 120.0, 1.0, 512.0);
+                KNOCKDOWN_INTERACTION_RANGE = BUILDER
+                                .defineInRange("interactionRange", 2.5, 1.0, 8.0);
+                KNOCKDOWN_INSTANT_EXPLOSION_RADIUS = BUILDER
+                                .defineInRange("instantDeathExplosionRadius", 3.0, 0.0, 32.0);
+                KNOCKDOWN_INSTANT_OVERKILL_MARGIN = BUILDER
+                                .defineInRange("instantDeathOverkillMargin", 12.0, 0.0, 1000.0);
+                KNOCKDOWN_DAMAGE_SECONDS_PER_POINT = BUILDER
+                                .defineInRange("downedDamageSecondsPerPoint", 1.0, 0.0, 100.0);
+                KNOCKDOWN_DAMAGE_MAX_PENALTY_SECONDS = BUILDER
+                                .defineInRange("downedDamageMaxPenaltySeconds", 20, 0, 300);
+                KNOCKDOWN_REVIVE_REWARD_COOLDOWN_SECONDS = BUILDER
+                                .defineInRange("reviveRewardCooldownSeconds", 300, 0, 3600);
                 BUILDER.pop();
 
                 CARDIAC_ARREST_BLOOD_THRESHOLD = BUILDER

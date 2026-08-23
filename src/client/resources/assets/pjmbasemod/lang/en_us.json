@@ -892,5 +892,16 @@
   "message.pjmbasemod.knockdown.bleed_out": "Bleeding out: %s s",
   "message.pjmbasemod.knockdown.revived": "You have been revived.",
   "message.pjmbasemod.knockdown.not_downed": "You are not down.",
-  "message.pjmbasemod.knockdown.gave_up": "You gave up."
+  "message.pjmbasemod.knockdown.gave_up": "You gave up.",
+  "message.pjmbasemod.knockdown.medic_called": "You called for a medic.",
+  "message.pjmbasemod.knockdown.hold_to_revive": "Hold interact to revive the wounded soldier.",
+  "interaction.pjmbasemod.knockdown.revive": "Revive wounded soldier",
+  "key.pjmbasemod.call_medic": "Call medic",
+  "key.pjmbasemod.surrender": "Give up",
+  "hud.pjmbasemod.knockdown.downed": "YOU ARE WOUNDED",
+  "hud.pjmbasemod.knockdown.reviving_by": "%s is reviving you",
+  "hud.pjmbasemod.knockdown.surrender_locked": "Give up available in %s s",
+  "hud.pjmbasemod.knockdown.actions": "%s — call medic   %s — hold to give up",
+  "hud.pjmbasemod.knockdown.revive": "REVIVING",
+  "marker.pjmbasemod.knockdown": "%s • %s m • %s s"
 }

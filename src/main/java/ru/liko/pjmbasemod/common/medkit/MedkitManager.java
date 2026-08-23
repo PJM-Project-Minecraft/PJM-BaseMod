@@ -8,7 +8,7 @@ import net.minecraft.stats.Stats;
 import ru.liko.pjmbasemod.common.init.PjmItems;
 import ru.liko.pjmbasemod.common.role.RoleService;
 import ru.liko.pjmbasemod.common.teams.Teams;
-import ru.liko.pjmbasemod.trauma.common.knockdown.KnockdownManager;
+import ru.liko.pjmbasemod.common.knockdown.KnockdownManager;
 
 import java.util.HashMap;
 import java.util.Map;

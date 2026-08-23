@@ -33,6 +33,7 @@ public abstract class SbwVehicleDestroyMixin {
     private void pjm_onVehicleDestroy(CallbackInfo ci) {
         Entity self = (Entity) (Object) this;
         if (self.level().isClientSide()) return;
+        ru.liko.pjmbasemod.common.knockdown.KnockdownManager.markVehicleDestructionPassengers(self);
         PjmActionLogger.instance().logVehicleDestroyed(getLastAttacker(), self);
         RankService.handleVehicleDestroyed(getLastAttacker(), self);
         ru.liko.pjmbasemod.common.match.MatchManager.onVehicleDestroyed(self);

@@ -190,7 +190,7 @@ public final class RadioManager {
         // Рация «выключена» (громкость 0) — передача заблокирована, приём глушит сам SVC.
         boolean muted = RadioVolume.isMuted();
         RadioChannel pressed = null;
-        if (!muted) {
+        if (!muted && !ru.liko.pjmbasemod.client.knockdown.ClientKnockdownState.downed()) {
             if (ModKeyBindings.COMMAND_RADIO.isDown()) {
                 pressed = RadioChannel.COMMAND;
             } else if (ModKeyBindings.FACTION_RADIO.isDown()) {

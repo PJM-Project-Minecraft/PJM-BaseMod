@@ -876,5 +876,22 @@
   "message.pjmbasemod.medkit.downed": "Belebe den Soldaten zuerst mit einem Verband wieder.",
   "message.pjmbasemod.medkit.full_health": "Keine Behandlung nötig: Gesundheit ist bereits voll.",
   "message.pjmbasemod.medkit.too_far": "Geh näher heran und halte die Sanitätstasche auf den Soldaten.",
-  "message.pjmbasemod.medkit.unavailable": "Die Sanitätstasche kann gerade nicht benutzt werden."
+  "message.pjmbasemod.medkit.unavailable": "Die Sanitätstasche kann gerade nicht benutzt werden.",
+  "message.pjmbasemod.knockdown.downed": "Du bist verwundet — warte auf Hilfe.",
+  "message.pjmbasemod.knockdown.bandage_required": "Zum Wiederbeleben wird ein Verband benötigt.",
+  "message.pjmbasemod.knockdown.bleed_out": "Verbluten in: %s s",
+  "message.pjmbasemod.knockdown.revived": "Du wurdest wiederbelebt.",
+  "message.pjmbasemod.knockdown.not_downed": "Du bist nicht verwundet.",
+  "message.pjmbasemod.knockdown.gave_up": "Du hast aufgegeben.",
+  "message.pjmbasemod.knockdown.medic_called": "Du hast einen Sanitäter gerufen.",
+  "message.pjmbasemod.knockdown.hold_to_revive": "Interaktion halten, um den Soldaten wiederzubeleben.",
+  "interaction.pjmbasemod.knockdown.revive": "Verwundeten wiederbeleben",
+  "key.pjmbasemod.call_medic": "Sanitäter rufen",
+  "key.pjmbasemod.surrender": "Aufgeben",
+  "hud.pjmbasemod.knockdown.downed": "DU BIST VERWUNDET",
+  "hud.pjmbasemod.knockdown.reviving_by": "%s belebt dich wieder",
+  "hud.pjmbasemod.knockdown.surrender_locked": "Aufgeben in %s s möglich",
+  "hud.pjmbasemod.knockdown.actions": "%s — Sanitäter rufen   %s — zum Aufgeben halten",
+  "hud.pjmbasemod.knockdown.revive": "WIEDERBELEBUNG",
+  "marker.pjmbasemod.knockdown": "%s • %s m • %s s"
 }

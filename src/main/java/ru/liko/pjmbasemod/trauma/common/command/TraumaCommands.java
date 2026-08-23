@@ -13,7 +13,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import ru.liko.pjmbasemod.trauma.Config;
 import ru.liko.pjmbasemod.trauma.Trauma;
-import ru.liko.pjmbasemod.trauma.common.knockdown.KnockdownManager;
+import ru.liko.pjmbasemod.common.knockdown.KnockdownManager;
 import ru.liko.pjmragdoll.api.PjmRagdollApi;
 
 @EventBusSubscriber(modid = Trauma.MODID)
@@ -47,7 +47,13 @@ public class TraumaCommands {
                         .then(Commands.literal("hitboxes")
                                 .executes(ctx -> toggleDebug(ctx.getSource())))
                         .then(Commands.literal("ragdoll")
-                                .executes(ctx -> spawnDebugRagdoll(ctx.getSource())));
+                                .executes(ctx -> spawnDebugRagdoll(ctx.getSource())))
+                        .then(Commands.literal("knockdown")
+                                .then(Commands.argument("targets", EntityArgument.players())
+                                        .executes(ctx -> debugKnockDown(ctx.getSource(),
+                                                EntityArgument.getPlayers(ctx, "targets"))))
+                                .executes(ctx -> debugKnockDown(ctx.getSource(),
+                                        java.util.List.of(ctx.getSource().getPlayerOrException()))));
 
                 var hudInfo = Commands.literal("hud-info")
                         .executes(ctx -> printHudInfo(ctx.getSource()));
@@ -57,8 +63,7 @@ public class TraumaCommands {
                                 .executes(ctx -> setHudPreset(ctx.getSource(),
                                         StringArgumentType.getString(ctx, "preset"))));
 
-                // Surrender must stay available to a knocked-down ordinary player;
-                // all diagnostics and admin treatment commands remain OP-only.
+                // Обычный surrender работает удержанием X; команда остаётся только OP-диагностикой.
                 var giveUp = Commands.literal("giveup")
                         .executes(ctx -> giveUp(ctx.getSource()));
 
@@ -69,16 +74,17 @@ public class TraumaCommands {
                                 .then(debugCmd.requires(source -> source.hasPermission(2)))
                                 .then(hudInfo.requires(source -> source.hasPermission(2)))
                                 .then(hudSet.requires(source -> source.hasPermission(2)))
-                                .then(giveUp)
+                                .then(giveUp.requires(source -> source.hasPermission(2)))
                 );
         }
 
         private static int giveUp(CommandSourceStack source) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
                 ServerPlayer player = source.getPlayerOrException();
-                if (!KnockdownManager.giveUp(player)) {
+                if (!KnockdownManager.isDowned(player)) {
                         source.sendFailure(Component.translatable("message.pjmbasemod.knockdown.not_downed"));
                         return 0;
                 }
+                KnockdownManager.forceDeath(player, KnockdownManager.EndReason.GAVE_UP);
                 source.sendSuccess(() -> Component.translatable("message.pjmbasemod.knockdown.gave_up"), false);
                 return 1;
         }
@@ -90,6 +96,23 @@ public class TraumaCommands {
                 PjmRagdollApi.spawnCorpse(player);
                 source.sendSuccess(() -> Component.literal("§a[Trauma] Тестовый труп создан."), false);
                 return 1;
+        }
+
+        private static int debugKnockDown(CommandSourceStack source,
+                                          java.util.Collection<ServerPlayer> targets) {
+                int started = 0;
+                for (ServerPlayer target : targets) {
+                        if (KnockdownManager.debugKnockDown(target)) started++;
+                }
+                if (started == 0) {
+                        source.sendFailure(Component.literal(
+                                "§c[Trauma] Не удалось запустить нокдаун: цель мертва, spectator или уже ранена."));
+                        return 0;
+                }
+                int result = started;
+                source.sendSuccess(() -> Component.literal(
+                        "§a[Trauma] Нокдаун запущен для игроков: §f" + result), true);
+                return result;
         }
 
         private static int printHudInfo(CommandSourceStack source) {

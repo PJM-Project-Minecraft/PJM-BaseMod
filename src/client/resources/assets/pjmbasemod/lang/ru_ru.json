@@ -893,5 +893,16 @@
   "message.pjmbasemod.knockdown.bleed_out": "До смерти: %s с",
   "message.pjmbasemod.knockdown.revived": "Вас подняли.",
   "message.pjmbasemod.knockdown.not_downed": "Вы не в ноке.",
-  "message.pjmbasemod.knockdown.gave_up": "Вы сдались."
+  "message.pjmbasemod.knockdown.gave_up": "Вы сдались.",
+  "message.pjmbasemod.knockdown.medic_called": "Вы позвали медика.",
+  "message.pjmbasemod.knockdown.hold_to_revive": "Удерживайте взаимодействие, чтобы поднять бойца.",
+  "interaction.pjmbasemod.knockdown.revive": "Поднять раненого",
+  "key.pjmbasemod.call_medic": "Позвать медика",
+  "key.pjmbasemod.surrender": "Сдаться",
+  "hud.pjmbasemod.knockdown.downed": "ВЫ РАНЕНЫ",
+  "hud.pjmbasemod.knockdown.reviving_by": "Вас поднимает %s",
+  "hud.pjmbasemod.knockdown.surrender_locked": "Сдаться можно через %s с",
+  "hud.pjmbasemod.knockdown.actions": "%s — позвать медика   %s — удерживать, чтобы сдаться",
+  "hud.pjmbasemod.knockdown.revive": "ОКАЗАНИЕ ПОМОЩИ",
+  "marker.pjmbasemod.knockdown": "%s • %s м • %s с"
 }

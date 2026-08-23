@@ -16,7 +16,8 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
-    // 123 — общий placement ралли/поддона и командные строительные зоны.
+    // 124 — объединены общий placement/строительные зоны и server-authoritative knockdown.
+    // 123 — ветки строительства и нокдауна независимо изменили состав пакетов.
     // 117 — MedkitUsePacket: серверно проверяемое удержание ЛКМ при лечении союзника.
     // 116 — RallyMenuStatusPacket: КД постановки в радиальном меню.
     // 115 — RallyPlacementHintPacket несёт точную координату, а не центр блока.
@@ -76,7 +77,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "123";
+    public static final String VERSION = "124";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -142,6 +143,14 @@ public final class PjmNetworking {
         r.playToServer(MedkitUsePacket.TYPE, MedkitUsePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.medkit.MedkitManager.handleAllyUse((ServerPlayer) ctx.player(), p.entityId(), p.active())));
         r.playToServer(MatchVotePacket.TYPE, MatchVotePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.match.MatchManager.vote((ServerPlayer) ctx.player(), p.scenarioId())));
         r.playToServer(VaultRequestPacket.TYPE, VaultRequestPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.parkour.VaultService.tryStart((ServerPlayer) ctx.player(), p.direction2d())));
+        r.playToServer(KnockdownCallPacket.TYPE, KnockdownCallPacket.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.knockdown.KnockdownManager.handleMedicCall((ServerPlayer) ctx.player())));
+        r.playToServer(KnockdownRevivePacket.TYPE, KnockdownRevivePacket.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.knockdown.KnockdownManager.handleRevive(
+                        (ServerPlayer) ctx.player(), p.bodyEntityId(), p.active())));
+        r.playToServer(KnockdownSurrenderPacket.TYPE, KnockdownSurrenderPacket.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.knockdown.KnockdownManager.handleSurrender(
+                        (ServerPlayer) ctx.player(), p.active())));
 
         // ===== Server → Client =====
         r.playToClient(SyncPjmDataPacket.TYPE,  SyncPjmDataPacket.STREAM_CODEC,  (p, ctx) -> ctx.enqueueWork(() -> CLIENT.syncPlayerData(p)));
@@ -202,8 +211,14 @@ public final class PjmNetworking {
         r.playToClient(ConstructionZoneSyncPacket.TYPE, ConstructionZoneSyncPacket.STREAM_CODEC,
                 (p, ctx) -> ctx.enqueueWork(() -> CLIENT.constructionZoneSync(p)));
         r.playToClient(RallyMenuStatusPacket.TYPE, RallyMenuStatusPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.rallyMenuStatus(p)));
+        r.playToClient(KnockdownSelfPacket.TYPE, KnockdownSelfPacket.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> CLIENT.knockdownSelf(p)));
+        r.playToClient(KnockdownMarkerPacket.TYPE, KnockdownMarkerPacket.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> CLIENT.knockdownMarkers(p)));
+        r.playToClient(KnockdownReviverPacket.TYPE, KnockdownReviverPacket.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> CLIENT.knockdownReviver(p)));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 89);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 95);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

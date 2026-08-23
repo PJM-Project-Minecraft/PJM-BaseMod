@@ -53,6 +53,7 @@ public interface ClientPacketProxy {
     default void rankSync(RankSyncPacket payload) {}
     default void rankXp(RankXpPacket payload) {}
     default void roleSync(RoleSyncPacket payload) {}
+    default String currentRoleId() { return ""; }
     default void factionCommanderSync(FactionCommanderSyncPacket payload) {}
 
     default void openFactionSelection(OpenFactionSelectionPacket payload) {}
@@ -131,4 +132,8 @@ public interface ClientPacketProxy {
 
     /** Остаток КД постановки для подписи в радиальном меню. */
     default void rallyMenuStatus(RallyMenuStatusPacket payload) {}
+
+    default void knockdownSelf(ru.liko.pjmbasemod.common.network.packet.KnockdownSelfPacket payload) {}
+    default void knockdownMarkers(ru.liko.pjmbasemod.common.network.packet.KnockdownMarkerPacket payload) {}
+    default void knockdownReviver(ru.liko.pjmbasemod.common.network.packet.KnockdownReviverPacket payload) {}
 }

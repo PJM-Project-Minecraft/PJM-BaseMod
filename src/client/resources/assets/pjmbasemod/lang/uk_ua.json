@@ -876,5 +876,22 @@
   "message.pjmbasemod.medkit.downed": "Спочатку підніміть бійця бинтом, потім використайте аптечку.",
   "message.pjmbasemod.medkit.full_health": "Лікування не потрібне: здоров'я вже повне.",
   "message.pjmbasemod.medkit.too_far": "Підійдіть ближче й утримуйте аптечку на бійцеві.",
-  "message.pjmbasemod.medkit.unavailable": "Зараз використати аптечку не можна."
+  "message.pjmbasemod.medkit.unavailable": "Зараз використати аптечку не можна.",
+  "message.pjmbasemod.knockdown.downed": "Ви поранені — чекайте на допомогу.",
+  "message.pjmbasemod.knockdown.bandage_required": "Для підняття пораненого потрібен бинт.",
+  "message.pjmbasemod.knockdown.bleed_out": "До смерті: %s с",
+  "message.pjmbasemod.knockdown.revived": "Вас підняли.",
+  "message.pjmbasemod.knockdown.not_downed": "Ви не поранені.",
+  "message.pjmbasemod.knockdown.gave_up": "Ви здалися.",
+  "message.pjmbasemod.knockdown.medic_called": "Ви покликали медика.",
+  "message.pjmbasemod.knockdown.hold_to_revive": "Утримуйте взаємодію, щоб підняти бійця.",
+  "interaction.pjmbasemod.knockdown.revive": "Підняти пораненого",
+  "key.pjmbasemod.call_medic": "Покликати медика",
+  "key.pjmbasemod.surrender": "Здатися",
+  "hud.pjmbasemod.knockdown.downed": "ВИ ПОРАНЕНІ",
+  "hud.pjmbasemod.knockdown.reviving_by": "Вас піднімає %s",
+  "hud.pjmbasemod.knockdown.surrender_locked": "Здатися можна через %s с",
+  "hud.pjmbasemod.knockdown.actions": "%s — покликати медика   %s — утримувати, щоб здатися",
+  "hud.pjmbasemod.knockdown.revive": "НАДАННЯ ДОПОМОГИ",
+  "marker.pjmbasemod.knockdown": "%s • %s м • %s с"
 }
