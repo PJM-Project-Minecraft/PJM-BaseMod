@@ -20,14 +20,14 @@ public final class PlayerAllowlistSavedData extends SavedData {
             PlayerAllowlistSavedData::load
     );
 
-    private final PlayerAllowlistEntries entries;
+    private final PlayerAllowlistState state;
 
     public PlayerAllowlistSavedData() {
-        this(new PlayerAllowlistEntries());
+        this(new PlayerAllowlistState());
     }
 
-    private PlayerAllowlistSavedData(PlayerAllowlistEntries entries) {
-        this.entries = entries;
+    private PlayerAllowlistSavedData(PlayerAllowlistState state) {
+        this.state = state;
     }
 
     public static PlayerAllowlistSavedData get(MinecraftServer server) {
@@ -44,44 +44,58 @@ public final class PlayerAllowlistSavedData extends SavedData {
             } catch (IllegalArgumentException ignored) {
             }
         }
-        return new PlayerAllowlistSavedData(entries);
+        boolean enabled = !tag.contains("enabled") || tag.getBoolean("enabled");
+        return new PlayerAllowlistSavedData(PlayerAllowlistState.restore(
+                new PlayerAllowlistState.Snapshot(enabled, entries.snapshot())));
     }
 
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         ListTag players = new ListTag();
-        for (PlayerAllowlistEntries.Entry entry : entries.snapshot()) {
+        PlayerAllowlistState.Snapshot snapshot = state.snapshot();
+        for (PlayerAllowlistEntries.Entry entry : snapshot.entries()) {
             CompoundTag player = new CompoundTag();
             player.putString("uuid", entry.playerId().toString());
             player.putString("name", entry.lastKnownName());
             players.add(player);
         }
         tag.put("players", players);
+        tag.putBoolean("enabled", snapshot.enabled());
         return tag;
     }
 
     public boolean contains(UUID playerId) {
-        return entries.contains(playerId);
+        return state.contains(playerId);
     }
 
     public boolean isAllowed(boolean dedicatedServer, UUID playerId) {
-        return PlayerAllowlistPolicy.isAllowed(dedicatedServer, entries, playerId);
+        return state.isAllowed(dedicatedServer, playerId);
     }
 
     public boolean add(UUID playerId, String lastKnownName) {
-        String previousName = entries.nameOf(playerId);
-        boolean added = entries.add(playerId, lastKnownName);
-        if (added || !Objects.equals(previousName, entries.nameOf(playerId))) setDirty();
+        String previousName = state.nameOf(playerId);
+        boolean added = state.add(playerId, lastKnownName);
+        if (added || !Objects.equals(previousName, state.nameOf(playerId))) setDirty();
         return added;
     }
 
     public boolean remove(UUID playerId) {
-        boolean removed = entries.remove(playerId);
+        boolean removed = state.remove(playerId);
         if (removed) setDirty();
         return removed;
     }
 
     public List<PlayerAllowlistEntries.Entry> entries() {
-        return entries.snapshot();
+        return state.entries();
+    }
+
+    public boolean enabled() {
+        return state.enabled();
+    }
+
+    public PlayerAllowlistCommandActions.Result apply(PlayerAllowlistCommandActions.Action action) {
+        PlayerAllowlistCommandActions.Result result = PlayerAllowlistCommandActions.execute(state, action);
+        if (result.changed()) setDirty();
+        return result;
     }
 }

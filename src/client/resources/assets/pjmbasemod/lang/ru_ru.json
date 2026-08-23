@@ -917,5 +917,10 @@
   "command.pjmbasemod.allowlist.remove.success": "Игрок %s удалён из сессионного allowlist.",
   "command.pjmbasemod.allowlist.remove.failed": "Ни один из указанных игроков не найден в allowlist.",
   "command.pjmbasemod.allowlist.list": "Сессионный allowlist (%s): %s",
-  "command.pjmbasemod.allowlist.list.empty": "Сессионный allowlist пуст."
+  "command.pjmbasemod.allowlist.list.empty": "Сессионный allowlist пуст.",
+  "command.pjmbasemod.allowlist.state.enabled": "включён",
+  "command.pjmbasemod.allowlist.state.disabled": "выключен",
+  "command.pjmbasemod.allowlist.state.changed": "Сессионный whitelist теперь %s.",
+  "command.pjmbasemod.allowlist.state.unchanged": "Сессионный whitelist уже %s.",
+  "command.pjmbasemod.allowlist.status": "Сессионный whitelist: %s."
 }

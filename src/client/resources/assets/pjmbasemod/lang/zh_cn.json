@@ -906,5 +906,10 @@
   "command.pjmbasemod.allowlist.remove.success": "已将 %s 移出会话允许列表。",
   "command.pjmbasemod.allowlist.remove.failed": "指定玩家均不在允许列表中。",
   "command.pjmbasemod.allowlist.list": "会话允许列表（%s）：%s",
-  "command.pjmbasemod.allowlist.list.empty": "会话允许列表为空。"
+  "command.pjmbasemod.allowlist.list.empty": "会话允许列表为空。",
+  "command.pjmbasemod.allowlist.state.enabled": "已启用",
+  "command.pjmbasemod.allowlist.state.disabled": "已禁用",
+  "command.pjmbasemod.allowlist.state.changed": "会话白名单现已%s。",
+  "command.pjmbasemod.allowlist.state.unchanged": "会话白名单已经%s。",
+  "command.pjmbasemod.allowlist.status": "会话白名单：%s。"
 }

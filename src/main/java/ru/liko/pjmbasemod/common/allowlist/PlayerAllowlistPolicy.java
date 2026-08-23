@@ -11,4 +11,9 @@ public final class PlayerAllowlistPolicy {
     public static boolean isAllowed(boolean dedicatedServer, PlayerAllowlistEntries entries, UUID playerId) {
         return !dedicatedServer || entries != null && entries.contains(playerId);
     }
+
+    public static boolean isAllowed(boolean dedicatedServer, boolean enabled,
+                                    PlayerAllowlistEntries entries, UUID playerId) {
+        return !dedicatedServer || !enabled || entries != null && entries.contains(playerId);
+    }
 }

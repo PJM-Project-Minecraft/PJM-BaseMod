@@ -916,5 +916,10 @@
   "command.pjmbasemod.allowlist.remove.success": "Removed %s from the session allowlist.",
   "command.pjmbasemod.allowlist.remove.failed": "None of the specified players are on the allowlist.",
   "command.pjmbasemod.allowlist.list": "Session allowlist (%s): %s",
-  "command.pjmbasemod.allowlist.list.empty": "The session allowlist is empty."
+  "command.pjmbasemod.allowlist.list.empty": "The session allowlist is empty.",
+  "command.pjmbasemod.allowlist.state.enabled": "enabled",
+  "command.pjmbasemod.allowlist.state.disabled": "disabled",
+  "command.pjmbasemod.allowlist.state.changed": "The session whitelist is now %s.",
+  "command.pjmbasemod.allowlist.state.unchanged": "The session whitelist is already %s.",
+  "command.pjmbasemod.allowlist.status": "Session whitelist: %s."
 }

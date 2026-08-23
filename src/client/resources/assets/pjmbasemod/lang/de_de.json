@@ -906,5 +906,10 @@
   "command.pjmbasemod.allowlist.remove.success": "%s wurde von der Sitzungs-Allowlist entfernt.",
   "command.pjmbasemod.allowlist.remove.failed": "Keiner der angegebenen Spieler steht auf der Allowlist.",
   "command.pjmbasemod.allowlist.list": "Sitzungs-Allowlist (%s): %s",
-  "command.pjmbasemod.allowlist.list.empty": "Die Sitzungs-Allowlist ist leer."
+  "command.pjmbasemod.allowlist.list.empty": "Die Sitzungs-Allowlist ist leer.",
+  "command.pjmbasemod.allowlist.state.enabled": "aktiviert",
+  "command.pjmbasemod.allowlist.state.disabled": "deaktiviert",
+  "command.pjmbasemod.allowlist.state.changed": "Die Sitzungs-Whitelist ist jetzt %s.",
+  "command.pjmbasemod.allowlist.state.unchanged": "Die Sitzungs-Whitelist ist bereits %s.",
+  "command.pjmbasemod.allowlist.status": "Sitzungs-Whitelist: %s."
 }

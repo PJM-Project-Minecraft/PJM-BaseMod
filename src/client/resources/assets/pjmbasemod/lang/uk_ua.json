@@ -906,5 +906,10 @@
   "command.pjmbasemod.allowlist.remove.success": "Гравця %s видалено із сесійного allowlist.",
   "command.pjmbasemod.allowlist.remove.failed": "Жодного з указаних гравців немає в allowlist.",
   "command.pjmbasemod.allowlist.list": "Сесійний allowlist (%s): %s",
-  "command.pjmbasemod.allowlist.list.empty": "Сесійний allowlist порожній."
+  "command.pjmbasemod.allowlist.list.empty": "Сесійний allowlist порожній.",
+  "command.pjmbasemod.allowlist.state.enabled": "увімкнений",
+  "command.pjmbasemod.allowlist.state.disabled": "вимкнений",
+  "command.pjmbasemod.allowlist.state.changed": "Сесійний whitelist тепер %s.",
+  "command.pjmbasemod.allowlist.state.unchanged": "Сесійний whitelist уже %s.",
+  "command.pjmbasemod.allowlist.status": "Сесійний whitelist: %s."
 }

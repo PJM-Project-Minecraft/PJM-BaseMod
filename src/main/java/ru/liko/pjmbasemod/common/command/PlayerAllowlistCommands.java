@@ -9,13 +9,14 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.GameProfileArgument;
 import net.minecraft.network.chat.Component;
+import ru.liko.pjmbasemod.common.allowlist.PlayerAllowlistCommandActions;
 import ru.liko.pjmbasemod.common.allowlist.PlayerAllowlistEntries;
 import ru.liko.pjmbasemod.common.allowlist.PlayerAllowlistSavedData;
 import ru.liko.pjmbasemod.common.allowlist.PlayerAllowlistService;
 
 import java.util.Collection;
 
-/** {@code /pjm allowlist add|remove|list} — единственное управление сессионным доступом. */
+/** {@code /pjm whitelist add|remove|list|on|off|status} — управление сессионным доступом. */
 public final class PlayerAllowlistCommands {
 
     private static final SimpleCommandExceptionType ALREADY_LISTED = new SimpleCommandExceptionType(
@@ -27,9 +28,14 @@ public final class PlayerAllowlistCommands {
     }
 
     public static LiteralArgumentBuilder<CommandSourceStack> build() {
-        return Commands.literal("allowlist")
+        return Commands.literal(PlayerAllowlistCommandActions.ROOT_LITERAL)
                 .requires(source -> source.hasPermission(3))
                 .then(Commands.literal("list").executes(context -> list(context.getSource())))
+                .then(Commands.literal("on").executes(context -> setEnabled(
+                        context.getSource(), PlayerAllowlistCommandActions.Action.ON)))
+                .then(Commands.literal("off").executes(context -> setEnabled(
+                        context.getSource(), PlayerAllowlistCommandActions.Action.OFF)))
+                .then(Commands.literal("status").executes(context -> status(context.getSource())))
                 .then(Commands.literal("add")
                         .then(Commands.argument("players", GameProfileArgument.gameProfile())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(
@@ -92,5 +98,29 @@ public final class PlayerAllowlistCommands {
         source.sendSuccess(() -> Component.translatable(
                 "command.pjmbasemod.allowlist.list", entries.size(), names), false);
         return entries.size();
+    }
+
+    private static int setEnabled(CommandSourceStack source, PlayerAllowlistCommandActions.Action action) {
+        PlayerAllowlistCommandActions.Result result = PlayerAllowlistSavedData.get(source.getServer()).apply(action);
+        String stateKey = result.enabled()
+                ? "command.pjmbasemod.allowlist.state.enabled"
+                : "command.pjmbasemod.allowlist.state.disabled";
+        String messageKey = result.changed()
+                ? "command.pjmbasemod.allowlist.state.changed"
+                : "command.pjmbasemod.allowlist.state.unchanged";
+        source.sendSuccess(() -> Component.translatable(
+                messageKey, Component.translatable(stateKey)), true);
+        return 1;
+    }
+
+    private static int status(CommandSourceStack source) {
+        PlayerAllowlistCommandActions.Result result = PlayerAllowlistSavedData.get(source.getServer())
+                .apply(PlayerAllowlistCommandActions.Action.STATUS);
+        String stateKey = result.enabled()
+                ? "command.pjmbasemod.allowlist.state.enabled"
+                : "command.pjmbasemod.allowlist.state.disabled";
+        source.sendSuccess(() -> Component.translatable(
+                "command.pjmbasemod.allowlist.status", Component.translatable(stateKey)), false);
+        return result.enabled() ? 1 : 0;
     }
 }
