@@ -2,7 +2,7 @@ package ru.liko.pjmbasemod.client.knockdown;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
-import ru.liko.pjmapi.client.interaction.InteractionClient;
+import org.lwjgl.glfw.GLFW;
 import ru.liko.pjmbasemod.client.input.ModKeyBindings;
 import ru.liko.pjmbasemod.common.network.PjmNetworking;
 import ru.liko.pjmbasemod.common.network.packet.KnockdownCallPacket;
@@ -57,8 +57,9 @@ public final class KnockdownInputController {
     }
 
     private static boolean physicalInteractionKey(Minecraft minecraft) {
-        InputConstants.Key key = InteractionClient.KEY.getKey();
-        if (key.getType() != InputConstants.Type.KEYSYM) return InteractionClient.KEY.isDown();
-        return InputConstants.isKeyDown(minecraft.getWindow().getWindow(), key.getValue());
+        // InteractionOverlay owns a fixed F key.  PJM-API intentionally
+        // removed its old InteractionClient KeyMapping facade, so querying
+        // that deleted mapping made BaseMod fail to compile after sync.
+        return InputConstants.isKeyDown(minecraft.getWindow().getWindow(), GLFW.GLFW_KEY_F);
     }
 }

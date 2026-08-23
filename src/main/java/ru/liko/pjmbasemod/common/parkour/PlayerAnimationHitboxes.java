@@ -82,7 +82,8 @@ public final class PlayerAnimationHitboxes {
 
     /** Called from the client packet handler so F3+B uses the exact visible traversal pose. */
     public static void beginClientTraversal(VaultAnimationPacket packet, long clientGameTime) {
-        CLIENT_TRAVERSALS.put(packet.entityId(), new ClientTraversal(packet.startGameTime(),
+        int elapsed = VaultTiming.elapsedTicks(packet.startGameTime(), clientGameTime, packet.durationTicks());
+        CLIENT_TRAVERSALS.put(packet.entityId(), new ClientTraversal(clientGameTime - elapsed,
                 Math.max(1, packet.durationTicks()), packet.movementType(), Math.max(0.0F, packet.lift()),
                 Mth.clamp(packet.handReach(), 0.0F, 1.0F), Mth.clamp(packet.handTrail(), 0.0F, 1.0F),
                 packet.travelYaw(), packet.swingSide() < 0 ? -1 : 1,

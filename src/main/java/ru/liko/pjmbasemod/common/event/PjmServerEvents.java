@@ -427,6 +427,10 @@ public final class PjmServerEvents {
     public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
         if (event.getLevel().isClientSide()) return;
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (blockDownedAction(player)) {
+            event.setCanceled(true);
+            return;
+        }
         // Зона базы проверяется до отсечения по руке: гранату можно метнуть и из off-hand.
         if (BaseZoneManager.shouldCancelUse(player, event.getItemStack(), null)) {
             event.setCanceled(true);
@@ -438,6 +442,10 @@ public final class PjmServerEvents {
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         if (event.getLevel().isClientSide()) return;
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (blockDownedAction(player)) {
+            event.setCanceled(true);
+            return;
+        }
         // Анти-гриф: запрещаем только взаимодействие с блоком (useBlock), не отменяя
         // событие целиком — использование предмета в руке (еда, дрон, оружие) остаётся доступным,
         // поэтому и уведомляем о запрете только при клике пустой рукой.
@@ -475,6 +483,10 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
         if (!(event.getPlayer() instanceof ServerPlayer player)) return;
+        if (blockDownedAction(player)) {
+            event.setCanceled(true);
+            return;
+        }
         boolean recording = ru.liko.pjmbasemod.common.maprestore.MapRestoreService.recordsPlayerWorld(player);
         if (ru.liko.pjmbasemod.common.antigrief.BlockChangePolicy.shouldCancel(
                 recording, AntiGriefService.checkBreak(player, event.getState()))) {
@@ -485,6 +497,10 @@ public final class PjmServerEvents {
     @SubscribeEvent
     public static void onBlockPlace(BlockEvent.EntityPlaceEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (blockDownedAction(player)) {
+            event.setCanceled(true);
+            return;
+        }
         boolean recording = ru.liko.pjmbasemod.common.maprestore.MapRestoreService.recordsPlayerWorld(player);
         if (ru.liko.pjmbasemod.common.antigrief.BlockChangePolicy.shouldCancel(
                 recording, AntiGriefService.checkPlace(player, event.getPlacedBlock()))) {
@@ -496,12 +512,24 @@ public final class PjmServerEvents {
     public static void onAttackEntity(AttackEntityEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         if (player.level().isClientSide()) return;
+        if (blockDownedAction(player)) {
+            event.setCanceled(true);
+            return;
+        }
         if (player.getMainHandItem().is(ru.liko.pjmbasemod.common.init.PjmItems.MEDKIT.get())) {
             // ЛКМ у аптечки зарезервирован под лечение союзника и никогда не наносит удар.
             event.setCanceled(true);
             return;
         }
         ru.liko.pjmbasemod.common.stamina.StaminaService.onMeleeAttack(player);
+    }
+
+    /** A downed player is represented by their ragdoll; their standing entity may not act. */
+    private static boolean blockDownedAction(ServerPlayer player) {
+        if (!ru.liko.pjmbasemod.common.knockdown.KnockdownManager.isDowned(player)) return false;
+        player.stopUsingItem();
+        player.setSprinting(false);
+        return true;
     }
 
     @SubscribeEvent

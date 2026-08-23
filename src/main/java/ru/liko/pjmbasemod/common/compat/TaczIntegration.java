@@ -33,6 +33,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.LogicalSide;
 import net.neoforged.neoforge.common.NeoForge;
 import ru.liko.pjmbasemod.common.parkour.VaultService;
+import ru.liko.pjmbasemod.common.knockdown.KnockdownManager;
 import net.neoforged.neoforge.network.PacketDistributor;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.inventory.AttachmentLockService;
@@ -53,7 +54,9 @@ final class TaczIntegration {
 
     private static void blockTraversalFire(GunFireEvent event) {
         if (event.getLogicalSide() == LogicalSide.SERVER
-                && VaultService.isTraversing(event.getShooter())) {
+                && (VaultService.isTraversing(event.getShooter())
+                || event.getShooter() instanceof net.minecraft.server.level.ServerPlayer player
+                && KnockdownManager.isDowned(player))) {
             event.setCanceled(true);
         }
     }
