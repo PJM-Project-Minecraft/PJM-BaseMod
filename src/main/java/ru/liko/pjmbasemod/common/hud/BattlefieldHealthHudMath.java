@@ -9,8 +9,7 @@ public final class BattlefieldHealthHudMath {
     public static final int CRITICAL_HEALTH_COLOR = 0xFFE5483F;
     public static final float CRITICAL_HEALTH_RATIO = 0.30F;
 
-    private static final int SAFE_LEFT_MARGIN = 8;
-    private static final int VANILLA_HOTBAR_HEIGHT = 22;
+    private static final int SAFE_EDGE_MARGIN = 8;
 
     private BattlefieldHealthHudMath() {
     }
@@ -22,11 +21,11 @@ public final class BattlefieldHealthHudMath {
     }
 
     public static int panelX(int screenWidth, int panelWidth) {
-        return Math.max(0, Math.min(SAFE_LEFT_MARGIN, screenWidth - panelWidth));
+        return Math.max(0, Math.min(SAFE_EDGE_MARGIN, screenWidth - panelWidth));
     }
 
     public static int panelY(int screenHeight, int panelHeight) {
-        return screenHeight - VANILLA_HOTBAR_HEIGHT - panelHeight;
+        return Math.max(0, screenHeight - SAFE_EDGE_MARGIN - panelHeight);
     }
 
     /** Одинаковый отступ обеих половин перекладины от центра нечётного креста. */

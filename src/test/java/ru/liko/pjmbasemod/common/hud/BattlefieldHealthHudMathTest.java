@@ -3,7 +3,6 @@ package ru.liko.pjmbasemod.common.hud;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BattlefieldHealthHudMathTest {
 
@@ -16,7 +15,7 @@ class BattlefieldHealthHudMathTest {
     }
 
     @Test
-    void compactPanelIsAnchoredToTheLowerLeftAndEntirelyAboveTheVanillaHotbar() {
+    void compactPanelUsesEqualLeftAndBottomScreenMargins() {
         int screenWidth = 320;
         int screenHeight = 180;
         int panelWidth = 120;
@@ -26,14 +25,20 @@ class BattlefieldHealthHudMathTest {
         int y = BattlefieldHealthHudMath.panelY(screenHeight, panelHeight);
 
         assertEquals(8, x);
-        assertEquals(130, y);
-        assertTrue(y + panelHeight <= screenHeight - 22);
+        assertEquals(144, y);
+        assertEquals(x, screenHeight - (y + panelHeight));
     }
 
     @Test
     void leftAnchorStaysInsideVeryNarrowGui() {
         assertEquals(4, BattlefieldHealthHudMath.panelX(124, 120));
         assertEquals(0, BattlefieldHealthHudMath.panelX(100, 120));
+    }
+
+    @Test
+    void bottomAnchorStaysInsideVeryShortGui() {
+        assertEquals(0, BattlefieldHealthHudMath.panelY(32, 28));
+        assertEquals(0, BattlefieldHealthHudMath.panelY(20, 28));
     }
 
     @Test
