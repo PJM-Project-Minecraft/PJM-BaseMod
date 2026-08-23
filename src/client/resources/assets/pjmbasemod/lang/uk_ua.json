@@ -893,5 +893,10 @@
   "hud.pjmbasemod.knockdown.surrender_locked": "Здатися можна через %s с",
   "hud.pjmbasemod.knockdown.actions": "%s — покликати медика   %s — утримувати, щоб здатися",
   "hud.pjmbasemod.knockdown.revive": "НАДАННЯ ДОПОМОГИ",
-  "marker.pjmbasemod.knockdown": "%s • %s м • %s с"
+  "marker.pjmbasemod.knockdown": "%s • %s м • %s с",
+  "command.pjmbasemod.shader.changed": "Військовий post-шейдер тепер %s для всіх гравців.",
+  "command.pjmbasemod.shader.unchanged": "Військовий post-шейдер уже %s.",
+  "command.pjmbasemod.shader.status": "Військовий post-шейдер: %s.",
+  "command.pjmbasemod.shader.state.enabled": "увімкнений",
+  "command.pjmbasemod.shader.state.disabled": "вимкнений"
 }

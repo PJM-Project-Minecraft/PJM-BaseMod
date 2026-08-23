@@ -125,6 +125,8 @@ public final class ClientEvents {
         ru.liko.pjmbasemod.client.gui.overlay.StaminaHudOverlay.reset();
         ru.liko.pjmbasemod.client.kit.ClientKitState.reset();
         ru.liko.pjmbasemod.client.match.ClientMatchState.reset();
+        ru.liko.pjmbasemod.client.visual.ClientWarVisualState.reset();
+        ru.liko.pjmbasemod.trauma.client.overlay.ImmersiveHealthOverlay.resetPresentation();
     }
 
     @SubscribeEvent

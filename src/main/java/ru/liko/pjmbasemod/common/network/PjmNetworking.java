@@ -16,6 +16,7 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 125 — WarVisualSyncPacket: сервер управляет глобальной военной цветокоррекцией клиентов.
     // 124 — объединены общий placement/строительные зоны и server-authoritative knockdown.
     // 123 — ветки строительства и нокдауна независимо изменили состав пакетов.
     // 117 — MedkitUsePacket: серверно проверяемое удержание ЛКМ при лечении союзника.
@@ -77,7 +78,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "124";
+    public static final String VERSION = "125";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -173,6 +174,8 @@ public final class PjmNetworking {
         r.playToClient(PlayerSkinSyncPacket.TYPE, PlayerSkinSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.playerSkinSync(p)));
         r.playToClient(SkinSelectionSyncPacket.TYPE, SkinSelectionSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.skinSelectionSync(p)));
         r.playToClient(HudConfigPacket.TYPE, HudConfigPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.hudConfig(p)));
+        r.playToClient(WarVisualSyncPacket.TYPE, WarVisualSyncPacket.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> CLIENT.warVisualSync(p)));
         r.playToClient(OpenModerationPacket.TYPE, OpenModerationPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.openModeration(p)));
         r.playToClient(ModerationSyncPacket.TYPE, ModerationSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.moderationSync(p)));
         r.playToClient(CapturePointMapSyncPacket.TYPE, CapturePointMapSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.capturePointMapSync(p)));
@@ -218,7 +221,7 @@ public final class PjmNetworking {
         r.playToClient(KnockdownReviverPacket.TYPE, KnockdownReviverPacket.STREAM_CODEC,
                 (p, ctx) -> ctx.enqueueWork(() -> CLIENT.knockdownReviver(p)));
 
-        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 95);
+        Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 96);
     }
 
     public static void sendToServer(CustomPacketPayload payload) {

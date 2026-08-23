@@ -893,5 +893,10 @@
   "hud.pjmbasemod.knockdown.surrender_locked": "Aufgeben in %s s möglich",
   "hud.pjmbasemod.knockdown.actions": "%s — Sanitäter rufen   %s — zum Aufgeben halten",
   "hud.pjmbasemod.knockdown.revive": "WIEDERBELEBUNG",
-  "marker.pjmbasemod.knockdown": "%s • %s m • %s s"
+  "marker.pjmbasemod.knockdown": "%s • %s m • %s s",
+  "command.pjmbasemod.shader.changed": "Der Kriegs-Post-Shader ist jetzt für alle Spieler %s.",
+  "command.pjmbasemod.shader.unchanged": "Der Kriegs-Post-Shader ist bereits %s.",
+  "command.pjmbasemod.shader.status": "Kriegs-Post-Shader: %s.",
+  "command.pjmbasemod.shader.state.enabled": "aktiviert",
+  "command.pjmbasemod.shader.state.disabled": "deaktiviert"
 }

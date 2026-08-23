@@ -15,6 +15,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import ru.liko.pjmbasemod.client.visual.ClientWarVisualState;
 import ru.liko.pjmbasemod.common.hud.ImmersiveHealthEffectMath;
 import ru.liko.pjmbasemod.trauma.Config;
 import ru.liko.pjmbasemod.trauma.Trauma;
@@ -34,6 +35,10 @@ public final class ImmersiveHealthOverlay {
             Trauma.MODID, "textures/gui/immersive_health_vignette.png");
     private static final ResourceLocation DAMAGE_BLUR = ResourceLocation.fromNamespaceAndPath(
             Trauma.MODID, "shaders/post/hit_blur.json");
+    private static final ResourceLocation WAR_GRADE = ResourceLocation.fromNamespaceAndPath(
+            Trauma.MODID, "shaders/post/war_grade.json");
+    private static final ResourceLocation WAR_DAMAGE_BLUR = ResourceLocation.fromNamespaceAndPath(
+            Trauma.MODID, "shaders/post/war_hit_blur.json");
 
     private static float lastHealth = -1f;
     private static float displayedVignette;
@@ -84,28 +89,39 @@ public final class ImmersiveHealthOverlay {
         lastHealth = health;
     }
 
-    /**
-     * Minecraft даёт модам один post-effect слот. Мы занимаем его только на короткий
-     * импульс и никогда не выключаем чужой NVG/thermal шейдер.
-     */
+    /** Minecraft даёт модам один post-effect слот, поэтому чужой NVG/thermal не вытесняем. */
     private static void updateDamageBlur(Minecraft mc) {
         PostChain current = mc.gameRenderer.currentEffect();
         boolean wantsBlur = Config.ENABLE_DAMAGE_BLUR.get() && hitImpulse > 0.035f;
-
-        if (wantsBlur) {
-            if (current == null) {
-                mc.gameRenderer.loadEffect(DAMAGE_BLUR);
-            }
+        ResourceLocation desired = wantsBlur
+                ? (ClientWarVisualState.enabled() ? WAR_DAMAGE_BLUR : DAMAGE_BLUR)
+                : (ClientWarVisualState.enabled() ? WAR_GRADE : null);
+        if (desired == null) {
+            if (isOwnEffect(current)) mc.gameRenderer.shutdownEffect();
             return;
         }
-
-        if (isDamageBlur(current)) {
-            mc.gameRenderer.shutdownEffect();
+        if (current == null || (isOwnEffect(current) && !desired.toString().equals(current.getName()))) {
+            mc.gameRenderer.loadEffect(desired);
         }
     }
 
-    private static boolean isDamageBlur(PostChain chain) {
-        return chain != null && DAMAGE_BLUR.toString().equals(chain.getName());
+    private static boolean isOwnEffect(PostChain chain) {
+        if (chain == null) return false;
+        String name = chain.getName();
+        return DAMAGE_BLUR.toString().equals(name)
+                || WAR_GRADE.toString().equals(name)
+                || WAR_DAMAGE_BLUR.toString().equals(name);
+    }
+
+    public static void resetPresentation() {
+        reset(Minecraft.getInstance());
+    }
+
+    public static void onResourceReload() {
+        Minecraft mc = Minecraft.getInstance();
+        if (isOwnEffect(mc.gameRenderer.currentEffect())) {
+            mc.gameRenderer.shutdownEffect();
+        }
     }
 
     private static void captureDamageDirection(DamageSource source) {
@@ -187,7 +203,7 @@ public final class ImmersiveHealthOverlay {
     }
 
     private static void reset(Minecraft mc) {
-        if (isDamageBlur(mc.gameRenderer.currentEffect())) {
+        if (isOwnEffect(mc.gameRenderer.currentEffect())) {
             mc.gameRenderer.shutdownEffect();
         }
         lastHealth = -1f;

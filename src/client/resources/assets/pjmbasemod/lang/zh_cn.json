@@ -893,5 +893,10 @@
   "hud.pjmbasemod.knockdown.surrender_locked": "%s 秒后可放弃救治",
   "hud.pjmbasemod.knockdown.actions": "%s — 呼叫医疗兵   %s — 按住放弃救治",
   "hud.pjmbasemod.knockdown.revive": "正在救治",
-  "marker.pjmbasemod.knockdown": "%s • %s 米 • %s 秒"
+  "marker.pjmbasemod.knockdown": "%s • %s 米 • %s 秒",
+  "command.pjmbasemod.shader.changed": "战争后处理着色器已为所有玩家%s。",
+  "command.pjmbasemod.shader.unchanged": "战争后处理着色器已经%s。",
+  "command.pjmbasemod.shader.status": "战争后处理着色器：%s。",
+  "command.pjmbasemod.shader.state.enabled": "启用",
+  "command.pjmbasemod.shader.state.disabled": "禁用"
 }

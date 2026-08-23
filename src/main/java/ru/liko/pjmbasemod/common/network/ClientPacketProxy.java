@@ -36,6 +36,7 @@ import ru.liko.pjmbasemod.common.network.packet.MissileImpactPacket;
 import ru.liko.pjmbasemod.common.network.packet.MissileTrackPacket;
 import ru.liko.pjmbasemod.common.network.packet.MatchSyncPacket;
 import ru.liko.pjmbasemod.common.network.packet.RallyMenuStatusPacket;
+import ru.liko.pjmbasemod.common.network.packet.WarVisualSyncPacket;
 
 public interface ClientPacketProxy {
 
@@ -63,6 +64,7 @@ public interface ClientPacketProxy {
     default void playerSkinSync(PlayerSkinSyncPacket payload) {}
     default void skinSelectionSync(SkinSelectionSyncPacket payload) {}
     default void hudConfig(HudConfigPacket payload) {}
+    default void warVisualSync(WarVisualSyncPacket payload) {}
     default void openModeration(OpenModerationPacket payload) {}
     default void moderationSync(ModerationSyncPacket payload) {}
     default void capturePointMapSync(CapturePointMapSyncPacket payload) {}

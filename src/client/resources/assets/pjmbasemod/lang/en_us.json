@@ -903,5 +903,10 @@
   "hud.pjmbasemod.knockdown.surrender_locked": "Give up available in %s s",
   "hud.pjmbasemod.knockdown.actions": "%s — call medic   %s — hold to give up",
   "hud.pjmbasemod.knockdown.revive": "REVIVING",
-  "marker.pjmbasemod.knockdown": "%s • %s m • %s s"
+  "marker.pjmbasemod.knockdown": "%s • %s m • %s s",
+  "command.pjmbasemod.shader.changed": "The war post-shader is now %s for all players.",
+  "command.pjmbasemod.shader.unchanged": "The war post-shader is already %s.",
+  "command.pjmbasemod.shader.status": "War post-shader: %s.",
+  "command.pjmbasemod.shader.state.enabled": "enabled",
+  "command.pjmbasemod.shader.state.disabled": "disabled"
 }

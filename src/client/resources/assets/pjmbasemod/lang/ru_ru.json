@@ -904,5 +904,10 @@
   "hud.pjmbasemod.knockdown.surrender_locked": "Сдаться можно через %s с",
   "hud.pjmbasemod.knockdown.actions": "%s — позвать медика   %s — удерживать, чтобы сдаться",
   "hud.pjmbasemod.knockdown.revive": "ОКАЗАНИЕ ПОМОЩИ",
-  "marker.pjmbasemod.knockdown": "%s • %s м • %s с"
+  "marker.pjmbasemod.knockdown": "%s • %s м • %s с",
+  "command.pjmbasemod.shader.changed": "Военный post-шейдер теперь %s для всех игроков.",
+  "command.pjmbasemod.shader.unchanged": "Военный post-шейдер уже %s.",
+  "command.pjmbasemod.shader.status": "Военный post-шейдер: %s.",
+  "command.pjmbasemod.shader.state.enabled": "включён",
+  "command.pjmbasemod.shader.state.disabled": "выключен"
 }
