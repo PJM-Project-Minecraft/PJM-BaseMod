@@ -11,6 +11,7 @@ import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import ru.liko.pjmbasemod.client.knockdown.ClientKnockdownState;
+import ru.liko.pjmbasemod.common.hud.HealthBarMath;
 import ru.liko.pjmbasemod.common.hud.TraumaHudVisibility;
 import ru.liko.pjmbasemod.trauma.Config;
 import ru.liko.pjmbasemod.trauma.Trauma;
@@ -52,50 +53,53 @@ public final class TraumaHealthHud {
 
         int screenH = mc.getWindow().getGuiScaledHeight();
 
-        int hp = Mth.ceil(mc.player.getHealth());
-        String hpStr = Integer.toString(hp);
-        int textWidth = mc.font.width(hpStr);
+        float health = mc.player.getHealth();
+        float maxHealth = mc.player.getMaxHealth();
+        float healthRatio = HealthBarMath.ratio(health, maxHealth);
+        int hp = Mth.ceil(health);
+        int maxHp = Mth.ceil(maxHealth);
+        int healthColor = healthRatio <= 0.25F
+                ? 0xFFE04A3A
+                : healthRatio <= 0.50F ? 0xFFF0A12A : 0xFFE7EEF0;
 
-        int barW = 100;
-        int barH = 8;
-        int padding = 5;
-        int crossSize = 9;
-        
-        int panelW = padding + crossSize + 4 + textWidth + 5 + barW + padding;
-        int panelH = 18;
-
+        int panelW = 164;
+        int panelH = 27;
         int x = 10;
-        int y = screenH - panelH - 10; // Левый нижний угол с отступом 10
+        int y = screenH - panelH - 10;
 
-        // Фон панели
-        graphics.fill(x, y, x + panelW, y + panelH, 0xC0101010);
+        // Battlefield-style: строгая плоская подложка, тонкий верхний маркер и без карточек/лейблов.
+        graphics.fill(x, y, x + panelW, y + panelH, 0xB5090C0F);
+        graphics.fill(x, y, x + panelW, y + 1, 0xFF465158);
+        graphics.fill(x, y, x + 3, y + panelH, healthColor);
 
-        // Крест (9x9)
-        int crossX = x + padding;
-        int crossY = y + (panelH - crossSize) / 2;
-        graphics.fill(crossX + 3, crossY, crossX + 6, crossY + 9, 0xFF888888);
-        graphics.fill(crossX, crossY + 3, crossX + 9, crossY + 6, 0xFF888888);
+        int crossX = x + 9;
+        int crossY = y + 9;
+        graphics.fill(crossX + 3, crossY, crossX + 6, crossY + 9, 0xFF161B1E);
+        graphics.fill(crossX, crossY + 3, crossX + 9, crossY + 6, 0xFF161B1E);
+        graphics.fill(crossX + 3, crossY - 1, crossX + 6, crossY + 8, 0xFFE7EEF0);
+        graphics.fill(crossX - 1, crossY + 2, crossX + 8, crossY + 5, 0xFFE7EEF0);
 
-        // Текст
-        int textX = crossX + crossSize + 4;
-        int textY = y + (panelH - 8) / 2 + 1;
-        graphics.drawString(mc.font, hpStr, textX, textY, 0xFFCCCCCC, false);
+        String hpText = Integer.toString(hp);
+        String maxHpText = "/" + maxHp;
+        int textX = x + 26;
+        graphics.drawString(mc.font, hpText, textX, y + 5, healthColor, true);
+        graphics.drawString(mc.font, maxHpText, textX + mc.font.width(hpText), y + 6, 0xFF718087, false);
 
-        // Бар здоровья
-        int barX = textX + textWidth + 5;
-        int barY = y + (panelH - barH) / 2;
-        
-        // Рамка и фон бара
-        graphics.fill(barX, barY, barX + barW, barY + barH, 0xFF353535);
-        graphics.fill(barX + 1, barY + 1, barX + barW - 1, barY + barH - 1, 0xFF151515);
-
-        // Заливка бара
-        float maxHp = mc.player.getMaxHealth();
-        float pct = maxHp > 0 ? Mth.clamp(mc.player.getHealth() / maxHp, 0f, 1f) : 0f;
-        int fillW = Mth.floor((barW - 2) * pct);
-        if (fillW > 0) {
-            int fillColor = pct > 0.35f ? 0xFFAAAAAA : 0xFF884444; // Краснеет при низком ХП
-            graphics.fill(barX + 1, barY + 1, barX + 1 + fillW, barY + barH - 1, fillColor);
+        int barX = x + 68;
+        int barY = y + 9;
+        int barW = 87;
+        int barH = 8;
+        int segments = 10;
+        int gap = 2;
+        int segmentW = (barW - gap * (segments - 1)) / segments;
+        int filled = HealthBarMath.filledSegments(health, maxHealth, segments);
+        for (int segment = 0; segment < segments; segment++) {
+            int segmentX = barX + segment * (segmentW + gap);
+            int color = segment < filled ? healthColor : 0xFF263036;
+            graphics.fill(segmentX, barY, segmentX + segmentW, barY + barH, color);
+            if (segment < filled) {
+                graphics.fill(segmentX, barY, segmentX + segmentW, barY + 1, 0xFFFFFFFF);
+            }
         }
     }
 }

@@ -23,6 +23,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.EntityMountEvent;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
@@ -39,6 +40,7 @@ import ru.liko.pjmbasemod.Config;
 import ru.liko.pjmbasemod.Pjmbasemod;
 import ru.liko.pjmbasemod.common.antigrief.AntiGriefService;
 import ru.liko.pjmbasemod.common.antigrief.ItemDropPolicy;
+import ru.liko.pjmbasemod.common.antigrief.ItemPickupPolicy;
 import ru.liko.pjmbasemod.common.basezone.BaseZoneManager;
 import ru.liko.pjmbasemod.common.capturepoint.CapturePointManager;
 import ru.liko.pjmbasemod.common.chat.ChatMode;
@@ -51,6 +53,7 @@ import ru.liko.pjmbasemod.common.faction.FactionOrderManager;
 import ru.liko.pjmbasemod.common.faction.FactionCommanderService;
 import ru.liko.pjmbasemod.common.garage.VehicleDefinition;
 import ru.liko.pjmbasemod.common.garage.VehicleRegistry;
+import ru.liko.pjmbasemod.common.health.HealingRules;
 import ru.liko.pjmbasemod.common.inventory.InventoryLimitRegistry;
 import ru.liko.pjmbasemod.common.inventory.InventoryLimitService;
 import ru.liko.pjmbasemod.common.inventory.WeaponLimitService;
@@ -336,6 +339,15 @@ public final class PjmServerEvents {
         }
     }
 
+    /** При отключённом голоде игрок не должен восстанавливаться ни естественно, ни предметами. */
+    @SubscribeEvent
+    public static void onLivingHeal(LivingHealEvent event) {
+        if (event.getEntity() instanceof ServerPlayer
+                && !HealingRules.isHealingAllowed(Config.isDisableHunger())) {
+            event.setCanceled(true);
+        }
+    }
+
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
@@ -365,10 +377,15 @@ public final class PjmServerEvents {
         disableHunger(player);
     }
 
-    /** Не даёт подобрать второй ствол той же оружейной модификации. */
+    /** Запрещает любые подборы в survival и контролирует лимит оружия в остальных режимах. */
     @SubscribeEvent
     public static void onItemPickup(ItemEntityPickupEvent.Pre event) {
         if (!(event.getPlayer() instanceof ServerPlayer player)) return;
+        if (ItemPickupPolicy.shouldCancel(
+                player.gameMode.getGameModeForPlayer() == GameType.SURVIVAL)) {
+            event.setCanPickup(TriState.FALSE);
+            return;
+        }
         ItemStack stack = event.getItemEntity().getItem();
         WeaponLimitService.WeaponType type = WeaponLimitService.weaponType(stack);
         if (type != null && !WeaponLimitService.canCarry(player, stack)) {

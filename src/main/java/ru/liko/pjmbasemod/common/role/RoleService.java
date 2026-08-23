@@ -163,10 +163,8 @@ public final class RoleService {
                     "gui.pjmbasemod.role.squad_leader_required"));
         }
 
-        // An OP selects the same roles as an administrator but does not consume a
-        // faction's finite role slot. This also makes an OP's own self-selection
-        // work when every public slot is already occupied.
-        boolean adminBypass = isOperator(server, targetId)
+        // OP/администратор обходит требование звания, но не физическую квоту фракции.
+        boolean bypassRankRequirement = isOperator(server, targetId)
                 || actor != null && RolePermissions.can(actor, RolePermissions.ADMIN);
         // У офлайн-цели PermissionAPI спросить нельзя: назначение сохраняем, а при следующем
         // входе cleanupInvalidFor снимет донатную роль, если гранта у игрока действительно нет.
@@ -176,12 +174,13 @@ public final class RoleService {
                     Component.translatable(role.translationKey())));
         }
 
-        // OP/ADMIN выдаёт любую роль в обход лимитов команды; командир — строго в пределах лимита.
-        if (!adminBypass) {
+        if (!bypassRankRequirement) {
             AssignmentResult rank = validateRank(online, role);
             if (!rank.success()) {
                 return rank;
             }
+        }
+        if (RoleAssignmentRules.mustValidateTeamLimit(bypassRankRequirement)) {
             AssignmentResult capResult = validateRoleCap(server, targetId, targetTeam, role);
             if (!capResult.success()) {
                 return capResult;
