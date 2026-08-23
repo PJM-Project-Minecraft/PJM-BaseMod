@@ -9,6 +9,7 @@ public final class BattlefieldHealthHudMath {
     public static final int CRITICAL_HEALTH_COLOR = 0xFFE5483F;
     public static final float CRITICAL_HEALTH_RATIO = 0.30F;
 
+    private static final int SAFE_LEFT_MARGIN = 8;
     private static final int VANILLA_HOTBAR_HEIGHT = 22;
     private static final int GAP_ABOVE_HOTBAR = 4;
 
@@ -22,7 +23,7 @@ public final class BattlefieldHealthHudMath {
     }
 
     public static int panelX(int screenWidth, int panelWidth) {
-        return (screenWidth - panelWidth) / 2;
+        return Math.max(0, Math.min(SAFE_LEFT_MARGIN, screenWidth - panelWidth));
     }
 
     public static int panelY(int screenHeight, int panelHeight) {

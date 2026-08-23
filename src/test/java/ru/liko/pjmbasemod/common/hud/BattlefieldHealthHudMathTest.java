@@ -16,18 +16,24 @@ class BattlefieldHealthHudMathTest {
     }
 
     @Test
-    void panelIsCenteredAndEntirelyAboveTheVanillaHotbar() {
+    void compactPanelIsAnchoredToTheLowerLeftAndEntirelyAboveTheVanillaHotbar() {
         int screenWidth = 320;
         int screenHeight = 180;
-        int panelWidth = 156;
-        int panelHeight = 36;
+        int panelWidth = 120;
+        int panelHeight = 28;
 
         int x = BattlefieldHealthHudMath.panelX(screenWidth, panelWidth);
         int y = BattlefieldHealthHudMath.panelY(screenHeight, panelHeight);
 
-        assertEquals(82, x);
-        assertEquals(118, y);
+        assertEquals(8, x);
+        assertEquals(126, y);
         assertTrue(y + panelHeight <= screenHeight - 22 - 4);
+    }
+
+    @Test
+    void leftAnchorStaysInsideVeryNarrowGui() {
+        assertEquals(4, BattlefieldHealthHudMath.panelX(124, 120));
+        assertEquals(0, BattlefieldHealthHudMath.panelX(100, 120));
     }
 
     @Test

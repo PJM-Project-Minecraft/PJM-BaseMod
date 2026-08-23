@@ -24,17 +24,17 @@ public final class TraumaHealthHud {
     private static final ResourceLocation LAYER_ID = ResourceLocation.fromNamespaceAndPath(Trauma.MODID, "health_bar");
     private static final HealthBarTextCache TEXT_CACHE = new HealthBarTextCache();
 
-    private static final int PANEL_W = 156;
-    private static final int PANEL_H = 36;
-    private static final int CROSS_SIZE = 17;
+    private static final int PANEL_W = 120;
+    private static final int PANEL_H = 28;
+    private static final int CROSS_SIZE = 15;
     private static final int CROSS_THICKNESS = 5;
     private static final int CROSS_OFFSET = BattlefieldHealthHudMath.crossArmOffset(
             CROSS_SIZE, CROSS_THICKNESS);
-    private static final int READOUT_X_OFFSET = 38;
-    private static final int READOUT_Y_OFFSET = 7;
-    private static final int READOUT_W = 108;
-    private static final int READOUT_H = 22;
-    private static final float READOUT_SCALE = 1.25F;
+    private static final int READOUT_X_OFFSET = 30;
+    private static final int READOUT_Y_OFFSET = 5;
+    private static final int READOUT_W = 84;
+    private static final int READOUT_H = 18;
+    private static final float READOUT_SCALE = 1.0F;
 
     private static final int PANEL_BG = 0xB8090C10;
     private static final int PANEL_EDGE = 0xA05A6269;
@@ -87,7 +87,7 @@ public final class TraumaHealthHud {
         graphics.fill(x, y, x + PANEL_W, y + PANEL_H, PANEL_BG);
         drawFrame(graphics, x, y, PANEL_W, PANEL_H, PANEL_EDGE);
 
-        int crossX = x + 10;
+        int crossX = x + 8;
         int crossY = y + (PANEL_H - CROSS_SIZE) / 2;
         drawMedicalCross(graphics, crossX, crossY, healthColor);
 
