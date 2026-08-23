@@ -11,6 +11,7 @@ import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import ru.liko.pjmbasemod.client.knockdown.ClientKnockdownState;
+import ru.liko.pjmbasemod.common.hud.BattlefieldHealthHudMath;
 import ru.liko.pjmbasemod.common.hud.HealthBarMath;
 import ru.liko.pjmbasemod.common.hud.HealthBarTextCache;
 import ru.liko.pjmbasemod.common.hud.TraumaHudVisibility;
@@ -22,6 +23,24 @@ public final class TraumaHealthHud {
 
     private static final ResourceLocation LAYER_ID = ResourceLocation.fromNamespaceAndPath(Trauma.MODID, "health_bar");
     private static final HealthBarTextCache TEXT_CACHE = new HealthBarTextCache();
+
+    private static final int PANEL_W = 156;
+    private static final int PANEL_H = 36;
+    private static final int CROSS_SIZE = 17;
+    private static final int CROSS_THICKNESS = 5;
+    private static final int CROSS_OFFSET = BattlefieldHealthHudMath.crossArmOffset(
+            CROSS_SIZE, CROSS_THICKNESS);
+    private static final int READOUT_X_OFFSET = 38;
+    private static final int READOUT_Y_OFFSET = 7;
+    private static final int READOUT_W = 108;
+    private static final int READOUT_H = 22;
+    private static final float READOUT_SCALE = 1.25F;
+
+    private static final int PANEL_BG = 0xB8090C10;
+    private static final int PANEL_EDGE = 0xA05A6269;
+    private static final int READOUT_FRAME = 0xB86A737A;
+    private static final int READOUT_BG = 0xD20C1014;
+    private static final int CROSS_BACK = 0xD20C1014;
 
     private TraumaHealthHud() {
     }
@@ -45,64 +64,69 @@ public final class TraumaHealthHud {
 
     private static void renderBar(GuiGraphics graphics, net.minecraft.client.DeltaTracker deltaTracker) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.options.hideGui) {
+        if (mc.player == null || mc.options.hideGui || mc.screen != null) {
             return;
         }
         if (!TraumaHudVisibility.showTraumaHealthBar(
-                Config.SHOW_VANILLA_HEALTH.get(), ClientKnockdownState.downed())) {
+                Config.SHOW_VANILLA_HEALTH.get(), ClientKnockdownState.downed(),
+                Config.effectiveHudPresentation(), Config.MEDICAL_DIFFICULTY.get(),
+                Config.HUD_GUI_POSITION.get())) {
             return;
         }
-
-        int screenH = mc.getWindow().getGuiScaledHeight();
 
         float health = mc.player.getHealth();
         float maxHealth = mc.player.getMaxHealth();
         float healthRatio = HealthBarMath.ratio(health, maxHealth);
         int hp = Mth.ceil(health);
         int maxHp = Mth.ceil(maxHealth);
-        int healthColor = healthRatio <= 0.25F
-                ? 0xFFE04A3A
-                : healthRatio <= 0.50F ? 0xFFF0A12A : 0xFFE7EEF0;
+        int healthColor = BattlefieldHealthHudMath.healthColor(healthRatio);
 
-        int panelW = 164;
-        int panelH = 27;
-        int x = 10;
-        int y = screenH - panelH - 10;
+        int x = BattlefieldHealthHudMath.panelX(graphics.guiWidth(), PANEL_W);
+        int y = BattlefieldHealthHudMath.panelY(graphics.guiHeight(), PANEL_H);
 
-        // Battlefield-style: строгая плоская подложка, тонкий верхний маркер и без карточек/лейблов.
-        graphics.fill(x, y, x + panelW, y + panelH, 0xB5090C0F);
-        graphics.fill(x, y, x + panelW, y + 1, 0xFF465158);
-        graphics.fill(x, y, x + 3, y + panelH, healthColor);
+        graphics.fill(x, y, x + PANEL_W, y + PANEL_H, PANEL_BG);
+        drawFrame(graphics, x, y, PANEL_W, PANEL_H, PANEL_EDGE);
 
-        int crossX = x + 9;
-        int crossY = y + 9;
-        graphics.fill(crossX + 3, crossY, crossX + 6, crossY + 9, 0xFF161B1E);
-        graphics.fill(crossX, crossY + 3, crossX + 9, crossY + 6, 0xFF161B1E);
-        graphics.fill(crossX + 3, crossY - 1, crossX + 6, crossY + 8, 0xFFE7EEF0);
-        graphics.fill(crossX - 1, crossY + 2, crossX + 8, crossY + 5, 0xFFE7EEF0);
+        int crossX = x + 10;
+        int crossY = y + (PANEL_H - CROSS_SIZE) / 2;
+        drawMedicalCross(graphics, crossX, crossY, healthColor);
 
         TEXT_CACHE.update(hp, maxHp);
-        String hpText = TEXT_CACHE.healthText();
-        String maxHpText = TEXT_CACHE.maxHealthText();
-        int textX = x + 26;
-        graphics.drawString(mc.font, hpText, textX, y + 5, healthColor, true);
-        graphics.drawString(mc.font, maxHpText, textX + mc.font.width(hpText), y + 6, 0xFF718087, false);
+        String readout = TEXT_CACHE.readoutText();
+        int readoutX = x + READOUT_X_OFFSET;
+        int readoutY = y + READOUT_Y_OFFSET;
+        graphics.fill(readoutX, readoutY, readoutX + READOUT_W, readoutY + READOUT_H, READOUT_FRAME);
+        graphics.fill(readoutX + 1, readoutY + 1,
+                readoutX + READOUT_W - 1, readoutY + READOUT_H - 1, READOUT_BG);
 
-        int barX = x + 68;
-        int barY = y + 9;
-        int barW = 87;
-        int barH = 8;
-        int segments = 10;
-        int gap = 2;
-        int segmentW = (barW - gap * (segments - 1)) / segments;
-        int filled = HealthBarMath.filledSegments(health, maxHealth, segments);
-        for (int segment = 0; segment < segments; segment++) {
-            int segmentX = barX + segment * (segmentW + gap);
-            int color = segment < filled ? healthColor : 0xFF263036;
-            graphics.fill(segmentX, barY, segmentX + segmentW, barY + barH, color);
-            if (segment < filled) {
-                graphics.fill(segmentX, barY, segmentX + segmentW, barY + 1, 0xFFFFFFFF);
-            }
-        }
+        int scaledTextWidth = Math.round(mc.font.width(readout) * READOUT_SCALE);
+        float textX = readoutX + (READOUT_W - scaledTextWidth) / 2.0F;
+        float textY = readoutY + (READOUT_H - mc.font.lineHeight * READOUT_SCALE) / 2.0F;
+        graphics.pose().pushPose();
+        graphics.pose().translate(textX, textY, 0.0F);
+        graphics.pose().scale(READOUT_SCALE, READOUT_SCALE, 1.0F);
+        graphics.drawString(mc.font, readout, 0, 0, healthColor, true);
+        graphics.pose().popPose();
+    }
+
+    private static void drawMedicalCross(GuiGraphics graphics, int x, int y, int color) {
+        int backingOffset = CROSS_OFFSET - 1;
+        int backingThickness = CROSS_THICKNESS + 2;
+        graphics.fill(x + backingOffset, y,
+                x + backingOffset + backingThickness, y + CROSS_SIZE, CROSS_BACK);
+        graphics.fill(x, y + backingOffset,
+                x + CROSS_SIZE, y + backingOffset + backingThickness, CROSS_BACK);
+
+        graphics.fill(x + CROSS_OFFSET, y + 1,
+                x + CROSS_OFFSET + CROSS_THICKNESS, y + CROSS_SIZE - 1, color);
+        graphics.fill(x + 1, y + CROSS_OFFSET,
+                x + CROSS_SIZE - 1, y + CROSS_OFFSET + CROSS_THICKNESS, color);
+    }
+
+    private static void drawFrame(GuiGraphics graphics, int x, int y, int width, int height, int color) {
+        graphics.fill(x, y, x + width, y + 1, color);
+        graphics.fill(x, y + height - 1, x + width, y + height, color);
+        graphics.fill(x, y + 1, x + 1, y + height - 1, color);
+        graphics.fill(x + width - 1, y + 1, x + width, y + height - 1, color);
     }
 }

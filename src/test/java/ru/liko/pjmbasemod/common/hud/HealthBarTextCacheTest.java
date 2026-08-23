@@ -11,29 +11,24 @@ class HealthBarTextCacheTest {
     @Test
     void unchangedHealthReusesRenderedTextAcrossFrames() {
         HealthBarTextCache cache = new HealthBarTextCache();
-        cache.update(20, 20);
-        String healthText = cache.healthText();
-        String maxHealthText = cache.maxHealthText();
+        cache.update(120, 120);
+        String readout = cache.readoutText();
 
         for (int frame = 0; frame < 10_000; frame++) {
-            cache.update(20, 20);
-            assertSame(healthText, cache.healthText());
-            assertSame(maxHealthText, cache.maxHealthText());
+            cache.update(120, 120);
+            assertSame(readout, cache.readoutText());
         }
     }
 
     @Test
-    void onlyChangedValueRebuildsItsText() {
+    void readoutUsesOneUnambiguousCurrentAndMaximumHealthLine() {
         HealthBarTextCache cache = new HealthBarTextCache();
-        cache.update(20, 20);
-        String previousHealth = cache.healthText();
-        String previousMax = cache.maxHealthText();
+        cache.update(120, 120);
+        String previous = cache.readoutText();
 
-        cache.update(19, 20);
+        cache.update(87, 120);
 
-        assertEquals("19", cache.healthText());
-        assertEquals("/20", cache.maxHealthText());
-        assertNotSame(previousHealth, cache.healthText());
-        assertSame(previousMax, cache.maxHealthText());
+        assertEquals("87 / 120 HP", cache.readoutText());
+        assertNotSame(previous, cache.readoutText());
     }
 }

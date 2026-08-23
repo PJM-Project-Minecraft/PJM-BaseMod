@@ -1,28 +1,19 @@
 package ru.liko.pjmbasemod.common.hud;
 
-/** Reuses immutable HUD strings until the rounded health values actually change. */
+/** Reuses the immutable HUD readout until the rounded health values actually change. */
 public final class HealthBarTextCache {
     private int health = Integer.MIN_VALUE;
     private int maxHealth = Integer.MIN_VALUE;
-    private String healthText = "";
-    private String maxHealthText = "";
+    private String readoutText = "";
 
     public void update(int health, int maxHealth) {
-        if (this.health != health) {
-            this.health = health;
-            healthText = Integer.toString(health);
-        }
-        if (this.maxHealth != maxHealth) {
-            this.maxHealth = maxHealth;
-            maxHealthText = "/" + maxHealth;
-        }
+        if (this.health == health && this.maxHealth == maxHealth) return;
+        this.health = health;
+        this.maxHealth = maxHealth;
+        readoutText = health + " / " + maxHealth + " HP";
     }
 
-    public String healthText() {
-        return healthText;
-    }
-
-    public String maxHealthText() {
-        return maxHealthText;
+    public String readoutText() {
+        return readoutText;
     }
 }
