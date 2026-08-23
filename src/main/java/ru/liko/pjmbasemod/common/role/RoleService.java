@@ -163,7 +163,11 @@ public final class RoleService {
                     "gui.pjmbasemod.role.squad_leader_required"));
         }
 
-        boolean adminBypass = actor != null && RolePermissions.can(actor, RolePermissions.ADMIN);
+        // An OP selects the same roles as an administrator but does not consume a
+        // faction's finite role slot. This also makes an OP's own self-selection
+        // work when every public slot is already occupied.
+        boolean adminBypass = isOperator(server, targetId)
+                || actor != null && RolePermissions.can(actor, RolePermissions.ADMIN);
         // У офлайн-цели PermissionAPI спросить нельзя: назначение сохраняем, а при следующем
         // входе cleanupInvalidFor снимет донатную роль, если гранта у игрока действительно нет.
         if (RoleUnlockPolicy.isRestricted(role) && online != null
@@ -296,6 +300,9 @@ public final class RoleService {
         if (server == null || role == null) {
             return AssignmentResult.success(Component.empty());
         }
+        if (isOperator(server, targetId)) {
+            return AssignmentResult.success(Component.empty());
+        }
         int limit = RoleLimitRegistry.get().limitFor(teamId, role);
         if (limit < 0) {
             return AssignmentResult.success(Component.empty());
@@ -340,11 +347,22 @@ public final class RoleService {
         int count = 0;
         for (Map.Entry<UUID, RoleSavedData.RoleEntry> stored : RoleSavedData.get(server).entries().entrySet()) {
             if (excludedPlayerId != null && excludedPlayerId.equals(stored.getKey())) continue;
+            if (isOperator(server, stored.getKey())) continue;
             RoleSavedData.RoleEntry entry = stored.getValue();
             if (!team.equals(entry.teamId())) continue;
             if (CombatRole.byIdOrAlias(entry.roleId()) == role) count++;
         }
         return count;
+    }
+
+    /** Includes offline operators so a persisted OP role never reserves a public slot. */
+    private static boolean isOperator(MinecraftServer server, UUID playerId) {
+        if (server == null || playerId == null) return false;
+        ServerPlayer online = server.getPlayerList().getPlayer(playerId);
+        if (online != null) return online.hasPermissions(2);
+        return server.getProfileCache().get(playerId)
+                .map(profile -> server.getPlayerList().isOp(profile))
+                .orElse(false);
     }
 
     private static boolean isNearby(ServerPlayer actor, ServerPlayer target) {

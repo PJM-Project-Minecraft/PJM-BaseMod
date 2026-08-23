@@ -17,7 +17,7 @@ class VaultTimingTest {
     }
 
     @Test
-    void stalePacketFinishesInsteadOfRestartingAnimation() {
-        assertEquals(1, VaultTiming.remainingTicks(100L, 200L, 38));
+    void clockSkewCannotCollapseTheVisualAnimationToOneTick() {
+        assertEquals(33, VaultTiming.remainingTicks(100L, 200L, 38));
     }
 }

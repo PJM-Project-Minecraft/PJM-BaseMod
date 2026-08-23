@@ -31,6 +31,7 @@ public final class TeamBalanceService {
         if (server == null || teamId == null || teamId.isBlank()) return 0;
         int count = 0;
         for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+            if (online.hasPermissions(2)) continue;
             if (teamId.equalsIgnoreCase(Teams.resolvePlayerTeamId(online))) count++;
         }
         return count;
@@ -39,6 +40,11 @@ public final class TeamBalanceService {
     public static Decision check(MinecraftServer server, ServerPlayer player, String targetTeamId) {
         if (!Config.isTeamBalancerEnabled() || server == null
                 || targetTeamId == null || targetTeamId.isBlank()) {
+            return new Decision(true, targetTeamId);
+        }
+        // OPs are administrators, not a balancing resource: they may enter a
+        // full side and are excluded from all visible/current team counts.
+        if (player != null && player.hasPermissions(2)) {
             return new Decision(true, targetTeamId);
         }
 
@@ -67,6 +73,7 @@ public final class TeamBalanceService {
         UUID self = player.getUUID();
         for (ServerPlayer online : server.getPlayerList().getPlayers()) {
             if (online.getUUID().equals(self)) continue;
+            if (online.hasPermissions(2)) continue;
             String team = Teams.resolvePlayerTeamId(online);
             if (team == null || !Teams.isCombatTeam(team)) continue;
             String key = team.toLowerCase(Locale.ROOT);
