@@ -5,12 +5,20 @@ public final class ClientRallyMenuState {
 
     private static int receivedSeconds;
     private static long receivedAtMillis;
+    private static int buildZoneRadius = 50;
 
     private ClientRallyMenuState() {}
 
-    public static void update(int seconds) {
+    public static void update(int seconds, int radius) {
         receivedSeconds = Math.max(0, seconds);
         receivedAtMillis = System.currentTimeMillis();
+        buildZoneRadius = Math.max(1, radius);
+    }
+
+    public static void reset() {
+        receivedSeconds = 0;
+        receivedAtMillis = 0L;
+        buildZoneRadius = 50;
     }
 
     public static int remainingSeconds() {
@@ -23,5 +31,9 @@ public final class ClientRallyMenuState {
         int seconds = remainingSeconds();
         if (seconds <= 0) return "";
         return String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
+    }
+
+    public static int buildZoneRadius() {
+        return buildZoneRadius;
     }
 }

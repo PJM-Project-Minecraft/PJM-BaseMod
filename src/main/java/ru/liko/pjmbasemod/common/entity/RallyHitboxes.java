@@ -214,23 +214,24 @@ public final class RallyHitboxes {
             List<ModelCube> result = new ArrayList<>(cubes.size());
             for (JsonElement element : cubes) {
                 JsonObject cube = element.getAsJsonObject();
-                Vec3 center = vec(cube.getAsJsonArray("center"));
                 Vector3d half = vector(cube.getAsJsonArray("half"));
+                JsonArray generatedCenter = cube.getAsJsonArray("center");
                 JsonArray rotation = cube.getAsJsonArray("rotation");
+                GeneratedObbTransform transform = GeneratedObbTransform.fromSbw(
+                        generatedCenter.get(0).getAsDouble(), generatedCenter.get(1).getAsDouble(),
+                        generatedCenter.get(2).getAsDouble(), rotation.get(0).getAsDouble(),
+                        rotation.get(1).getAsDouble(), rotation.get(2).getAsDouble());
+                Vec3 center = new Vec3(transform.centerX(), transform.centerY(), transform.centerZ());
                 Quaterniond localRotation = new Quaterniond()
-                        .rotateY(Math.toRadians(rotation.get(1).getAsDouble()))
-                        .rotateX(Math.toRadians(rotation.get(0).getAsDouble()))
-                        .rotateZ(Math.toRadians(rotation.get(2).getAsDouble()));
+                        .rotateY(Math.toRadians(transform.rotationY()))
+                        .rotateX(Math.toRadians(transform.rotationX()))
+                        .rotateZ(Math.toRadians(transform.rotationZ()));
                 result.add(new ModelCube(cube.get("id").getAsString(), center, half, localRotation));
             }
             return result.toArray(ModelCube[]::new);
         } catch (Exception exception) {
             throw new IllegalStateException("Cannot load generated rally OBBs", exception);
         }
-    }
-
-    private static Vec3 vec(JsonArray values) {
-        return new Vec3(values.get(0).getAsDouble(), values.get(1).getAsDouble(), values.get(2).getAsDouble());
     }
 
     private static Vector3d vector(JsonArray values) {

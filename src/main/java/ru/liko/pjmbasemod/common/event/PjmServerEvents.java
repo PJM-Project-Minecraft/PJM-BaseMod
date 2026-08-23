@@ -86,6 +86,7 @@ public final class PjmServerEvents {
         ru.liko.pjmbasemod.common.match.MatchManager.sendInitialSync(sp);
         ru.liko.pjmbasemod.common.match.MatchManager.onPlayerLogin(sp);
         ru.liko.pjmbasemod.common.basezone.BaseZoneManager.sendTo(sp);
+        ru.liko.pjmbasemod.common.construction.ConstructionZoneService.sendTo(sp);
         FactionCommanderService.onPlayerLogin(sp);
         RoleService.onPlayerLogin(sp);
         ru.liko.pjmbasemod.common.squad.SquadManager.onPlayerLogin(sp);

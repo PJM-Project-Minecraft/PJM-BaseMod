@@ -16,6 +16,7 @@ import ru.liko.pjmbasemod.common.report.ReportManager;
 
 public final class PjmNetworking {
 
+    // 123 — общий placement ралли/поддона и командные строительные зоны.
     // 117 — MedkitUsePacket: серверно проверяемое удержание ЛКМ при лечении союзника.
     // 116 — RallyMenuStatusPacket: КД постановки в радиальном меню.
     // 115 — RallyPlacementHintPacket несёт точную координату, а не центр блока.
@@ -75,7 +76,7 @@ public final class PjmNetworking {
     // 73 — самовыбор роли на экране кита (KitSelectRolePacket).
     // 72 — система китов (RequestKit/OpenKit/KitApply/KitSync/KitAdmin*).
     // 71 — вырезаны склад и обучение (Warehouse*/Tutorial*/Quartermaster*/Withdraw/Deposit).
-    public static final String VERSION = "122";
+    public static final String VERSION = "123";
 
     private static ClientPacketProxy CLIENT = ClientPacketProxy.NOOP;
 
@@ -122,8 +123,20 @@ public final class PjmNetworking {
         r.playToServer(KitApplyPacket.TYPE,   KitApplyPacket.STREAM_CODEC,   (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitManager.handleApply((ServerPlayer) ctx.player(), p.roleId(), p.loadout())));
         r.playToServer(KitAdminActionPacket.TYPE, KitAdminActionPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitAdminService.handle((ServerPlayer) ctx.player(), p)));
         r.playToServer(KitSelectRolePacket.TYPE, KitSelectRolePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.kit.KitManager.handlePreviewRole((ServerPlayer) ctx.player(), p.roleId())));
-        r.playToServer(PlaceRallyPacket.TYPE, PlaceRallyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handlePlace((ServerPlayer) ctx.player())));
-        r.playToServer(PlaceAmmoPalletPacket.TYPE, PlaceAmmoPalletPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handlePlaceAmmoPallet((ServerPlayer) ctx.player())));
+        r.playToServer(ConstructionPlacePacket.TYPE, ConstructionPlacePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            ServerPlayer player = (ServerPlayer) ctx.player();
+            ru.liko.pjmbasemod.common.construction.PlacementKind kind =
+                    ru.liko.pjmbasemod.common.construction.PlacementKind.byId(p.kind());
+            ru.liko.pjmbasemod.common.construction.PlacementFailure failure = kind == null
+                    ? ru.liko.pjmbasemod.common.construction.PlacementFailure.SERVER_REJECTED
+                    : ru.liko.pjmbasemod.common.rally.RallyManager.handleConstructionPlace(
+                            player, new ru.liko.pjmbasemod.common.construction.ConstructionCandidate(
+                                    kind, new net.minecraft.world.phys.Vec3(p.x(), p.y(), p.z()), p.yaw()));
+            PjmNetworking.sendToPlayer(player, new ConstructionPlacementResultPacket(
+                    kind == null ? 255 : kind.id(),
+                    failure == ru.liko.pjmbasemod.common.construction.PlacementFailure.NONE,
+                    failure.id()));
+        }));
         r.playToServer(RequestRallyMenuStatusPacket.TYPE, RequestRallyMenuStatusPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handleMenuStatus((ServerPlayer) ctx.player())));
         r.playToServer(RemoveRallyPacket.TYPE, RemoveRallyPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.rally.RallyManager.handleRemove((ServerPlayer) ctx.player())));
         r.playToServer(MedkitUsePacket.TYPE, MedkitUsePacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> ru.liko.pjmbasemod.common.medkit.MedkitManager.handleAllyUse((ServerPlayer) ctx.player(), p.entityId(), p.active())));
@@ -184,7 +197,10 @@ public final class PjmNetworking {
         r.playToClient(DeploymentOptionsPacket.TYPE, DeploymentOptionsPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentOptions(p)));
         r.playToClient(DeploymentRejectedPacket.TYPE, DeploymentRejectedPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentRejected(p)));
         r.playToClient(DeploymentMarkerSyncPacket.TYPE, DeploymentMarkerSyncPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.deploymentMarkerSync(p)));
-        r.playToClient(RallyPlacementHintPacket.TYPE, RallyPlacementHintPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.rallyPlacementHint(p)));
+        r.playToClient(ConstructionPlacementResultPacket.TYPE, ConstructionPlacementResultPacket.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> CLIENT.constructionPlacementResult(p)));
+        r.playToClient(ConstructionZoneSyncPacket.TYPE, ConstructionZoneSyncPacket.STREAM_CODEC,
+                (p, ctx) -> ctx.enqueueWork(() -> CLIENT.constructionZoneSync(p)));
         r.playToClient(RallyMenuStatusPacket.TYPE, RallyMenuStatusPacket.STREAM_CODEC, (p, ctx) -> ctx.enqueueWork(() -> CLIENT.rallyMenuStatus(p)));
 
         Pjmbasemod.LOGGER.info("PJM-BaseMod: registered {} network payloads.", 89);

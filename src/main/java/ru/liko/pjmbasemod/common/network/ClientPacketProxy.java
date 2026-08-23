@@ -121,8 +121,13 @@ public interface ClientPacketProxy {
     /** Точки развёртывания своей команды для карты мира. */
     default void deploymentMarkerSync(ru.liko.pjmbasemod.common.network.packet.DeploymentMarkerSyncPacket payload) {}
 
-    /** Краткая наземная отметка подходящего места для установки точки сбора. */
-    default void rallyPlacementHint(ru.liko.pjmbasemod.common.network.packet.RallyPlacementHintPacket payload) {}
+    /** Результат серверной проверки и создания placement-кандидата. */
+    default void constructionPlacementResult(
+            ru.liko.pjmbasemod.common.network.packet.ConstructionPlacementResultPacket payload) {}
+
+    /** Зоны строительства ралли своей фракции. */
+    default void constructionZoneSync(
+            ru.liko.pjmbasemod.common.network.packet.ConstructionZoneSyncPacket payload) {}
 
     /** Остаток КД постановки для подписи в радиальном меню. */
     default void rallyMenuStatus(RallyMenuStatusPacket payload) {}
