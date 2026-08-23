@@ -12,6 +12,7 @@ import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import ru.liko.pjmbasemod.client.knockdown.ClientKnockdownState;
 import ru.liko.pjmbasemod.common.hud.HealthBarMath;
+import ru.liko.pjmbasemod.common.hud.HealthBarTextCache;
 import ru.liko.pjmbasemod.common.hud.TraumaHudVisibility;
 import ru.liko.pjmbasemod.trauma.Config;
 import ru.liko.pjmbasemod.trauma.Trauma;
@@ -20,6 +21,7 @@ import ru.liko.pjmbasemod.trauma.Trauma;
 public final class TraumaHealthHud {
 
     private static final ResourceLocation LAYER_ID = ResourceLocation.fromNamespaceAndPath(Trauma.MODID, "health_bar");
+    private static final HealthBarTextCache TEXT_CACHE = new HealthBarTextCache();
 
     private TraumaHealthHud() {
     }
@@ -79,8 +81,9 @@ public final class TraumaHealthHud {
         graphics.fill(crossX + 3, crossY - 1, crossX + 6, crossY + 8, 0xFFE7EEF0);
         graphics.fill(crossX - 1, crossY + 2, crossX + 8, crossY + 5, 0xFFE7EEF0);
 
-        String hpText = Integer.toString(hp);
-        String maxHpText = "/" + maxHp;
+        TEXT_CACHE.update(hp, maxHp);
+        String hpText = TEXT_CACHE.healthText();
+        String maxHpText = TEXT_CACHE.maxHealthText();
         int textX = x + 26;
         graphics.drawString(mc.font, hpText, textX, y + 5, healthColor, true);
         graphics.drawString(mc.font, maxHpText, textX + mc.font.width(hpText), y + 6, 0xFF718087, false);

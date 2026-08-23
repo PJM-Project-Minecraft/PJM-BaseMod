@@ -17,6 +17,7 @@ import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import ru.liko.pjmbasemod.client.visual.ClientWarVisualState;
 import ru.liko.pjmbasemod.common.hud.ImmersiveHealthEffectMath;
+import ru.liko.pjmbasemod.common.hud.PostEffectLoadGuard;
 import ru.liko.pjmbasemod.trauma.Config;
 import ru.liko.pjmbasemod.trauma.Trauma;
 
@@ -39,6 +40,13 @@ public final class ImmersiveHealthOverlay {
             Trauma.MODID, "shaders/post/war_grade.json");
     private static final ResourceLocation WAR_DAMAGE_BLUR = ResourceLocation.fromNamespaceAndPath(
             Trauma.MODID, "shaders/post/war_hit_blur.json");
+    private static final EffectTarget DAMAGE_BLUR_TARGET = new EffectTarget(
+            PostEffectLoadGuard.Effect.DAMAGE_BLUR, DAMAGE_BLUR);
+    private static final EffectTarget WAR_GRADE_TARGET = new EffectTarget(
+            PostEffectLoadGuard.Effect.WAR_GRADE, WAR_GRADE);
+    private static final EffectTarget WAR_DAMAGE_BLUR_TARGET = new EffectTarget(
+            PostEffectLoadGuard.Effect.WAR_HIT_BLUR, WAR_DAMAGE_BLUR);
+    private static final PostEffectLoadGuard EFFECT_LOAD_GUARD = new PostEffectLoadGuard();
 
     private static float lastHealth = -1f;
     private static float displayedVignette;
@@ -93,15 +101,27 @@ public final class ImmersiveHealthOverlay {
     private static void updateDamageBlur(Minecraft mc) {
         PostChain current = mc.gameRenderer.currentEffect();
         boolean wantsBlur = Config.ENABLE_DAMAGE_BLUR.get() && hitImpulse > 0.035f;
-        ResourceLocation desired = wantsBlur
-                ? (ClientWarVisualState.enabled() ? WAR_DAMAGE_BLUR : DAMAGE_BLUR)
-                : (ClientWarVisualState.enabled() ? WAR_GRADE : null);
+        EffectTarget desired = wantsBlur
+                ? (ClientWarVisualState.enabled() ? WAR_DAMAGE_BLUR_TARGET : DAMAGE_BLUR_TARGET)
+                : (ClientWarVisualState.enabled() ? WAR_GRADE_TARGET : null);
         if (desired == null) {
             if (isOwnEffect(current)) mc.gameRenderer.shutdownEffect();
             return;
         }
-        if (current == null || (isOwnEffect(current) && !desired.toString().equals(current.getName()))) {
-            mc.gameRenderer.loadEffect(desired);
+
+        if (!EFFECT_LOAD_GUARD.shouldAttempt(desired.effect())) return;
+        if (current == null || (isOwnEffect(current) && !desired.name().equals(current.getName()))) {
+            try {
+                mc.gameRenderer.loadEffect(desired.location());
+            } catch (RuntimeException ignored) {
+                EFFECT_LOAD_GUARD.recordFailure(desired.effect());
+                return;
+            }
+
+            PostChain loaded = mc.gameRenderer.currentEffect();
+            if (loaded == null || !desired.name().equals(loaded.getName())) {
+                EFFECT_LOAD_GUARD.recordFailure(desired.effect());
+            }
         }
     }
 
@@ -119,6 +139,7 @@ public final class ImmersiveHealthOverlay {
 
     public static void onResourceReload() {
         Minecraft mc = Minecraft.getInstance();
+        EFFECT_LOAD_GUARD.onResourcesReloaded();
         if (isOwnEffect(mc.gameRenderer.currentEffect())) {
             mc.gameRenderer.shutdownEffect();
         }
@@ -212,5 +233,11 @@ public final class ImmersiveHealthOverlay {
         hitImpulse = 0f;
         directionalHit = false;
         trackedPlayerId = Integer.MIN_VALUE;
+    }
+
+    private record EffectTarget(PostEffectLoadGuard.Effect effect, ResourceLocation location, String name) {
+        private EffectTarget(PostEffectLoadGuard.Effect effect, ResourceLocation location) {
+            this(effect, location, location.toString());
+        }
     }
 }

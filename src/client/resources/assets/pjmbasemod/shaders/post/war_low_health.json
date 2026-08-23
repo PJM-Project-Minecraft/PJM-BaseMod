@@ -16,19 +16,38 @@
             ]
         },
         {
-            "name": "pjmbasemod:blobs2",
+            "name": "pjmbasemod:hit_blur",
             "intarget": "swap",
             "outtarget": "swap2",
             "uniforms": [
                 {
+                    "name": "Direction",
+                    "values": [1.0, 0.0]
+                },
+                {
                     "name": "Radius",
-                    "values": [7.0]
+                    "values": [2.0]
+                }
+            ]
+        },
+        {
+            "name": "pjmbasemod:hit_blur",
+            "intarget": "swap2",
+            "outtarget": "swap",
+            "uniforms": [
+                {
+                    "name": "Direction",
+                    "values": [0.0, 1.0]
+                },
+                {
+                    "name": "Radius",
+                    "values": [2.0]
                 }
             ]
         },
         {
             "name": "pjmbasemod:war_grade",
-            "intarget": "swap2",
+            "intarget": "swap",
             "outtarget": "minecraft:main"
         }
     ]

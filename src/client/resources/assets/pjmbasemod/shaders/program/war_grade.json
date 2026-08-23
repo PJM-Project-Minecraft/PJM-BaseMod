@@ -4,7 +4,7 @@
         "srcrgb": "one",
         "dstrgb": "zero"
     },
-    "vertex": "pjmbasemod:blobs",
+    "vertex": "pjmbasemod:hit_blur",
     "fragment": "pjmbasemod:war_grade",
     "attributes": [
         "Position"
