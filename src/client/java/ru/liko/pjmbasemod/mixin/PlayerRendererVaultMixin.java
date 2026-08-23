@@ -10,7 +10,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import ru.liko.pjmbasemod.client.parkour.VaultClient;
-import ru.liko.pjmapi.api.animation.HumanoidPose;
 
 /** Pitches the complete player model during a vault, keeping all limbs connected. */
 @Mixin(PlayerRenderer.class)
@@ -22,16 +21,17 @@ public abstract class PlayerRendererVaultMixin {
     private void pjm$leanWholePlayer(AbstractClientPlayer player, PoseStack poseStack,
                                      float bob, float bodyYaw, float partialTick, float scale,
                                      CallbackInfo ci) {
-        HumanoidPose pose = VaultClient.animationPose(player, partialTick);
-        if (pose == null) return;
+        float progress = VaultClient.animationProgress(player.getId(), partialTick);
+        if (progress < 0.0F) return;
         // Vanilla already used bodyYaw. Replace only the rendered body direction with the
         // barrier normal; the entity and first-person camera remain mouse-controlled.
         poseStack.mulPose(Axis.YP.rotationDegrees(Mth.wrapDegrees(
-                bodyYaw - pose.facingYaw())));
-        poseStack.translate(0.0F, pose.rootY(), pose.backward());
-        poseStack.mulPose(Axis.YP.rotationDegrees(pose.yaw()));
-        poseStack.mulPose(Axis.XP.rotationDegrees(pose.pitch()));
-        poseStack.mulPose(Axis.ZP.rotationDegrees(pose.roll()));
+                bodyYaw - VaultClient.animationTravelYaw(player.getId()))));
+        poseStack.translate(0.0F, VaultClient.visualRootYOffset(player.getId(), progress),
+                VaultClient.visualBackwardOffset(player.getId(), progress));
+        poseStack.mulPose(Axis.YP.rotationDegrees(VaultClient.bodyYawDegrees(player.getId(), progress)));
+        poseStack.mulPose(Axis.XP.rotationDegrees(VaultClient.bodyPitchDegrees(player.getId(), progress)));
+        poseStack.mulPose(Axis.ZP.rotationDegrees(VaultClient.bodyRollDegrees(player.getId(), progress)));
     }
 
 }

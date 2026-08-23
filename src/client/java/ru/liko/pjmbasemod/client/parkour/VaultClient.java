@@ -144,6 +144,7 @@ public final class VaultClient {
             awaitingTraversalUntil = Long.MIN_VALUE;
             localLook = new Look(mc.player.getYRot(), mc.player.getXRot());
             localLookAnchorYaw = mc.player.getYRot();
+            PlayerAnimationHitboxes.rememberClientLook(packet.entityId(), localLook.yaw(), localLook.pitch());
         }
     }
 
@@ -153,6 +154,7 @@ public final class VaultClient {
             float yawOffset = Mth.clamp(Mth.wrapDegrees(player.getYRot() - localLookAnchorYaw),
                     -MAX_HEAD_TURN_DEGREES, MAX_HEAD_TURN_DEGREES);
             localLook = new Look(localLookAnchorYaw + yawOffset, player.getXRot());
+            PlayerAnimationHitboxes.rememberClientLook(player.getId(), localLook.yaw(), localLook.pitch());
         }
     }
 

@@ -14,7 +14,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import ru.liko.pjmbasemod.client.parkour.VaultClient;
-import ru.liko.pjmapi.api.animation.HumanoidPose;
 
 /** Applies a brief vault pose to the normal player model for every observing client. */
 @Mixin(PlayerModel.class)
@@ -36,8 +35,6 @@ public abstract class PlayerModelVaultMixin<T extends LivingEntity> extends Huma
         float partialTick = ageInTicks - (float) Math.floor(ageInTicks);
         float progress = VaultClient.animationProgress(player.getId(), partialTick);
         if (progress < 0.0F) return;
-        HumanoidPose pose = VaultClient.animationPose(player, partialTick);
-        if (pose == null) return;
         // The renderer faces the body into the obstacle. Counter-rotate the neck by the
         // same delta so the animated head still follows the mouse-controlled look yaw.
         float travelYaw = VaultClient.animationTravelYaw(player.getId());
@@ -50,20 +47,54 @@ public abstract class PlayerModelVaultMixin<T extends LivingEntity> extends Huma
             float vanillaBodyYaw = Mth.rotLerp(partialTick, player.yBodyRotO, player.yBodyRot);
             this.head.yRot += (float) Math.toRadians(Mth.wrapDegrees(vanillaBodyYaw - travelYaw));
         }
-        this.head.xRot = pose.head().x();
         this.hat.copyFrom(this.head);
-        apply(this.body, pose.torso());
-        apply(this.leftArm, pose.leftArm());
-        apply(this.rightArm, pose.rightArm());
-        apply(this.leftLeg, pose.leftLeg());
-        apply(this.rightLeg, pose.rightLeg());
-        copyOuterLayers();
-    }
+        if (VaultClient.isMantling(player.getId())) {
+            poseMantle(player.getId(), progress, VaultClient.animationSwingSide(player.getId()));
+            copyOuterLayers();
+            return;
+        }
 
-    private static void apply(ModelPart part, HumanoidPose.Limb pose) {
-        part.xRot = pose.x();
-        part.yRot = pose.y();
-        part.zRot = pose.z();
+        float plant = pulse(progress, 0.0F, 0.18F, 0.58F, 0.80F);
+        float drive = pulse(progress, 0.10F, 0.30F, 0.44F, 0.62F);
+        float leadClear = pulse(progress, 0.20F, 0.39F, 0.61F, 0.80F);
+        float trailBack = pulse(progress, 0.12F, 0.30F, 0.40F, 0.58F);
+        float trailClear = pulse(progress, 0.43F, 0.61F, 0.78F, 0.95F);
+        float landing = pulse(progress, 0.72F, 0.82F, 0.90F, 1.0F);
+        float side = VaultClient.animationSwingSide(player.getId());
+        float handReach = VaultClient.animationHandReach(player.getId());
+        float handTrail = VaultClient.animationHandTrail(player.getId());
+        float transfer = phase(progress, 0.34F, 0.76F);
+        // The root lean comes from PlayerRendererVaultMixin; preserving the
+        // original per-part code here keeps the speed-vault visually byte-for-byte
+        // compatible while HumanoidPose remains the one OBB rig.
+        this.body.xRot = 0.0F;
+        float plantedAngle = -0.48F - 0.62F * handReach;
+        float trailingAngle = 0.48F + 0.62F * handTrail;
+        float supportArm = (plantedAngle + (trailingAngle - plantedAngle) * transfer)
+                * plant + 0.20F * landing;
+        float freeArm = -0.20F * plant - 0.38F * drive + 0.24F * trailClear
+                + 0.16F * landing;
+        float supportCounterRoll = -side * (0.12F + 0.48F * transfer) * plant;
+        if (side > 0.0F) {
+            this.leftArm.xRot = supportArm;
+            this.leftArm.zRot = supportCounterRoll;
+            this.rightArm.xRot = freeArm;
+            this.rightArm.zRot = 0.12F * drive - 0.08F * trailClear;
+        } else {
+            this.rightArm.xRot = supportArm;
+            this.rightArm.zRot = supportCounterRoll;
+            this.leftArm.xRot = freeArm;
+            this.leftArm.zRot = -0.12F * drive + 0.08F * trailClear;
+        }
+        ModelPart leadLeg = side > 0.0F ? this.rightLeg : this.leftLeg;
+        ModelPart trailLeg = side > 0.0F ? this.leftLeg : this.rightLeg;
+        leadLeg.xRot = -0.98F * leadClear + 0.16F * landing;
+        leadLeg.yRot = side * (0.10F * drive + 0.20F * leadClear);
+        leadLeg.zRot = side * (0.16F * drive + 0.38F * leadClear - 0.10F * landing);
+        trailLeg.xRot = 0.52F * trailBack - 0.84F * trailClear + 0.24F * landing;
+        trailLeg.yRot = side * (0.06F * drive + 0.17F * trailClear);
+        trailLeg.zRot = side * (0.05F * drive + 0.31F * trailClear - 0.08F * landing);
+        copyOuterLayers();
     }
 
     private void poseMantle(int entityId, float progress, float side) {

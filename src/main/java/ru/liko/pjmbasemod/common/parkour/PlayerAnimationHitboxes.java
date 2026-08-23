@@ -61,6 +61,13 @@ public final class PlayerAnimationHitboxes {
     private static final ModelCube MODEL_LEFT_LEG = new ModelCube(1.9F, 12, 0, -2, 0, -2, 2, 12, 2);
     /** Client copies of traversal state, used only for F3+B and client-side OBB previews. */
     private static final Map<Integer, ClientTraversal> CLIENT_TRAVERSALS = new HashMap<>();
+    /**
+     * The local traversal renderer keeps mouse look separate from entity yaw so
+     * the head can turn only ±89° around the committed traversal direction.
+     * Retain that exact visual look here as well; using raw entity yaw made the
+     * head OBB continue past the rendered head while the player turned.
+     */
+    private static final Map<Integer, ClientLook> CLIENT_LOOKS = new HashMap<>();
 
     private PlayerAnimationHitboxes() {}
 
@@ -82,10 +89,14 @@ public final class PlayerAnimationHitboxes {
      * longer has to reproduce another mod's arm IK and camera math.
      */
     public static Optional<HumanoidPose> pose(Player player, HitboxSample sample) {
-        VaultService.TraversalSnapshot traversal = VaultService.snapshot(player);
-        if (traversal == null && player.level().isClientSide()) {
-            return clientPose(player, sample);
+        // The server snapshot advances in whole ticks.  On a client the
+        // packet-driven state carries the fractional render time and must win,
+        // otherwise camera and F3+B visibly step once per tick during a vault.
+        if (player.level().isClientSide()) {
+            Optional<HumanoidPose> client = clientPose(player, sample);
+            if (client.isPresent()) return client;
         }
+        VaultService.TraversalSnapshot traversal = VaultService.snapshot(player);
         return traversal == null ? Optional.empty() : Optional.of(traversalPose(player, traversal));
     }
 
@@ -98,6 +109,11 @@ public final class PlayerAnimationHitboxes {
                 packet.travelYaw(), packet.swingSide() < 0 ? -1 : 1,
                 (float) Math.sqrt(Math.pow(packet.endX() - packet.startX(), 2.0D)
                         + Math.pow(packet.endZ() - packet.startZ(), 2.0D)), clientGameTime));
+    }
+
+    /** Called by the local traversal input path after it clamps mouse look. */
+    public static void rememberClientLook(int entityId, float yaw, float pitch) {
+        CLIENT_LOOKS.put(entityId, new ClientLook(yaw, pitch));
     }
 
     private static VaultService.TraversalSnapshot clientSnapshot(Player player) {
@@ -138,29 +154,48 @@ public final class PlayerAnimationHitboxes {
         float elapsed = Math.max(0.0F, player.level().getGameTime() - state.startGameTime() + partial);
         if (elapsed >= state.durationTicks()) {
             CLIENT_TRAVERSALS.remove(player.getId());
+            CLIENT_LOOKS.remove(player.getId());
             return Optional.empty();
         }
         VaultService.TraversalSnapshot snapshot = new VaultService.TraversalSnapshot(state.type(),
                 state.durationTicks(), Math.min(state.durationTicks() - 1, (int) elapsed), state.lift(),
                 state.handReach(), state.handTrail(), state.travelYaw(), state.swingSide(), state.travelDistance());
-        return Optional.of(traversalPose(player, snapshot, elapsed / state.durationTicks()));
+        ClientLook look = CLIENT_LOOKS.get(player.getId());
+        float lookYaw = look == null
+                ? Mth.rotLerp(partial, player.yHeadRotO, player.getYHeadRot())
+                : look.yaw();
+        float lookPitch = look == null
+                ? Mth.lerp(partial, player.xRotO, player.getXRot())
+                : look.pitch();
+        return Optional.of(traversalPose(player, snapshot, elapsed / state.durationTicks(), lookYaw, lookPitch));
     }
 
     /** Exact shared rig used by the renderer, camera and precise hitboxes. */
     public static HumanoidPose traversalPose(Player player, VaultService.TraversalSnapshot state) {
-        return traversalPose(player, state, state.step() / (float) Math.max(1, state.durationTicks()));
+        return traversalPose(player, state, state.step() / (float) Math.max(1, state.durationTicks()),
+                player.getYHeadRot(), player.getXRot());
     }
 
     /** Render-time counterpart that accepts an interpolated progress. */
     public static HumanoidPose traversalPose(Player player, VaultService.TraversalSnapshot state, float progress) {
+        return traversalPose(player, state, progress, player.getYHeadRot(), player.getXRot());
+    }
+
+    /**
+     * Builds the six-cube traversal rig with the same head look that the
+     * renderer applies to the model.  Keeping look values explicit avoids a
+     * client-only dependency in the server-safe pose source.
+     */
+    private static HumanoidPose traversalPose(Player player, VaultService.TraversalSnapshot state, float progress,
+                                              float headYawDegrees, float headPitchDegrees) {
         progress = Mth.clamp(progress, 0.0F, 1.0F);
         float pitch;
         float roll;
         float rootY;
         float bodyYaw;
         float backwards;
-        float headPitch = player.getXRot() * Mth.DEG_TO_RAD;
-        float headYaw = Mth.wrapDegrees(player.getYHeadRot() - state.travelYaw()) * Mth.DEG_TO_RAD;
+        float headPitch = headPitchDegrees * Mth.DEG_TO_RAD;
+        float headYaw = Mth.wrapDegrees(headYawDegrees - state.travelYaw()) * Mth.DEG_TO_RAD;
         LimbPose leftArm;
         LimbPose rightArm;
         LimbPose leftLeg;
@@ -523,6 +558,8 @@ public final class PlayerAnimationHitboxes {
     private record ClientTraversal(long startGameTime, int durationTicks, int type, float lift,
                                    float handReach, float handTrail, float travelYaw, int swingSide,
                                    float travelDistance, long receivedAt) {}
+
+    private record ClientLook(float yaw, float pitch) {}
 
     private record LimbPose(float x, float y, float z) {
         private static final LimbPose ZERO = new LimbPose(0.0F, 0.0F, 0.0F);
