@@ -26,8 +26,8 @@ class BattlefieldHealthHudMathTest {
         int y = BattlefieldHealthHudMath.panelY(screenHeight, panelHeight);
 
         assertEquals(8, x);
-        assertEquals(126, y);
-        assertTrue(y + panelHeight <= screenHeight - 22 - 4);
+        assertEquals(130, y);
+        assertTrue(y + panelHeight <= screenHeight - 22);
     }
 
     @Test

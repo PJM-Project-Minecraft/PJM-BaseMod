@@ -11,7 +11,6 @@ public final class BattlefieldHealthHudMath {
 
     private static final int SAFE_LEFT_MARGIN = 8;
     private static final int VANILLA_HOTBAR_HEIGHT = 22;
-    private static final int GAP_ABOVE_HOTBAR = 4;
 
     private BattlefieldHealthHudMath() {
     }
@@ -27,7 +26,7 @@ public final class BattlefieldHealthHudMath {
     }
 
     public static int panelY(int screenHeight, int panelHeight) {
-        return screenHeight - VANILLA_HOTBAR_HEIGHT - GAP_ABOVE_HOTBAR - panelHeight;
+        return screenHeight - VANILLA_HOTBAR_HEIGHT - panelHeight;
     }
 
     /** Одинаковый отступ обеих половин перекладины от центра нечётного креста. */
