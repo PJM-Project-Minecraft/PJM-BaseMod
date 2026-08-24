@@ -140,8 +140,12 @@ public final class PjmGuiUtils {
      * не крошечные, на маленьком окне не вылезают. Клампится в разумные пределы.
      * ponytail: одна опорная высота; если понадобится юзер-настройка — вынести в Config.hud.
      */
+    public static float resolutionScale(int guiHeight) {
+        return Mth.clamp(guiHeight / HUD_REF_HEIGHT, HUD_MIN_SCALE, HUD_MAX_SCALE);
+    }
+
     public static float hudScale(GuiGraphics g) {
-        return Mth.clamp(g.guiHeight() / HUD_REF_HEIGHT, HUD_MIN_SCALE, HUD_MAX_SCALE);
+        return resolutionScale(g.guiHeight());
     }
 
     /**

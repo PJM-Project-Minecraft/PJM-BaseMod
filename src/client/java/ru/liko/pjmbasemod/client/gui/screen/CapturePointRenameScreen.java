@@ -1,6 +1,7 @@
 package ru.liko.pjmbasemod.client.gui.screen;
 
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -13,9 +14,10 @@ import java.util.function.Consumer;
  * Минимальный модальный экран ввода нового имени точки захвата. Вызывается из
  * контекст-меню JourneyMap-редактора; по закрытию возвращает игрока на карту.
  */
-public class CapturePointRenameScreen extends Screen {
+public class CapturePointRenameScreen extends PjmBaseScreen {
 
     private static final int FIELD_WIDTH = 220;
+    private static final int GUI_HEIGHT = 92;
 
     @Nullable private final Screen parent;
     private final String current;
@@ -23,7 +25,7 @@ public class CapturePointRenameScreen extends Screen {
     @Nullable private EditBox nameBox;
 
     public CapturePointRenameScreen(@Nullable Screen parent, String current, Consumer<String> onConfirm) {
-        super(Component.translatable("gui.pjmbasemod.capturepoint.rename.title"));
+        super(Component.translatable("gui.pjmbasemod.capturepoint.rename.title"), FIELD_WIDTH, GUI_HEIGHT);
         this.parent = parent;
         this.current = current;
         this.onConfirm = onConfirm;
@@ -31,8 +33,8 @@ public class CapturePointRenameScreen extends Screen {
 
     @Override
     protected void init() {
-        int cx = this.width / 2;
-        int cy = this.height / 2;
+        int cx = guiLeft() + FIELD_WIDTH / 2;
+        int cy = guiTop() + GUI_HEIGHT / 2;
         nameBox = new EditBox(this.font, cx - FIELD_WIDTH / 2, cy - 10, FIELD_WIDTH, 20,
                 Component.translatable("gui.pjmbasemod.capturepoint.rename.title"));
         nameBox.setMaxLength(64);
@@ -65,9 +67,17 @@ public class CapturePointRenameScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
-        g.drawCenteredString(this.font, this.title, this.width / 2, this.height / 2 - 34, 0xFFFFFFFF);
+    protected void renderScaled(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        for (Renderable renderable : this.renderables) {
+            renderable.render(g, mouseX, mouseY, partialTick);
+        }
+        g.drawCenteredString(this.font, this.title,
+                guiLeft() + FIELD_WIDTH / 2, guiTop() + GUI_HEIGHT / 2 - 34, 0xFFFFFFFF);
+    }
+
+    @Override
+    protected void renderUnscaledBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // Экран и раньше был прозрачным: сохраняем композицию модального ввода без редизайна.
     }
 
     @Override

@@ -98,8 +98,7 @@ public final class KitScreen extends Screen {
     private static final int MAX_ROWS = 10;
     /** Выбор ролей — плитками, а не длинным списком строк. */
     private static final int ROLE_TILE_GAP = 4;
-    /** Иконки класса должны читаться как отдельная нижняя панель, а не как ещё один список. */
-    private static final int ROLE_TILE_MIN_SIZE = 30;
+    /** Высота не зависит от ширины: нативная иконка и счётчик всегда остаются читаемыми. */
     private static final int ROLE_TILE_MAX_SIZE = 44;
     private static final int ATTACH_ROW_H = 16;
     /** Компактные кнопки обмена сборкой между заголовком «Обвесы» и списком слотов. */
@@ -900,34 +899,39 @@ public final class KitScreen extends Screen {
     }
 
     /**
-     * Полоса классов занимает нижнюю центральную область из референса. На нормальной ширине
-     * все иконки идут одной строкой; на узком GUI переносятся, не залезая на боковые колонки.
+     * Полоса классов занимает нижнюю центральную область из референса. Все роли всегда идут
+     * одной строкой: на узком GUI сжимается только ширина плиток, а высота и нативные иконки
+     * не уменьшаются вслед за ней.
      */
-    private int roleGridColumns() {
-        int roles = Math.max(1, roleViews().size());
-        int available = Math.max(1, centerX2() - centerX1());
-        int fit = Math.max(1, (available + ROLE_TILE_GAP)
-                / (ROLE_TILE_MIN_SIZE + ROLE_TILE_GAP));
-        return Math.min(roles, fit);
+    static RoleGridLayout calculateRoleGridLayout(int availableWidth, int roleCount) {
+        int roles = Math.max(1, roleCount);
+        int available = Math.max(1, availableWidth);
+        int gap = roles == 1 ? 0 : Math.min(ROLE_TILE_GAP, Math.max(0, (available - roles) / (roles - 1)));
+        int tileWidth = Math.min(ROLE_TILE_MAX_SIZE,
+                Math.max(1, (available - gap * (roles - 1)) / roles));
+        int iconSize = Math.min(16, Math.max(1, tileWidth - 4));
+        return new RoleGridLayout(roles, 1, tileWidth, ROLE_TILE_MAX_SIZE, iconSize, gap);
     }
 
-    private int roleTileW() {
-        int available = Math.max(1, centerX2() - centerX1());
-        int columns = roleGridColumns();
-        int fitted = (available - ROLE_TILE_GAP * (columns - 1)) / columns;
-        return Mth.clamp(fitted, Math.min(ROLE_TILE_MIN_SIZE, available), ROLE_TILE_MAX_SIZE);
+    static record RoleGridLayout(int columns, int rows, int tileWidth, int tileHeight, int iconSize, int gap) {
+        int gridWidth() {
+            return tileWidth * columns + gap * (columns - 1);
+        }
+
+        int gridHeight() {
+            return tileHeight;
+        }
     }
 
-    private int roleTileH() {
-        return roleTileW();
+    private RoleGridLayout roleGridLayout() {
+        return calculateRoleGridLayout(centerX2() - centerX1(), roleViews().size());
     }
 
     /** Полные границы сетки без анимации — единый источник геометрии плиток. */
     private Rect roleGridFull() {
-        int columns = roleGridColumns();
-        int rows = Math.max(1, Mth.ceil(roleViews().size() / (float) columns));
-        int w = roleTileW() * columns + ROLE_TILE_GAP * (columns - 1);
-        int h = roleTileH() * rows + ROLE_TILE_GAP * (rows - 1);
+        RoleGridLayout layout = roleGridLayout();
+        int w = layout.gridWidth();
+        int h = layout.gridHeight();
         int x = centerX1() + Math.max(0, (centerX2() - centerX1() - w) / 2);
         int y = Math.max(contentY1(), contentY2() - h - 8);
         return new Rect(x, y, w, h);
@@ -935,10 +939,9 @@ public final class KitScreen extends Screen {
 
     private Rect roleTile(int index) {
         Rect grid = roleGridFull();
-        int columns = roleGridColumns();
-        int x = grid.x() + (index % columns) * (roleTileW() + ROLE_TILE_GAP);
-        int y = grid.y() + (index / columns) * (roleTileH() + ROLE_TILE_GAP);
-        return new Rect(x, y, roleTileW(), roleTileH());
+        RoleGridLayout layout = roleGridLayout();
+        int x = grid.x() + index * (layout.tileWidth() + layout.gap());
+        return new Rect(x, grid.y(), layout.tileWidth(), layout.tileHeight());
     }
 
     /** Индекс постоянной плитки роли под курсором. */
@@ -2622,7 +2625,7 @@ public final class KitScreen extends Screen {
             if (current) g.fill(tile.x(), tile.y2() - 2, tile.x2(), tile.y2(), PjmGuiUtils.ACCENT);
 
             CombatRole enumRole = CombatRole.byIdOrAlias(role.roleId());
-            int iconBox = Math.min(24, Math.max(12, tile.h() - LINE_H - 8));
+            int iconBox = roleGridLayout().iconSize();
             drawRoleEmblem(g, enumRole, tile.x() + (tile.w() - iconBox) / 2, tile.y() + 3, iconBox);
             String occupancy = role.locked() ? "×"
                     : (role.limit() < 0 ? "∞" : role.taken() + "/" + role.limit());

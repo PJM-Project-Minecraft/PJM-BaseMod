@@ -29,6 +29,12 @@ sourceSets {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
     }
+
+    // Архитектурные GUI-тесты проверяют реальные скомпилированные client-классы.
+    test {
+        compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
+        runtimeClasspath += sourceSets.client.output + sourceSets.client.runtimeClasspath
+    }
 }
 
 neoForge {
@@ -182,6 +188,7 @@ dependencies {
 }
 
 tasks.named('test', Test).configure {
+    dependsOn tasks.named('clientClasses')
     useJUnitPlatform()
 }
 

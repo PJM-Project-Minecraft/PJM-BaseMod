@@ -99,15 +99,11 @@ public class MatchResultsScreen extends Screen {
     private int[] voteCounts;
     /** id сценария, за который проголосовал сам игрок; пусто — ещё не голосовал. */
     private String myVote = "";
-    /** Прямоугольники карточек голосования — считаются при отрисовке, читаются по клику. */
-    private final int[][] voteCardBounds;
-
     public MatchResultsScreen(MatchResultsPacket results) {
         super(Component.translatable("gui.pjmbasemod.match.results.title"));
         this.results = results;
         this.pages = results.candidates().isEmpty() ? 3 : 4;
         this.voteCounts = new int[results.candidates().size()];
-        this.voteCardBounds = new int[results.candidates().size()][4];
         this.ladderMinXp = new int[results.ladder().size()];
         for (int i = 0; i < ladderMinXp.length; i++) {
             ladderMinXp[i] = results.ladder().get(i).minXp();
@@ -766,27 +762,15 @@ public class MatchResultsScreen extends Screen {
         int total = 0;
         for (int count : voteCounts) total += count;
 
-        int gap = 12;
-        int avail = contentW();
-        int cardW = (avail - gap * (options.size() - 1)) / options.size();
-        int cardH = Math.min(150, height - HEADER_H - FOOTER_H - 60);
-        int y = contentMid() - cardH / 2;
-        int x0 = contentLeft();
-        long elapsed = System.currentTimeMillis() - startedAt;
-
         for (int i = 0; i < options.size(); i++) {
             MatchResultsPacket.ScenarioOption option = options.get(i);
-            int x = x0 + i * (cardW + gap);
-            // Карточки выезжают снизу по очереди — как подиум на странице топ-3.
-            int lift = Math.round((1f - smooth(Mth.clamp((elapsed - i * 90L) / 260f, 0f, 1f))) * 20f);
-            int cy = y + lift;
+            Rect card = voteCardRect(i, startedAt);
+            int x = card.x();
+            int cy = card.y();
+            int cardW = card.width();
+            int cardH = card.height();
             boolean chosen = option.id().equals(myVote);
             boolean hovered = hoveredVote == i;
-
-            voteCardBounds[i][0] = x;
-            voteCardBounds[i][1] = cy;
-            voteCardBounds[i][2] = cardW;
-            voteCardBounds[i][3] = cardH;
 
             g.fill(x, cy, x + cardW, cy + cardH,
                     chosen ? PjmGuiUtils.SCREEN_SELECT
@@ -823,19 +807,40 @@ public class MatchResultsScreen extends Screen {
         }
     }
 
-    /** Индекс карточки под курсором или -1 — считается в {@link #render}, читается при отрисовке. */
+    /** Индекс карточки под курсором или -1. */
     private int hoveredVote = -1;
 
     private int voteAt(int mouseX, int mouseY) {
         if (!votePage()) return -1;
-        for (int i = 0; i < voteCardBounds.length; i++) {
-            int[] b = voteCardBounds[i];
-            if (b[2] == 0) continue; // карточка ещё не рисовалась — границ нет
-            if (mouseX >= b[0] && mouseX < b[0] + b[2] && mouseY >= b[1] && mouseY < b[1] + b[3]) {
+        int virtualMouseX = mouseX - Math.round(FADE_SHIFT * (1f - fade()));
+        for (int i = 0; i < results.candidates().size(); i++) {
+            if (voteCardRect(i, pageStartedAtMs).contains(virtualMouseX, mouseY)) {
                 return i;
             }
         }
         return -1;
+    }
+
+    /**
+     * Единый источник геометрии карточки для рендера и хит-теста. Анимационный
+     * сдвиг всей страницы учитывается в {@link #voteAt}, поскольку задаётся через pose().
+     */
+    private Rect voteCardRect(int index, long startedAt) {
+        int count = results.candidates().size();
+        int gap = 12;
+        int cardW = (contentW() - gap * (count - 1)) / count;
+        int cardH = Math.min(150, height - HEADER_H - FOOTER_H - 60);
+        int x = contentLeft() + index * (cardW + gap);
+        int y = contentMid() - cardH / 2;
+        long elapsed = System.currentTimeMillis() - startedAt;
+        int lift = Math.round((1f - smooth(Mth.clamp((elapsed - index * 90L) / 260f, 0f, 1f))) * 20f);
+        return new Rect(x, y + lift, cardW, cardH);
+    }
+
+    private record Rect(int x, int y, int width, int height) {
+        private boolean contains(int px, int py) {
+            return px >= x && px < x + width && py >= y && py < y + height;
+        }
     }
 
     // ------------------------------------------------------------------ ввод

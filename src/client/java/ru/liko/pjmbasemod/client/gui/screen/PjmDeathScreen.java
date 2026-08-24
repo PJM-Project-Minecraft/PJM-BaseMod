@@ -5,7 +5,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -33,7 +32,7 @@ import ru.liko.pjmbasemod.common.network.packet.DeploymentOptionsPacket;
  * {@code ClientboundPlayerCombatKillPacket}, который открывает этот экран,
  * поэтому к моменту {@code init()} данные уже на месте.</p>
  */
-public class PjmDeathScreen extends Screen {
+public class PjmDeathScreen extends PjmResolutionScaledScreen {
 
     private static final float CONTENT_DELAY = 0.45f; // задержка перед появлением контента, сек
     private static final float CONTENT_FADE = 0.9f;   // плавное проявление контента, сек
@@ -58,7 +57,7 @@ public class PjmDeathScreen extends Screen {
     private static volatile long deploymentOptionsAt = 0L;
 
     public PjmDeathScreen() {
-        super(Component.translatable("pjmbasemod.death.title"));
+        super(Component.translatable("pjmbasemod.death.title"), 320, 540);
     }
 
     /** Принимает данные о смерти. Вызывается из {@code ClientPacketHandlersImpl}. */
@@ -117,7 +116,7 @@ public class PjmDeathScreen extends Screen {
     // ─────────────────────────── рендер ───────────────────────────
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    protected void renderScaled(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         float elapsed = elapsed();
         if (elapsed >= MAP_DELAY && this.minecraft != null && this.minecraft.player != null) {
             this.minecraft.setScreen(new DeploymentMapScreen());
@@ -125,20 +124,14 @@ public class PjmDeathScreen extends Screen {
         }
         float contentAlpha = Mth.clamp((elapsed - CONTENT_DELAY) / CONTENT_FADE, 0f, 1f);
 
-        // Резкий кат: сплошной чёрный с первого кадра, мир не просвечивает.
-        g.fill(0, 0, this.width, this.height, 0xFF000000);
-
         if (contentAlpha > 0.02f) {
             drawContent(g, contentAlpha, partialTick);
         }
-
-        // renderBackground() — no-op (фон уже нарисован выше), super.render() рисует виджеты.
-        super.render(g, mouseX, mouseY, partialTick);
     }
 
     private void drawContent(GuiGraphics g, float contentAlpha, float partialTick) {
-        int cx = this.width / 2;
-        int cy = this.height / 2;
+        int cx = vWidth() / 2;
+        int cy = vHeight() / 2;
         int textAlpha = (int) (contentAlpha * 255f) << 24;
 
         // Заголовок «ВЫ ПОГИБЛИ» — крупно, кроваво-красным.
@@ -225,8 +218,9 @@ public class PjmDeathScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        // Фон рисуется в render() до контента — иначе он затёр бы модель и заголовок.
+    protected void renderUnscaledBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // Резкий кат: сплошной чёрный с первого кадра, мир не просвечивает.
+        g.fill(0, 0, this.width, this.height, 0xFF000000);
     }
 
     // ─────────────────────────── ввод ───────────────────────────

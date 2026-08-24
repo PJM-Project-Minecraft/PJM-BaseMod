@@ -10,7 +10,6 @@ import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.sounds.SoundManager;
@@ -26,7 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class TacticalMainMenuScreen extends Screen {
+public class TacticalMainMenuScreen extends PjmResolutionScaledScreen {
 
     // --- Layout Constants --- (BF5-стиль: плоский текстовый список)
     private static final int NAV_X = 40;
@@ -54,25 +53,21 @@ public class TacticalMainMenuScreen extends Screen {
     private TacticalButton btnPlay;
 
     public TacticalMainMenuScreen() {
-        super(Component.literal("Tactical Main Menu"));
-    }
-
-    private float getScale() {
-        return this.height / 540f;
-    }
-
-    private int getVWidth() {
-        return (int) (this.width / getScale());
-    }
-
-    private int getVHeight() {
-        return (int) (this.height / getScale());
+        super(Component.literal("Tactical Main Menu"), 320, 540);
     }
 
     private float animAlpha() {
         long now = Util.getMillis();
         if (openStart < 0) openStart = now;
         return Math.min(1f, (now - openStart) / ANIM_MS);
+    }
+
+    private float contentOffsetX() {
+        return (1f - animAlpha()) * -18f;
+    }
+
+    private double contentMouseX(double mouseX) {
+        return mouseX - contentOffsetX();
     }
 
     private static int withAlpha(int color, float a) {
@@ -150,7 +145,7 @@ public class TacticalMainMenuScreen extends Screen {
     }
 
     private void updateButtonPositions() {
-        int vHeight = getVHeight();
+        int vHeight = vHeight();
         int totalBaseHeight = mainButtons.size() * (BUTTON_HEIGHT + BUTTON_SPACING);
 
         // BF5: список привязан к нижней трети экрана, над панелью управления
@@ -171,25 +166,19 @@ public class TacticalMainMenuScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        // We override this to manually control when the background and blur are rendered
+    protected void renderUnscaledBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        // Полноэкранный слайд-шоу фон (без блюра — как в BF5).
+        MenuBackdrop.render(guiGraphics, this.width, this.height);
     }
 
     @Override
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        float scale = getScale();
-        int vWidth = getVWidth();
-        int vHeight = getVHeight();
-        int vMouseX = (int) (mouseX / scale);
-        int vMouseY = (int) (mouseY / scale);
-
-        // Полноэкранный слайд-шоу фон (без блюра — как в BF5), общий с остальными экранами меню.
-        MenuBackdrop.render(guiGraphics, this.width, this.height);
+    protected void renderScaled(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        int vWidth = vWidth();
+        int vHeight = vHeight();
 
         guiGraphics.pose().pushPose();
-        guiGraphics.pose().scale(scale, scale, 1.0f);
         // Лёгкий slide-in слева при открытии (как в меню паузы).
-        guiGraphics.pose().translate((1f - animAlpha()) * -18f, 0f, 0f);
+        guiGraphics.pose().translate(contentOffsetX(), 0f, 0f);
 
         updateButtonPositions();
 
@@ -230,7 +219,7 @@ public class TacticalMainMenuScreen extends Screen {
 
         // Render Main Buttons
         for (TacticalButton btn : mainButtons) {
-            btn.render(guiGraphics, vMouseX, vMouseY, partialTick);
+            btn.render(guiGraphics, (int) contentMouseX(mouseX), mouseY, partialTick);
         }
 
         // Панель управления: подсказка слева, версия справа
@@ -328,33 +317,28 @@ public class TacticalMainMenuScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        float scale = getScale();
-        return super.mouseClicked(mouseX / scale, mouseY / scale, button);
+    protected boolean mouseClickedScaled(int mouseX, int mouseY, int button) {
+        return super.mouseClickedScaled((int) contentMouseX(mouseX), mouseY, button);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        float scale = getScale();
-        return super.mouseReleased(mouseX / scale, mouseY / scale, button);
+    protected boolean mouseReleasedScaled(int mouseX, int mouseY, int button) {
+        return super.mouseReleasedScaled((int) contentMouseX(mouseX), mouseY, button);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        float scale = getScale();
-        return super.mouseDragged(mouseX / scale, mouseY / scale, button, dragX / scale, dragY / scale);
+    protected boolean mouseDraggedScaled(int mouseX, int mouseY, int button, double dragX, double dragY) {
+        return super.mouseDraggedScaled((int) contentMouseX(mouseX), mouseY, button, dragX, dragY);
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        float scale = getScale();
-        return super.mouseScrolled(mouseX / scale, mouseY / scale, scrollX, scrollY);
+    protected boolean mouseScrolledScaled(int mouseX, int mouseY, double deltaX, double deltaY) {
+        return super.mouseScrolledScaled((int) contentMouseX(mouseX), mouseY, deltaX, deltaY);
     }
-    
+
     @Override
-    public void mouseMoved(double mouseX, double mouseY) {
-        float scale = getScale();
-        super.mouseMoved(mouseX / scale, mouseY / scale);
+    protected void mouseMovedScaled(double mouseX, double mouseY) {
+        super.mouseMovedScaled(contentMouseX(mouseX), mouseY);
     }
 
     @Override

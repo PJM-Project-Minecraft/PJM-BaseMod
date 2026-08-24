@@ -8,7 +8,6 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.ShareToLanScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.achievement.StatsScreen;
@@ -34,7 +33,7 @@ import ru.liko.pjmbasemod.common.network.packet.RequestReportsPacket;
  * <p>Перехватывается в {@code ClientEvents.onScreenOpening} при открытии
  * ванильного {@code PauseScreen(showPauseMenu=true)}.</p>
  */
-public class TacticalPauseMenuScreen extends Screen {
+public class TacticalPauseMenuScreen extends PjmResolutionScaledScreen {
 
     private static final int MENU_X = 48;
     private static final int ITEM_HEIGHT = 26;
@@ -51,19 +50,7 @@ public class TacticalPauseMenuScreen extends Screen {
     private long closeStart;
 
     public TacticalPauseMenuScreen() {
-        super(Component.translatable("menu.pjm.pause.title"));
-    }
-
-    private float getScale() {
-        return this.height / 540f;
-    }
-
-    private int getVWidth() {
-        return (int) (this.width / getScale());
-    }
-
-    private int getVHeight() {
-        return (int) (this.height / getScale());
+        super(Component.translatable("menu.pjm.pause.title"), 336, 540);
     }
 
     @Override
@@ -170,6 +157,14 @@ public class TacticalPauseMenuScreen extends Screen {
         return in;
     }
 
+    private float contentOffsetX() {
+        return (1f - animAlpha()) * -18f;
+    }
+
+    private double contentMouseX(double mouseX) {
+        return mouseX - contentOffsetX();
+    }
+
     private static int withAlpha(int color, float a) {
         int base = (color >>> 24) & 0xFF;
         int alpha = (int) (base * Math.max(0f, Math.min(1f, a)));
@@ -187,36 +182,25 @@ public class TacticalPauseMenuScreen extends Screen {
     // ─────────────────────────── рендер ───────────────────────────
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        // Живой мир + blur + тёмный in-world оверлей (полноэкранно, без масштаба).
-        this.renderBackground(g, mouseX, mouseY, partialTick);
-
+    protected void renderScaled(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         float alpha = animAlpha();
         if (closing && alpha <= 0.001f) {
             this.minecraft.setScreen(null);
             return;
         }
 
-        // Тёмный градиент-скрим — в экранных координатах (без масштаба), попиксельно,
-        // чтобы переход был гладким без полос-бандинга.
-        drawLeftScrim(g, alpha);
-
-        float scale = getScale();
-        int vHeight = getVHeight();
-        int vMouseX = (int) (mouseX / scale);
-        int vMouseY = (int) (mouseY / scale);
+        int vHeight = vHeight();
 
         g.pose().pushPose();
-        g.pose().scale(scale, scale, 1.0f);
         // Лёгкий slide-in слева.
-        g.pose().translate((1f - alpha) * -18f, 0f, 0f);
+        g.pose().translate(contentOffsetX(), 0f, 0f);
 
         updateItemPositions();
 
         drawHeader(g, alpha);
 
         for (MenuItem item : items) {
-            item.render(g, vMouseX, vMouseY, partialTick);
+            item.render(g, (int) contentMouseX(mouseX), mouseY, partialTick);
         }
 
         // Подсказка ESC + версия внизу слева.
@@ -226,6 +210,13 @@ public class TacticalPauseMenuScreen extends Screen {
         g.drawString(this.font, version, MENU_X, vHeight - 20, withAlpha(0x88FFFFFF, alpha), true);
 
         g.pose().popPose();
+    }
+
+    @Override
+    protected void renderUnscaledBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // Живой мир + blur + тёмный in-world оверлей остаются в экранных координатах.
+        super.renderUnscaledBackground(g, mouseX, mouseY, partialTick);
+        drawLeftScrim(g, animAlpha());
     }
 
     /** Тёмный горизонтальный градиент слева (BF5-скрим), попиксельно — без полос. */
@@ -354,33 +345,28 @@ public class TacticalPauseMenuScreen extends Screen {
     // ─────────────────────────── масштабирование мыши ───────────────────────────
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    protected boolean mouseClickedScaled(int mouseX, int mouseY, int button) {
         if (closing) return true;
-        float scale = getScale();
-        return super.mouseClicked(mouseX / scale, mouseY / scale, button);
+        return super.mouseClickedScaled((int) contentMouseX(mouseX), mouseY, button);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        float scale = getScale();
-        return super.mouseReleased(mouseX / scale, mouseY / scale, button);
+    protected boolean mouseReleasedScaled(int mouseX, int mouseY, int button) {
+        return super.mouseReleasedScaled((int) contentMouseX(mouseX), mouseY, button);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        float scale = getScale();
-        return super.mouseDragged(mouseX / scale, mouseY / scale, button, dragX / scale, dragY / scale);
+    protected boolean mouseDraggedScaled(int mouseX, int mouseY, int button, double dragX, double dragY) {
+        return super.mouseDraggedScaled((int) contentMouseX(mouseX), mouseY, button, dragX, dragY);
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        float scale = getScale();
-        return super.mouseScrolled(mouseX / scale, mouseY / scale, scrollX, scrollY);
+    protected boolean mouseScrolledScaled(int mouseX, int mouseY, double deltaX, double deltaY) {
+        return super.mouseScrolledScaled((int) contentMouseX(mouseX), mouseY, deltaX, deltaY);
     }
 
     @Override
-    public void mouseMoved(double mouseX, double mouseY) {
-        float scale = getScale();
-        super.mouseMoved(mouseX / scale, mouseY / scale);
+    protected void mouseMovedScaled(double mouseX, double mouseY) {
+        super.mouseMovedScaled(contentMouseX(mouseX), mouseY);
     }
 }

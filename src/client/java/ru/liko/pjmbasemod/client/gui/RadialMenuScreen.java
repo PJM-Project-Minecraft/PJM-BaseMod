@@ -10,7 +10,6 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -29,6 +28,7 @@ import ru.liko.pjmbasemod.client.faction.FactionRankIcons;
 import ru.liko.pjmbasemod.client.radio.RadioVolume;
 import ru.liko.pjmbasemod.client.radio.ClientAdminRadioState;
 import ru.liko.pjmbasemod.client.gui.screen.FieldGuideScreen;
+import ru.liko.pjmbasemod.client.gui.screen.PjmResolutionScaledScreen;
 import ru.liko.pjmbasemod.client.role.ClientRoleState;
 import ru.liko.pjmbasemod.client.squad.ClientSquadState;
 import ru.liko.pjmbasemod.client.rally.ClientRallyMenuState;
@@ -50,7 +50,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-public class RadialMenuScreen extends Screen {
+public class RadialMenuScreen extends PjmResolutionScaledScreen {
 
     private static final int INNER_RADIUS = 30;
     private static final int OUTER_RADIUS = 90;
@@ -79,7 +79,7 @@ public class RadialMenuScreen extends Screen {
     private String vehicleTargetName = "";
 
     public RadialMenuScreen(Player targetPlayer) {
-        super(Component.empty());
+        super(Component.empty(), 320, 540);
         this.targetPlayer = targetPlayer;
     }
 
@@ -704,17 +704,17 @@ public class RadialMenuScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    protected void renderUnscaledBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    protected boolean mouseClickedScaled(int mouseX, int mouseY, int button) {
         if (closing) return true;
         if (button == 0 && hoveredIndex >= 0 && hoveredIndex < actions.size()) {
             executeAction(hoveredIndex);
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClickedScaled(mouseX, mouseY, button);
     }
 
     @Override
@@ -780,9 +780,7 @@ public class RadialMenuScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
-
+    protected void renderScaled(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         // FPS-независимые коэффициенты сглаживания: зависят от реального времени кадра.
         long now = System.nanoTime();
         float dt = lastFrameNanos == 0L ? 1f / 60f : (now - lastFrameNanos) / 1_000_000_000f;
@@ -805,15 +803,17 @@ public class RadialMenuScreen extends Screen {
         float scale = 0.8f + (openProgress * 0.2f);
         float alpha = openProgress;
 
-        int centerX = width / 2;
-        int centerY = height / 2;
+        int centerX = vWidth() / 2;
+        int centerY = vHeight() / 2;
         int count = actions.size();
 
         if (closing) {
             hoveredIndex = -1;
         } else {
-            double dx = mouseX - centerX;
-            double dy = mouseY - centerY;
+            // Внутренняя open-анимация масштабирует круг вокруг центра; хит-тест
+            // использует обратное преобразование той же геометрии.
+            double dx = (mouseX - centerX) / scale;
+            double dy = (mouseY - centerY) / scale;
             double dist = Math.sqrt(dx * dx + dy * dy);
             hoveredIndex = -1;
 
