@@ -5,7 +5,9 @@ import javax.annotation.Nullable;
 /** Тип объекта общего режима строительства. Значения id являются частью сетевого протокола. */
 public enum PlacementKind {
     RALLY(0),
-    AMMO_PALLET(1);
+    AMMO_PALLET(1),
+    HIGH_SANDBAG_WALL(2),
+    HIGH_SANDBAG_CORNER(3);
 
     private final int id;
 
@@ -15,6 +17,10 @@ public enum PlacementKind {
 
     public int id() {
         return id;
+    }
+
+    public boolean isSandbag() {
+        return this == HIGH_SANDBAG_WALL || this == HIGH_SANDBAG_CORNER;
     }
 
     @Nullable
